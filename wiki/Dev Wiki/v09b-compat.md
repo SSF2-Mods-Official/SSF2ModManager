@@ -47,7 +47,7 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 
 `V09bClank.damage` returns `8 + 5 * priority` when the fighter is 0.9b and the priority is 0 through 7. Otherwise it returns the charged damage the engine already calculated. `Character.reactionClank` and `Projectile.reactionClank` call `ModHost.door("v09b.clankDamage", ...)`. On a projectile, a 0.9b side does not need `HasEffect` for the clank to count.
 
-`V09bLoad.prepareStage` adds `getProp` on a timeline stage that has `cameraParameters` or `stageMusic` and does not already have `getProp`. `V09bStage.prop` answers `camera`, `musicLoop`, and `stage`. `stage` is `V09bStageScript`. `GameController.actuallyStartMatch` reads `getProp("stage")` before `MetaData.BASE_CLASSES`, and a 0.9b file has no `MetaData`. `V09bStage.camera` copies the camera record, maps `width_override` and `height_override` to `width` and `height`, and maps a `bg` string to `backgrounds: [{linkage_id}]`. `loopLoc` is `musicLoop`. The embedded `stageMusic` class is not returned as a music id. `nineBStageClip` instantiates `stage_` plus `getID()` from that SWF's application domain when `stage_<folder id>` was not found.
+`V09bLoad.prepareStage` adds `getProp` on a timeline stage that has `cameraParameters` or `stageMusic` and does not already have `getProp`. `V09bStage.prop` answers `camera`, `musicLoop`, and `stage`. `stage` is `V09bStageScript`. `GameController.actuallyStartMatch` reads `getProp("stage")` before `MetaData.BASE_CLASSES`, and a 0.9b file has no `MetaData`. `V09bStage.camera` copies the camera record, maps `width_override` and `height_override` to `width` and `height`, and maps a `bg` string to `backgrounds: [{linkage_id}]`. `loopLoc` is `musicLoop`. `getProp("music")` stays empty, because that value is a list of music resource ids and the song is a class inside the stage file. [Music player](music-player.md) `onPatchedPlayMusic` asks `v09b.stageMusic` when the engine passes an empty song name. `V09bStage.musicName` reads `stageMusic`. A string is the class name. A class is stored on the clip as `v09b_stage_music`, which is the name `SoundQueue` constructs. `nineBStageClip` instantiates `stage_` plus `getID()` from that SWF's application domain when `stage_<folder id>` was not found.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
@@ -58,6 +58,7 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 | `V09bClank.damage` | `8 + 5 * priority` for priority 0 through 7 | No log. The fixture checks the number |
 | `V09bLoad.prepareStage` | Installs `getProp`. `stage` is `V09bStageScript` | `[v09b] stage props id=<id>` |
 | `V09bStage.prop` | `camera`, `musicLoop`, and `stage` | No log. The fixture checks `stage` |
+| `V09bStage.musicName` | Reads `stageMusic`. A class is stored as `v09b_stage_music` | `[v09b] stage music id=<id> name=<name> loop=<n>` |
 | `V09bStage.camera` | Maps `width_override`, `height_override`, and `bg` | No log. The fixture checks the camera object |
 | `ExpansionStageResources.nineBStageClip` | Builds `stage_` plus `getID()` | `[v09b] stage clip id=<id> linkage=<name>` |
 | `OneClickReceive` folder skip | A Sandbox folder in the same download leaves the 0.9b files out. A 0.9b-only download is kept | The install window counts the left-out files |
@@ -72,7 +73,7 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 | `shell/src/mods/v09b/src/V09bApi.as` | `initAPI` class |
 | `shell/src/mods/v09b/src/V09bActor.as` | Wrapper proxy |
 | `shell/src/mods/v09b/src/V09bClank.as` | Clank damage |
-| `shell/src/mods/v09b/src/V09bStage.as` | Camera record |
+| `shell/src/mods/v09b/src/V09bStage.as` | Camera record and embedded song |
 | `shell/data/ssf2mm/v09b/mod.json` | Mod listing |
 | `patches/engine2` and each `patches/vanilla/<sha>` | `ResourceManager.as`, `Character.as`, `CharacterData.as`, `Projectile.as` |
 | `expansions/.../ExpansionStageResources.as` | `prepareStage` and `nineBStageClip` |
@@ -95,9 +96,13 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 
 Kwik-E-Mart (`fourside2`) logged `[v09b] stage props id=fourside2` and then Error #1010 in `GameController.actuallyStartMatch`. That line is `getProp("stage") || MetaData.BASE_CLASSES.SSF2Stage`. The file has no `MetaData`. `getProp("stage")` now returns `V09bStageScript`.
 
+### No music on a 0.9b stage
+
+Kwik-E-Mart's song is the class `fourside2_bgm` on the stage file (`stageMusic`). `getProp("music")` is a list of separate music resource ids, so returning that class name made the loader look for a resource that does not exist. `onPatchedPlayMusic` asks `v09b.stageMusic` when the song name is empty. `musicName` stores the class on the clip as `v09b_stage_music`.
+
 ## Still open
 
-Health-box placement, grabs, and the final-smash cutscene still use the beta branches. A 0.9b `inFreeState` call that passes several booleans uses `inFreeState(0)` rather than a bit for each flag. Embedded stage music is not played. A folder whose id is a built-in stage id is still skipped by discovery. `V09bApi` forwards the calls the 0.9b stub makes during a match; a call it does not define throws when a file reaches it.
+Health-box placement, grabs, and the final-smash cutscene still use the beta branches. A 0.9b `inFreeState` call that passes several booleans uses `inFreeState(0)` rather than a bit for each flag. A folder whose id is a built-in stage id is still skipped by discovery. `V09bApi` forwards the calls the 0.9b stub makes during a match; a call it does not define throws when a file reaches it.
 
 ## References
 
@@ -105,3 +110,4 @@ Health-box placement, grabs, and the final-smash cutscene still use the beta bra
 2. [Where things are](where-things-are.md): `patches/engine2`, `tools/build-mod.ps1`, and `tools/shellbase.py build`.
 3. [Character import](character-import.md): `ImportIntoShellAsync` copies a character SWF into an expansion folder.
 4. [Stage import](stage-import.md): stage SWF copy into an expansion folder.
+5. [Music player](music-player.md): `onPatchedPlayMusic` asks `v09b.stageMusic` when the engine passes an empty song name.

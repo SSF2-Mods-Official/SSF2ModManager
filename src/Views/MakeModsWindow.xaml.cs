@@ -2701,6 +2701,91 @@ namespace SSF2ModManager.Views
             Show("importCharacter", "Import a character");
         }
 
+        private async void BtnBuilderImport_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement element || element.Tag is not string tag)
+                return;
+            var characters = tag.EndsWith("-character", StringComparison.Ordinal);
+            var key = tag.Split('-')[0];
+            BuilderKind? kind = key switch
+            {
+                "nineb" => BuilderKind.NineB,
+                "fmc9b" => BuilderKind.FmcNineB,
+                "fmcbeta" => BuilderKind.FmcBeta,
+                "sandbox" => BuilderKind.Sandbox,
+                _ => null
+            };
+            if (kind == null)
+                return;
+            var noun = characters ? "characters" : "stages";
+            var title = "Import " + noun + " from " + BuilderImportService.Label(kind.Value);
+            using var browse = new System.Windows.Forms.FolderBrowserDialog
+            {
+                Description = title,
+                ShowNewFolderButton = false
+            };
+            if (browse.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+                return;
+            var match = BuilderImportService.Match(browse.SelectedPath, kind.Value);
+            if (match == null)
+            {
+                MessageBox.Show(
+                    BuilderImportService.RejectMessage(browse.SelectedPath, kind.Value),
+                    title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            List<BuilderFile> files;
+            try
+            {
+                System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+                files = await Task.Run(() => BuilderImportService.List(match, characters));
+            }
+            finally
+            {
+                System.Windows.Input.Mouse.OverrideCursor = null;
+            }
+            if (files.Count == 0)
+            {
+                MessageBox.Show("No " + noun + " were found in that folder.", title,
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var pick = new BuilderPickWindow(files, title, "Check the " + noun + " to import. " + files.Count + " found.");
+            var owner = KeepCloneAssetsWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
+            if (owner != null)
+                pick.Owner = owner;
+            else
+                pick.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            if (pick.ShowDialog() != true)
+                return;
+            var selected = pick.Selected().ToList();
+            await RunLogged(title, async () =>
+            {
+                var folders = new List<string>();
+                for (var i = 0; i < selected.Count; i++)
+                {
+                    var file = selected[i];
+                    Log("Importing " + (i + 1) + "/" + selected.Count + ": " + file.DisplayName);
+                    if (characters)
+                    {
+                        var result = await _characters.ImportIntoShellAsync(
+                            _shell, file.Path, LogProgress(), default, skipFla: true);
+                        var copied = BuilderImportService.CopyCharacterSidecars(file.SidecarDirectory, result.ExpansionFolder);
+                        if (copied > 0)
+                            Log("Copied " + copied + " sidecar file(s).");
+                        folders.Add(result.ExpansionFolder);
+                    }
+                    else
+                    {
+                        var folder = await _stages.ImportIntoShellAsync(
+                            _shell, file.Path, null, LogProgress(), default, skipFla: true);
+                        folders.Add(folder);
+                    }
+                }
+                return string.Join(Environment.NewLine, folders);
+            });
+        }
+
         private void BtnBrowseStageFile_Click(object sender, RoutedEventArgs e)
         {
             var paths = PickSwfs("Stage SWF");

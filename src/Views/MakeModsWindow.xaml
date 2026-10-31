@@ -307,6 +307,30 @@
                             <TextBlock Text="Stage asset swap" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Button>
+                    <Button Style="{StaticResource MakeTile}" Background="#FFD35400" Click="BtnBuilderImport_Click" Tag="nineb-stage">
+                        <StackPanel Margin="8">
+                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Import from 0.9b" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource MakeTile}" Background="#FFE67E22" Click="BtnBuilderImport_Click" Tag="fmc9b-stage">
+                        <StackPanel Margin="8">
+                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Import from FMC 9B" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource MakeTile}" Background="#FFCA6F1E" Click="BtnBuilderImport_Click" Tag="fmcbeta-stage">
+                        <StackPanel Margin="8">
+                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Import from FMC Beta" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource MakeTile}" Background="#FFB85C38" Click="BtnBuilderImport_Click" Tag="sandbox-stage">
+                        <StackPanel Margin="8">
+                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Import from Sandbox" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Button>
                 </UniformGrid>
 
                 <StackPanel x:Name="PanelMakeStage" Visibility="Collapsed">
@@ -397,6 +421,30 @@
                         <StackPanel Margin="8">
                             <TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
                             <TextBlock Text="Character select" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource MakeTile}" Background="#FFD35400" Click="BtnBuilderImport_Click" Tag="nineb-character">
+                        <StackPanel Margin="8">
+                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Import from 0.9b" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource MakeTile}" Background="#FFE67E22" Click="BtnBuilderImport_Click" Tag="fmc9b-character">
+                        <StackPanel Margin="8">
+                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Import from FMC 9B" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource MakeTile}" Background="#FFCA6F1E" Click="BtnBuilderImport_Click" Tag="fmcbeta-character">
+                        <StackPanel Margin="8">
+                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Import from FMC Beta" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource MakeTile}" Background="#FFB85C38" Click="BtnBuilderImport_Click" Tag="sandbox-character">
+                        <StackPanel Margin="8">
+                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Import from Sandbox" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Button>
                 </UniformGrid>
