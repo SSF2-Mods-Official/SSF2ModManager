@@ -22,9 +22,10 @@ group: Characters
 ## Contents
 
 1. [How it works](#how-it-works)
-2. [Files](#files)
-3. [Check](#check)
-4. [References](#references)
+2. [On the roster](#on-the-roster)
+3. [Files](#files)
+4. [Check](#check)
+5. [References](#references)
 
 ## How it works
 
@@ -39,6 +40,15 @@ The character browse dialog selects one or more SWF files. `BtnRunImportCharacte
 | `BuildCloneReplacementPlan` | Renames the fighter id, the `{id}_fla` package, the Ext class, and exports in this SWF whose names start with that id. Renames another class in this SWF only when `CollectTakenSymbolNames` already has that name. A stats string whose class is not in this SWF stays. | `zamus` becomes `zamus2`. `zamus_head` becomes `zamus2_head`. `ZamusExt` becomes `zamus2Ext`. `MetroidSymbolCSS` stays. `samus_dr0` stays unless the shell already exports it. |
 | `SwfPackage.IsStage` | A file with `backgrounds` is a stage. Import character refuses it. | Boxing Ring is refused. Use [Stage import](stage-import.md). |
 
+## On the roster
+
+`RealExpansionsMod.autoRegisterPacks` lists `expansions/character/<id>` when `<id>.swf` or `<id>.ssf` is in that folder. `assets.swf` is the icon pack. It is added only when that file is there. `ExpansionCharacterPacks.discoverExpansionEntries` treats a folder that has that fighter file as a real expansion, so the file is not loaded again as `xp_*`.
+
+| Function | What it does | Log line |
+| --- | --- | --- |
+| `autoRegisterPacks` | Writes the fighter into `mappings.character` when the fighter file exists. | `[real_expansions] auto-register <id> -> <path>` |
+| `discoverExpansionEntries` | Skips the fighter file in a folder that already has one. | A folder with only `<id>.swf` does not log `Expansion missing characters array` for `xp_*` |
+
 ## Files
 
 | What | Path |
@@ -49,6 +59,7 @@ The character browse dialog selects one or more SWF files. `BtnRunImportCharacte
 | `ReadImportIdentity` | `src/Services/CharacterCloneService.cs` |
 | `SelectedImportPaths` | `src/Services/ShellCharacterCloneService.cs` |
 | Import button | `src/Views/MakeModsWindow.xaml.cs` `BtnBrowseCharacterFile_Click` and `BtnRunImportCharacter_Click` |
+| Roster scan | `SSF2 Shell Base/shell/src/mods/expansions/src/RealExpansionsMod.as` `autoRegisterPacks` |
 | `IsStage` | `src/Services/SwfPackage.cs` |
 
 ## Check
