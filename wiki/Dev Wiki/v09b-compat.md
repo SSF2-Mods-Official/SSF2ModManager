@@ -47,7 +47,7 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 
 `V09bClank.damage` returns `8 + 5 * priority` when the fighter is 0.9b and the priority is 0 through 7. Otherwise it returns the charged damage the engine already calculated. `Character.reactionClank` and `Projectile.reactionClank` call `ModHost.door("v09b.clankDamage", ...)`. On a projectile, a 0.9b side does not need `HasEffect` for the clank to count.
 
-`V09bLoad.prepareStage` adds `getProp` on a timeline stage that has `cameraParameters` or `stageMusic` and does not already have `getProp`. `V09bStage.prop` answers `camera`, `musicLoop`, and `stage`. `stage` is `V09bStageScript`. `GameController.actuallyStartMatch` reads `getProp("stage")` before `MetaData.BASE_CLASSES`, and a 0.9b file has no `MetaData`. `V09bStage.camera` copies the camera record, maps `width_override` and `height_override` to `width` and `height`, and maps a `bg` string to `backgrounds: [{linkage_id}]`. `V09bStage.artLinkages` reads `bg` and `bg2` through `bg5` when those values are strings. `V09bStage.dress` builds each class from the stage file, wraps one that is not a MovieClip, and names the first child `background`. `ExpansionStageResources.ensureStageClip` calls `v09b.dressStage` before it returns the clip. `loopLoc` is `musicLoop`. `getProp("music")` stays empty, because that value is a list of music resource ids and the song is a class inside the stage file. [Music player](music-player.md) `onPatchedPlayMusic` asks `v09b.stageMusic` when the engine passes an empty song name. `V09bStage.captureSong` stores that class on the clip as `v09b_stage_music`. A `stageMusic` string is the class name. When `stageMusic` is empty, the Sound class whose qualified name contains `bgm` is the one stored. `currentMusic` logs `missing` once when a stage with `cameraParameters` has no song. `nineBStageClip` instantiates `stage_` plus `getID()` from that SWF's application domain when `stage_<folder id>` was not found.
+`V09bLoad.prepareStage` adds `getProp` on a timeline stage that has `cameraParameters` or `stageMusic` and does not already have `getProp`. `V09bStage.prop` answers `camera`, `musicLoop`, and `stage`. `stage` is `V09bStageScript`. `GameController.actuallyStartMatch` reads `getProp("stage")` before `MetaData.BASE_CLASSES`, and a 0.9b file has no `MetaData`. `V09bStage.settle` fills `cameraParameters` when it is still empty. fourside2 assigns that object in `MainTimeline.frame1`, after `Security.allowDomain`. Re-entering the frame throws Error #3207 in AIR, and the assignment never runs, so `loopLoc` stays `NaN`. `V09bFrame.read` reads `cameraParameters`, `stageMusic`, and `loopLoc` from that frame script's bytecode. `V09bStage.camera` copies the record, maps `width_override` and `height_override` to `width` and `height`, and maps `bg`, `bg2` through `bg5`, and `fg` to `backgrounds`. Each layer's `xPanMultiplier_<name>` and `yPanMultiplier_<name>` become `xPanMultiplier` and `yPanMultiplier` on that layer. `fg` is `foreground`. `Vcam.makeBG` builds those linkages with `getLibraryMC`. `V09bStage.dress` only runs `settle`. `ExpansionStageResources.ensureStageClip` calls `v09b.dressStage` before it returns the clip. `loopLoc` is `musicLoop`. `getProp("music")` stays empty, because that value is a list of music resource ids and the song is a class inside the stage file. [Music player](music-player.md) `onPatchedPlayMusic` asks `v09b.stageMusic` when the engine passes an empty song name. `V09bStage.captureSong` stores that class on the clip as `v09b_stage_music`. A `stageMusic` string is the class name. When `stageMusic` is empty, the Sound class whose qualified name contains `bgm` is the one stored. `currentMusic` logs `missing` once when a stage with `cameraParameters` has no song. `nineBStageClip` instantiates `stage_` plus `getID()` from that SWF's application domain when `stage_<folder id>` was not found.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
@@ -57,12 +57,13 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 | `V09bActor.callProperty` | Forwards a wrapper method. On Error #1063, calls it again with the declared argument count | `[v09b] call name=<name> argc=<n> need=<m> branch=<argc or absent>` |
 | `V09bClank.damage` | `8 + 5 * priority` for priority 0 through 7 | No log. The fixture checks the number |
 | `V09bLoad.prepareStage` | Installs `getProp` and calls `captureSong`. `stage` is `V09bStageScript` | `[v09b] stage props id=<id>` |
-| `V09bStage.prop` | `camera`, `musicLoop`, and `stage` | No log. The fixture checks `stage` |
+| `V09bStage.settle` | `V09bFrame.read` copies `cameraParameters`, `stageMusic`, and `loopLoc` from the frame script | No log. The camera line reports `settled` |
+| `V09bStage.prop` | `camera`, `musicLoop`, and `stage`. `camera` runs `settle` first | `[v09b] stage camera id=<id> layers=<n> settled=<0 or 1>` once |
 | `V09bStage.captureSong` | Stores `stageMusic`, or the Sound class whose name contains `bgm`, as `v09b_stage_music` | `[v09b] stage music class=<qualified name>` |
 | `V09bStage.musicName` | Reads the stored class, or a `stageMusic` string | `[v09b] stage music id=<id> name=<name> loop=<n>` or `missing` |
 | `V09bStage.artLinkages` | `bg` and `bg2` through `bg5` when each value is a string | No log. The fixture checks the list |
-| `V09bStage.dress` | Puts those classes on the stage clip. The first is named `background` | `[v09b] stage art id=<id> n=<count>` |
-| `V09bStage.camera` | Maps `width_override`, `height_override`, and `bg` | No log. The fixture checks the camera object |
+| `V09bStage.dress` | Runs `settle` on the loaded clip | No log |
+| `V09bStage.camera` | Maps `width_override`, `height_override`, and `bg` through `bg5` and `fg`, with each layer's pan multipliers | No log. The fixture checks the camera object |
 | `ExpansionStageResources.nineBStageClip` | Builds `stage_` plus `getID()` | `[v09b] stage clip id=<id> linkage=<name>` |
 | `OneClickReceive` folder skip | A Sandbox folder in the same download leaves the 0.9b files out. A 0.9b-only download is kept | The install window counts the left-out files |
 
@@ -77,6 +78,7 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 | `shell/src/mods/v09b/src/V09bActor.as` | Wrapper proxy |
 | `shell/src/mods/v09b/src/V09bClank.as` | Clank damage |
 | `shell/src/mods/v09b/src/V09bStage.as` | Camera record and embedded song |
+| `shell/src/mods/v09b/src/V09bFrame.as` | Reads the frame-script assignment from the stage file |
 | `shell/data/ssf2mm/v09b/mod.json` | Mod listing |
 | `patches/engine2` and each `patches/vanilla/<sha>` | `ResourceManager.as`, `Character.as`, `CharacterData.as`, `Projectile.as` |
 | `expansions/.../ExpansionStageResources.as` | `prepareStage` and `nineBStageClip` |
@@ -105,7 +107,7 @@ Kwik-E-Mart's song is the class `fourside2_bgm` on the stage file. `getProp("mus
 
 ### No background on a 0.9b stage
 
-Kwik-E-Mart's art is the class `fourside2_bg` on `cameraParameters.bg`. The stage clip has no child named `background`. `getLibraryMC` drops a class that is not a MovieClip. `dress` builds that class, wraps it when it is not a MovieClip, and names it `background`.
+Kwik-E-Mart's art is the class `fourside2_bg`, and `cameraParameters.bg` is the string `"fourside2_bg"`. `bg2` through `bg5` are `building6`, `building4`, `building2`, and `building3`. Those fields are assigned in `MainTimeline.frame1`, after `Security.allowDomain`. A live match logged `loop=NaN`, then Error #3207 when the frame was entered again. `V09bFrame.read` copies the assignment from the bytecode. The next fourside2 match logged `[v09b] stage camera id=fourside2 layers=5` and the Kwik-E-Mart picture is on screen. `Vcam.makeBG` draws `backgrounds[].linkage_id`. Each layer keeps its `xPanMultiplier_<name>` value.
 
 ### Tails argument errors
 

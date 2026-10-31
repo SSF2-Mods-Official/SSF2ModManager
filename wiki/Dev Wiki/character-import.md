@@ -25,7 +25,8 @@ group: Characters
 2. [On the roster](#on-the-roster)
 3. [Files](#files)
 4. [Check](#check)
-5. [References](#references)
+5. [Fixed](#fixed)
+6. [References](#references)
 
 ## How it works
 
@@ -48,6 +49,7 @@ The character browse dialog selects one or more SWF files. `BtnRunImportCharacte
 | --- | --- | --- |
 | `autoRegisterPacks` | Writes the fighter into `mappings.character` when the fighter file exists. | `[real_expansions] auto-register <id> -> <path>` |
 | `discoverExpansionEntries` | Skips the fighter file in a folder that already has one. | A folder with only `<id>.swf` does not log `Expansion missing characters array` for `xp_*` |
+| `captureAndDisposeExpansionCss` | Runs from `Resource.loadComplete`. Writes the sidecar, then unloads the fighter. A throw is caught. | `[ResourceManager] css capture id=<id> err=<err>` |
 
 ## Files
 
@@ -61,6 +63,12 @@ The character browse dialog selects one or more SWF files. `BtnRunImportCharacte
 | Import button | `src/Views/MakeModsWindow.xaml.cs` `BtnBrowseCharacterFile_Click` and `BtnRunImportCharacter_Click` |
 | Roster scan | `SSF2 Shell Base/shell/src/mods/expansions/src/RealExpansionsMod.as` `autoRegisterPacks` |
 | `IsStage` | `src/Services/SwfPackage.cs` |
+
+## Fixed
+
+### CSS capture Error #1065
+
+Boot reaches a fourside2 match. `[v09b] stage music class=fourside2_fla::MainTimeline_fourside2_bgm`, and the player’s current track is `v09b_stage_music`. The stage picture is the Kwik-E-Mart scene. The match logged `[v09b] stage camera id=fourside2 layers=5`. After `Lucario initialized`, Error #1063 and Error #1006 still print, and `[v09b] call name=` does not.
 
 ## Check
 
