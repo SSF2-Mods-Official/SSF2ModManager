@@ -29,8 +29,9 @@ A 0.9b character or stage is a Flash timeline SWF. Beta expansions are a differe
 3. [Files](#files)
 4. [Rebuild](#rebuild)
 5. [Check](#check)
-6. [Still open](#still-open)
-7. [References](#references)
+6. [Fixed](#fixed)
+7. [Still open](#still-open)
+8. [References](#references)
 
 ## How to use it
 
@@ -46,7 +47,7 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 
 `V09bClank.damage` returns `8 + 5 * priority` when the fighter is 0.9b and the priority is 0 through 7. Otherwise it returns the charged damage the engine already calculated. `Character.reactionClank` and `Projectile.reactionClank` call `ModHost.door("v09b.clankDamage", ...)`. On a projectile, a 0.9b side does not need `HasEffect` for the clank to count.
 
-`V09bLoad.prepareStage` adds `getProp` on a timeline stage that has `cameraParameters` or `stageMusic` and does not already have `getProp`. `V09bStage.camera` copies the camera record, maps `width_override` and `height_override` to `width` and `height`, and maps a `bg` string to `backgrounds: [{linkage_id}]`. `loopLoc` is `musicLoop`. The embedded `stageMusic` class is not returned as a music id. `nineBStageClip` instantiates `stage_` plus `getID()` from that SWF's application domain when `stage_<folder id>` was not found.
+`V09bLoad.prepareStage` adds `getProp` on a timeline stage that has `cameraParameters` or `stageMusic` and does not already have `getProp`. `V09bStage.prop` answers `camera`, `musicLoop`, and `stage`. `stage` is `V09bStageScript`. `GameController.actuallyStartMatch` reads `getProp("stage")` before `MetaData.BASE_CLASSES`, and a 0.9b file has no `MetaData`. `V09bStage.camera` copies the camera record, maps `width_override` and `height_override` to `width` and `height`, and maps a `bg` string to `backgrounds: [{linkage_id}]`. `loopLoc` is `musicLoop`. The embedded `stageMusic` class is not returned as a music id. `nineBStageClip` instantiates `stage_` plus `getID()` from that SWF's application domain when `stage_<folder id>` was not found.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
@@ -55,7 +56,8 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 | `V09bApi` | The class passed to `initAPI`. Listeners and timers take either the old argument list or the list that starts with an owner | No log |
 | `V09bActor` | Object returned for a 0.9b character, projectile, or item | No log |
 | `V09bClank.damage` | `8 + 5 * priority` for priority 0 through 7 | No log. The fixture checks the number |
-| `V09bLoad.prepareStage` | Installs `getProp` for camera and `musicLoop` | `[v09b] stage props id=<id>` |
+| `V09bLoad.prepareStage` | Installs `getProp`. `stage` is `V09bStageScript` | `[v09b] stage props id=<id>` |
+| `V09bStage.prop` | `camera`, `musicLoop`, and `stage` | No log. The fixture checks `stage` |
 | `V09bStage.camera` | Maps `width_override`, `height_override`, and `bg` | No log. The fixture checks the camera object |
 | `ExpansionStageResources.nineBStageClip` | Builds `stage_` plus `getID()` | `[v09b] stage clip id=<id> linkage=<name>` |
 | `OneClickReceive` folder skip | A Sandbox folder in the same download leaves the 0.9b files out. A 0.9b-only download is kept | The install window counts the left-out files |
@@ -86,6 +88,12 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 2. `tools/build-mod.ps1 v09b` and `tools/build-mod.ps1 expansions` succeed.
 3. One-click tests: a `V.9B` folder alone is listed; a download that also has Sandbox still leaves the 0.9b file out.
 4. After an engine rebuild, a match with an imported 0.9b character logs `[v09b] characters`. A 0.9b stage logs `[v09b] stage props` and `[v09b] stage clip`.
+
+## Fixed
+
+### Match start on a 0.9b stage
+
+Kwik-E-Mart (`fourside2`) logged `[v09b] stage props id=fourside2` and then Error #1010 in `GameController.actuallyStartMatch`. That line is `getProp("stage") || MetaData.BASE_CLASSES.SSF2Stage`. The file has no `MetaData`. `getProp("stage")` now returns `V09bStageScript`.
 
 ## Still open
 
