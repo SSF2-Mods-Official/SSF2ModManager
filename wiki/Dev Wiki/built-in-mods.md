@@ -1,6 +1,6 @@
 ---
 title: Built-in mods
-summary: The twelve AS3 mods that ship with the Shell, what each one hooks, and the contract a cleanup has to keep.
+summary: The thirteen AS3 mods that ship with the Shell, what each one hooks, and the contract a cleanup has to keep.
 order: 30
 group: Build
 ---
@@ -62,6 +62,7 @@ Edit the mod under `SSF2 Shell Base/shell/src/mods/<id>`. Run `work/mods_sync.ps
 | `palette_maker` | `PaletteMakerMod` | Costume editor, color sheets, FX recolor in matches. |
 | `replay_browser` | `ReplayBrowserMod` | Vault > Replays opens `ReplaySelectMenu` (folder list with stage and character previews) through the `VAULT_REPLAY` hook. `sanitizeMatchSettingsForImport` strips unknown `MatchSettings` keys before `importSettings` and restores `backgroundStage`. |
 | `rumble` | `RumbleMod` | Controller rumble from the `RUMBLE` hook. |
+| `v09b` | `V09bMod` | 0.9b character and stage SWFs. See [0.9b characters and stages](v09b-compat.md). |
 
 ## Engine contract
 
@@ -69,7 +70,7 @@ These names are read by the engine, by other mods, or by the Mod Manager. A clea
 
 | Kind | Names |
 | --- | --- |
-| Patches | `applyBackgroundStage`, `combinePaletteBlocks`, `applyCostumeMcName`, `advanceEffectFrame`, `isFragileTimelineClip`, `mergeCostumeList`, `palette.*` (48 doors), `playMusic`, pitch-shift patches, `api.spawnCharacter`, `applyMenuBackground`, `acceptCharacterGuid`, `getLibraryMC`, `loadRealExpansionUi`, `expansion_loader.rm`, `expansion_loader.vectorIcon`, `event_expansions.*`, `debug_hitbox.menu` |
+| Patches | `applyBackgroundStage`, `combinePaletteBlocks`, `applyCostumeMcName`, `advanceEffectFrame`, `isFragileTimelineClip`, `mergeCostumeList`, `palette.*` (48 doors), `playMusic`, pitch-shift patches, `api.spawnCharacter`, `applyMenuBackground`, `acceptCharacterGuid`, `getLibraryMC`, `loadRealExpansionUi`, `expansion_loader.rm`, `expansion_loader.vectorIcon`, `event_expansions.*`, `debug_hitbox.menu`, `v09b.characters`, `v09b.prepareStage`, `v09b.clankDamage` |
 | Class replacements | `EventMenu` to `ExpansionEventMenu`, `DebugConsole` to `ShellDebugConsole` |
 | Called by name | `PaletteMakerMenu.warmUniqueSpriteCache*`, `DiscordCostumePresence.rememberLastActivity`, `HitBoxTestMenu`, `ExpansionEventOrchestrator.getSummary`, the getters on `MenuBgStageStub` and `MenuBgPlatformStub` |
 | Mod events | `mod_menu.register`, `mod_menu.unregister`, `mod_menu.open`, `mod_menu.ready`, `css_editor.open`, `stage_editor.open`, `menu_background.preview`, `menu_background.clearPreview`, `camera_background.beginPick`, `camera_background.cancelPick` |
@@ -93,7 +94,7 @@ These names are read by the engine, by other mods, or by the Mod Manager. A clea
 
 Editor-only helpers stay in the mod: `menu_editor/src` has `GridRows`, `EditorSave` (`clearKeys` writes only keys that hold a value, because each `saveExtSet` runs `SaveData.saveGame()`), `OpenWaiter` (`stop()` from `onBootEnd`), `EditBar` and `EditorEngine`; `mod_menu/src/ModMenuScroll` holds the scroll math; `palette_maker` has `PopupBase` for its five popups.
 
-Fixtures (AIR apps that write `OK` or `FAIL` lines; run each folder's `run-*.ps1`): `_shared/fixture` (`HsvWheelFixture`, `SharedFixture` for `JsonFile` and `ZipReader`, `MusicOverrideCodecFixture`), `palette_maker/fixture` also has `CostumeNetIndexFixture` (see [Online sync](online-sync.md)), `menu_editor/fixture` (`GridRows`), `mod_menu/fixture` (scroll), `palette_maker/fixture` (`combinePaletteBlocksStock` first-seen order), `manager_bridge/fixture` (launch screen), `music_player/fixture` (`MusicCacheFilter.keep`), `controller_profiles/fixture` (`ProfileStore` state file, legacy migration, `normalize`). `adl` prints "error while loading initial content" on exit every time; the result file is what counts.
+Fixtures (AIR apps that write `OK` or `FAIL` lines; run each folder's `run-*.ps1`): `_shared/fixture` (`HsvWheelFixture`, `SharedFixture` for `JsonFile` and `ZipReader`, `MusicOverrideCodecFixture`), `palette_maker/fixture` also has `CostumeNetIndexFixture` (see [Online sync](online-sync.md)), `menu_editor/fixture` (`GridRows`), `mod_menu/fixture` (scroll), `palette_maker/fixture` (`combinePaletteBlocksStock` first-seen order), `manager_bridge/fixture` (launch screen), `music_player/fixture` (`MusicCacheFilter.keep`), `controller_profiles/fixture` (`ProfileStore` state file, legacy migration, `normalize`), `v09b/fixture` (`V09bStats.transform`, `V09bClank.damage`, `V09bStage.camera`). `adl` prints "error while loading initial content" on exit every time; the result file is what counts.
 
 ## Rebuild
 
@@ -105,7 +106,7 @@ Each mod uses one log line per failed critical step, through the mod's own log: 
 
 ## Check
 
-1. `mods_sync.ps1` prints `[build_mods] OK` for all twelve packs.
+1. `mods_sync.ps1` prints `[build_mods] OK` for all thirteen packs.
 2. The Shell boots and `game.log` shows no new errors.
 3. Each mod is disabled, enabled and disabled again in the Mod Menu without a second copy firing.
 4. One match plays to the results screen.
@@ -126,3 +127,4 @@ Each mod uses one log line per failed critical step, through the mod's own log: 
 3. [Costume recolor](costume-recolor.md): palette rules `palette_maker` uses.
 4. [Music player](music-player.md): `music_player` class layout and log lines.
 5. [Online sync](online-sync.md): what music_player, camera_background and palette_maker share in an online room.
+6. [0.9b characters and stages](v09b-compat.md): the `v09b` patches and the loader calls.

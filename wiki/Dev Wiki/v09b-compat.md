@@ -1,0 +1,99 @@
+---
+title: 0.9b characters and stages
+summary: How a 0.9b character or stage SWF is loaded in SSF2 Beta, and which engine calls the v09b mod answers.
+order: 31
+group: Build
+---
+
+# 0.9b characters and stages
+
+## Info
+
+| 0.9b characters and stages |
+| --- |
+| Mod | `v09b` in `SSF2 Shell Base/shell/src/mods/v09b` |
+| Entry | `V09bMod` |
+| Lifetime | boot, on by default |
+| Characters | `ResourceManager` asks `v09b.characters` when an expansion has no `characters` array |
+| Stages | `ExpansionStageResources.ensureStageClip` asks `v09b.prepareStage`, then builds `stage_` plus the file's `getID()` |
+| Clank | `v09b.clankDamage` |
+| Log | `[v09b] characters id=<id> n=<count>`, `[v09b] stage props id=<id>`, `[v09b] stage clip id=<id> linkage=<name>` |
+| Related | [Built-in mods](built-in-mods.md), [Where things are](where-things-are.md) |
+
+A 0.9b character or stage is a Flash timeline SWF. Beta expansions are a different file shape. This mod reads the timeline file and answers the beta loader.
+
+## Contents
+
+1. [How to use it](#how-to-use-it)
+2. [How it works](#how-it-works)
+3. [Files](#files)
+4. [Rebuild](#rebuild)
+5. [Check](#check)
+6. [Still open](#still-open)
+7. [References](#references)
+
+## How to use it
+
+Import the `.ssf` the way any other character or stage is imported. One-click install keeps a download that is only 0.9b. When the same download also has a Sandbox folder, the Sandbox files are the ones that install and the 0.9b files count as left out. The Mod Menu can turn `v09b` off. A match started with it off does not read 0.9b stats or the 0.9b clank rule.
+
+## How it works
+
+`V09bLoad.characters` runs when the expansion has `getChar1`. It passes `V09bApi` to `initAPI` when that function exists, reads each `getCharN(null)`, and `V09bStats.transform` sets `cData.v9b`, `classAPI` to `V09bActor`, `groundToAirMultiplier` to `0.9`, copies `roll_delay` onto `climb_roll_delay`, and sets the same actor class on each projectile and item. A projectile with no `limitOverwrite` gets `false`.
+
+The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that object. `getCharacter` returns it. Names the beta wrapper already has are forwarded. `initialize`, `update`, `dispose`, and `__dispose` stay on the actor so they are not forwarded. `isStandBy` calls `isStandby`. `killAllSpeeds` calls `resetMovement`. `inFreeState` with a boolean argument calls the wrapper `inFreeState(0)`.
+
+`CharacterData.m_v9b` is what makes `getCharacterStat("v9b")` and `V9B` true. `importData` only copies a field that already has an `m_` variable.
+
+`V09bClank.damage` returns `8 + 5 * priority` when the fighter is 0.9b and the priority is 0 through 7. Otherwise it returns the charged damage the engine already calculated. `Character.reactionClank` and `Projectile.reactionClank` call `ModHost.door("v09b.clankDamage", ...)`. On a projectile, a 0.9b side does not need `HasEffect` for the clank to count.
+
+`V09bLoad.prepareStage` adds `getProp` on a timeline stage that has `cameraParameters` or `stageMusic` and does not already have `getProp`. `V09bStage.camera` copies the camera record, maps `width_override` and `height_override` to `width` and `height`, and maps a `bg` string to `backgrounds: [{linkage_id}]`. `loopLoc` is `musicLoop`. The embedded `stageMusic` class is not returned as a music id. `nineBStageClip` instantiates `stage_` plus `getID()` from that SWF's application domain when `stage_<folder id>` was not found.
+
+| Function | What it does | Log line |
+| --- | --- | --- |
+| `V09bLoad.characters` | Reads `getCharN(null)` and returns the beta character list | `[v09b] characters id=<id> n=<count>` |
+| `V09bStats.transform` | Sets `v9b`, `classAPI`, `groundToAirMultiplier` `0.9`, `climb_roll_delay`, projectile and item `classAPI` | No log. The fixture checks the record |
+| `V09bApi` | The class passed to `initAPI`. Listeners and timers take either the old argument list or the list that starts with an owner | No log |
+| `V09bActor` | Object returned for a 0.9b character, projectile, or item | No log |
+| `V09bClank.damage` | `8 + 5 * priority` for priority 0 through 7 | No log. The fixture checks the number |
+| `V09bLoad.prepareStage` | Installs `getProp` for camera and `musicLoop` | `[v09b] stage props id=<id>` |
+| `V09bStage.camera` | Maps `width_override`, `height_override`, and `bg` | No log. The fixture checks the camera object |
+| `ExpansionStageResources.nineBStageClip` | Builds `stage_` plus `getID()` | `[v09b] stage clip id=<id> linkage=<name>` |
+| `OneClickReceive` folder skip | A Sandbox folder in the same download leaves the 0.9b files out. A 0.9b-only download is kept | The install window counts the left-out files |
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `shell/src/mods/v09b/src/V09bMod.as` | Registers `v09b.characters`, `v09b.prepareStage`, `v09b.clankDamage` |
+| `shell/src/mods/v09b/src/V09bLoad.as` | Character list and stage `getProp` |
+| `shell/src/mods/v09b/src/V09bStats.as` | Stat record |
+| `shell/src/mods/v09b/src/V09bApi.as` | `initAPI` class |
+| `shell/src/mods/v09b/src/V09bActor.as` | Wrapper proxy |
+| `shell/src/mods/v09b/src/V09bClank.as` | Clank damage |
+| `shell/src/mods/v09b/src/V09bStage.as` | Camera record |
+| `shell/data/ssf2mm/v09b/mod.json` | Mod listing |
+| `patches/engine2` and each `patches/vanilla/<sha>` | `ResourceManager.as`, `Character.as`, `CharacterData.as`, `Projectile.as` |
+| `expansions/.../ExpansionStageResources.as` | `prepareStage` and `nineBStageClip` |
+| `src/Services/OneClickReceive.cs` | Keeps a 0.9b-only download |
+
+## Rebuild
+
+`tools/build-mod.ps1 v09b` and `tools/build-mod.ps1 expansions` from `SSF2 Shell Base`. The engine patches apply on the next `python tools/shellbase.py build`. The played `engine2.swf` stays the previous build until that command runs. `v09b/fixture/run-fixture.ps1` checks the stat, clank, and camera functions without the engine.
+
+## Check
+
+1. `run-fixture.ps1` ends with `OK`.
+2. `tools/build-mod.ps1 v09b` and `tools/build-mod.ps1 expansions` succeed.
+3. One-click tests: a `V.9B` folder alone is listed; a download that also has Sandbox still leaves the 0.9b file out.
+4. After an engine rebuild, a match with an imported 0.9b character logs `[v09b] characters`. A 0.9b stage logs `[v09b] stage props` and `[v09b] stage clip`.
+
+## Still open
+
+Health-box placement, grabs, and the final-smash cutscene still use the beta branches. A 0.9b `inFreeState` call that passes several booleans uses `inFreeState(0)` rather than a bit for each flag. Embedded stage music is not played. A folder whose id is a built-in stage id is still skipped by discovery. `V09bApi` forwards the calls the 0.9b stub makes during a match; a call it does not define throws when a file reaches it.
+
+## References
+
+1. [Built-in mods](built-in-mods.md): how a boot mod registers a patch and how to compile it.
+2. [Where things are](where-things-are.md): `patches/engine2`, `tools/build-mod.ps1`, and `tools/shellbase.py build`.
+3. [Character import](character-import.md): `ImportIntoShellAsync` copies a character SWF into an expansion folder.
+4. [Stage import](stage-import.md): stage SWF copy into an expansion folder.

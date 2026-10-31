@@ -229,11 +229,6 @@ namespace SSF2ModManager.Services
                         receipt.LeftOutOtherVersions++;
                     continue;
                 }
-                if (!hasSandbox && nine)
-                {
-                    receipt.LeftOutNineB++;
-                    continue;
-                }
                 kept.Add(file);
             }
 
@@ -247,11 +242,6 @@ namespace SSF2ModManager.Services
                 catch
                 {
                     receipt.LeftOutUnknown++;
-                    continue;
-                }
-                if (SwfPackage.IsTimelineDocument(SwfPackage.DocumentClass(raw)))
-                {
-                    receipt.LeftOutNineB++;
                     continue;
                 }
                 var item = ClassifyFile(file.Path, file.Rel);
@@ -283,7 +273,7 @@ namespace SSF2ModManager.Services
             if (receipt.Items.Any(i => !i.Selected && i.Note == "Replaces a built-in stage"))
                 lines.Add("This mod also includes a version that replaces a built-in stage. It starts unchecked so your stage list stays as it is.");
             if (receipt.LeftOutNineB > 0)
-                lines.Add($"{receipt.LeftOutNineB} file(s) made for SSF2 0.9b were skipped because SSF2 Shell can't load them.");
+                lines.Add($"{receipt.LeftOutNineB} file(s) made for SSF2 0.9b were left out because this download also has a Sandbox version.");
             if (receipt.LeftOutOtherVersions > 0)
                 lines.Add($"{receipt.LeftOutOtherVersions} file(s) for other SSF2 versions were skipped. The Sandbox version is listed instead.");
             if (receipt.Items.Any(i => i.Kind == OneClickKind.Alt))
@@ -304,7 +294,7 @@ namespace SSF2ModManager.Services
             var name = string.IsNullOrWhiteSpace(modName) ? "This mod" : modName;
             var lines = new List<string> { name + " can't be installed in SSF2 Shell. None of its files are supported.", "" };
             if (receipt.LeftOutNineB > 0)
-                lines.Add($"• {receipt.LeftOutNineB} file(s) are made for SSF2 0.9b, which SSF2 Shell can't load.");
+                lines.Add($"• {receipt.LeftOutNineB} file(s) are made for SSF2 0.9b and were left out because this download also has a Sandbox version.");
             if (receipt.LeftOutUnknown > 0)
                 lines.Add($"• {receipt.LeftOutUnknown} file(s) aren't a character, stage or song the manager recognizes.");
             if (receipt.LeftOutNineB == 0 && receipt.LeftOutUnknown == 0)

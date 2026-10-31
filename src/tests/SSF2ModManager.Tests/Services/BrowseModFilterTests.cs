@@ -56,7 +56,7 @@ namespace SSF2ModManager.Tests.Services
             plain.LeftOutNineB = 2;
             var intro = OneClickReceive.ReceiptIntro(plain);
             Assert.Contains("replaces a built-in stage", intro);
-            Assert.Contains("2 file(s) made for SSF2 0.9b were skipped", intro);
+            Assert.Contains("2 file(s) made for SSF2 0.9b were left out", intro);
             Assert.DoesNotContain("folder named Over", intro);
         }
 

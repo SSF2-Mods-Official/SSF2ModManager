@@ -170,13 +170,13 @@ namespace SSF2ModManager.Tests.Services
 
             AssertArchive(Path.Combine(root, "triple_baka.rar"), receipt =>
             {
-                receipt.LeftOutNineB.Should().Be(2);
-                receipt.Items.Should().BeEmpty();
+                receipt.LeftOutNineB.Should().Be(0);
+                receipt.Items.Should().NotBeEmpty();
             });
             AssertArchive(Path.Combine(root, "bowletta.rar"), receipt =>
             {
-                receipt.LeftOutNineB.Should().BeGreaterThan(0);
-                receipt.Items.Should().BeEmpty();
+                receipt.LeftOutNineB.Should().Be(0);
+                receipt.Items.Should().NotBeEmpty();
             });
             AssertArchive(Path.Combine(root, "alrest.rar"), receipt =>
             {
@@ -238,7 +238,7 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
-        public void Classify_LeavesOut_MainTimeline()
+        public void Classify_Lists_MainTimeline_Stage()
         {
             var dir = Temp();
             try
@@ -246,8 +246,26 @@ namespace SSF2ModManager.Tests.Services
                 Write(dir, "Olympus Coliseum/DAT50.ssf", Swf("chaosshrine_fla.MainTimeline", "stage_chaosshrine"));
                 Write(dir, "beta/stage.ssf", Swf("Main", "stage_battlefield"));
                 var receipt = OneClickReceive.ClassifyDirectory(dir);
-                receipt.LeftOutNineB.Should().Be(1);
-                receipt.Items.Should().ContainSingle(i => i.Kind == OneClickKind.Stage && i.Id == "battlefield");
+                receipt.LeftOutNineB.Should().Be(0);
+                receipt.Items.Should().Contain(i => i.Kind == OneClickKind.Stage && i.Id == "battlefield");
+                receipt.Items.Should().Contain(i => i.Kind == OneClickKind.Stage && i.Id == "chaosshrine");
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Fact]
+        public void Classify_Lists_A_NineB_Folder_When_It_Is_The_Only_Copy()
+        {
+            var dir = Temp();
+            try
+            {
+                Write(dir, Path.Combine("V.9B", "DAT25.ssf"), Swf("MainTimeline", "stage_finaldestination"));
+                var receipt = OneClickReceive.ClassifyDirectory(dir);
+                receipt.LeftOutNineB.Should().Be(0);
+                receipt.Items.Should().ContainSingle(i => i.Kind == OneClickKind.Stage && i.Id == "finaldestination");
             }
             finally
             {
