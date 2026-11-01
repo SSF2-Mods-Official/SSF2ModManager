@@ -1,6 +1,6 @@
 ---
 title: 0.9b engine and hazards
-summary: Where the 0.9b engine SWF lives, how stage hazards actually run, and how import should port them onto Beta.
+summary: Where the 0.9b engine SWF lives, how StageHazard classes run, and how import should bring them onto Beta.
 order: 32
 group: Build
 ---
@@ -12,106 +12,153 @@ group: Build
 | 0.9b engine and hazards |
 | --- |
 | Demo | `SSF2DemoV0_9b1982` — `SSF2.exe` plus `data/DAT*.ssf` |
-| Engine SWF | `SSF2.swf` (packed inside `SSF2.exe`, not a loose file next to the DATs) |
-| Stage packs | Each `DAT*.ssf` is a CWS SWF (characters, stages, menus) |
-| Beta API dump | `ssf2-idk-140x-original/Beta API` (offline McLeod wiki HTML) |
-| Runtime stand-in | [0.9b characters and stages](v09b-compat.md) `V09bStageScript` |
+| Engine SWF | `SSF2.swf` packed inside `SSF2.exe` (largest embedded CWS, ~2.2MB on build 1982) |
+| Hazard package | `com.mcleodgaming.ssf2.hazards` inside that SWF (**37** classes) |
+| Registration | `GameController` → `stageData.addHazard(new …)` by `StageSetting.CurrentID` |
+| Tick | `StageData` runs `HAZARDS[i].PREPERFORM` / `PERFORMALL` / `POSTPERFORM` each match tick |
+| Beta today | Shell `engine2` has **no** `ssf2.hazards` package |
+| Runtime stand-in | [0.9b characters and stages](v09b-compat.md) `V09bStageScript` only `play()`s named clips |
+| Beta API dump | `ssf2-idk-140x-original/Beta API` |
 | Related | [Builder import](builder-import.md), [Where things are](where-things-are.md) |
 
-The 0.9b match engine is `SSF2.swf`. Stage hazard *behavior* for stock 0.9b stages lives in the stage file's timeline clips. The engine only keeps those clips ticking and exposes whether hazards are on.
+0.9b stage hazards are **engine classes**, not stage-file scripts. The stage SWF supplies MovieClips (for example `StageBG.whispy`). `GameController` picks a `StageHazard` subclass from the stage id and `StageData` ticks it.
 
 ## Contents
 
 1. [Where the engine is](#where-the-engine-is)
 2. [How 0.9b hazards work](#how-09b-hazards-work)
-3. [How Beta hazards work](#how-beta-hazards-work)
-4. [What the Beta API dump adds](#what-the-beta-api-dump-adds)
-5. [Import port strategy](#import-port-strategy)
-6. [Check](#check)
-7. [References](#references)
+3. [Hazard class list](#hazard-class-list)
+4. [How Beta differs](#how-beta-differs)
+5. [What the Beta API dump adds](#what-the-beta-api-dump-adds)
+6. [Import port strategy](#import-port-strategy)
+7. [Check](#check)
+8. [References](#references)
 
 ## Where the engine is
 
-A 0.9b demo folder is `SSF2.exe` and `data/DAT*.ssf`. There is no loose `SSF2.swf` beside those packs. The engine SWF is embedded in `SSF2.exe` (largest embedded CWS, ~2.2MB on build 1982). Inflate that block to a plain FWS and you have `SSF2.swf`.
+A 0.9b demo folder is `SSF2.exe` and `data/DAT*.ssf`. There is no loose `SSF2.swf` next to the packs. Extract the largest embedded CWS from `SSF2.exe` and inflate it to FWS — that file is the engine.
 
-That file contains `com.mcleodgaming.ssf2.engine`, `StageData`, `m_hazardsOn`, `HazardsOn`, and `recursiveMovieClipPlay`. It does **not** contain `isHazardsOn` — that name is a Beta `SSF2API` wrapper around `StageData.HazardsOn`.
+It contains `com.mcleodgaming.ssf2.engine.StageData`, `com.mcleodgaming.ssf2.controllers.GameController`, `com.mcleodgaming.ssf2.util.Utils`, and the full `com.mcleodgaming.ssf2.hazards` package. Raw strings include `m_hazardsOn` and `HazardsOn`. There is no `isHazardsOn` string; that name is Beta `SSF2API` wrapping `StageData.HazardsOn`.
 
-The `DAT*.ssf` packs are content. Dream Land is a stage pack (`dreamland_fla`, `whispywoodshazard_4`). Character packs ship a small `com.mcleodgaming.ssf2api.core.SSF2API` stub for timeline scripts. Those stubs are not the match engine.
+`DAT*.ssf` packs are content (characters, stages, menus). They are not the hazard logic.
 
-Shell Beta's played engine is still `Build/data/engine/engine2.swf` from [Where things are](where-things-are.md). Do not hand-edit a decompiled 0.9b `SSF2.swf` into Shell Base.
+Shell Beta still plays `Build/data/engine/engine2.swf` from patches. Do not replace that with the 0.9b `SSF2.swf`.
 
 ## How 0.9b hazards work
 
 | Piece | What it does |
 | --- | --- |
-| `StageData.m_hazardsOn` | Set from the match's hazards flag when the stage loads |
-| `StageData.HazardsOn` | Getter the API layer reads |
-| `advanceAllStageFrames` / `recursiveMovieClipPlay` | Keep stage FG/BG (and nested clips) advancing while the match runs |
-| `stopAllStageFrames` | Stops those clips (match setup / pause paths) |
-| `m_apiInstance.initialize` / `update` | Calls a stage API object when the file provides one |
-| Stage timeline clip | The real hazard state machine (labels, `gotoAndPlay`) |
+| `StageData.m_hazardsOn` | Copied from `GAME.LevelData.hazards` at stage load |
+| `StageData.HazardsOn` | Getter; `addHazard` skips a hazard when hazards are off unless `hazard.Safe` |
+| `StageData.HAZARDS` | `Vector.<StageHazard>` filled by `addHazard` / `addHazards` |
+| Match tick | For each active hazard: `PREPERFORM`, `PERFORMALL`, `POSTPERFORM` |
+| `StageHazard.PERFORMALL` | When not paused: `excess()`, interval tick, then `runHazard()` |
+| `GameController` (match start) | `if (StageSetting.CurrentID == "dreamland") stageData.addHazard(new Whispy(1, stageData));` — same pattern for every stock stage that has a hazard |
+| Stage art | Clips the hazard drives (Whispy uses `STAGEDATA.StageBG.whispy` and spawns `WhispyWind`) |
+| Timeline extras | Some stage packs also have self-playing clips (`whispywoodshazard_4` frame scripts). Those are not the engine hazard; Whispy's real behavior is `Whispy.runHazard` |
 
-Example: Dream Land's `dreamland_fla.whispywoodshazard_4` is only frame scripts. Frame handlers jump between `loop_right`, `blow_right`, `loop_left`, and `blow_left`. There is no `SSF2Stage` subclass and no `isHazardsOn` call in that clip. If the engine keeps the clip playing, Whispy runs. If something leaves the clip on frame 1 stopped, Whispy does nothing.
+Decompiled Whispy (engine): blink / wait / turn / blow timers, `gotoAndPlay` on `StageBG.whispy`, `spawnEnemy(WhispyWind, …)`, wind SFX. Distant Planet, WarioWare, Nintendo 3DS, and the others follow the same `StageHazard` base with larger `runHazard` bodies.
 
-Other stages use the same pattern with different names (`hazardMC`, `hazardSignWario_9`, or prop names without the word hazard). [0.9b characters and stages](v09b-compat.md) already lists the name rules `V09bStageScript` uses.
+## Hazard class list
 
-## How Beta hazards work
+All under `com.mcleodgaming.ssf2.hazards` in 0.9b `SSF2.swf`:
 
-| Piece | What it does |
+| Class | Registered when `CurrentID` is |
 | --- | --- |
-| Document Class (`Main` / `MetaData`) | Id, GUID, camera, music, `getProp` |
-| Stage Class | Extends `SSF2Stage`; this is where Stage Hazards are supposed to live |
-| `SSF2API.isHazardsOn()` | `true` when `StageData.HazardsOn` is on |
-| `SSF2API.getStage()` | Current `SSF2Stage` instance |
-| `SSF2Stage.getMidground` / `getForeground` / `getBackground` | Layer roots for hazard clips |
-| `GameController` → `getProp("stage")` or `MetaData.BASE_CLASSES.SSF2Stage` | Builds `m_apiInstance`, then `initialize` / `update` each tick |
+| `StageHazard` | Base only |
+| `Whispy` | `dreamland` |
+| `BirdoHazard` | `mushroomkingdom2` |
+| `GalaxyTours` | `galaxytours` |
+| `CastleWilyHazard` | `castlewily` |
+| `YggdrasilHazard` | `towerofsalvation` |
+| `MrSaturnHazard` | `saturnvalley` |
+| `NamekWater` | `planetnamek` |
+| `ChaosShrineHazard` | `chaosshrine` |
+| `SMISnow` | `shadowmosesisland` |
+| `CrateriaRain` | `crateria` |
+| `ClockTownRain` + `ClockTownHazards` | `clocktown` |
+| `GangplankGalleonHazard` + `GangplankWater` | `gangplankgalleon` |
+| `BowsersCastleEmbers` + `ThwompHazard` + `BowsersCastleLavaHazard` | `bowserscastle` |
+| `RainbowRouteHazard` | `rainbowroute` |
+| `CentralHighwayHazard` | `centralhighway` |
+| `WarioWareHazard` | `warioware` |
+| `Nintendo3DSHazard` | `nintendo3ds` |
+| `EmeraldCaveHazard` | `emeraldcave` |
+| `Phase8Hazard` | `phase8` |
+| `BombFactoryHazard` | `bombfactory` |
+| `YoshisIslandHazard` | `yoshisisland` |
+| `YoshisStoryHazard` | `yoshisstory` |
+| `FoursideHazard` | `fourside` |
+| `SectorZHazard` | `sectorz` |
+| `CastleSiegeHazard` | `castlesiege` |
+| `DistantPlanetHazard` | `distantplanet` |
+| `GreenHillZoneHazard` | `greenhillzone` |
+| `MK3Hazard` | `mushroomkingdom3` |
+| `SmashvilleHazard` | `smashville` |
+| `PeachsCastleHazard` | `peachscastle` |
+| `LunarCoreHazard` | `lunarcore` |
+| `TwilightTownHazard` | `twilighttown` |
 
-A 0.9b stage file has no Document Class and no Stage Class. Shell fills that gap at runtime with `getProp` and `V09bStageScript` (see [0.9b characters and stages](v09b-compat.md)). That stand-in only `play()`s matching clips. It does not rebuild a per-stage state machine from frame labels.
+Imported expansion ids are often `dreamland2`, `distantplanet2`, etc. The 0.9b switch uses the **stock** id without the trailing number.
+
+## How Beta differs
+
+| 0.9b | Beta / Shell |
+| --- | --- |
+| Hazards are `com.mcleodgaming.ssf2.hazards.*` in `SSF2.swf` | No such package in `engine2` |
+| `GameController` hardcodes `addHazard` by stage id | Match uses `SSF2Stage` / `getProp("stage")` for custom stage scripts |
+| `SSF2API` stub has no `isHazardsOn` | `SSF2API.isHazardsOn()` → `StageData.HazardsOn` |
+| Timeline stage files have no Stage Class | Beta Stage Structure: Document Class + Stage Class for “Stage Hazards” (API docs for *custom* stages) |
+
+Official Beta wiki pages describe authoring a Stage Class for *new* content. Stock 0.9b hazards never lived there; they lived in the engine. Porting stock 0.9b behavior means bringing those engine classes (or equivalents) onto Shell, not only emitting an empty `SSF2Stage` wrapper.
+
+`V09bStageScript` only finds clips whose names look like hazards/props and calls `play()`. That cannot replace `Whispy.runHazard` (timers, wind enemy, directed `gotoAndPlay`).
 
 ## What the Beta API dump adds
 
-Offline pages under `ssf2-idk-140x-original/Beta API` (saved McLeod Dev Wiki):
+Offline HTML under `ssf2-idk-140x-original/Beta API`:
 
-| Page | Fact that matters |
+| Page | Use |
 | --- | --- |
-| Stage Structure | Components: background image, stage container layers, **Document Class** (metadata), **Stage Class** (advanced behavior, *i.e. Stage Hazards*) |
-| SSF2Stage Class | Extends `SSF2BaseAPIObject`. Interface for stage playback; used to create basic stage hazards and events. Layer getters and timers live here |
-| SSF2API Class | `isHazardsOn():Boolean`. Quality `stage_effects` is separate (`enabled` / `simple` / `disabled`) and is per-stage animation policy, not the hazards toggle |
-| V0.9b to Beta Content Upgrade Guide | Beta adds Stage and Platform APIs via external AS3. Character upgrade path: timeline → Document Class + extension class. Stages follow the same idea: hazards move into an `SSF2Stage` subclass, not into the engine |
-| V0.9a to v0.9b | Character/API initializer on the FLA — not a hazard recipe |
+| Stage Structure | Document Class vs Stage Class for *Beta-authored* stages |
+| SSF2Stage Class | Layer getters / timers for a custom Stage Class |
+| SSF2API Class | `isHazardsOn()` |
+| V0.9b to Beta guide | Character/API migration; does not list the engine hazard table |
 
-Nothing in that dump says to copy `StageData` hazard fields out of 0.9b into Beta. The documented port is content-side: give the stage a Stage Class.
+Use the dump for Beta stage *API* shape. Use decompiled 0.9b `SSF2.swf` for the actual stock hazard implementations.
 
 ## Import port strategy
 
-Do **not** port `StageData` hazard code from 0.9b `SSF2.swf` into Shell `engine2`. Beta already has `m_hazardsOn`, `HazardsOn`, frame advance, and `isHazardsOn`. The gap is the missing Stage Class on imported timeline stages.
+Goal: when an imported 0.9b/FMC stage loads in Shell, the same `StageHazard` subclass runs as in 0.9b.
 
-Preferred import path (Builder / stage import, after the SWF is copied):
+1. **Lift the hazard package into Shell** — Prefer a built-in mod or `patches/engine2` that adds `com.mcleodgaming.ssf2.hazards` (base + the classes you need). Source is the decompiled 0.9b `SSF2.swf` (`StageHazard`, `Whispy`, …). Compile against Shell's `StageData` / `Utils` / `FrameTimer` / `spawnEnemy` surface. Fix renames where Beta differs.
+2. **Register by stage id at match start** — Mirror `GameController`'s switch. Map expansion ids: strip a trailing series digit (`dreamland2` → `dreamland`) or keep an explicit import-time map in the stage folder (`info.json` → `v09bHazard: Whispy`). Call `stageData.addHazard(...)` when hazards are on (respect `Safe`).
+3. **Do this from a door, not a full GameController paste** — A Shell patch or `v09b` door on match start / stage ready that receives `LevelData.stage` and `StageData`. Avoid duplicating the entire nested if-else into unmaintainable form; a table `id → factory` is enough.
+4. **Import process role** — When Builder/stage import copies a 0.9b stage:
+   - Detect stock base id (filename / `getID` / known list).
+   - Write which hazard class(es) that id needs into the expansion sidecar.
+   - Ensure the hazard package is present in the Shell build (one-time engine/mod work, not per-file bytecode).
+   - Optional: verify the stage SWF still has the instance names the hazard expects (`StageBG.whispy`, leaves, etc.).
+5. **Keep `V09bStageScript` for timeline-only motion** — Leaves, egg robo, and clips with no engine class still need `play()`. Engine `StageHazard` and timeline `play()` solve different gaps.
+6. **Do not** replace Shell `engine2` with 0.9b `SSF2.swf`, and do not expect ABC rewrite of each stage SWF to recreate Whispy.
 
-1. **Inventory** — Scan the stage ABC for MovieClip classes and instance names that match the hazard/prop rules in [0.9b characters and stages](v09b-compat.md). Record frame labels and `addFrameScript` / `gotoAndPlay` targets (Whispy-style).
-2. **Emit a Stage Class** — Generate a small AS3 class that extends `SSF2Stage` (or a Shell-safe stand-in compiled into the stage SWF):
-   - `initialize`: resolve clips through `getMidground` / `getForeground` / `getBackground` (same layers the Beta API documents).
-   - `update`: return when `!SSF2API.isHazardsOn()`; otherwise keep each hazard clip on its timeline (play, or drive the same label jumps the frame scripts already encode).
-   - `dispose`: drop references.
-3. **Wire `getProp("stage")`** — Either inject Document/`getProp` metadata into the imported SWF so Beta constructs that class, or keep handing the class through the existing `v09b.prepareStage` path. Import-time injection is the long-term FMC/Sandbox shape; `V09bStageScript` stays the runtime fallback until injection is solid.
-4. **Leave engine alone** — No `StageData.as.patch` that reimplements 0.9b hazard logic. Engine patches stay limited to Beta bugs (for example the existing `m_hazardsOn` init patch).
-5. **Do not rely on name `play()` alone for complex stages** — Timeline-only `play()` is enough for a clip whose frame scripts are self-contained (Whispy). Stages that stash hazard state in root timeline variables or that call into a 0.9b API need the generated Stage Class (or a recorded script rewrite), not a second engine port.
-
-Out of scope for this page: character 0.9b API (`V09bActor`), song HUD, bitmap smoothing.
+Phased rollout: `StageHazard` + `Whispy` + Distant Planet first (user-visible failures), then the rest of the registration table.
 
 ## Check
 
 | Check | What proves it |
 | --- | --- |
-| Engine file | Inflated embedded SWF from `SSF2DemoV0_9b1982\SSF2.exe` contains `StageData` and `m_hazardsOn` as raw strings; `isHazardsOn` is absent |
-| Stage-side hazard | Decompile `whispywoodshazard_4` from Dream Land's DAT/SWF — only `gotoAndPlay` label hops |
-| Beta contract | Stage Structure + SSF2Stage pages name Stage Class as the hazard home; SSF2API lists `isHazardsOn` |
-| Shell today | Match log `[v09b] hazard on=1 clips=<n>` and `[v09b] hazard play name=...` from `V09bStageScript` |
+| Engine file | Inflated embedded SWF contains `com.mcleodgaming.ssf2.hazards.Whispy` and `StageData.addHazard` |
+| Registration | Decompiled `GameController`: `CurrentID == "dreamland"` → `new Whispy(1, stageData)` |
+| Tick | `StageData` match loop calls `HAZARDS[_].PERFORMALL` |
+| Beta gap | Grep of Shell `engine2` source: no `ssf2.hazards` / `StageHazard` |
+| Shell today | `[v09b] hazard play name=...` only proves timeline `play()`, not `Whispy.runHazard` |
 
 ## References
 
-1. [0.9b characters and stages](v09b-compat.md) — runtime `V09bStageScript` and hazard name rules.
-2. [Builder import](builder-import.md) — where 0.9b / FMC 9B stage files enter Shell.
-3. [Stage import](stage-import.md) — expansion folder write path.
-4. [Where things are](where-things-are.md) — Shell `engine2` patches vs content packs.
-5. Offline Beta API HTML in `ssf2-idk-140x-original/Beta API` — Stage Structure, SSF2Stage, SSF2API, V0.9b to Beta guide (source for the Beta contract rows above).
+1. [0.9b characters and stages](v09b-compat.md) — `V09bStageScript` timeline stand-in.
+2. [Builder import](builder-import.md) — 0.9b / FMC stage import entry.
+3. [Stage import](stage-import.md) — expansion write path.
+4. [Where things are](where-things-are.md) — `patches/engine2` vs content.
+5. Offline Beta API HTML in `ssf2-idk-140x-original/Beta API` — Stage Structure / SSF2Stage / `isHazardsOn`.
+6. Decompile cache (this PC): `%TEMP%\9b-engine-from-exe.swf`, `%TEMP%\9b-engine-as\` (`StageHazard.as`, `Whispy.as`, `GameController.as`, `StageData.as`).
