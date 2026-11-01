@@ -597,12 +597,17 @@ namespace SSF2ModManager.Services
                     produced,
                     useOld ? assetSource : null);
                 var fighter = Path.Combine(folder, newId + ".swf");
+                var smoothed = SwfBitmapSmoothing.DisableInFile(fighter);
+                if (smoothed > 0)
+                    progress?.Report("Turned off bitmap smoothing on " + smoothed + " fill(s).");
                 var result = new ShellCharacterCloneResult
                 {
                     ExpansionFolder = folder,
                     FighterSwfPath = fighter
                 };
                 result.Notes.Add($"Expansion folder: {folder}");
+                if (smoothed > 0)
+                    result.Notes.Add("Turned off bitmap smoothing on " + smoothed + " fill(s).");
                 if (!assigned.Equals(sourceLinkage, StringComparison.OrdinalIgnoreCase))
                     result.Notes.Add($"Linkage {sourceLinkage} was taken. Imported as {assigned}. Display name stays \"{shown}\".");
                 if (useOld)

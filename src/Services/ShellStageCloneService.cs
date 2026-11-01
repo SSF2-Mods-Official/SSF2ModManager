@@ -345,7 +345,8 @@ namespace SSF2ModManager.Services
             IProgress<string>? progress = null,
             CancellationToken cancellationToken = default,
             bool skipFla = false,
-            bool keepSourcePreview = false)
+            bool keepSourcePreview = false,
+            string? displayName = null)
         {
             if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
                 throw new DirectoryNotFoundException("SSF2 Shell build folder was not found.");
@@ -359,6 +360,8 @@ namespace SSF2ModManager.Services
             var (sourceLinkage, shown) = ReadStageImportIdentity(swfBytes);
             if (!CharacterCloneService.IsPlainLinkage(sourceLinkage) || string.IsNullOrWhiteSpace(shown))
                 throw new InvalidDataException("Could not read a stage id from that file.");
+            if (!string.IsNullOrWhiteSpace(displayName))
+                shown = displayName.Trim();
 
             progress?.Report("Loading stages…");
             var mappings = await _mappings.LoadDocumentAsync(installRoot, exportIfMissing: false, cancellationToken: cancellationToken);
@@ -401,6 +404,9 @@ namespace SSF2ModManager.Services
 
                 var swfDest = Path.Combine(dest, newId + ".swf");
                 File.Copy(produced, swfDest, overwrite: true);
+                var smoothed = SwfBitmapSmoothing.DisableInFile(swfDest);
+                if (smoothed > 0)
+                    progress?.Report("Turned off bitmap smoothing on " + smoothed + " fill(s).");
 
                 string? previewSource = null;
                 if (keepSourcePreview && !string.IsNullOrWhiteSpace(assetSource))
