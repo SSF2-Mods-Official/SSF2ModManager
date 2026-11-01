@@ -2777,10 +2777,67 @@ namespace SSF2ModManager.Views
                     }
                     else
                     {
+                        string? preview = null;
+                        var previewPath = Path.Combine(Path.GetTempPath(), "ssf2mm-stagepreview-" + file.Id + ".png");
+                        if (BuilderImportService.WriteStagePortrait(file, previewPath))
+                            preview = previewPath;
                         var folder = await _stages.ImportIntoShellAsync(
-                            _shell, file.Path, null, LogProgress(), default, skipFla: true);
+                            _shell, file.Path, preview, LogProgress(), default, skipFla: true,
+                            displayName: file.DisplayName);
+                        if (!string.IsNullOrWhiteSpace(file.DisplayName)
+                            && !file.DisplayName.Equals(file.Id, StringComparison.OrdinalIgnoreCase))
+                            Log("Stage name " + file.DisplayName + (preview == null ? "." : ", with portrait."));
+                        var stageId = Path.GetFileName(folder);
+                        if (StageSongStore.Write(_shell, stageId, file.DisplayName, file.Path))
+                            Log("Stage song " + file.DisplayName + ".");
                         folders.Add(folder);
                     }
+                }
+                if (!characters && folders.Count > 0)
+                {
+                    try
+                    {
+                        var mappings = await _mappings.LoadDocumentAsync(_shell, exportIfMissing: false);
+                        var named = 0;
+                        for (var i = 0; i < folders.Count; i++)
+                        {
+                            var id = Path.GetFileName(folders[i]);
+                            var name = selected[i].DisplayName;
+                            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name)
+                                || name.Equals(id, StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            OneClickReceive.NameStage(mappings, id, name, selected[i].Path);
+                            named++;
+                        }
+                        if (named > 0)
+                            await _mappings.CommitAsync(_shell, mappings, progress: LogProgress());
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("Stage names stayed in info.json. " + ex.Message);
+                    }
+                }
+                if (!characters
+                    && (kind == BuilderKind.NineB || kind == BuilderKind.FmcNineB)
+                    && folders.Count > 0)
+                {
+                    var hazards = await V09bHazardExtractService.EnsureHazardsPackAsync(
+                        _shell,
+                        match.Root,
+                        LogProgress(),
+                        default,
+                        importRoot =>
+                        {
+                            using var engineBrowse = new System.Windows.Forms.FolderBrowserDialog
+                            {
+                                Description = "Select a 0.9b install folder that contains SSF2.swf (for stage hazards)",
+                                ShowNewFolderButton = false
+                            };
+                            return engineBrowse.ShowDialog() == System.Windows.Forms.DialogResult.OK
+                                ? engineBrowse.SelectedPath
+                                : null;
+                        });
+                    Log(hazards.Message);
                 }
                 return string.Join(Environment.NewLine, folders);
             });

@@ -1,6 +1,6 @@
 ---
 title: 0.9b engine and hazards
-summary: Where the 0.9b engine SWF lives, how StageHazard classes run, and how import should bring them onto Beta.
+summary: Where the 0.9b engine SWF lives, how StageHazard classes run, and how import must bring them onto Beta without committing decompiled AS.
 order: 32
 group: Build
 ---
@@ -18,7 +18,7 @@ group: Build
 | Tick | `StageData` runs `HAZARDS[i].PREPERFORM` / `PERFORMALL` / `POSTPERFORM` each match tick |
 | Beta today | Shell `engine2` has **no** `ssf2.hazards` package |
 | Runtime stand-in | [0.9b characters and stages](v09b-compat.md) `V09bStageScript` only `play()`s named clips |
-| Beta API dump | `ssf2-idk-140x-original/Beta API` |
+| Repo rule | **Do not commit decompiled 0.9b `.as`**. Hazards must arrive via import / patch tooling that never lands McLeod sources in git |
 | Related | [Builder import](builder-import.md), [Where things are](where-things-are.md) |
 
 0.9b stage hazards are **engine classes**, not stage-file scripts. The stage SWF supplies MovieClips (for example `StageBG.whispy`). `GameController` picks a `StageHazard` subclass from the stage id and `StageData` ticks it.
@@ -32,7 +32,8 @@ group: Build
 5. [What the Beta API dump adds](#what-the-beta-api-dump-adds)
 6. [Import port strategy](#import-port-strategy)
 7. [Check](#check)
-8. [References](#references)
+8. [Fixed](#fixed)
+9. [References](#references)
 
 ## Where the engine is
 
@@ -56,12 +57,13 @@ Shell Beta still plays `Build/data/engine/engine2.swf` from patches. Do not repl
 | `GameController` (match start) | `if (StageSetting.CurrentID == "dreamland") stageData.addHazard(new Whispy(1, stageData));` — same pattern for every stock stage that has a hazard |
 | Stage art | Clips the hazard drives (Whispy uses `STAGEDATA.StageBG.whispy` and spawns `WhispyWind`) |
 | Timeline extras | Some stage packs also have self-playing clips (`whispywoodshazard_4` frame scripts). Those are not the engine hazard; Whispy's real behavior is `Whispy.runHazard` |
+| Named platforms | Stock ids like `GooniePlatform` / `SkySanctuaryFallPlatform` resolve through `Main.getClassByName` → `registerClassAlias`. Beta only registers its own platform classes unless import/patch adds them |
 
-Decompiled Whispy (engine): blink / wait / turn / blow timers, `gotoAndPlay` on `StageBG.whispy`, `spawnEnemy(WhispyWind, …)`, wind SFX. Distant Planet, WarioWare, Nintendo 3DS, and the others follow the same `StageHazard` base with larger `runHazard` bodies.
+Decompiled Whispy (local cache only): blink / wait / turn / blow timers, `gotoAndPlay` on `StageBG.whispy`, `spawnEnemy(WhispyWind, …)`, wind SFX. Distant Planet, WarioWare, Nintendo 3DS, and the others follow the same `StageHazard` base with larger `runHazard` bodies.
 
 ## Hazard class list
 
-All under `com.mcleodgaming.ssf2.hazards` in 0.9b `SSF2.swf`:
+All under `com.mcleodgaming.ssf2.hazards` in 0.9b `SSF2.swf` (study locally — do not copy into the repo):
 
 | Class | Registered when `CurrentID` is |
 | --- | --- |
@@ -110,7 +112,7 @@ Imported expansion ids are often `dreamland2`, `distantplanet2`, etc. The 0.9b s
 | `SSF2API` stub has no `isHazardsOn` | `SSF2API.isHazardsOn()` → `StageData.HazardsOn` |
 | Timeline stage files have no Stage Class | Beta Stage Structure: Document Class + Stage Class for “Stage Hazards” (API docs for *custom* stages) |
 
-Official Beta wiki pages describe authoring a Stage Class for *new* content. Stock 0.9b hazards never lived there; they lived in the engine. Porting stock 0.9b behavior means bringing those engine classes (or equivalents) onto Shell, not only emitting an empty `SSF2Stage` wrapper.
+Official Beta wiki pages describe authoring a Stage Class for *new* content. Stock 0.9b hazards never lived there; they lived in the engine. Porting stock 0.9b behavior means bringing those engine classes (or equivalents) onto Shell **through import/patch**, not checking decompiled sources into git.
 
 `V09bStageScript` only finds clips whose names look like hazards/props and calls `play()`. That cannot replace `Whispy.runHazard` (timers, wind enemy, directed `gotoAndPlay`).
 
@@ -125,35 +127,65 @@ Offline HTML under `ssf2-idk-140x-original/Beta API`:
 | SSF2API Class | `isHazardsOn()` |
 | V0.9b to Beta guide | Character/API migration; does not list the engine hazard table |
 
-Use the dump for Beta stage *API* shape. Use decompiled 0.9b `SSF2.swf` for the actual stock hazard implementations.
+Use the dump for Beta stage *API* shape. Use a local decompile of 0.9b `SSF2.swf` for studying stock hazard implementations (never commit that tree).
 
 ## Import port strategy
 
-Goal: when an imported 0.9b/FMC stage loads in Shell, the same `StageHazard` subclass runs as in 0.9b.
+Goal: when an imported 0.9b/FMC stage loads in Shell, the same hazard behavior runs as in 0.9b — **without** `com.mcleodgaming.ssf2.hazards.*.as` living in the Shell or Mod Manager repos.
 
-### Shipped (v09b mod)
+### Allowed
 
-1. **Hazard package in `v09b`** — Decompiled 0.9b `com.mcleodgaming.ssf2.hazards.*` lives under `shell/src/mods/v09b/src/com/mcleodgaming/ssf2/hazards/`. Timers use `V09bFrameTimer`; `Utils` calls go through `V09bUtil`; enemy/platform `new` calls go through `V09bHazardSpawn` (soft-fail when Beta has no class).
-2. **`V09bHazards.install`** — On `V09bStageScript.initialize`, when hazards are on, maps `LevelData.stage` to a stock base id (`dreamland2` → `dreamland`) and constructs the same classes `GameController` used. `update` calls `V09bHazards.tick` (`PREPERFORM` / `PERFORMALL` / `POSTPERFORM`).
-3. **Retroactive** — Existing expansion folders do not need a re-import. Id mapping is runtime. `info.json` may also store `v09bHazardBase` (stamped on the 32 mapped stage folders).
-4. **Timeline `play()`** — Still runs for named clips. Complements engine drivers (leaves, egg robo).
+1. **Builder / import tooling** — At import time, read the 0.9b engine (or a private cache outside git), emit Beta-safe bytecode or patches, write only generated artifacts the license model allows (or keep them machine-local).
+2. **`patches/engine2` patches** — Hand-authored Shell diffs against vanilla Beta, not pasted 0.9b class dumps.
+3. **Empty Stage Class** — `V09bStageScript` remains the fallback when the hazards pack is missing.
 
-Enemy classes (WhispyWind, Onion, …) are still missing from Beta. Spawns log `[v09b] hazard spawn skip class=` and the MovieClip side of the hazard still runs.
+### How import extract works
+
+| Function | What it does | Log line |
+| --- | --- | --- |
+| `V09bHazardMap` | Stock base id → hazard class + interval (+ optional runCount); lists `GooniePlatform` / `SkySanctuaryFallPlatform` / `PuzzlePlankFallPlatform` | — |
+| `V09bHazardMap.BaseStageId` | Strips trailing digits (`yoshisisland2` → `yoshisisland`) | Stored as `v09bBaseId` in stage `info.json` |
+| `V09bHazardExtractService.EnsureHazardsPackAsync` | Finds `SSF2.swf`, FFDec-exports hazard/platform scripts into AppData cache, stubs enemy helpers (Beta `InteractiveSprite` conflicts), compiles `expansions/mods/v09b_hazards/mod.swf` | Import log: `hazards pack ready` / `hazards skipped: no 0.9b engine` |
+| `V09bHazardsMod.onBoot` | `registerClassAlias` for named platforms; `host.patch("v09b.stageScript", …)` | `[v09b] hazards pack boot`, `[v09b] platform register name=` |
+| `V09bStage.script` | Uses patched `V09bHazardStageScript` when the pack is loaded | — |
+| `V09bHazardStageScript` | Builds hazard instances with Beta `StageData` (via SSF2Stage `owner`) and calls `PERFORMALL` each update when hazards are on | `[v09b] hazard drive id=<base> n=<n>` |
+
+Beta has no `addHazard`. Drivers tick from the Stage Class. FMC 9b folders without `SSF2.swf` prompt once for a 0.9b install; the path is remembered under AppData.
+
+### Not allowed
+
+- Committing decompiled `StageHazard` / platform subclasses (or any other McLeod 0.9b `.as`) under `shell/`, `patches/`, or Mod Manager.
+- Shipping those classes inside tracked `mod.swf` / `engine2.swf` that came from a dump commit.
 
 ### Not done
 
-- Port stage-enemy / platform classes into Shell so spawns deal damage.
-- Optional Builder write of `v09bHazardBase` on every future import (runtime map already covers it).
+- Stage-enemy ports so spawns deal damage.
 
 ## Check
 
 | Check | What proves it |
 | --- | --- |
-| Engine file | Inflated embedded SWF contains `com.mcleodgaming.ssf2.hazards.Whispy` and `StageData.addHazard` |
+| Engine file | Inflated embedded 0.9b SWF contains `com.mcleodgaming.ssf2.hazards.Whispy` and `StageData.addHazard` |
 | Registration | Decompiled `GameController`: `CurrentID == "dreamland"` → `new Whispy(1, stageData)` |
 | Tick | `StageData` match loop calls `HAZARDS[_].PERFORMALL` |
 | Beta gap | Grep of Shell `engine2` source: no `ssf2.hazards` / `StageHazard` |
-| Shell now | Match on `dreamland2` logs `[v09b] hazard engine id=dreamland2 base=dreamland n=1`. Whispy animates `StageBG.whispy`. Spawn skips log `hazard spawn skip class=WhispyWind` until enemies are ported |
+| Repo clean | No `shell/**/ssf2/hazards/*.as` and no `GooniePlatform.as` / `SkySanctuaryFallPlatform.as` under `patches/` |
+| Hazards pack | After 9b/FMC stage import: `Build/expansions/mods/v09b_hazards/mod.swf` exists; match log `[v09b] hazard drive id=… n=` |
+| Platforms | Boot log `[v09b] platform register name=GooniePlatform` (and Fall) when classes compiled |
+
+## Fixed
+
+### Decompiled StageHazard commit removed
+
+Symptom: unpushed Shell Base commit dumped 0.9b `hazards/*.as` into `v09b`.  
+Action: dropped that commit (`git reset` to the prior jukebox commit), deleted platform dump files, rebuilt `engine2` / `v09b` without those classes.  
+Rule: hazards come back only through import/patch, not source paste.
+
+### Import extracts hazards into expansions mod
+
+Symptom: 9b/FMC stage import copied art only; Sanctuary/Yoshi hazards did nothing.  
+Function: `V09bHazardExtractService.EnsureHazardsPackAsync` + `V09bHazardStageScript`.  
+Log: `[v09b] hazards pack boot`, `[v09b] platform register name=GooniePlatform`, match `[v09b] hazard drive id=… n=`.
 
 ## References
 
@@ -162,4 +194,4 @@ Enemy classes (WhispyWind, Onion, …) are still missing from Beta. Spawns log `
 3. [Stage import](stage-import.md) — expansion write path.
 4. [Where things are](where-things-are.md) — `patches/engine2` vs content.
 5. Offline Beta API HTML in `ssf2-idk-140x-original/Beta API` — Stage Structure / SSF2Stage / `isHazardsOn`.
-6. Decompile cache (this PC): `%TEMP%\9b-engine-from-exe.swf`, `%TEMP%\9b-engine-as\` (`StageHazard.as`, `Whispy.as`, `GameController.as`, `StageData.as`).
+6. Decompile cache (this PC only, gitignored): `%TEMP%\9b-engine-from-exe.swf`, `%TEMP%\9b-engine-as\`.
