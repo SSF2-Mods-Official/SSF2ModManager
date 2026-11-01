@@ -14,7 +14,7 @@ namespace SSF2ModManager.Services
 {
     /// <summary>
     /// At 0.9b / FMC 9b stage import: extract hazard + platform AS from the user's
-    /// 0.9b engine SWF into AppData, compile <c>expansions/mods/v09b_hazards</c>.
+    /// 0.9b engine SWF into AppData, compile essential <c>data/ssf2mm/v09b_hazards</c>.
     /// </summary>
     public static class V09bHazardExtractService
     {
@@ -33,6 +33,10 @@ namespace SSF2ModManager.Services
 
         public static string RememberedEnginePathFile =>
             Path.Combine(AppPaths.AppDataDir, "v09b-engine-swf.txt");
+
+        /// <summary>Essential pack folder under the Shell Build (<c>data/ssf2mm/v09b_hazards</c>).</summary>
+        public static string PackDirectory(string shell) =>
+            Path.Combine(ShellWorkspaceService.Ssf2mmDirectory(shell), PackId);
 
         public static string? FindEngineSwf(string? importRoot)
         {
@@ -90,12 +94,13 @@ namespace SSF2ModManager.Services
 
             RememberEngineSwf(engine);
             var sha = Sha256File(engine);
-            var packDir = Path.Combine(ShellWorkspaceService.ModsDirectory(shell), PackId);
+            var packDir = PackDirectory(shell);
             var stampPath = Path.Combine(packDir, "engine-sha.txt");
             var modSwf = Path.Combine(packDir, "mod.swf");
             if (File.Exists(modSwf) && File.Exists(stampPath)
                 && string.Equals(File.ReadAllText(stampPath).Trim(), sha, StringComparison.OrdinalIgnoreCase))
             {
+                MirrorEssentialPack(shell, packDir);
                 return new EnsureResult
                 {
                     Ok = true,
@@ -160,6 +165,8 @@ namespace SSF2ModManager.Services
 
             File.WriteAllText(stampPath, sha);
             WriteInfoJson(packDir);
+            MirrorEssentialPack(shell, packDir);
+            RemoveLegacyExpansionsPack(shell);
             return new EnsureResult
             {
                 Ok = true,
@@ -167,6 +174,61 @@ namespace SSF2ModManager.Services
                 PackFolder = packDir,
                 EngineSha = sha,
             };
+        }
+
+        /// <summary>
+        /// Keep a copy under <c>shell/data/ssf2mm</c> so the next shellbase overlay
+        /// still ships the essential pack (generated; not committed).
+        /// </summary>
+        private static void MirrorEssentialPack(string shell, string packDir)
+        {
+            var dest = ShellDataPackDirectory(shell);
+            if (dest == null || string.Equals(dest, packDir, StringComparison.OrdinalIgnoreCase))
+                return;
+            try
+            {
+                Directory.CreateDirectory(dest);
+                foreach (var name in new[] { "mod.swf", "mod.json", "info.json", "engine-sha.txt" })
+                {
+                    var from = Path.Combine(packDir, name);
+                    if (File.Exists(from))
+                        File.Copy(from, Path.Combine(dest, name), overwrite: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[v09b_hazards] mirror shell data: " + ex.Message);
+            }
+        }
+
+        private static string? ShellDataPackDirectory(string shell)
+        {
+            var root = ShellWorkspaceService.FindDevWorkspace();
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                var parent = Path.GetDirectoryName(shell.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (parent != null && Directory.Exists(Path.Combine(parent, "shell", "data", "ssf2mm")))
+                    root = parent;
+            }
+            if (string.IsNullOrWhiteSpace(root))
+                return null;
+            return Path.Combine(root, "shell", "data", "ssf2mm", PackId);
+        }
+
+        private static void RemoveLegacyExpansionsPack(string shell)
+        {
+            var legacy = Path.Combine(ShellWorkspaceService.ModsDirectory(shell), PackId);
+            if (!Directory.Exists(legacy))
+                return;
+            try
+            {
+                Directory.Delete(legacy, recursive: true);
+                DebugLogger.Log("[v09b_hazards] removed legacy expansions/mods/" + PackId);
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[v09b_hazards] legacy remove: " + ex.Message);
+            }
         }
 
         private static IEnumerable<string> EnumerateEngineCandidates(string? importRoot)
@@ -459,7 +521,7 @@ namespace SSF2ModManager.Services
             var libs = new List<string>();
             var scripts = new List<string>();
             var externs = FolderCompileService.FindExterns(shell)
-                ?? FolderCompileService.FindExterns(Path.Combine(shell, "expansions", "mods", PackId));
+                ?? FolderCompileService.FindExterns(PackDirectory(shell));
             var resources = Path.Combine(
                 ShellWorkspaceService.FindDevWorkspace()
                 ?? Path.GetDirectoryName(shell.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))

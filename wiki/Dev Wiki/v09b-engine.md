@@ -145,7 +145,7 @@ Goal: when an imported 0.9b/FMC stage loads in Shell, the same hazard behavior r
 | --- | --- | --- |
 | `V09bHazardMap` | Stock base id → hazard class + interval (+ optional runCount); lists `GooniePlatform` / `SkySanctuaryFallPlatform` / `PuzzlePlankFallPlatform` | — |
 | `V09bHazardMap.BaseStageId` | Strips trailing digits (`yoshisisland2` → `yoshisisland`) | Stored as `v09bBaseId` in stage `info.json` |
-| `V09bHazardExtractService.EnsureHazardsPackAsync` | Finds `SSF2.swf`, FFDec-exports hazard/platform scripts into AppData cache, stubs enemy helpers (Beta `InteractiveSprite` conflicts), compiles `expansions/mods/v09b_hazards/mod.swf` | Import log: `hazards pack ready` / `hazards skipped: no 0.9b engine` |
+| `V09bHazardExtractService.EnsureHazardsPackAsync` | Finds `SSF2.swf`, FFDec-exports hazard/platform scripts into AppData cache, stubs enemy helpers (Beta `InteractiveSprite` conflicts), compiles essential `data/ssf2mm/v09b_hazards/mod.swf` (mirrored under `shell/data/ssf2mm` for overlay) | Import log: `hazards pack ready` / `hazards skipped: no 0.9b engine` |
 | `V09bHazardsMod.onBoot` | `registerClassAlias` for named platforms; `host.patch("v09b.stageScript", …)` | `[v09b] hazards pack boot`, `[v09b] platform register name=` |
 | `V09bStage.script` | Uses patched `V09bHazardStageScript` when the pack is loaded | — |
 | `V09bHazardStageScript` | Builds hazard instances with Beta `StageData` (via SSF2Stage `owner`) and calls `PERFORMALL` each update when hazards are on | `[v09b] hazard drive id=<base> n=<n>` |
@@ -170,7 +170,7 @@ Beta has no `addHazard`. Drivers tick from the Stage Class. FMC 9b folders witho
 | Tick | `StageData` match loop calls `HAZARDS[_].PERFORMALL` |
 | Beta gap | Grep of Shell `engine2` source: no `ssf2.hazards` / `StageHazard` |
 | Repo clean | No `shell/**/ssf2/hazards/*.as` and no `GooniePlatform.as` / `SkySanctuaryFallPlatform.as` under `patches/` |
-| Hazards pack | After 9b/FMC stage import: `Build/expansions/mods/v09b_hazards/mod.swf` exists; match log `[v09b] hazard drive id=… n=` |
+| Hazards pack | After 9b/FMC stage import: `Build/data/ssf2mm/v09b_hazards/mod.swf` exists (essential); match log `[v09b] hazard drive id=… n=` |
 | Platforms | Boot log `[v09b] platform register name=GooniePlatform` (and Fall) when classes compiled |
 
 ## Fixed

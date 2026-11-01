@@ -31,7 +31,7 @@ namespace SSF2ModManager.Tests.Services
                 return;
 
             V09bHazardExtractService.RememberEngineSwf(engine);
-            var pack = Path.Combine(shell, "expansions", "mods", V09bHazardExtractService.PackId);
+            var pack = V09bHazardExtractService.PackDirectory(shell);
             try { File.Delete(Path.Combine(pack, "engine-sha.txt")); } catch { /* force rebuild */ }
             try { File.Delete(Path.Combine(pack, "mod.swf")); } catch { /* force rebuild */ }
             var progress = new Progress<string>(line => System.Diagnostics.Debug.WriteLine(line));
