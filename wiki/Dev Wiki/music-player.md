@@ -22,10 +22,11 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 ## Contents
 
 1. [How it works](#how-it-works)
-2. [Files](#files)
-3. [Rebuild](#rebuild)
-4. [Check](#check)
-5. [References](#references)
+2. [Fixed](#fixed)
+3. [Files](#files)
+4. [Rebuild](#rebuild)
+5. [Check](#check)
+6. [References](#references)
 
 ## How it works
 
@@ -33,7 +34,7 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `MusicPlayerMod.onPatchedPlayMusic` | A menu sound keeps the menu track already playing. `MenuReplay.keepId` returns that track. Menu Music with songs stays on that song, and an empty list stays on the stock track that was chosen. The song loops. It does not pick another one when it ends. An empty song name asks [0.9b characters and stages](v09b-compat.md) `v09b.stageMusic` for the class embedded on a 0.9b stage. An upload or folder track plays locally. Anything else goes to `SoundQueue.playMusicStock` | `[music_player] menu playlist id=`, `[music_player] menu playlist default`, `[music_player] playMusic local step failed`, `[music_player] stock play failed`, `[v09b] stage music id=` |
+| `MusicPlayerMod.onPatchedPlayMusic` | A menu sound keeps the menu track already playing. `MenuReplay.keepId` returns that track. Menu Music with songs stays on that song, and an empty list stays on the stock track that was chosen. The song loops. It does not pick another one when it ends. An empty song name asks [0.9b characters and stages](v09b-compat.md) `v09b.stageMusic`. `announceSongHud` uses the id after `v09b_stage_music:` when that prefix is present, and otherwise `LevelData.stage`. `bgm_v09b_<id>.mp3` plays when that file is in Uploaded Songs. With no file, `playV09bSong` returns false and `SoundQueue.playMusicStock` plays the name the stage returned | `[music_player] v09b play name=`, `[music_player] song hud title=`, `[music_player] menu playlist id=`, `[music_player] menu playlist default`, `[music_player] playMusic local step failed`, `[music_player] stock play failed`, `[v09b] stage music id=` |
 | `MusicPlaylistStore.removeSongFromPlaylist` | Removes a Menu Music song even when it is the only one. An empty list writes `enabled` false and clears `id` in `expansions/user/menu-music.json` | `[music_player] menu playlist default` |
 | `MusicPlayerMod.applyBgmVolume` | Writes `SaveData.BGVolumeLevel` and the live music channel. The jukebox slider calls this | `[music_player] volume=` |
 | `MusicModLocalPlayback.playLocalTrack` | Opens the file, transcodes non-Flash MP3 first, and loads it into a `Sound` | `[music_player] local load failed (<id>): <err>`, `[music_player] local play failed: <err>` |
@@ -46,7 +47,7 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 | `MusicPlayerMod.onBootEnd` | Stops playback, detaches buttons, disarms the pause-Taunt and Taunt+Grab frames, and removes every hook | — |
 | `MusicModInput.onKeyEvent` | F3 opens My Jukebox. Ctrl+Shift+M calls `toggleBgmMute` | `[music_player] mute`, `[music_player] unmute vol=` |
 | `MusicModTransport.managerPlay` | Manager sync plays `trackId` through `playTrack`. A `positionMs` above 0 is applied with `seekRatio` after the track loads. When the jukebox view is closed, the song HUD shows | `[music_player] managerPlay id= pos=` |
-| `MusicModTransport.syncFromSoundQueue` | When SoundQueue's song id changes, the local channel stops and that id becomes the current track, so a menu change is the song the mini player follows | `[music_player] sync adopt id=` |
+| `MusicModTransport.syncFromSoundQueue` | When SoundQueue's song id changes, the local channel stops and that id becomes the current track, so a menu change is the song the mini player follows. While the mini player is muted for that sync, a track change does not send `previewMusic`. Next, previous, and the song list still send it | `[music_player] sync adopt id=` |
 | `MusicModTransport.managerPause` | Pauses through `togglePause` when the jukebox is playing | `[music_player] managerPause` |
 | `MusicModTransport.managerResume` | Plays again at `positionMs` through `seekRatio` or `togglePause` | `[music_player] managerResume pos=` |
 | `MusicModTransport.managerSeek` | While playing, `seekRatio`. While paused, stores the position | `[music_player] managerSeek pos= paused=` |
@@ -56,9 +57,32 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 | `MusicStageVisuals.extractLiveLogo` | Clones `stagePreviewer`, peels depth-11 mark for other `stage:` keys | `[music_player] extractLiveLogo id= step=` |
 | `MusicStageVisuals.extractSelectLogo` | Fallback peel from `{id}_stage_select` | — |
 | `MusicSeriesResolver.attachIcon` | `icon:…` from the library. `stage:…` via `extractLiveLogo` then `extractSelectLogo`. Smash ball last — never tint full `_stage_select` | — |
-| `MusicUiGrid.getOrBuildTileArt` | Tile fill is `{id}_stage_select`. Other Stages hub uses `traininggrid` fill and `KEY_OTHER` | — |
+| `MusicUiGrid.buildExpansionStageCells` | Other Stages and Expansion Stages are the first tiles on By Stage. Expansion Stages lists every folder under `expansions/stages`, including a stage that is also on the main grid. The list is `ResourceManager.m_stageExpansions` plus those folders. Training Grid stays in Other Stages | `[music_player] expansion stages n=` |
+| `MusicCatalog.adoptStageFileSongs` | When an expansion stage has no beta music list, the Sound classes in its SWF become that stage's songs. `playStageSound` plays the class | `[music_player] stage sounds id=<id> n=<n>`, `[music_player] stage sound id=<id> class=<name>` |
+| `MusicModNowPlaying.announceSongHud` | Tries `hud.displayMusicInfo`, then drives the live `hud.music_info` clip (`via=hud-clip`) when that throws, else a `music_info` clip on `Main.Root`. Uses `GameLog`, not `trace` | `[music_player] song hud title=`, `[music_player] song hud via=` |
+| `MusicModNowPlaying.restoreSongTitle` | After `displayMusicInfo`, the text field is set to the full title when it is blank or different, and the line is inset 6px so the first letter clears the note icon | — |
 
 ## Fixed
+
+### The song HUD drops the first letter
+
+`displayMusicInfo` leaves the text field blank when the name is not a library song, and `restoreSongTitle` writes the full title when the field differs. A 0.9b match logged `name=v09b_stage_music` or a raw `stageMusic` string such as `bomberman_music`. `playV09bSong` used to return before `announceSongHud` unless the name started with `v09b_stage_music:`. It now announces from `LevelData.stage` for any embedded name, plays `bgm_v09b_<id>.mp3` when that file exists, and otherwise returns false so `playMusicStock` plays the name the stage returned. The log lines are `[music_player] v09b play name=<name> stage=<id>` and `[music_player] song hud title=<title>`.
+
+### Song HUD missing on 0.9b match
+
+`displayMusicInfo` threw `ReferenceError: Error #1069` for non-library titles (`via=hud-err`). The fallback wrote text on a `Main.Root` clone that sits under the match. After that error, `driveHudMusicInfo` sets `hud.music_info` and plays it (`via=hud-clip`). The hook around `displayMusicInfo` also restores the title when the stock call throws. Check: `[music_player] song hud via=hud-clip field=Dracula's Castle`.
+
+### Expansion Stages leaves some stages out
+
+A folder whose id is already a Beta stage was skipped, so it never entered `m_stageExpansions`. `uniqueExpansionId` keeps the Beta file and registers the folder as the next free id (`distantplanet2` when `distantplanet` is Beta). The jukebox folder lists those entries. Grab on stage select used to miss an id that is not on the main grid and open the first cell, Battlefield. `openStageSongs` looks in Expansion Stages, and if the id is still missing it opens that id. The log line is `[music_player] grab stage id=<id> grid=<main or expansion_stages>`.
+
+### A 0.9b stage shows 0 songs
+
+Those stages have no beta `music` array, so the jukebox list stayed empty. `adoptStageFileSongs` reads the stage SWF's exported Sound classes. A name containing `MainTimeline_`, `bgm`, `music`, `medley`, `theme`, or `song` is kept. A file with none of those keeps every Sound. `playStageSound` plays the chosen class. The log line is `[music_player] stage sounds id=<id> n=<n>`.
+
+### Mini player replaces the stage song
+
+A 0.9b match logged `playTrack id=bgm_menu prev=v09b_stage_music`, and a later one logged `playTrack id=bgm_menunesmix` after `[v09b] stage music`. The muted mini player's `TrackChanged` called `PushSyncedSong`, and that command is `previewMusic` with `force` true. `previewMusic` starts the jukebox load and returns, so it never reaches the menu-music block. Entering sync pauses the mini player, and a track change from that player does not send `previewMusic`. Next, previous, and the song list still do. While a match is up, `previewMusic` also drops a menu id (`menumusic`, `menumusic1`, `menumusic2`, `meleemenu2`, or a name that starts with `bgm_menu`) and logs `previewMusic skipped — match held menu`.
 
 ### White rectangle instead of stage logo
 
@@ -79,7 +103,7 @@ Default ffdec sprite export is ~38×38 / ~49×28. Upscaling into icon slots look
 | `MusicPlayerMod.as` | Boot/teardown, hooks, `mod_menu.register`, `playMusic` patch |
 | `MusicModTransport.as` | Queue, play/prev/next, pause/seek, repeat/shuffle, SoundQueue sync |
 | `MusicModMatchMusic.as` | Match music: claim, MODE_START pick, replay stamp, match pause |
-| `MusicModLocalPlayback.as` | Upload/folder playback through `flash.media.Sound` |
+| `MusicModLocalPlayback.as` | Upload/folder playback through `flash.media.Sound`, and a stage SWF's Sound class |
 | `MusicModTrackLoader.as` | Register uploads/folders/legacy and load/unload bookkeeping |
 | `MusicModMenuFlow.as` | Catalog warmup, launch screen, menu show/hide, attract BGM |
 | `MusicModButtons.as` | Sounds and Stage Select jukebox buttons |
@@ -92,7 +116,7 @@ Default ffdec sprite export is ~38×38 / ~49×28. Upscaling into icon slots look
 | `MusicUiTransport.as` | Now-playing bar wiring and backgrounds |
 | `MusicUiDialogs.as`, `MusicFilterListPicker.as`, `MusicTilePicker.as` | Modal overlays and pickers |
 | `MusicUiTrackSettings.as`, `MusicUiTheme.as`, `MusicUiSearch.as`, `MusicUiScroll.as`, `MusicUiOnline.as` | Settings menus, theme colors, search, scrollbar, online tab |
-| `MusicCatalog.as`, `MusicTrackMeta.as`, `MusicSongCache.as` | Stage roster, per-track metadata, `list.json` / `songcache.json` |
+| `MusicCatalog.as`, `MusicTrackMeta.as`, `MusicSongCache.as`, `MusicStageSounds.as` | Stage roster, per-track metadata, `list.json` / `songcache.json`, expansion-stage Sound names |
 
 ## Rebuild
 
