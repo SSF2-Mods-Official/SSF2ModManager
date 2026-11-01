@@ -59,8 +59,8 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 | `MusicSeriesResolver.attachIcon` | `icon:…` from the library. `stage:…` via `extractLiveLogo` then `extractSelectLogo`. Smash ball last — never tint full `_stage_select` | — |
 | `MusicUiGrid.buildExpansionStageCells` | Other Stages and Expansion Stages are the first tiles on By Stage. Expansion Stages lists every folder under `expansions/stages`, including a stage that is also on the main grid. The list is `ResourceManager.m_stageExpansions` plus those folders. Training Grid stays in Other Stages | `[music_player] expansion stages n=` |
 | `MusicCatalog.adoptStageFileSongs` | When an expansion stage has no beta music list, the Sound classes in its SWF become that stage's songs. `playStageSound` plays the class | `[music_player] stage sounds id=<id> n=<n>`, `[music_player] stage sound id=<id> class=<name>` |
-| `MusicModNowPlaying.announceSongHud` | Tries `hud.displayMusicInfo`, then drives the live `hud.music_info` clip (`via=hud-clip`) when that throws, else a `music_info` clip on `Main.Root`. Uses `GameLog`, not `trace` | `[music_player] song hud title=`, `[music_player] song hud via=` |
-| `MusicModNowPlaying.restoreSongTitle` | After `displayMusicInfo`, the text field is set to the full title when it is blank or different, and the line is inset 6px so the first letter clears the note icon | — |
+| `MusicModNowPlaying.announceSongHud` | Tries `hud.displayMusicInfo` (`via=hud`). On #1069, never reads `hud["music_info"]` (sealed HudMenu). `mountLibraryMusicInfo` parents a library `menu_hud.music_info` clone onto the hud (`via=hud-mount`) or `Main.Root` (`via=root`). Uses `GameLog`, not `trace` | `[music_player] song hud title=`, `[music_player] song hud via=hud\|hud-err\|hud-mount\|root\|mount-err` |
+| `MusicModNowPlaying.restoreSongTitle` | Writes the full title on the clip's text field. Does not set dynamic props on sealed `TextField` | — |
 
 ## Fixed
 
@@ -70,7 +70,7 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 
 ### Song HUD missing on 0.9b match
 
-`displayMusicInfo` threw `ReferenceError: Error #1069` for non-library titles (`via=hud-err`). The fallback wrote text on a `Main.Root` clone that sits under the match. After that error, `driveHudMusicInfo` sets `hud.music_info` and plays it (`via=hud-clip`). The hook around `displayMusicInfo` also restores the title when the stock call throws. Check: `[music_player] song hud via=hud-clip field=Dracula's Castle`.
+`displayMusicInfo` can throw `ReferenceError: Error #1069` for non-library titles (`via=hud-err`). Reading `hud["music_info"]` on sealed HudMenu also throws #1069. `announceSongHud` mounts a library `music_info` clone onto the hud (`via=hud-mount`) or Root. Confirmed: Dracula's Castle logged `via=hud` with a visible banner.
 
 ### Expansion Stages leaves some stages out
 
