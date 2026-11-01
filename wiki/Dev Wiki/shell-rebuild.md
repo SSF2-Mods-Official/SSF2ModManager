@@ -13,10 +13,10 @@ group: Build
 | --- |
 | Entry | `ShellBaseService.BuildAsync` → `shellbase.py build` |
 | Input | Vanilla `SSF2.swf` + Next2Flash + `.ssfpatch` |
-| Output | Shell folder overwrite (mods/state kept) |
+| Output | Shell folder overwrite; `Build/expansions` kept |
 | Related | Where things are |
 
-A Shell update never patches the old Shell again. It decompiles the vanilla game, applies the pack’s patches, checks `base.json` target hashes, then copies the new build into the Shell folder.
+A Shell update never patches the old Shell again. It decompiles the vanilla game, applies the pack’s patches, checks `base.json` target hashes, then copies the new build into the Shell folder. Imported packs under `Build/expansions` stay across that wipe.
 
 ## Contents
 
@@ -30,6 +30,7 @@ A Shell update never patches the old Shell again. It decompiles the vanilla game
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `engine_for` | Picks `patches/engine2` or `patches/vanilla/<sha>` for this `SSF2.swf` hash | `vanilla sha=` |
+| `stash_expansions` / `restore_expansions` | Moves `Build/expansions` aside before `reset_out`, merges it back after the overlay | `kept expansions aside` / `restored expansions entries=` |
 | `cmd_build` | Decompile → apply patches → match `target` hashes → compile `engine2.swf` | `engine2 source classes=… mismatched=` |
 | `N2f.commit` | Short git HEAD when the Next2Flash folder is a checkout; empty for a release zip | Hint text uses `release zip (no git)` when empty |
 
@@ -38,6 +39,14 @@ A Shell update never patches the old Shell again. It decompiles the vanilla game
 SSF2 Beta 1.4.0.1 ships in more than one installer/portable layout. Each known `SSF2.swf` sha has its own patch set under `patches/vanilla/<sha>`, plus the capture set in `patches/engine2`. The 32-bit Program Files install is `0f13237a…`.
 
 ## Fixed
+
+### `build.ps1` wiped `Build/expansions`
+
+Symptom: After `python tools/shellbase.py build` (or `build.ps1`), imported characters, stages, mods, and songs under `Build/expansions` were gone.
+
+Cause: `reset_out` deleted the whole `Build` tree, including packs that only lived there.
+
+Function: `stash_expansions` before `reset_out`, `restore_expansions` in `finally`. Log: `kept expansions aside` then `restored expansions entries=`.
 
 ### Update failed with “Next2Flash release decompiles differently”
 
