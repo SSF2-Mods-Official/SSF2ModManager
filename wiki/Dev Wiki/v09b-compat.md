@@ -166,7 +166,7 @@ A tails2 match logged Error #1063 and Error #1006 with an empty stack after `Luc
 
 ## Still open
 
-Health-box placement, grabs, and the final-smash cutscene still use the beta branches. A 0.9b `inFreeState` call that passes several booleans uses `inFreeState(0)` rather than a bit for each flag. A folder whose id is a built-in stage id is still skipped by discovery. `V09bApi` forwards the calls the 0.9b stub makes during a match; a call it does not define throws when a file reaches it. The next tails match should show `[v09b] call name=` for each method that missed.
+Health-box placement, grabs, and the final-smash cutscene still use the beta branches. A 0.9b `inFreeState` call that passes several booleans uses `inFreeState(0)` rather than a bit for each flag. A folder whose id is a built-in stage id is still skipped by discovery. `V09bApi` forwards the calls the 0.9b stub makes during a match; a call it does not define throws when a file reaches it. The next tails match should show `[v09b] call name=` for each method that missed. Hazard import (Stage Class emission) is planned on [0.9b engine and hazards](v09b-engine.md); `V09bStageScript` remains the runtime stand-in.
 
 ## References
 
@@ -175,3 +175,4 @@ Health-box placement, grabs, and the final-smash cutscene still use the beta bra
 3. [Character import](character-import.md): `ImportIntoShellAsync` copies a character SWF into an expansion folder.
 4. [Stage import](stage-import.md): stage SWF copy into an expansion folder.
 5. [Music player](music-player.md): `onPatchedPlayMusic` asks `v09b.stageMusic` when the engine passes an empty song name.
+6. [0.9b engine and hazards](v09b-engine.md): where `SSF2.swf` lives, timeline vs Stage Class hazards, import port plan.
