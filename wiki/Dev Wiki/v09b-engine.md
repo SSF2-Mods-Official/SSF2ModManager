@@ -131,18 +131,19 @@ Use the dump for Beta stage *API* shape. Use decompiled 0.9b `SSF2.swf` for the 
 
 Goal: when an imported 0.9b/FMC stage loads in Shell, the same `StageHazard` subclass runs as in 0.9b.
 
-1. **Lift the hazard package into Shell** — Prefer a built-in mod or `patches/engine2` that adds `com.mcleodgaming.ssf2.hazards` (base + the classes you need). Source is the decompiled 0.9b `SSF2.swf` (`StageHazard`, `Whispy`, …). Compile against Shell's `StageData` / `Utils` / `FrameTimer` / `spawnEnemy` surface. Fix renames where Beta differs.
-2. **Register by stage id at match start** — Mirror `GameController`'s switch. Map expansion ids: strip a trailing series digit (`dreamland2` → `dreamland`) or keep an explicit import-time map in the stage folder (`info.json` → `v09bHazard: Whispy`). Call `stageData.addHazard(...)` when hazards are on (respect `Safe`).
-3. **Do this from a door, not a full GameController paste** — A Shell patch or `v09b` door on match start / stage ready that receives `LevelData.stage` and `StageData`. Avoid duplicating the entire nested if-else into unmaintainable form; a table `id → factory` is enough.
-4. **Import process role** — When Builder/stage import copies a 0.9b stage:
-   - Detect stock base id (filename / `getID` / known list).
-   - Write which hazard class(es) that id needs into the expansion sidecar.
-   - Ensure the hazard package is present in the Shell build (one-time engine/mod work, not per-file bytecode).
-   - Optional: verify the stage SWF still has the instance names the hazard expects (`StageBG.whispy`, leaves, etc.).
-5. **Keep `V09bStageScript` for timeline-only motion** — Leaves, egg robo, and clips with no engine class still need `play()`. Engine `StageHazard` and timeline `play()` solve different gaps.
-6. **Do not** replace Shell `engine2` with 0.9b `SSF2.swf`, and do not expect ABC rewrite of each stage SWF to recreate Whispy.
+### Shipped (v09b mod)
 
-Phased rollout: `StageHazard` + `Whispy` + Distant Planet first (user-visible failures), then the rest of the registration table.
+1. **Hazard package in `v09b`** — Decompiled 0.9b `com.mcleodgaming.ssf2.hazards.*` lives under `shell/src/mods/v09b/src/com/mcleodgaming/ssf2/hazards/`. Timers use `V09bFrameTimer`; `Utils` calls go through `V09bUtil`; enemy/platform `new` calls go through `V09bHazardSpawn` (soft-fail when Beta has no class).
+2. **`V09bHazards.install`** — On `V09bStageScript.initialize`, when hazards are on, maps `LevelData.stage` to a stock base id (`dreamland2` → `dreamland`) and constructs the same classes `GameController` used. `update` calls `V09bHazards.tick` (`PREPERFORM` / `PERFORMALL` / `POSTPERFORM`).
+3. **Retroactive** — Existing expansion folders do not need a re-import. Id mapping is runtime. `info.json` may also store `v09bHazardBase` (stamped on the 32 mapped stage folders).
+4. **Timeline `play()`** — Still runs for named clips. Complements engine drivers (leaves, egg robo).
+
+Enemy classes (WhispyWind, Onion, …) are still missing from Beta. Spawns log `[v09b] hazard spawn skip class=` and the MovieClip side of the hazard still runs.
+
+### Not done
+
+- Port stage-enemy / platform classes into Shell so spawns deal damage.
+- Optional Builder write of `v09bHazardBase` on every future import (runtime map already covers it).
 
 ## Check
 
@@ -152,7 +153,7 @@ Phased rollout: `StageHazard` + `Whispy` + Distant Planet first (user-visible fa
 | Registration | Decompiled `GameController`: `CurrentID == "dreamland"` → `new Whispy(1, stageData)` |
 | Tick | `StageData` match loop calls `HAZARDS[_].PERFORMALL` |
 | Beta gap | Grep of Shell `engine2` source: no `ssf2.hazards` / `StageHazard` |
-| Shell today | `[v09b] hazard play name=...` only proves timeline `play()`, not `Whispy.runHazard` |
+| Shell now | Match on `dreamland2` logs `[v09b] hazard engine id=dreamland2 base=dreamland n=1`. Whispy animates `StageBG.whispy`. Spawn skips log `hazard spawn skip class=WhispyWind` until enemies are ported |
 
 ## References
 
