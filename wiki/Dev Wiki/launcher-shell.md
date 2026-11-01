@@ -29,7 +29,8 @@ The launcher window title and the title-bar label are `SSF2 Beta Mod Manager`.
 5. [Manage Mods text](#manage-mods-text)
 6. [News](#news)
 7. [Discord button](#discord-button)
-8. [References](#references)
+8. [Fixed](#fixed)
+9. [References](#references)
 
 ## How it works
 
@@ -48,10 +49,11 @@ The launcher window title and the title-bar label are `SSF2 Beta Mod Manager`.
 | `ListCharacters` | Configure character, Palette Maker, and event character lists: ids from `data/character/*.swf` and `*.ssf`, then `expansions/character` | — |
 | `ListMusic` | Configure music list: `data/sound/bgm_*.swf` and `bgm_*.ssf` | — |
 | `ListEvents` / `ResolveModeFile` | Configure events menu from `data/modes/event_mode.swf` or `event_mode.ssf`, then enabled packs under `expansions/events` | — |
-| `MusicLibraryCacheService.EnsureFastLibrary` | Footer mini player song list: AppData cache, else Shell `music_player/list.json`, else bundled `music-library-stock.json`; refreshes raw names; prefers `.swf`. `LoopChecked` skips a file whose loop was already read | — |
+| `MusicLibraryCacheService.EnsureFastLibrary` | Footer mini player song list: AppData cache, else Shell `music_player/list.json`, else bundled `music-library-stock.json`; refreshes raw names; prefers `.swf`. Then `AppendExpansionSongs` (packs + loose `data/sound`) and `AppendJukeboxSongs` (`expansions/user/songcache.json` titles plus `expansions/songs/Uploaded Songs/*.mp3`, including `bgm_v09b_*`). `LoopChecked` skips a file whose loop was already read | — |
 | `EnsureMiniQueueAsync` | Shows the saved cache on a background read, then refreshes the list off the window thread | — |
 | `EnsurePreviewMp3Async` | Unwraps `.ssf`, then `BgmPreviewService.ExtractMp3` (fast); FFDec `-export sound` only if that fails | — |
 | `AppendExpansionSongs` | Adds Music content packs under `expansions/packs` and loose `data/sound/bgm_*` `.swf`/`.ssf` that mappings missed | — |
+| `AppendJukeboxSongs` | Merges My Jukebox titles from `expansions/user/songcache.json` and every `expansions/songs/Uploaded Songs/*.mp3` (including `bgm_v09b_*`) into the mini player list, with `PreviewMp3Path` set so play does not need a SWF | — |
 | `AppMusicPlayerService` | Queue, seek, loop/shuffle, volume, visualizer; Repeat One + SeamlessLoop seeks to `LoopMs` | — |
 | `ApplyLauncherSeekFromHit` | Seek bar: UI preview while dragging; `commit: true` only on release | — |
 | `FitSsf2ClientSize` | Outer window so the client area is 640×360 | — |
@@ -111,6 +113,12 @@ The News page lists each article as a preview: title, date, and excerpt. **Check
 ## Discord button
 
 The title-bar Discord button draws `DiscordMarkGeometry` in the button foreground, then the word Discord.
+
+## Fixed
+
+### Mini player titles miss jukebox / 0.9b songs
+
+`EnsureFastLibrary` only seeded stock + packs + `data/sound`. Uploaded 0.9b mp3s and `songcache.json` titles never joined the queue, so the chevron showed raw or incomplete names. `AppendJukeboxSongs` adds those files and titles. Check: the mini player list includes `Central Highway` for `bgm_v09b_centralhighway2`.
 
 ## References
 

@@ -153,7 +153,8 @@ namespace SSF2ModManager.Services
                 var loops = ApplyLoopMsFromDisk(existing.Songs);
                 var before = existing.Songs.Count;
                 AppendExpansionSongs(installRoot, existing.Songs, existing.Songs);
-                if (named || paths || loops || existing.Songs.Count != before)
+                var jukebox = AppendJukeboxSongs(installRoot, existing.Songs, existing.Songs);
+                if (named || paths || loops || jukebox || existing.Songs.Count != before)
                 {
                     existing.Songs = existing.Songs
                         .OrderBy(s => s.DisplayLabel, StringComparer.OrdinalIgnoreCase).ToList();
@@ -184,6 +185,7 @@ namespace SSF2ModManager.Services
             }
 
             AppendExpansionSongs(installRoot, songs, previous);
+            AppendJukeboxSongs(installRoot, songs, previous);
             ApplyLoopMsFromDisk(songs);
 
             var cache = new MusicLibraryCache
@@ -282,6 +284,7 @@ namespace SSF2ModManager.Services
 
             // Expansion / content-pack tracks that are on disk but not (yet) in mappings.
             AppendExpansionSongs(installRoot, songs, cache.Songs);
+            AppendJukeboxSongs(installRoot, songs, cache.Songs);
 
             cache.Songs = songs.OrderBy(s => s.DisplayLabel, StringComparer.OrdinalIgnoreCase).ToList();
 
@@ -506,6 +509,164 @@ namespace SSF2ModManager.Services
                 var id = Path.GetFileNameWithoutExtension(path);
                 TryAdd(id, id, path);
             }
+        }
+
+        /// <summary>
+        /// Merges My Jukebox titles and Uploaded Songs mp3s (including <c>bgm_v09b_*</c>)
+        /// so the mini player matches the in-game list.
+        /// </summary>
+        private static bool AppendJukeboxSongs(
+            string installRoot,
+            List<CachedSongInfo> songs,
+            List<CachedSongInfo> previous)
+        {
+            var byId = new Dictionary<string, CachedSongInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (var song in songs)
+            {
+                if (!string.IsNullOrWhiteSpace(song.Id))
+                    byId[song.Id] = song;
+            }
+
+            var changed = false;
+            var cachePath = Path.Combine(installRoot, "expansions", "user", "songcache.json");
+            if (File.Exists(cachePath))
+            {
+                try
+                {
+                    var doc = JObject.Parse(File.ReadAllText(cachePath));
+                    if (doc["tracks"] is JObject tracks)
+                    {
+                        foreach (var prop in tracks.Properties())
+                        {
+                            if (prop.Value is not JObject meta)
+                                continue;
+                            var id = prop.Name;
+                            if (string.IsNullOrWhiteSpace(id))
+                                continue;
+                            var title = meta["title"]?.ToString() ?? "";
+                            var artist = meta["artist"]?.ToString() ?? "";
+                            var file = meta["file"]?.ToString() ?? "";
+                            var mp3 = !string.IsNullOrWhiteSpace(file) && File.Exists(file)
+                                ? file
+                                : null;
+                            if (mp3 == null
+                                && id.StartsWith("bgm_v09b_", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var upload = Path.Combine(
+                                    installRoot, "expansions", "songs", "Uploaded Songs", id + ".mp3");
+                                if (File.Exists(upload))
+                                    mp3 = upload;
+                            }
+
+                            if (byId.TryGetValue(id, out var existing))
+                            {
+                                if (!string.IsNullOrWhiteSpace(title)
+                                    && !LooksLikeRawId(title, id)
+                                    && LooksLikeRawId(existing.Name, id))
+                                {
+                                    existing.Name = title;
+                                    changed = true;
+                                }
+                                if (string.IsNullOrWhiteSpace(existing.Artist)
+                                    && !string.IsNullOrWhiteSpace(artist)
+                                    && artist is not ("PLACEHOLDER" or "TODO" or "??????"))
+                                {
+                                    existing.Artist = artist;
+                                    changed = true;
+                                }
+                                if (mp3 != null
+                                    && (string.IsNullOrWhiteSpace(existing.PreviewMp3Path)
+                                        || !File.Exists(existing.PreviewMp3Path)))
+                                {
+                                    existing.PreviewMp3Path = mp3;
+                                    changed = true;
+                                }
+                                continue;
+                            }
+
+                            // Uploads and 0.9b extracts have an mp3; SWF-only v09s_ rows stay in-game.
+                            if (mp3 == null)
+                                continue;
+                            var prev = previous.FirstOrDefault(s =>
+                                s.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+                            var name = !string.IsNullOrWhiteSpace(title) && !LooksLikeRawId(title, id)
+                                ? title
+                                : prev?.Name is { Length: > 0 } pn && !LooksLikeRawId(pn, id)
+                                    ? pn
+                                    : (!string.IsNullOrWhiteSpace(title) ? title : id);
+                            var added = new CachedSongInfo
+                            {
+                                Id = id,
+                                Name = name,
+                                Artist = string.IsNullOrWhiteSpace(artist)
+                                         || artist is "PLACEHOLDER" or "TODO" or "??????"
+                                    ? (prev?.Artist ?? "")
+                                    : artist,
+                                SwfPath = prev?.SwfPath ?? "",
+                                LoopMs = prev?.LoopMs ?? 0,
+                                PreviewMp3Path = mp3
+                            };
+                            songs.Add(added);
+                            byId[id] = added;
+                            changed = true;
+                        }
+                    }
+                }
+                catch { /* songcache optional */ }
+            }
+
+            var uploadDir = Path.Combine(installRoot, "expansions", "songs", "Uploaded Songs");
+            if (!Directory.Exists(uploadDir))
+                return changed;
+            foreach (var path in Directory.EnumerateFiles(uploadDir, "*.mp3"))
+            {
+                var id = Path.GetFileNameWithoutExtension(path);
+                if (string.IsNullOrWhiteSpace(id))
+                    continue;
+                if (byId.TryGetValue(id, out var existing))
+                {
+                    if (string.IsNullOrWhiteSpace(existing.PreviewMp3Path)
+                        || !File.Exists(existing.PreviewMp3Path))
+                    {
+                        existing.PreviewMp3Path = path;
+                        changed = true;
+                    }
+                    continue;
+                }
+
+                var prev = previous.FirstOrDefault(s =>
+                    s.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+                var name = prev?.Name is { Length: > 0 } pn && !LooksLikeRawId(pn, id)
+                    ? pn
+                    : TitleFromUploadFileName(id);
+                var added = new CachedSongInfo
+                {
+                    Id = id,
+                    Name = name,
+                    Artist = prev?.Artist ?? "",
+                    SwfPath = prev?.SwfPath ?? "",
+                    LoopMs = prev?.LoopMs ?? 0,
+                    PreviewMp3Path = path
+                };
+                songs.Add(added);
+                byId[id] = added;
+                changed = true;
+            }
+            return changed;
+        }
+
+        /// <summary>bgm_v09b_centralhighway2 → stage display when known, else spaced id.</summary>
+        private static string TitleFromUploadFileName(string id)
+        {
+            if (id.StartsWith("bgm_v09b_", StringComparison.OrdinalIgnoreCase))
+            {
+                var stageId = id["bgm_v09b_".Length..];
+                if (!string.IsNullOrWhiteSpace(stageId))
+                    return SwfQuickScan.HumanizeTrackId(stageId);
+            }
+            if (id.StartsWith("bgm_upload_", StringComparison.OrdinalIgnoreCase))
+                return SwfQuickScan.HumanizeTrackId(id["bgm_upload_".Length..]);
+            return SwfQuickScan.HumanizeTrackId(id);
         }
 
         private static string? ResolveMusicSwfOnDisk(string installRoot, string id, string? hint)
