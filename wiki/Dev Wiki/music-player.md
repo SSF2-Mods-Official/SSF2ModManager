@@ -57,8 +57,9 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 | `MusicStageVisuals.extractLiveLogo` | Clones `stagePreviewer`, peels depth-11 mark for other `stage:` keys | `[music_player] extractLiveLogo id= step=` |
 | `MusicStageVisuals.extractSelectLogo` | Fallback peel from `{id}_stage_select` | — |
 | `MusicSeriesResolver.attachIcon` | `icon:…` from the library. `stage:…` via `extractLiveLogo` then `extractSelectLogo`. Smash ball last — never tint full `_stage_select` | — |
-| `MusicUiGrid.buildExpansionStageCells` | Other Stages and Expansion Stages are the first tiles on By Stage. Expansion Stages lists every folder under `expansions/stages`, including a stage that is also on the main grid. The list is `ResourceManager.m_stageExpansions` plus those folders. Training Grid stays in Other Stages | `[music_player] expansion stages n=` |
-| `MusicCatalog.adoptStageFileSongs` | When an expansion stage has no beta music list, the Sound classes in its SWF become that stage's songs. `playStageSound` plays the class | `[music_player] stage sounds id=<id> n=<n>`, `[music_player] stage sound id=<id> class=<name>` |
+| `MusicUiGrid.buildExpansionStageCells` | Other Stages and Expansion Stages are the first tiles on By Stage. Expansion Stages lists `ResourceManager.m_stageExpansions` plus uncovered folders. The main By Stage grid skips those expansion ids so a 0.9b stage is not also a top-level tile | `[music_player] expansion stages n=` |
+| `MusicCatalog.adoptStageFileSongs` | When an expansion stage has no beta music list, prefer one `bgm_v09b_<id>` upload titled with the stage display name. Otherwise take the SWF Sound classes, each titled with the stage name when there is only one | `[music_player] stage sounds id=<id> n=<n> via=upload\|swf` |
+| `MusicUiSongs.songsForStageCell` | Stage song list is `songsForStage` only. Loose series tracks stay on By Series albums, not on a stage cell | — |
 | `MusicModNowPlaying.announceSongHud` | Tries `hud.displayMusicInfo` (`via=hud`). On #1069, never reads `hud["music_info"]` (sealed HudMenu). `mountLibraryMusicInfo` parents a library `menu_hud.music_info` clone onto the hud (`via=hud-mount`) or `Main.Root` (`via=root`). Uses `GameLog`, not `trace` | `[music_player] song hud title=`, `[music_player] song hud via=hud\|hud-err\|hud-mount\|root\|mount-err` |
 | `MusicModNowPlaying.restoreSongTitle` | Writes the full title on the clip's text field. Does not set dynamic props on sealed `TextField` | — |
 
@@ -76,9 +77,21 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 
 A folder whose id is already a Beta stage was skipped, so it never entered `m_stageExpansions`. `uniqueExpansionId` keeps the Beta file and registers the folder as the next free id (`distantplanet2` when `distantplanet` is Beta). The jukebox folder lists those entries. Grab on stage select used to miss an id that is not on the main grid and open the first cell, Battlefield. `openStageSongs` looks in Expansion Stages, and if the id is still missing it opens that id. The log line is `[music_player] grab stage id=<id> grid=<main or expansion_stages>`.
 
+### 0.9b stages on the main By Stage grid and in Expansion Stages
+
+Expansion discovery injects into `mappings.stage`, and those ids could also become top-level By Stage tiles. `addStageTabCells` skips any id in `m_stageExpansions` (or under `expansions/stages/`). Check: Expansion Stages lists the stage; the main By Stage list does not.
+
 ### A 0.9b stage shows 0 songs
 
-Those stages have no beta `music` array, so the jukebox list stayed empty. `adoptStageFileSongs` reads the stage SWF's exported Sound classes. A name containing `MainTimeline_`, `bgm`, `music`, `medley`, `theme`, or `song` is kept. A file with none of those keeps every Sound. `playStageSound` plays the chosen class. The log line is `[music_player] stage sounds id=<id> n=<n>`.
+Those stages have no beta `music` array, so the jukebox list stayed empty. `adoptStageFileSongs` prefers `bgm_v09b_<id>.mp3` when that file exists, else the stage SWF's exported Sound classes. A name containing `MainTimeline_`, `bgm`, `music`, `medley`, `theme`, or `song` is kept. A file with none of those keeps every Sound. `playStageSound` plays the chosen class. The log line is `[music_player] stage sounds id=<id> n=<n> via=`.
+
+### A 0.9b stage lists the same song twice and extra series songs
+
+`songsForStageCell` used to append `looseTracksForSeries`, so Mega Man uploads (Castle Wily, Skull Fortress, `bgm_upload_bgm_v09b_*`) appeared under Central Highway next to the adopted SWF class (`centralhighway2`) and the nice `bgm_v09b_*` title. Stage cells use `songsForStage` only. `adoptStageFileSongs` picks the upload with the stage display name when present, so the linkage title is not listed beside it. Upload files already named `bgm_v09b_*.mp3` keep that id instead of `bgm_upload_bgm_v09b_*`.
+
+### Jukebox says missing stage song for a 0.9b upload
+
+`adoptStageFileSongs` marked `bgm_v09b_<id>` with `v09bSound` true and an empty class. `playTrack` then called `playStageSound`, which notifies `missing stage song`. Upload rows play through `playLocalTrack` (`via=local`). Only a non-empty `v09bClass` uses `playStageSound`. Log: `[music_player][mem] playTrack:local id=bgm_v09b_<id>`.
 
 ### Mini player replaces the stage song
 
