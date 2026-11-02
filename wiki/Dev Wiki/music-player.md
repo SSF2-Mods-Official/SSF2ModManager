@@ -65,6 +65,10 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 
 ## Fixed
 
+### Opening the jukebox loads every pack song SWF
+
+`startPackMetaCache` walked pack tracks missing `durationMs` and called `ensureResourcesLoaded` one-by-one (100+ SWFs). That stalled menus and matches. Titles already come from pack `list.json`. Duration fills when a song is focused or played. `startPackMetaCache` is a no-op; `stopPackMetaCache` runs on jukebox close and `MODE_START`.
+
 ### The song HUD drops the first letter
 
 `displayMusicInfo` leaves the text field blank when the name is not a library song, and `restoreSongTitle` writes the full title when the field differs. A 0.9b match logged `name=v09b_stage_music` or a raw `stageMusic` string such as `bomberman_music`. `playV09bSong` used to return before `announceSongHud` unless the name started with `v09b_stage_music:`. It now announces from `LevelData.stage` for any embedded name, plays `bgm_v09b_<id>.mp3` when that file exists, and otherwise returns false so `playMusicStock` plays the name the stage returned. The log lines are `[music_player] v09b play name=<name> stage=<id>` and `[music_player] song hud title=<title>`.
