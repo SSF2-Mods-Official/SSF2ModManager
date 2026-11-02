@@ -21,7 +21,7 @@ namespace SSF2ModManager.Services
         public const string PackId = "v09b_hazards";
 
         /// <summary>Bump when SoftAdapt rules change so an existing pack rebuilds.</summary>
-        public const string SoftAdaptVersion = "2-slot-ids";
+        public const string SoftAdaptVersion = "3-match-drive";
 
         public sealed class EnsureResult
         {
@@ -863,19 +863,25 @@ package com.mcleodgaming.ssf2.v09b
         private const string HazardStageScriptAs = """
 package
 {
+	import flash.utils.Dictionary;
 	import flash.utils.getDefinitionByName;
 
 	/**
 	 * Stage Class stand-in that constructs extracted 0.9b StageHazard drivers
 	 * and ticks PERFORMALL. Owner is the Beta SSF2Stage wrapper.
+	 * Also constructed from V09bHazardsMod MATCH_START drive — s_driven
+	 * prevents double-init when both paths fire.
 	 */
 	public class V09bHazardStageScript
 	{
+		private static var s_driven:Dictionary = new Dictionary(true);
+
 		private var m_api:*;
 		private var m_data:*;
 		private var m_drivers:Array;
 		private var m_id:String;
 		private var m_logged:Boolean;
+		private var m_ownsDrive:Boolean;
 
 		public function V09bHazardStageScript(owner:* = null)
 		{
@@ -884,6 +890,7 @@ package
 			m_drivers = [];
 			m_id = "";
 			m_logged = false;
+			m_ownsDrive = false;
 			if (owner && ("owner" in owner))
 			{
 				m_data = owner.owner;
@@ -904,6 +911,11 @@ package
 				{
 					m_data = m_api.owner;
 				};
+			};
+			if (m_data && s_driven[m_data])
+			{
+				logLine("[v09b] hazard drive skip (already armed)");
+				return;
 			};
 			m_id = stageId();
 			list = V09bHazardTable.list(m_id);
@@ -936,6 +948,11 @@ package
 					logLine("[v09b] hazard class missing cls=" + entry.cls);
 				};
 				i++;
+			};
+			if (m_data)
+			{
+				s_driven[m_data] = true;
+				m_ownsDrive = true;
 			};
 			logLine("[v09b] hazard drive id=" + V09bHazardTable.baseId(m_id) + " n=" + m_drivers.length);
 		}
@@ -979,6 +996,17 @@ package
 
 		public function dispose():void
 		{
+			if (m_ownsDrive && m_data && s_driven)
+			{
+				try
+				{
+					delete s_driven[m_data];
+				}
+				catch (clrErr:*)
+				{
+				};
+			};
+			m_ownsDrive = false;
 			m_drivers = [];
 			m_data = null;
 			m_api = null;
@@ -1079,26 +1107,45 @@ package
 package
 {
 	import flash.display.Sprite;
+	import flash.events.Event;
 	import flash.net.registerClassAlias;
 	import flash.utils.getDefinitionByName;
 
 	/**
-	 * Loads extracted 0.9b hazards. Patches v09b.stageScript so match start
-	 * uses V09bHazardStageScript, and registers named platforms for findObjects.
+	 * Loads extracted 0.9b hazards. Registers named platforms for findObjects,
+	 * patches v09b.stageScript, and also drives PERFORMALL from MATCH_START
+	 * (stage-script door has been unreliable across mod domains).
 	 */
 	public class V09bHazardsMod extends Sprite
 	{
 		private var m_host:*;
+		private var m_stageData:*;
+		private var m_script:V09bHazardStageScript;
+		private var m_armed:Boolean;
+		private var m_listening:Boolean;
 
 		public function onBoot(host:*):void
 		{
 			m_host = host;
+			m_stageData = null;
+			m_script = null;
+			m_armed = false;
+			m_listening = false;
 			registerPlatforms();
 			if (!host)
 			{
 				return;
 			};
 			host.patch("v09b.stageScript", stageScript);
+			try
+			{
+				host.addHook("MATCH_START", onMatchStart);
+				host.addHook("MATCH_END", onMatchEnd);
+			}
+			catch (hookErr:*)
+			{
+				hostLog("[v09b] hazards hook fail err=" + hookErr);
+			};
 			try
 			{
 				host.appendGameLog("[v09b] hazards pack boot");
@@ -1111,16 +1158,131 @@ package
 
 		public function onBootEnd():void
 		{
-			if (!m_host)
-			{
-				return;
-			};
-			m_host["unpatch"]("v09b.stageScript");
+			// Keep stageScript patch across live reload teardown of other mods.
+			stopListen();
+			m_script = null;
+			m_stageData = null;
+			m_armed = false;
 		}
 
 		private static function stageScript(... rest):Class
 		{
 			return V09bHazardStageScript;
+		}
+
+		private function onMatchStart(data:Object):void
+		{
+			stopListen();
+			m_script = null;
+			m_armed = false;
+			m_stageData = data && data.stageData ? data.stageData : null;
+			startListen();
+		}
+
+		private function onMatchEnd(data:Object):void
+		{
+			stopListen();
+			if (m_script)
+			{
+				try
+				{
+					m_script.dispose();
+				}
+				catch (dispErr:*)
+				{
+				};
+			};
+			m_script = null;
+			m_stageData = null;
+			m_armed = false;
+		}
+
+		private function startListen():void
+		{
+			var root:*;
+			if (m_listening)
+			{
+				return;
+			};
+			try
+			{
+				root = getDefinitionByName("com.mcleodgaming.ssf2.Main")["Root"];
+				if (root)
+				{
+					root.addEventListener(Event.ENTER_FRAME, onFrame, false, 0, true);
+					m_listening = true;
+				};
+			}
+			catch (listenErr:*)
+			{
+				hostLog("[v09b] hazards listen fail err=" + listenErr);
+			};
+		}
+
+		private function stopListen():void
+		{
+			var root:*;
+			if (!m_listening)
+			{
+				return;
+			};
+			try
+			{
+				root = getDefinitionByName("com.mcleodgaming.ssf2.Main")["Root"];
+				if (root)
+				{
+					root.removeEventListener(Event.ENTER_FRAME, onFrame);
+				};
+			}
+			catch (stopErr:*)
+			{
+			};
+			m_listening = false;
+		}
+
+		private function onFrame(e:Event):void
+		{
+			if (!m_armed)
+			{
+				if (!m_stageData)
+				{
+					return;
+				};
+				try
+				{
+					// MATCH_START fires mid-StageData ctor; wait until platforms exist.
+					if (m_stageData.MovingPlatforms == null)
+					{
+						return;
+					};
+				}
+				catch (readyErr:*)
+				{
+					return;
+				};
+				try
+				{
+					m_script = new V09bHazardStageScript({owner: m_stageData});
+					m_script.initialize();
+					m_armed = true;
+					hostLog("[v09b] hazard match-drive armed");
+				}
+				catch (initErr:*)
+				{
+					hostLog("[v09b] hazard match-drive init err=" + initErr);
+					m_armed = true;
+				};
+			};
+			if (m_script)
+			{
+				try
+				{
+					m_script.update();
+				}
+				catch (tickErr:*)
+				{
+				};
+			};
 		}
 
 		private function registerPlatforms():void

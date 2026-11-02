@@ -147,9 +147,9 @@ Goal: when an imported 0.9b/FMC stage loads in Shell, the same hazard behavior r
 | `V09bHazardMap.BaseStageId` | Strips trailing digits (`yoshisisland2` → `yoshisisland`) | Stored as `v09bBaseId` in stage `info.json` |
 | `V09bHazardExtractService.EnsureHazardsPackAsync` | Finds `SSF2.swf`, FFDec-exports hazard/platform scripts into AppData cache, stubs enemy helpers (Beta `InteractiveSprite` conflicts), SoftAdapts player APIs, compiles essential `data/ssf2mm/v09b_hazards/mod.swf` (mirrored under `shell/data/ssf2mm` for overlay) | Import log: `hazards pack ready` / `hazards skipped: no 0.9b engine` |
 | `SoftAdaptAsContent` | Rewrites `STAGEDATA.PlayerList` → `V09bStagePlayers.list(STAGEDATA)` and `getPlayer(` → `getPlayerByID(` (Beta has neither 0.9b API) | Stamp `soft-adapt.txt` = SoftAdaptVersion |
-| `V09bHazardsMod.onBoot` | `registerClassAlias` for named platforms; `host.patch("v09b.stageScript", …)` | `[v09b] hazards pack boot`, `[v09b] platform register name=` |
-| `V09bStage.script` | Uses patched `V09bHazardStageScript` when the pack is loaded | — |
-| `V09bHazardStageScript` | Builds hazard instances with Beta `StageData` (via SSF2Stage `owner`) and calls `PERFORMALL` each update when hazards are on | `[v09b] hazard drive id=<base> n=<n>` |
+| `V09bHazardsMod.onBoot` | `registerClassAlias` for named platforms; `host.patch("v09b.stageScript", …)`; `MATCH_START`/`MATCH_END` hooks drive hazards | `[v09b] hazards pack boot`, `[v09b] platform register name=`, `[v09b] hazard match-drive armed` |
+| `V09bStage.script` | Prefers patched `V09bHazardStageScript`; logs `via=patch` / `via=fallback` | `[v09b] stage script via=…` |
+| `V09bHazardStageScript` | Builds hazard instances with Beta `StageData` and calls `PERFORMALL` each update when hazards are on. Also constructed from MATCH_START drive (guarded against double-init) | `[v09b] hazard drive id=<base> n=<n>` |
 
 Beta has no `addHazard`. Drivers tick from the Stage Class. FMC 9b folders without `SSF2.swf` prompt once for a 0.9b install; the path is remembered under AppData.
 
@@ -201,6 +201,14 @@ Symptom: match loads; standing on a Sanctuary fall platform does nothing.
 Cause: `SkySanctuaryFallPlatform` fills `m_opponents` in the ctor during `findObjects`, before characters exist. SoftAdapt’s first `getPlayerArray()` was empty, so `m_opponents` stayed empty and `move()` never armed. 0.9b `PlayerList` still held slot ids at that time.  
 Function: `V09bStagePlayers.list` — when `getPlayerArray()` is empty, push slot ids `1..4`.  
 Log: SoftAdapt stamp `2-slot-ids`; after standing on a stair, platform shakes then falls (action 1→2).
+
+### Stock hazards never tick (Yoshi goonies, Bowser lava, …)
+
+Symptom: Yoshi platforms stay idle; Bowser lava never rises; no `[v09b] hazard drive` line on stages that have mapped hazards. Sanctuary fall platforms could still work (they are MovingPlatform subclasses, not StageHazard).  
+Cause: `V09bHazardStageScript.initialize` never ran — stage-script door from the hazards pack to `v09b` did not stick as the live Stage Class.  
+Function: `V09bHazardsMod` MATCH_START → ENTER_FRAME arms `V09bHazardStageScript` once `MovingPlatforms` exists; SoftAdapt `3-match-drive`.  
+Log: `[v09b] hazard match-drive armed`, then `[v09b] hazard drive id=yoshisisland n=1` (or bowserscastle n=3).  
+Note: Konoha Village has **no** `GameController.addHazard` entry in 0.9b — the hittable object is not a StageHazard (separate from this driver).
 
 ## References
 
