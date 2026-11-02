@@ -2817,28 +2817,6 @@ namespace SSF2ModManager.Views
                         Log("Stage names stayed in info.json. " + ex.Message);
                     }
                 }
-                if (!characters
-                    && (kind == BuilderKind.NineB || kind == BuilderKind.FmcNineB)
-                    && folders.Count > 0)
-                {
-                    var hazards = await V09bHazardExtractService.EnsureHazardsPackAsync(
-                        _shell,
-                        match.Root,
-                        LogProgress(),
-                        default,
-                        importRoot =>
-                        {
-                            using var engineBrowse = new System.Windows.Forms.FolderBrowserDialog
-                            {
-                                Description = "Select a 0.9b install folder that contains SSF2.swf (for stage hazards)",
-                                ShowNewFolderButton = false
-                            };
-                            return engineBrowse.ShowDialog() == System.Windows.Forms.DialogResult.OK
-                                ? engineBrowse.SelectedPath
-                                : null;
-                        });
-                    Log(hazards.Message);
-                }
                 return string.Join(Environment.NewLine, folders);
             });
         }

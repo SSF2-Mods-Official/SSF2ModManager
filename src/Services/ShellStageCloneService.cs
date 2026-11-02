@@ -431,7 +431,6 @@ namespace SSF2ModManager.Services
                     ["id"] = newId,
                     ["type"] = "Stage",
                     ["enabled"] = true,
-                    ["v09bBaseId"] = V09bHazardMap.BaseStageId(sourceLinkage),
                 };
                 await File.WriteAllTextAsync(Path.Combine(dest, "info.json"), info.ToString(Formatting.Indented), cancellationToken);
 
