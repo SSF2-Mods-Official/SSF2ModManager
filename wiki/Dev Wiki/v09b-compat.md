@@ -68,6 +68,7 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 | `V09bMod.registerPlatform` | Maps `DynamicPlatform` to `MovingPlatform` so `findObjects` ticks the clip | `[v09b] platform slide x=<n> y=<n>` |
 | `V09bStageScript.update` | Plays each hazard clip while `SSF2API.isHazardsOn` is true. A missing flag stays on. The watcher uses the stage movie `V09bStage.dress` stored, plus `terrain`, the three layers, and `StageParentRef`. A clip counts when its class or instance name contains `hazard`, or when it has more than one frame and the name is a stage prop (`leaf`, `leave`, `pikmin`, `onion`, `pellet`, `eggrobo`, `islandtilt`, `lantern`, `lanturn`, `whispy`). Platforms, spawns, bounds, and terrain do not count. Zero clips logs the class names on that movie | `[v09b] hazard on=<0 or 1> clips=<n>`, `[v09b] hazard names n=<n> sample=<classes>`, `[v09b] hazard tick n=<n> frame=<n> total=<n>`, `[v09b] hazard play name=<class> frames=<n>` |
 | `V09bStage.camera` | Maps `bg` through `bg5` and `fg`, with each layer's pan multipliers. `width_override` stays off `width`. A locked `backgroundStage` or `stage_background.path` leaves those layers off | `[v09b] stage camera id=<id> ... bg=locked` or `bg=stage` |
+| `V09bStage.backgroundClips` | Builds MovieClips for each `backgrounds` linkage from the stage SWF domain. [Camera background](stage-background.md) `placeNineBBackground` asks `v09b.backgroundClips` and parents those clips instead of booting the whole stage stub | `[v09b] stage bg clips id=<id> n=<n>`, `[camera_background] 9b bg id=<id> n=<n>` |
 | `ExpansionStageResources.nineBStageClip` | Builds `stage_` plus `getID()` | `[v09b] stage clip id=<id> linkage=<name>` |
 | `ExpansionStageResources.uniqueExpansionId` | A folder whose id is already a Beta stage keeps that Beta file and is registered as the next free id | `[ResourceManager] Discovered stage expansion: <id>` |
 | `OneClickReceive` folder skip | A Sandbox folder in the same download leaves the 0.9b files out. A 0.9b-only download is kept | The install window counts the left-out files |
@@ -77,7 +78,7 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 
 | File | Role |
 | --- | --- |
-| `shell/src/mods/v09b/src/V09bMod.as` | Registers `v09b.characters`, `v09b.prepareStage`, `v09b.dressStage`, `v09b.clankDamage`, `v09b.stageMusic` |
+| `shell/src/mods/v09b/src/V09bMod.as` | Registers `v09b.characters`, `v09b.prepareStage`, `v09b.dressStage`, `v09b.clankDamage`, `v09b.stageMusic`, `v09b.backgroundClips` |
 | `src/Services/SwfBitmapSmoothing.cs` | Rewrites smoothed bitmap fills in expansion SWFs |
 | `shell/src/mods/v09b/src/V09bLoad.as` | Character list and stage `getProp` |
 | `shell/src/mods/v09b/src/V09bStats.as` | Stat record |
@@ -110,7 +111,7 @@ Many 0.9b SWFs ship shape bitmap fills as type `0x40` / `0x41` (smoothed). `SwfB
 
 ### Set Stage BG does not show a 0.9b picture
 
-Picking a 0.9b stage as the camera background waited for beta overlay sprites. Those linkages live in the stage file, so the wait ended with no picture. `V09bStage.backgroundClips` builds the clips from that file, and the camera background mod puts them in place of the match scenery. The lines are `[v09b] stage bg clips id=<id> n=<n>` and `[camera_background] 9b bg id=<id> n=<n>`.
+Picking a 0.9b stage as the camera background waited for beta overlay sprites. Those linkages live in the stage file, so the wait ended with no picture. `V09bStage.backgroundClips` builds the clips from that file, and the camera background mod puts them in place of the match scenery. The lines are `[v09b] stage bg clips id=<id> n=<n>` and `[camera_background] 9b bg id=<id> n=<n>`. When that door was missing, `placeNineBBackground` fell through to `MenuBgStageStub`, which boots the whole stage timeline and can throw Error #1010 on an unrelated match. An Array from the door (even empty) now stops that stub.
 
 ### Set Stage BG is covered by the 0.9b scenery
 
