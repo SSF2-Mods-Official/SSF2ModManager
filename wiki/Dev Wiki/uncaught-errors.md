@@ -15,7 +15,7 @@ group: Build
 | Mod | `manager_bridge` |
 | Related | [Stream debug](stream-debug.md) |
 
-A match with `StageData` up (loading or live) logs an uncaught error and stays on the stage. A results win clip that calls `playSound` after its character file is unloaded is logged and does not open the title.
+A match with `StageData` up (loading or live) logs an uncaught error and stays on the stage, including Error #1069. A results win clip that calls `playSound` after its character file is unloaded is logged and does not open the title.
 
 ## Contents
 
@@ -26,7 +26,7 @@ A match with `StageData` up (loading or live) logs an uncaught error and stays o
 
 ## How it works
 
-`handleUncaughtStorm` stays in the match when the error is not fatal. Fatal means there is no `StageData`, the error id is 1069, or the UI has been torn down. `isLiveMatchContext` is true whenever `GameController.stageData` exists, including during stage load before `isStarted`. Leaving the results screen unloads the character file. `onEnterFrame` returns after `gotoCharScreen`, and `updatePalettes` catches a win clip whose `playSound` throws.
+`handleUncaughtStorm` stays in the match when the error is not fatal. Fatal means there is no `StageData`, or the UI has been torn down. `#1069` on a menu still recovers because there is no `StageData`. `isLiveMatchContext` is true whenever `GameController.stageData` exists, including during stage load before `isStarted`. Leaving the results screen unloads the character file. `onEnterFrame` returns after `gotoCharScreen`, and `updatePalettes` catches a win clip whose `playSound` throws.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
@@ -41,6 +41,10 @@ A match with `StageData` up (loading or live) logs an uncaught error and stays o
 ### 0.9b timeline #1010 during stage load ended the match
 
 A 0.9b frame script threw Error #1010 before `isStarted`. `isLiveMatchContext` required `isStarted`, so the storm path tore the match down. It now stays when `stageData` is up. The line is `uncaught tolerate — stay in match`.
+
+### 0.9b match #1069 soft-ended to title
+
+`towerofsalvation2` threw `#1069` right after character init. `handleUncaughtStorm` treated every `#1069` as fatal even with `StageData` up, so it ran crash recover. Match `#1069` now logs `uncaught tolerate — stay in match count=… id=1069` and stays.
 
 ## Files
 
