@@ -20,12 +20,58 @@ namespace SSF2ModManager.Services
     {
         public const string PackId = "v09b_hazards";
 
+        /// <summary>Bump when SoftAdapt rules change so an existing pack rebuilds.</summary>
+        public const string SoftAdaptVersion = "2-slot-ids";
+
         public sealed class EnsureResult
         {
             public bool Ok { get; init; }
             public string Message { get; init; } = "";
             public string? PackFolder { get; init; }
             public string? EngineSha { get; init; }
+        }
+
+        /// <summary>
+        /// Rewrite 0.9b StageData player APIs to Beta equivalents.
+        /// Beta has no <c>PlayerList</c> / <c>getPlayer</c> — only <c>getPlayerArray</c> / <c>getPlayerByID</c>.
+        /// </summary>
+        public static string SoftAdaptAsContent(string content)
+        {
+            if (string.IsNullOrEmpty(content))
+                return content;
+
+            var adapted = content;
+            if (adapted.Contains("STAGEDATA.getPlayer(", StringComparison.Ordinal))
+                adapted = adapted.Replace("STAGEDATA.getPlayer(", "STAGEDATA.getPlayerByID(", StringComparison.Ordinal);
+            if (adapted.Contains("STAGEDATA.PlayerList", StringComparison.Ordinal))
+                adapted = adapted.Replace("STAGEDATA.PlayerList", "V09bStagePlayers.list(STAGEDATA)", StringComparison.Ordinal);
+
+            if (!string.Equals(adapted, content, StringComparison.Ordinal)
+                && adapted.Contains("V09bStagePlayers", StringComparison.Ordinal)
+                && !adapted.Contains("import com.mcleodgaming.ssf2.v09b.V09bStagePlayers", StringComparison.Ordinal))
+            {
+                adapted = InsertNamedImport(adapted, "com.mcleodgaming.ssf2.v09b.V09bStagePlayers");
+            }
+            return adapted;
+        }
+
+        private static string InsertNamedImport(string content, string fullName)
+        {
+            var importLine = "   import " + fullName + ";\r\n";
+            // FFDec writes "package name\n{\n" — brace may be on its own line.
+            var packageOpen = Regex.Match(
+                content,
+                @"^package\b[^\r\n]*[\r\n]+\s*\{[\r\n]+",
+                RegexOptions.Multiline);
+            if (!packageOpen.Success)
+                packageOpen = Regex.Match(content, @"^package\b[^\{\r\n]*\{[\r\n]+", RegexOptions.Multiline);
+            if (!packageOpen.Success)
+                return content; // leave unadapted file alone rather than break the package header
+            var insertAt = packageOpen.Index + packageOpen.Length;
+            var existingImport = Regex.Match(content[insertAt..], @"(\s*import\s+[^\r\n;]+;[\r\n]+)+");
+            if (existingImport.Success)
+                insertAt += existingImport.Index + existingImport.Length;
+            return content.Insert(insertAt, importLine);
         }
 
         public static string CacheRoot =>
@@ -96,9 +142,11 @@ namespace SSF2ModManager.Services
             var sha = Sha256File(engine);
             var packDir = PackDirectory(shell);
             var stampPath = Path.Combine(packDir, "engine-sha.txt");
+            var adaptPath = Path.Combine(packDir, "soft-adapt.txt");
             var modSwf = Path.Combine(packDir, "mod.swf");
-            if (File.Exists(modSwf) && File.Exists(stampPath)
-                && string.Equals(File.ReadAllText(stampPath).Trim(), sha, StringComparison.OrdinalIgnoreCase))
+            if (File.Exists(modSwf) && File.Exists(stampPath) && File.Exists(adaptPath)
+                && string.Equals(File.ReadAllText(stampPath).Trim(), sha, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(File.ReadAllText(adaptPath).Trim(), SoftAdaptVersion, StringComparison.Ordinal))
             {
                 MirrorEssentialPack(shell, packDir);
                 return new EnsureResult
@@ -164,6 +212,7 @@ namespace SSF2ModManager.Services
                 return new EnsureResult { Message = "hazards compile produced no mod.swf", PackFolder = packDir };
 
             File.WriteAllText(stampPath, sha);
+            File.WriteAllText(adaptPath, SoftAdaptVersion);
             WriteInfoJson(packDir);
             MirrorEssentialPack(shell, packDir);
             RemoveLegacyExpansionsPack(shell);
@@ -188,7 +237,7 @@ namespace SSF2ModManager.Services
             try
             {
                 Directory.CreateDirectory(dest);
-                foreach (var name in new[] { "mod.swf", "mod.json", "info.json", "engine-sha.txt" })
+                foreach (var name in new[] { "mod.swf", "mod.json", "info.json", "engine-sha.txt", "soft-adapt.txt" })
                 {
                     var from = Path.Combine(packDir, name);
                     if (File.Exists(from))
@@ -456,9 +505,13 @@ namespace SSF2ModManager.Services
                     continue;
                 var dest = Path.Combine(src, rel);
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                File.Copy(file, dest, overwrite: true);
+                var text = SoftAdaptAsContent(File.ReadAllText(file));
+                File.WriteAllText(dest, text);
             }
 
+            var playersDir = Path.Combine(src, "com", "mcleodgaming", "ssf2", "v09b");
+            Directory.CreateDirectory(playersDir);
+            File.WriteAllText(Path.Combine(playersDir, "V09bStagePlayers.as"), StagePlayersAs);
             File.WriteAllText(Path.Combine(src, "V09bHazardTable.as"), GenerateHazardTableAs());
             File.WriteAllText(Path.Combine(src, "V09bHazardStageScript.as"), HazardStageScriptAs);
             File.WriteAllText(Path.Combine(src, "V09bHazardsMod.as"), HazardsModAs);
@@ -473,6 +526,7 @@ namespace SSF2ModManager.Services
             var includes = new JArray();
             foreach (var full in extractedClasses)
                 includes.Add(full!);
+            includes.Add("com.mcleodgaming.ssf2.v09b.V09bStagePlayers");
             includes.Add("V09bHazardTable");
             includes.Add("V09bHazardStageScript");
             includes.Add("V09bHazardKeep");
@@ -508,10 +562,13 @@ namespace SSF2ModManager.Services
                 ["config"] = "air",
             };
             File.WriteAllText(Path.Combine(packDir, "asconfig.json"), asconfig.ToString(Formatting.Indented));
-            // Bust cache stamp until compile succeeds with the new includes.
+            // Bust cache stamp until compile succeeds with the new includes / SoftAdapt.
             var stamp = Path.Combine(packDir, "engine-sha.txt");
             if (File.Exists(stamp))
                 File.Delete(stamp);
+            var adapt = Path.Combine(packDir, "soft-adapt.txt");
+            if (File.Exists(adapt))
+                File.Delete(adapt);
             WriteInfoJson(packDir);
         }
 
@@ -754,6 +811,54 @@ namespace SSF2ModManager.Services
             sb.AppendLine("}");
             return sb.ToString();
         }
+
+        private const string StagePlayersAs = """
+package com.mcleodgaming.ssf2.v09b
+{
+	import com.mcleodgaming.ssf2.engine.StageData;
+
+	/**
+	 * Beta stand-in for 0.9b StageData.PlayerList (vector of player ids).
+	 * SoftAdapt rewrites PlayerList / getPlayer to this helper + getPlayerByID.
+	 *
+	 * FallPlatform ctors run inside StageData.findObjects — before characters
+	 * exist — so getPlayerArray is empty then. 0.9b PlayerList still held slot
+	 * ids (1..N); we fall back to slots 1..4 so move() can resolve later.
+	 */
+	public class V09bStagePlayers
+	{
+		public static function list(stage:StageData):Vector.<Number>
+		{
+			var out:Vector.<Number> = new Vector.<Number>();
+			var arr:Array;
+			var i:int;
+			var ch:*;
+			if (stage == null)
+				return out;
+			arr = stage.getPlayerArray();
+			i = 0;
+			while (i < arr.length)
+			{
+				ch = arr[i];
+				if (ch != null)
+					out.push(Number(ch.ID));
+				i++;
+			}
+			if (out.length == 0)
+			{
+				// findObjects ctor: characters not spawned yet.
+				i = 1;
+				while (i <= 4)
+				{
+					out.push(i);
+					i++;
+				}
+			}
+			return out;
+		}
+	}
+}
+""";
 
         private const string HazardStageScriptAs = """
 package

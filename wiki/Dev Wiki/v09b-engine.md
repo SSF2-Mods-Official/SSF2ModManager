@@ -145,7 +145,8 @@ Goal: when an imported 0.9b/FMC stage loads in Shell, the same hazard behavior r
 | --- | --- | --- |
 | `V09bHazardMap` | Stock base id → hazard class + interval (+ optional runCount); lists `GooniePlatform` / `SkySanctuaryFallPlatform` / `PuzzlePlankFallPlatform` | — |
 | `V09bHazardMap.BaseStageId` | Strips trailing digits (`yoshisisland2` → `yoshisisland`) | Stored as `v09bBaseId` in stage `info.json` |
-| `V09bHazardExtractService.EnsureHazardsPackAsync` | Finds `SSF2.swf`, FFDec-exports hazard/platform scripts into AppData cache, stubs enemy helpers (Beta `InteractiveSprite` conflicts), compiles essential `data/ssf2mm/v09b_hazards/mod.swf` (mirrored under `shell/data/ssf2mm` for overlay) | Import log: `hazards pack ready` / `hazards skipped: no 0.9b engine` |
+| `V09bHazardExtractService.EnsureHazardsPackAsync` | Finds `SSF2.swf`, FFDec-exports hazard/platform scripts into AppData cache, stubs enemy helpers (Beta `InteractiveSprite` conflicts), SoftAdapts player APIs, compiles essential `data/ssf2mm/v09b_hazards/mod.swf` (mirrored under `shell/data/ssf2mm` for overlay) | Import log: `hazards pack ready` / `hazards skipped: no 0.9b engine` |
+| `SoftAdaptAsContent` | Rewrites `STAGEDATA.PlayerList` → `V09bStagePlayers.list(STAGEDATA)` and `getPlayer(` → `getPlayerByID(` (Beta has neither 0.9b API) | Stamp `soft-adapt.txt` = SoftAdaptVersion |
 | `V09bHazardsMod.onBoot` | `registerClassAlias` for named platforms; `host.patch("v09b.stageScript", …)` | `[v09b] hazards pack boot`, `[v09b] platform register name=` |
 | `V09bStage.script` | Uses patched `V09bHazardStageScript` when the pack is loaded | — |
 | `V09bHazardStageScript` | Builds hazard instances with Beta `StageData` (via SSF2Stage `owner`) and calls `PERFORMALL` each update when hazards are on | `[v09b] hazard drive id=<base> n=<n>` |
@@ -186,6 +187,20 @@ Rule: hazards come back only through import/patch, not source paste.
 Symptom: 9b/FMC stage import copied art only; Sanctuary/Yoshi hazards did nothing.  
 Function: `V09bHazardExtractService.EnsureHazardsPackAsync` + `V09bHazardStageScript`.  
 Log: `[v09b] hazards pack boot`, `[v09b] platform register name=GooniePlatform`, match `[v09b] hazard drive id=… n=`.
+
+### Sky Sanctuary FallPlatform #1069 PlayerList
+
+Symptom: match start on `skysanctuary2` fatals `ReferenceError #1069` at `SkySanctuaryFallPlatform()` during `StageData.findObjects`.  
+Cause: 0.9b platforms/hazards use `STAGEDATA.PlayerList` and `STAGEDATA.getPlayer`; Beta `StageData` only has `getPlayerArray` / `getPlayerByID`.  
+Function: `SoftAdaptAsContent` + `V09bStagePlayers.list`.  
+Log: match starts without `UNCAUGHT … SkySanctuaryFallPlatform()`; boot still shows `[v09b] platform register name=SkySanctuaryFallPlatform`.
+
+### Sky Sanctuary stairs never drop
+
+Symptom: match loads; standing on a Sanctuary fall platform does nothing.  
+Cause: `SkySanctuaryFallPlatform` fills `m_opponents` in the ctor during `findObjects`, before characters exist. SoftAdapt’s first `getPlayerArray()` was empty, so `m_opponents` stayed empty and `move()` never armed. 0.9b `PlayerList` still held slot ids at that time.  
+Function: `V09bStagePlayers.list` — when `getPlayerArray()` is empty, push slot ids `1..4`.  
+Log: SoftAdapt stamp `2-slot-ids`; after standing on a stair, platform shakes then falls (action 1→2).
 
 ## References
 
