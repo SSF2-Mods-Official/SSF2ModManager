@@ -16,7 +16,7 @@ group: Tools
 | Formats | zlib + optional `l`/`n` garbage header, or zlib-only SWF |
 | Related | [Where things are](where-things-are.md) |
 
-Pressor turns `data/*.ssf` into plain `.swf` and the other way around. Create moddable build copies a game folder into Documents and sorts each DAT into `music`, `stage`, `character`, `menu`, `mode`, or `misc`.
+Pressor turns `data/*.ssf` into plain `.swf` and the other way around. Create moddable build copies a game folder into Documents, sorts each DAT into `sound`, `stage`, `character`, `menu`, `modes`, or `misc` (same folders `Resource.Location` uses), then patches `SSF2.swf` and `mappings.swf` so `SSF2.exe` can launch.
 
 ## Contents
 
@@ -29,17 +29,18 @@ Pressor turns `data/*.ssf` into plain `.swf` and the other way around. Create mo
 
 ## How to use it
 
-Open Make Mods → Pressor. Uncompress turns `.ssf` into `.swf`. Compress turns `.swf` into `.ssf`. Create moddable build asks for a game folder that has `data` and `DAT*.ssf`, then writes `Documents\SSF2 Beta (Moddable) Build {stamp}`.
+Open Make Mods → Pressor. Uncompress turns `.ssf` into `.swf`. Compress turns `.swf` into `.ssf`. Create moddable build asks for a game folder that has `data` and `DAT*.ssf`, then writes `Documents\SSF2 Beta (Moddable) Build {stamp}`. FFDec must be available so the engine and mappings can be patched; without that patch the sorted folder will not boot.
 
 ## How it works
 
-Official and many community installs wrap the SWF in zlib with an `l`/`n` garbage header. Some folders (Project Sandbag style, and some custom builds) are zlib with a raw `FWS`/`CWS`/`ZWS` SWF and no garbage header. Decompress always tries both. Create moddable build uses that auto path so either kind of install sorts.
+Official and many community installs wrap the SWF in zlib with an `l`/`n` garbage header. Some folders (Project Sandbag style, and some custom builds) are zlib with a raw `FWS`/`CWS`/`ZWS` SWF and no garbage header. Decompress always tries both. Create moddable build uses that auto path so either kind of install sorts. After the files are placed, `GamePrepareService.MakeRunnableAsync` patches Resource for raw SWF loads, turns off `encrypt_files`, rewrites the embedded manifest and `mappings.swf` `file` fields to `.swf`, and writes `.ssf2mm-pressor-state.json`.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `PressorService.Decompress(bytes, out mode)` | Inflates zlib, strips a garbage header when present, else keeps a raw SWF | Mode is `WithGarbageHeader` or `ZlibOnly` |
 | `PressorService.Decompress(bytes, WithGarbageHeader)` | Same as auto after inflate: header when valid, else raw SWF | Throws only when neither works |
-| `PressorService.CreateModdableBuildAsync` | Copies the folder, uncompresses each `data` `.ssf` with auto decompress (both formats), places by mappings or `ReadAssetSort` | `mappings {count}` then `Moddable build {path}` |
+| `PressorService.CreateModdableBuildAsync` | Copies the folder, uncompresses each `data` `.ssf`, places by mappings or `ReadAssetSort`, then makes the install runnable | `mappings {count}` then `Patching engine…` then `Moddable build {path}` |
+| `GamePrepareService.MakeRunnableAsync` | Engine + manifest + mappings patch on an already-sorted friendly `.swf` layout | `mappings.swf metadata updated to .swf file names.` |
 
 ## Files
 
@@ -64,6 +65,16 @@ Function: `CreateModdableBuildAsync` called `Decompress(raw, WithGarbageHeader)`
 Log line: `Failed DAT0.ssf: Could not read the garbage header.`
 
 Fix: after inflate, if the buffer is already a SWF, return it as `ZlibOnly`. Create moddable build and uncompress use that path.
+
+### Sorted moddable build will not launch
+
+Symptom: `data` has friendly `.swf` folders, but `SSF2.exe` still expects DAT / compressed loads.
+
+Function: `CreateModdableBuildAsync` only sorted files. `GamePrepareService.MakeRunnableAsync` was missing.
+
+Log line: `Patching engine and mappings for runnable .swf layout…`
+
+Fix: after sort, patch `SSF2.swf` (Resource raw SWF, `encrypt_files=false`, manifest `.swf`) and rewrite `mappings.swf` `file` fields.
 
 ## References
 

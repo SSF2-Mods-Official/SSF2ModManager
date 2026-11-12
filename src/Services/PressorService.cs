@@ -44,6 +44,8 @@ namespace SSF2ModManager.Services
         public string OutputRoot { get; set; } = "";
         public string DataFolder { get; set; } = "";
         public PressorBatchResult Files { get; set; } = new();
+        public bool Runnable { get; set; }
+        public string? RunnableMessage { get; set; }
     }
 
     /// <summary>
@@ -423,11 +425,11 @@ namespace SSF2ModManager.Services
             var id = RegisteredId(strings) ?? "DunderMuffin";
             string folder;
             if (id.IndexOf("bgm_", StringComparison.Ordinal) >= 0)
-                folder = "music";
+                folder = "sound";
             else if (id.IndexOf("menu", StringComparison.Ordinal) >= 0)
                 folder = "menu";
             else if (id.IndexOf("mode", StringComparison.Ordinal) >= 0)
-                folder = "mode";
+                folder = "modes";
             else
                 folder = "misc";
 
@@ -483,24 +485,19 @@ namespace SSF2ModManager.Services
         /// </summary>
         public static string PlacementRelative(DatMappingEntry entry)
         {
-            var name = Path.GetFileName(entry.FriendlyRelativePath.Replace('/', '\\'));
-            if (name.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase))
-                name = name[..^4] + ".swf";
-            else if (!name.EndsWith(".swf", StringComparison.OrdinalIgnoreCase))
-                name = Path.ChangeExtension(name, ".swf") ?? name + ".swf";
-            var folder = string.IsNullOrWhiteSpace(entry.Category) ? "misc" : entry.Category;
-            if (folder.Equals("extra", StringComparison.OrdinalIgnoreCase))
-                folder = "misc";
-            return Path.Combine(folder, name);
+            // Same folders Resource.Location uses when ENCRYPTED is false (music → sound, etc.).
+            return DatMappingService.FriendlySwfRelativePath(entry);
         }
 
         /// <param name="useGarbageHeader">Ignored. Create moddable build always auto-decompresses (header and zlib-only).</param>
+        /// <param name="jpexsPath">FFDec folder for engine/mappings patch. Null uses settings / discovery.</param>
         public async Task<PressorModdableResult> CreateModdableBuildAsync(
             string sourceFolder,
             bool useGarbageHeader = true,
             IProgress<string>? progress = null,
             CancellationToken cancellationToken = default,
-            string? outputParent = null)
+            string? outputParent = null,
+            string? jpexsPath = null)
         {
             _ = useGarbageHeader;
             if (string.IsNullOrWhiteSpace(sourceFolder) || !Directory.Exists(sourceFolder))
@@ -519,7 +516,7 @@ namespace SSF2ModManager.Services
             if (!Directory.Exists(data))
                 throw new DirectoryNotFoundException("That folder has no data folder.");
 
-            foreach (var bucket in new[] { "music", "stage", "character", "menu", "mode", "misc" })
+            foreach (var bucket in new[] { "sound", "stage", "character", "menu", "modes", "misc" })
                 Directory.CreateDirectory(Path.Combine(data, bucket));
 
             var files = Directory.GetFiles(data)
@@ -621,13 +618,33 @@ namespace SSF2ModManager.Services
             }
             sw.Stop();
             batch.ElapsedSeconds = sw.Elapsed.TotalSeconds;
-            progress?.Report("Moddable build " + dest);
-            return new PressorModdableResult
+
+            var result = new PressorModdableResult
             {
                 OutputRoot = dest,
                 DataFolder = data,
                 Files = batch
             };
+
+            if (GamePrepareService.FindMainSwf(dest) != null &&
+                Directory.GetFiles(data, "mappings.swf", SearchOption.AllDirectories).Length > 0)
+            {
+                progress?.Report("Patching engine and mappings for runnable .swf layout…");
+                var prep = await new GamePrepareService().MakeRunnableAsync(
+                    dest, jpexsPath, progress, cancellationToken);
+                result.Runnable = prep.Success;
+                result.RunnableMessage = prep.Message;
+            }
+            else
+            {
+                result.Runnable = false;
+                result.RunnableMessage =
+                    "Skipped engine patch (need SSF2.swf and data/**/mappings.swf). Folder is sorted only.";
+                progress?.Report(result.RunnableMessage);
+            }
+
+            progress?.Report("Moddable build " + dest);
+            return result;
         }
 
         private static void CopyDirectory(string source, string dest)

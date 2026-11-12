@@ -369,6 +369,177 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
+        /// Patches an already-sorted friendly <c>data/**/*.swf</c> install so <c>SSF2.exe</c> can
+        /// load it: Resource raw-SWF, <c>encrypt_files=false</c>, manifest + mappings <c>.swf</c>
+        /// file fields, and <c>.ssf2mm-pressor-state.json</c>.
+        /// </summary>
+        public async Task<GamePrepareResult> MakeRunnableAsync(
+            string installRoot,
+            string? jpexsPath = null,
+            IProgress<string>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            var result = new GamePrepareResult();
+            if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
+                throw new DirectoryNotFoundException("SSF2 install folder not found.");
+
+            var mainSwf = FindMainSwf(installRoot)
+                ?? throw new FileNotFoundException("Could not find SSF2.swf in the install root.");
+            var dataDir = Path.Combine(installRoot, "data");
+            if (!Directory.Exists(dataDir))
+                throw new DirectoryNotFoundException("Install is missing a data/ folder.");
+
+            var mappingsSwf = Directory.GetFiles(dataDir, "mappings.swf", SearchOption.AllDirectories)
+                .OrderBy(f => f.Length)
+                .FirstOrDefault(f => f.Contains($"{Path.DirectorySeparatorChar}misc{Path.DirectorySeparatorChar}",
+                    StringComparison.OrdinalIgnoreCase))
+                ?? Directory.GetFiles(dataDir, "mappings.swf", SearchOption.AllDirectories).FirstOrDefault();
+            if (mappingsSwf == null)
+                throw new FileNotFoundException("mappings.swf was not found under data/.");
+
+            var work = Path.Combine(Path.GetTempPath(), "ssf2mm-runnable-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(work);
+            try
+            {
+                var backupPath = mainSwf + MainSwfBackupSuffix;
+                if (!File.Exists(backupPath))
+                {
+                    progress?.Report("Backing up SSF2.swf…");
+                    File.Copy(mainSwf, backupPath, overwrite: false);
+                }
+
+                progress?.Report("Exporting Config / Main / Resource / manifest…");
+                var exportDir = Path.Combine(work, "export");
+                Directory.CreateDirectory(exportDir);
+                await _jpexs.RunFfdecAsync(
+                    jpexsPath ?? "",
+                    $"-selectclass {ScriptNameConfig},{ScriptNameMain},{ScriptNameResource},com.mcleodgaming.ssf2.util.ResourceManager -export script \"{exportDir}\" \"{backupPath}\"",
+                    cancellationToken);
+                var binExport = Path.Combine(work, "bin");
+                Directory.CreateDirectory(binExport);
+                await _jpexs.ExportAsync(
+                    jpexsPath ?? "", backupPath, binExport, "binaryData", cancellationToken);
+
+                var scriptsDir = Path.Combine(exportDir, "scripts");
+                if (!Directory.Exists(scriptsDir))
+                    scriptsDir = exportDir;
+
+                progress?.Report("Patching engine (encrypt_files=false, safe raw SWF loads)…");
+                if (!PatchEncryptFiles(scriptsDir))
+                    throw new InvalidOperationException("Could not set Config.encrypt_files=false.");
+                if (!PatchMainEncrypted(scriptsDir))
+                    throw new InvalidOperationException("Could not set Main.ENCRYPTED=false.");
+                if (!PatchResourceAllowDecompressed(scriptsDir))
+                    throw new InvalidOperationException(
+                        "Could not patch Resource.as to safely load decompressed SWFs.");
+                // Pack-path / CSS patches are best-effort; forks may not match stock menus.
+                try { PatchResourcePackPaths(scriptsDir); } catch { /* optional */ }
+
+                var configAs = FindScriptFile(scriptsDir, "Config.as", preferParentName: "ssf2")
+                    ?? throw new FileNotFoundException("Config.as not found in FFDec export.");
+                var mainAs = FindScriptFile(scriptsDir, "Main.as", preferParentName: "ssf2")
+                    ?? throw new FileNotFoundException("Main.as not found in FFDec export.");
+                var resourceAs = FindScriptFile(scriptsDir, "Resource.as", preferParentName: "util")
+                    ?? throw new FileNotFoundException("Resource.as not found in FFDec export.");
+
+                var patchedScriptsSwf = Path.Combine(work, "ssf2-scripts.swf");
+                progress?.Report("Replacing Config / Main / Resource…");
+                await _jpexs.ReplaceManyAsync(
+                    jpexsPath ?? "",
+                    backupPath,
+                    patchedScriptsSwf,
+                    new (string, string)[]
+                    {
+                        (ScriptNameConfig, configAs),
+                        (ScriptNameMain, mainAs),
+                        (ScriptNameResource, resourceAs)
+                    },
+                    cancellationToken);
+
+                // Manifest key lives in ResourceManager.as; JSON blob is under binaryData export.
+                var manifestSearch = Path.Combine(work, "manifest-search");
+                Directory.CreateDirectory(manifestSearch);
+                CopyTreeFiles(exportDir, manifestSearch);
+                CopyTreeFiles(binExport, manifestSearch);
+                var (manifestId, manifestKey, rewrittenBin) = RewriteManifestBinary(manifestSearch, progress);
+                var patchedFinal = Path.Combine(work, "ssf2-final.swf");
+                if (manifestId > 0 && rewrittenBin != null)
+                {
+                    progress?.Report($"Updating embedded manifest (id {manifestId})…");
+                    var newBinPath = Path.Combine(work, "manifest-rewritten.bin");
+                    await File.WriteAllBytesAsync(newBinPath, rewrittenBin, cancellationToken);
+                    await _jpexs.ReplaceAsync(
+                        jpexsPath ?? "",
+                        patchedScriptsSwf,
+                        patchedFinal,
+                        manifestId.ToString(),
+                        newBinPath,
+                        cancellationToken);
+                }
+                else
+                {
+                    progress?.Report("Warning: could not rewrite manifest binary; copying script-patched SWF.");
+                    File.Copy(patchedScriptsSwf, patchedFinal, overwrite: true);
+                }
+
+                File.Copy(patchedFinal, mainSwf, overwrite: true);
+
+                progress?.Report("Updating on-disk mappings metadata to .swf…");
+                await RewriteMappingsSwfFileFieldsAsync(
+                    mappingsSwf, jpexsPath, work, progress, cancellationToken);
+
+                var state = new GamePrepareState
+                {
+                    InstallRoot = installRoot,
+                    MainSwfBackupPath = backupPath,
+                    PreparedAtUtc = DateTime.UtcNow.ToString("o"),
+                    ManifestCharacterId = manifestId,
+                    ManifestKey = manifestKey,
+                    Files = Directory.GetFiles(dataDir, "*.swf", SearchOption.AllDirectories)
+                        .Select(f => new GamePrepareFileEntry
+                        {
+                            SwfRelativePath = Path.GetRelativePath(installRoot, f),
+                            FriendlyFileName = Path.GetFileName(f),
+                            Category = Path.GetFileName(Path.GetDirectoryName(f)) ?? "",
+                            DatFileName = "",
+                            DatRelativePath = ""
+                        })
+                        .OrderBy(f => f.SwfRelativePath, StringComparer.OrdinalIgnoreCase)
+                        .ToList()
+                };
+                result.FilesConverted = state.Files.Count;
+                await File.WriteAllTextAsync(
+                    GetStatePath(installRoot),
+                    JsonConvert.SerializeObject(state, Formatting.Indented),
+                    cancellationToken);
+
+                try
+                {
+                    progress?.Report("Exporting editable mappings.json…");
+                    var mapEdit = new MappingsEditService(_jpexs);
+                    var jsonPath = await mapEdit.ExportPlaintextAsync(
+                        installRoot, jpexsPath, progress, cancellationToken);
+                    progress?.Report($"Mappings editor file: {jsonPath}");
+                }
+                catch (Exception ex)
+                {
+                    progress?.Report($"Warning: could not export mappings.json: {ex.Message}");
+                }
+
+                result.State = state;
+                result.Success = true;
+                result.Message =
+                    $"Runnable: engine + mappings patched ({result.FilesConverted} .swf under data/).";
+                progress?.Report(result.Message);
+                return result;
+            }
+            finally
+            {
+                try { Directory.Delete(work, true); } catch { /* ignore */ }
+            }
+        }
+
+        /// <summary>
         /// Restores SSF2.swf from the prepare backup (original ABC), then surgically replaces
         /// Config / Main / Resource / CharacterSelectMenu / StageSelectMenu.
         /// Avoids FFDec bulk -importScript which rewrites Character/StageData.
@@ -2806,9 +2977,57 @@ namespace SSF2ModManager.Services
             var text = File.ReadAllText(resource);
             // Good form: locals at top, no mid-block `var isRawSwf:Boolean = b.length` (that breaks FFDec).
             if (text.Contains("SSF2MM_RAW_SWF", StringComparison.Ordinal) &&
-                text.Contains("var rawCopy:ByteArray = null", StringComparison.Ordinal) &&
+                (text.Contains("var rawCopy:ByteArray = null", StringComparison.Ordinal) ||
+                 text.Contains("c.uncompress()", StringComparison.Ordinal)) &&
                 !Regex.IsMatch(text, @"var isRawSwf:Boolean\s*=\s*b\.length", RegexOptions.IgnoreCase))
             {
+                return true;
+            }
+
+            // Fork / IDK-style Resource: copy + c.uncompress() with bare catch{return}.
+            var forkPatched = Regex.Replace(
+                text,
+                @"var c:ByteArray\s*=\s*null\s*;\s*" +
+                @"var b:ByteArray\s*=\s*m_urlLoader\.data as ByteArray\s*;\s*" +
+                @"c\s*=\s*new ByteArray\(\)\s*;\s*" +
+                @"b\.readBytes\(c\)\s*;\s*" +
+                @"b\.position\s*=\s*0\s*;\s*" +
+                @"try\s*\{\s*" +
+                @"c\.uncompress\(\)\s*;\s*" +
+                @"b\s*=\s*c\s*;\s*" +
+                @"c\s*=\s*null\s*;\s*" +
+                @"\}\s*" +
+                @"catch\s*\(\s*err\s*:\s*\*\s*\)\s*\{\s*" +
+                @"return\s*;\s*" +
+                @"\}",
+                "var c:ByteArray = null;\r\n" +
+                "            var b:ByteArray = m_urlLoader.data as ByteArray;\r\n" +
+                "            var isRawSwf:Boolean = false;\r\n" +
+                "            c = new ByteArray();\r\n" +
+                "            b.readBytes(c);\r\n" +
+                "            b.position = 0;\r\n" +
+                "            isRawSwf = c.length >= 3 && (c[0] == 70 || c[0] == 67 || c[0] == 90) && c[1] == 87 && c[2] == 83;\r\n" +
+                "            if(!isRawSwf)\r\n" +
+                "            {\r\n" +
+                "               try\r\n" +
+                "               {\r\n" +
+                "                  c.uncompress();\r\n" +
+                "                  b = c;\r\n" +
+                "                  c = null;\r\n" +
+                "               }\r\n" +
+                "               catch(err:*)\r\n" +
+                "               {\r\n" +
+                "               }\r\n" +
+                "            }\r\n" +
+                "            else\r\n" +
+                "            {\r\n" +
+                "               b = c;\r\n" +
+                "            }\r\n" +
+                "            // SSF2MM_RAW_SWF",
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            if (forkPatched != text && forkPatched.Contains("SSF2MM_RAW_SWF", StringComparison.Ordinal))
+            {
+                File.WriteAllText(resource, forkPatched);
                 return true;
             }
 
@@ -2902,6 +3121,20 @@ namespace SSF2ModManager.Services
 
             File.WriteAllText(resource, patched);
             return true;
+        }
+
+        private static void CopyTreeFiles(string source, string dest)
+        {
+            if (!Directory.Exists(source)) return;
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(source, file);
+                var target = Path.Combine(dest, rel);
+                var dir = Path.GetDirectoryName(target);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+                File.Copy(file, target, overwrite: true);
+            }
         }
 
         private void RepairOrphanDatSwfs(string dataDir, IProgress<string>? progress)

@@ -98,9 +98,9 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void ReadAssetSort_UsesIdThenCharactersThenCamera()
         {
-            PressorService.ReadAssetSort(FakeSwf("id\0bgm_test\0")).Folder.Should().Be("music");
+            PressorService.ReadAssetSort(FakeSwf("id\0bgm_test\0")).Folder.Should().Be("sound");
             PressorService.ReadAssetSort(FakeSwf("id\0mainmenu\0")).Folder.Should().Be("menu");
-            PressorService.ReadAssetSort(FakeSwf("id\0classicmode\0")).Folder.Should().Be("mode");
+            PressorService.ReadAssetSort(FakeSwf("id\0classicmode\0")).Folder.Should().Be("modes");
             var assists = PressorService.ReadAssetSort(FakeSwf("id\0vk\0id\0assists\0guid$7908\0"));
             assists.Id.Should().Be("assists");
             assists.Folder.Should().Be("misc");
@@ -129,7 +129,7 @@ namespace SSF2ModManager.Tests.Services
                 FriendlyRelativePath = @"sound\bgm_mutecity.ssf",
                 DatFileName = "DAT81.ssf"
             };
-            PressorService.PlacementRelative(entry).Should().Be(Path.Combine("music", "bgm_mutecity.swf"));
+            PressorService.PlacementRelative(entry).Should().Be(Path.Combine("sound", "bgm_mutecity.swf"));
 
             var extra = new DatMappingEntry
             {
@@ -236,7 +236,7 @@ namespace SSF2ModManager.Tests.Services
                 var result = await new PressorService().CreateModdableBuildAsync(
                     source, useGarbageHeader: true, outputParent: docs);
 
-                var written = Path.Combine(result.DataFolder, "music", "bgm_test.swf");
+                var written = Path.Combine(result.DataFolder, "sound", "bgm_test.swf");
                 File.Exists(written).Should().BeTrue();
                 (await File.ReadAllBytesAsync(written)).Should().Equal(swf);
                 File.Exists(Path.Combine(result.DataFolder, "tune.ssf")).Should().BeFalse();

@@ -27,7 +27,7 @@ namespace SSF2ModManager.Views
         private JObject? _doc;
         private bool _charLinkageEdited;
         private bool _stageLinkageEdited;
-        private List<string> _importCharFiles = new();
+        private readonly List<ImportCharPendingRow> _importCharPending = new();
         private List<string> _importStageFiles = new();
         private string? _stageBgFile;
         private string? _stageAssetFolder;
@@ -129,7 +129,7 @@ namespace SSF2ModManager.Views
                      {
                          "PanelHome", "PanelEvents", "PanelNewEvent", "PanelCompile",
                          "PanelStage", "PanelMakeStage", "PanelStageBg", "PanelStageAsset", "PanelImportStage",
-                         "PanelCharacter", "PanelMakeCharacter", "PanelImportCharacter",
+                         "PanelCharacter", "PanelMakeCharacter", "PanelImportCharacter", "PanelEditAssets",
                          "PanelCostume", "PanelAlts", "PanelIntros", "PanelMusic",
                          "PanelPackageHome", "PanelPackageEdit", "PanelPackageZip",
                          "PanelN2f", "PanelDecompile", "PanelCompileFolder", "PanelPressor"
@@ -180,6 +180,7 @@ namespace SSF2ModManager.Views
                 "character" => "Character",
                 "makeCharacter" => "Clone a character",
                 "importCharacter" => "Import a character",
+                "editAssets" => "Edit assets",
                 "costume" => "Costume",
                 "alts" => "Character Alts",
                 "intros" => "Intros",
@@ -220,6 +221,7 @@ namespace SSF2ModManager.Views
                 case "character":
                 case "makeCharacter":
                 case "importCharacter":
+                case "editAssets":
                     trail.Add(("character", "Character"));
                     break;
                 case "costume":
@@ -278,6 +280,9 @@ namespace SSF2ModManager.Views
                 case "importCharacter":
                     trail.Add(("importCharacter", "Import a character"));
                     break;
+                case "editAssets":
+                    trail.Add(("editAssets", "Edit assets"));
+                    break;
                 case "packageEdit":
                     trail.Add(("packageEdit", "Edit info"));
                     break;
@@ -321,6 +326,7 @@ namespace SSF2ModManager.Views
                     break;
                 case "makeCharacter":
                 case "importCharacter":
+                case "editAssets":
                     Show("character", "Character");
                     break;
                 default:
@@ -428,10 +434,13 @@ namespace SSF2ModManager.Views
             try
             {
                 Log("Create moddable build…");
+                var jpexs = new SettingsService().GetJpexsPath();
                 var result = await new PressorService().CreateModdableBuildAsync(
-                    dlg.SelectedPath, header, LogProgress());
+                    dlg.SelectedPath, header, LogProgress(), jpexsPath: jpexs);
                 var line = "Moddable build " + result.OutputRoot
                     + $" — {result.Files.SuccessCount} ok, {result.Files.FailCount} failed.";
+                if (!string.IsNullOrWhiteSpace(result.RunnableMessage))
+                    line += " " + result.RunnableMessage;
                 Log(line);
                 foreach (var file in result.Files.Files.Where(f => !f.Success))
                     Log(Path.GetFileName(file.SourcePath) + ": " + file.Error);
@@ -1656,6 +1665,8 @@ namespace SSF2ModManager.Views
 
         private void FillEventPicks()
         {
+            if (CmbEventStage == null || CmbEventStageBg == null || CmbEventMusic == null)
+                return;
             var stages = StagePicks();
             var selectedStage = PickId(CmbEventStage);
             var selectedBg = PickId(CmbEventStageBg);
@@ -2830,13 +2841,168 @@ namespace SSF2ModManager.Views
             TxtImportStageFile.Text = string.Join(Environment.NewLine, _importStageFiles);
         }
 
-        private void BtnBrowseCharacterFile_Click(object sender, RoutedEventArgs e)
+        private async void BtnBrowseCharacterFile_Click(object sender, RoutedEventArgs e)
         {
-            var paths = PickSwfs("Character SWF");
+            var paths = PickSwfs("Character files");
             if (paths == null)
                 return;
-            _importCharFiles = ShellCharacterCloneService.SelectedImportPaths(paths);
-            TxtImportCharFile.Text = string.Join(Environment.NewLine, _importCharFiles);
+            await AddImportCharPathsAsync(ShellCharacterCloneService.SelectedImportPaths(paths));
+        }
+
+        private async void BtnBrowseCharacterFolder_Click(object sender, RoutedEventArgs e)
+        {
+            using var browse = new System.Windows.Forms.FolderBrowserDialog
+            {
+                Description = "Character folder (game install or loose SWFs)",
+                ShowNewFolderButton = false
+            };
+            if (browse.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+                return;
+            var folder = browse.SelectedPath;
+            try
+            {
+                System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+                var kind = BuilderImportService.Detect(folder);
+                if (kind != null)
+                {
+                    var match = BuilderImportService.Match(folder, kind.Value)
+                                ?? new BuilderMatch { Kind = kind.Value, Root = folder };
+                    var files = await Task.Run(() => BuilderImportService.List(match, characters: true));
+                    if (files.Count == 0)
+                    {
+                        MessageBox.Show("No characters were found in that " + BuilderImportService.Label(kind.Value) + " folder.",
+                            "Import a character", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    var title = "Import characters from " + BuilderImportService.Label(kind.Value);
+                    var pick = new BuilderPickWindow(files, title,
+                        "Check the characters to import. " + files.Count + " found.");
+                    var owner = KeepCloneAssetsWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
+                    if (owner != null) pick.Owner = owner;
+                    else pick.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                    if (pick.ShowDialog() != true)
+                        return;
+                    await AddImportCharBuilderFilesAsync(pick.Selected().ToList());
+                    return;
+                }
+
+                var loose = Directory.GetFiles(folder, "*.*")
+                    .Where(p =>
+                    {
+                        var ext = Path.GetExtension(p);
+                        return ext.Equals(".swf", StringComparison.OrdinalIgnoreCase)
+                               || ext.Equals(".ssf", StringComparison.OrdinalIgnoreCase);
+                    })
+                    .ToList();
+                if (loose.Count == 0)
+                {
+                    MessageBox.Show(
+                        "That folder is not a known game install and has no .swf / .ssf files.",
+                        "Import a character", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                await AddImportCharPathsAsync(ShellCharacterCloneService.SelectedImportPaths(loose));
+            }
+            finally
+            {
+                System.Windows.Input.Mouse.OverrideCursor = null;
+            }
+        }
+
+        private async Task AddImportCharPathsAsync(IReadOnlyList<string> paths)
+        {
+            await LoadRosterAsync();
+            var taken = ShellCharacterCloneService.TakenLinkageIds(_shell, _doc ?? new JObject());
+            foreach (var claimed in _importCharPending.Select(r => r.Linkage))
+                taken.Add(claimed);
+            var errors = new List<string>();
+            foreach (var path in paths)
+            {
+                if (!File.Exists(path))
+                    continue;
+                if (_importCharPending.Any(r => r.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                try
+                {
+                    var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(path));
+                    if (SwfPackage.IsStage(bytes))
+                    {
+                        errors.Add(Path.GetFileName(path) + " is a stage.");
+                        continue;
+                    }
+                    var (linkage, display) = CharacterCloneService.ReadImportIdentity(bytes);
+                    if (!CharacterCloneService.IsPlainLinkage(linkage) || string.IsNullOrWhiteSpace(display))
+                    {
+                        errors.Add(Path.GetFileName(path) + ": could not read identity.");
+                        continue;
+                    }
+                    var preferred = ShellCharacterCloneService.PreferredLinkage(display, linkage);
+                    var assigned = ShellCharacterCloneService.NextFreeLinkage(taken, preferred);
+                    taken.Add(assigned);
+                    _importCharPending.Add(new ImportCharPendingRow(
+                        path, null, Path.GetFileName(path), display!.Trim(), assigned, linkage!));
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(Path.GetFileName(path) + ": " + ex.Message);
+                }
+            }
+            RefreshImportCharPending();
+            if (errors.Count > 0)
+            {
+                TxtImportCharError.Text = string.Join(Environment.NewLine, errors);
+                TxtImportCharError.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                TxtImportCharError.Text = "";
+                TxtImportCharError.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private async Task AddImportCharBuilderFilesAsync(IReadOnlyList<BuilderFile> files)
+        {
+            await LoadRosterAsync();
+            var taken = ShellCharacterCloneService.TakenLinkageIds(_shell, _doc ?? new JObject());
+            foreach (var claimed in _importCharPending.Select(r => r.Linkage))
+                taken.Add(claimed);
+            foreach (var file in files)
+            {
+                if (!File.Exists(file.Path))
+                    continue;
+                if (_importCharPending.Any(r => r.Path.Equals(file.Path, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                try
+                {
+                    var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(file.Path));
+                    if (SwfPackage.IsStage(bytes))
+                        continue;
+                    var (linkage, display) = CharacterCloneService.ReadImportIdentity(bytes);
+                    if (!CharacterCloneService.IsPlainLinkage(linkage))
+                        continue;
+                    var shown = !string.IsNullOrWhiteSpace(file.DisplayName)
+                        ? file.DisplayName.Trim()
+                        : (display ?? linkage!);
+                    var preferred = ShellCharacterCloneService.PreferredLinkage(shown, linkage);
+                    var assigned = ShellCharacterCloneService.NextFreeLinkage(taken, preferred);
+                    taken.Add(assigned);
+                    _importCharPending.Add(new ImportCharPendingRow(
+                        file.Path, file.SidecarDirectory, Path.GetFileName(file.Path),
+                        shown, assigned, linkage!));
+                }
+                catch
+                {
+                    // skip unreadable
+                }
+            }
+            RefreshImportCharPending();
+            TxtImportCharError.Visibility = Visibility.Collapsed;
+        }
+
+        private void RefreshImportCharPending()
+        {
+            LstImportCharPending.ItemsSource = null;
+            LstImportCharPending.ItemsSource = _importCharPending.ToList();
         }
 
         private static string? PickSwf(string title)
@@ -2936,39 +3102,27 @@ namespace SSF2ModManager.Views
 
         private async void BtnRunImportCharacter_Click(object sender, RoutedEventArgs e)
         {
-            var files = ShellCharacterCloneService.SelectedImportPaths(_importCharFiles)
-                .Where(File.Exists)
-                .ToList();
-            if (files.Count == 0)
+            var rows = _importCharPending.Where(r => File.Exists(r.Path)).ToList();
+            if (rows.Count == 0)
             {
-                MessageBox.Show("Pick one or more character files (.swf or .ssf).", "Import character", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Browse for character files or a game folder first.", "Import character",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             await LoadRosterAsync();
             var taken = ShellCharacterCloneService.TakenLinkageIds(_shell, _doc ?? new JObject());
-            var pending = new List<ImportCloneAssetChoice>();
-            foreach (var path in files)
+            var pendingClones = new List<ImportCloneAssetChoice>();
+            foreach (var row in rows)
             {
-                try
+                pendingClones.Add(new ImportCloneAssetChoice
                 {
-                    var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(path));
-                    var (linkage, display) = CharacterCloneService.ReadImportIdentity(bytes);
-                    if (string.IsNullOrWhiteSpace(linkage))
-                        continue;
-                    pending.Add(new ImportCloneAssetChoice
-                    {
-                        Path = path,
-                        FileName = Path.GetFileName(path),
-                        DisplayName = display ?? "",
-                        SourceId = linkage
-                    });
-                }
-                catch
-                {
-                    // Import reports a file that is not a character.
-                }
+                    Path = row.Path,
+                    FileName = row.FileName,
+                    DisplayName = row.DisplayName,
+                    SourceId = row.SourceLinkage
+                });
             }
-            var clones = ShellCharacterCloneService.CloneAssetChoices(pending, taken);
+            var clones = ShellCharacterCloneService.CloneAssetChoices(pendingClones, taken);
             var keep = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             if (clones.Count > 0)
             {
@@ -2983,20 +3137,146 @@ namespace SSF2ModManager.Views
                 foreach (var choice in clones)
                     keep[choice.Path] = choice.KeepOldAssets;
             }
+
+            var applyCostume = true;
+            string? costumePath = null;
+            {
+                // Suggest Misc.as beside the first source when present.
+                string? suggest = null;
+                foreach (var row in rows)
+                {
+                    var dir = row.SidecarDirectory ?? Path.GetDirectoryName(row.Path);
+                    if (string.IsNullOrWhiteSpace(dir)) continue;
+                    foreach (var name in new[] { "Misc.as", "misc.as", "costumes.json", "costume.json" })
+                    {
+                        var hit = Path.Combine(dir, name);
+                        if (File.Exists(hit)) { suggest = hit; break; }
+                    }
+                    if (suggest != null) break;
+                    var nested = Directory.Exists(dir)
+                        ? Directory.GetFiles(dir, "Misc.as", SearchOption.AllDirectories).FirstOrDefault()
+                        : null;
+                    if (nested != null) { suggest = nested; break; }
+                }
+                var cosDlg = new ImportCostumeWindow(suggest);
+                var cosOwner = ImportCostumeWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
+                if (cosOwner != null)
+                    cosDlg.Owner = cosOwner;
+                else
+                    cosDlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                // Skip / Continue both set DialogResult true; X closes without — treat as skip.
+                if (cosDlg.ShowDialog() == true)
+                {
+                    applyCostume = cosDlg.ApplyBaseRecolor;
+                    costumePath = cosDlg.CostumeSourcePath;
+                }
+                else
+                {
+                    applyCostume = false;
+                    costumePath = null;
+                }
+            }
+
+            List<string>? imported = null;
             await RunLogged("Import character", async () =>
             {
                 var folders = new List<string>();
-                for (var i = 0; i < files.Count; i++)
+                for (var i = 0; i < rows.Count; i++)
                 {
-                    Log($"Importing {i + 1}/{files.Count}: {Path.GetFileName(files[i])}");
-                    var useOld = keep.TryGetValue(files[i], out var yes) && yes;
+                    var row = rows[i];
+                    Log($"Importing {i + 1}/{rows.Count}: {row.DisplayName} ({row.Linkage})");
+                    var useOld = keep.TryGetValue(row.Path, out var yes) && yes;
                     var result = await _characters.ImportIntoShellAsync(
-                        _shell, files[i],
-                        LogProgress(), default, ChkImportCharSkipFla.IsChecked == true, useOld);
+                        _shell, row.Path,
+                        LogProgress(), default, ChkImportCharSkipFla.IsChecked == true, useOld,
+                        displayNameOverride: row.DisplayName,
+                        linkageOverride: row.Linkage,
+                        applyBaseCostumeRecolor: applyCostume,
+                        costumeSourcePath: costumePath);
+                    if (!string.IsNullOrWhiteSpace(row.SidecarDirectory))
+                    {
+                        var copied = BuilderImportService.CopyCharacterSidecars(
+                            row.SidecarDirectory, result.ExpansionFolder);
+                        if (copied > 0)
+                            Log("Copied " + copied + " sidecar file(s).");
+                    }
                     folders.Add(result.ExpansionFolder);
                 }
+                imported = folders;
                 return string.Join(Environment.NewLine, folders);
             });
+            if (imported != null && imported.Count > 0)
+            {
+                ShowImportCharResults(imported);
+                _importCharPending.Clear();
+                RefreshImportCharPending();
+            }
+        }
+
+        private void ShowImportCharResults(IReadOnlyList<string> folders)
+        {
+            var rows = new List<ImportCharResultRow>();
+            foreach (var folder in folders)
+            {
+                if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+                    continue;
+                var id = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                var display = ExpansionAssetsEditor.DisplayNameForFolder(folder);
+                var hasAssets = File.Exists(ExpansionAssetsEditor.AssetsPath(folder));
+                rows.Add(new ImportCharResultRow(id, display, folder, hasAssets));
+            }
+            LstImportCharResults.ItemsSource = rows;
+        }
+
+        private void BtnImportCharAssets_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Button btn || btn.Tag is not ImportCharResultRow row)
+                return;
+            OpenCharacterAssetsWindow(row.Folder);
+        }
+
+        private void BtnEditAssets_Click(object sender, RoutedEventArgs e)
+        {
+            Show("editAssets", "Edit assets");
+            var packs = ExpansionAssetsEditor.ListPacks(_shell);
+            CmbEditAssetsPack.ItemsSource = packs;
+            CmbEditAssetsPack.SelectedIndex = packs.Count > 0 ? 0 : -1;
+        }
+
+        private void BtnOpenEditAssets_Click(object sender, RoutedEventArgs e)
+        {
+            if (CmbEditAssetsPack.SelectedItem is not ExpansionAssetPackRow pack)
+            {
+                MessageBox.Show("Pick a character pack with assets.swf.", "Edit assets",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            OpenCharacterAssetsWindow(pack.Folder);
+        }
+
+        private void OpenCharacterAssetsWindow(string folder)
+        {
+            try
+            {
+                if (!File.Exists(ExpansionAssetsEditor.AssetsPath(folder)))
+                {
+                    MessageBox.Show(
+                        "This pack has no assets.swf yet. Import or clone a character with a template assets pack first.",
+                        "Character assets", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+                var win = new CharacterAssetsWindow(folder);
+                var owner = KeepCloneAssetsWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
+                if (owner != null)
+                    win.Owner = owner;
+                else
+                    win.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                win.Show();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Character assets", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void TxtStageDisplay_TextChanged(object sender, TextChangedEventArgs e)
@@ -3156,5 +3436,91 @@ namespace SSF2ModManager.Views
 
         public string Label { get; }
         public ImageSource? Image { get; }
+    }
+
+    public sealed class ImportCharResultRow
+    {
+        public ImportCharResultRow(string id, string displayName, string folder, bool hasAssets)
+        {
+            Id = id;
+            DisplayName = displayName;
+            Folder = folder;
+            HasAssets = hasAssets;
+        }
+
+        public string Id { get; }
+        public string DisplayName { get; }
+        public string Folder { get; }
+        public bool HasAssets { get; }
+        public string Label =>
+            string.IsNullOrWhiteSpace(DisplayName) || DisplayName.Equals(Id, StringComparison.OrdinalIgnoreCase)
+                ? Id + (HasAssets ? "" : " (no assets.swf)")
+                : DisplayName + " (" + Id + ")" + (HasAssets ? "" : " — no assets.swf");
+    }
+
+    public sealed class ImportCharPendingRow : System.ComponentModel.INotifyPropertyChanged
+    {
+        private string _displayName;
+        private string _linkage;
+        private bool _linkageEdited;
+
+        public ImportCharPendingRow(
+            string path,
+            string? sidecarDirectory,
+            string fileName,
+            string displayName,
+            string linkage,
+            string sourceLinkage)
+        {
+            Path = path;
+            SidecarDirectory = sidecarDirectory;
+            FileName = fileName;
+            _displayName = displayName;
+            _linkage = linkage;
+            SourceLinkage = sourceLinkage;
+        }
+
+        public string Path { get; }
+        public string? SidecarDirectory { get; }
+        public string FileName { get; }
+        public string SourceLinkage { get; }
+
+        public string DisplayName
+        {
+            get => _displayName;
+            set
+            {
+                var next = (value ?? "").Trim();
+                if (_displayName == next) return;
+                _displayName = next;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(DisplayName)));
+                if (!_linkageEdited)
+                {
+                    SetLinkage(
+                        ShellCharacterCloneService.PreferredLinkage(
+                            string.IsNullOrWhiteSpace(_displayName) ? SourceLinkage : _displayName,
+                            SourceLinkage),
+                        markEdited: false);
+                }
+            }
+        }
+
+        public string Linkage
+        {
+            get => _linkage;
+            set => SetLinkage(value, markEdited: true);
+        }
+
+        private void SetLinkage(string? value, bool markEdited)
+        {
+            var next = (value ?? "").Trim();
+            if (_linkage == next) return;
+            _linkage = next;
+            if (markEdited)
+                _linkageEdited = true;
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Linkage)));
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     }
 }
