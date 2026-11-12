@@ -83,6 +83,19 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void Decompress_WithGarbageHeaderMode_FallsBackToZlibOnlySwf()
+        {
+            var svc = new PressorService();
+            var swf = FakeSwf("id\0bgm_test\0");
+            var packed = svc.Compress(swf, PressorMode.ZlibOnly);
+
+            svc.Decompress(packed, PressorMode.WithGarbageHeader).Should().Equal(swf);
+            var auto = svc.Decompress(packed, out var mode);
+            mode.Should().Be(PressorMode.ZlibOnly);
+            auto.Should().Equal(swf);
+        }
+
+        [Fact]
         public void ReadAssetSort_UsesIdThenCharactersThenCamera()
         {
             PressorService.ReadAssetSort(FakeSwf("id\0bgm_test\0")).Folder.Should().Be("music");

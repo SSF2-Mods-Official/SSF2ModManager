@@ -1,0 +1,71 @@
+---
+title: Pressor
+summary: Compress and uncompress `.ssf`, and create a moddable build from a game folder.
+order: 90
+group: Tools
+---
+
+# Pressor
+
+## Info
+
+| Pressor |
+| --- |
+| Service | `PressorService` |
+| UI | Make Mods → Pressor |
+| Formats | zlib + optional `l`/`n` garbage header, or zlib-only SWF |
+| Related | [Where things are](where-things-are.md) |
+
+Pressor turns `data/*.ssf` into plain `.swf` and the other way around. Create moddable build copies a game folder into Documents and sorts each DAT into `music`, `stage`, `character`, `menu`, `mode`, or `misc`.
+
+## Contents
+
+1. [How to use it](#how-to-use-it)
+2. [How it works](#how-it-works)
+3. [Files](#files)
+4. [Check](#check)
+5. [Fixed](#fixed)
+6. [References](#references)
+
+## How to use it
+
+Open Make Mods → Pressor. Uncompress turns `.ssf` into `.swf`. Compress turns `.swf` into `.ssf`. Create moddable build asks for a game folder that has `data` and `DAT*.ssf`, then writes `Documents\SSF2 Beta (Moddable) Build {stamp}`.
+
+## How it works
+
+Official and many community installs wrap the SWF in zlib with an `l`/`n` garbage header. Some folders (Project Sandbag style, and some custom builds) are zlib with a raw `FWS`/`CWS`/`ZWS` SWF and no garbage header. Decompress always tries both. Create moddable build uses that auto path so either kind of install sorts.
+
+| Function | What it does | Log line |
+| --- | --- | --- |
+| `PressorService.Decompress(bytes, out mode)` | Inflates zlib, strips a garbage header when present, else keeps a raw SWF | Mode is `WithGarbageHeader` or `ZlibOnly` |
+| `PressorService.Decompress(bytes, WithGarbageHeader)` | Same as auto after inflate: header when valid, else raw SWF | Throws only when neither works |
+| `PressorService.CreateModdableBuildAsync` | Copies the folder, uncompresses each `data` `.ssf` with auto decompress (both formats), places by mappings or `ReadAssetSort` | `mappings {count}` then `Moddable build {path}` |
+
+## Files
+
+| What | Path |
+| --- | --- |
+| Service | `src/Services/PressorService.cs` |
+| Tests | `src/tests/SSF2ModManager.Tests/Services/PressorAndReFlashTests.cs` |
+| Make Mods UI | `src/Views/MakeModsWindow.xaml` |
+
+## Check
+
+`dotnet test --filter PressorServiceTests` from `src/tests/SSF2ModManager.Tests`. Create moddable build on a zlib-only folder reports success counts and writes `.swf` under `data/character` (and the other buckets).
+
+## Fixed
+
+### Create moddable build fails on zlib-only DAT
+
+Symptom: every `DAT*.ssf` fails with `Could not read the garbage header` while the inflated bytes already start with `FWS`.
+
+Function: `CreateModdableBuildAsync` called `Decompress(raw, WithGarbageHeader)`, which threw when the garbage header parse failed even though the inflate was a SWF.
+
+Log line: `Failed DAT0.ssf: Could not read the garbage header.`
+
+Fix: after inflate, if the buffer is already a SWF, return it as `ZlibOnly`. Create moddable build and uncompress use that path.
+
+## References
+
+1. [Where things are](where-things-are.md) — data folders and `CreateModdableBuildAsync` row.
+2. [Builder import](builder-import.md) — 0.9b folders that still use `DAT*.ssf`.

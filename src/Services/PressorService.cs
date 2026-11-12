@@ -142,9 +142,12 @@ namespace SSF2ModManager.Services
                 return naked;
 
             var inflated = ZlibDecompress(ssfBytes);
-            if (!TryParseGarbageHeader(inflated, out var swf))
-                throw new InvalidOperationException("Could not read the garbage header.");
-            return swf;
+            if (TryParseGarbageHeader(inflated, out var swf))
+                return swf;
+            // Zlib-only installs (raw FWS after inflate) — same fallback as Decompress(out mode).
+            if (LooksLikeSwf(inflated))
+                return inflated;
+            throw new InvalidOperationException("Could not read the garbage header.");
         }
 
         public static bool TryParseGarbageHeader(byte[] inflated, out byte[] swf)
@@ -316,8 +319,18 @@ namespace SSF2ModManager.Services
             {
                 progress?.Report($"Uncompressing {Path.GetFileName(path)}…");
                 var data = await File.ReadAllBytesAsync(path, cancellationToken);
-                var mode = useGarbageHeader ? PressorMode.WithGarbageHeader : PressorMode.ZlibOnly;
-                var swf = Decompress(data, mode);
+                byte[] swf;
+                string modeUsed;
+                if (useGarbageHeader)
+                {
+                    swf = Decompress(data, out var mode);
+                    modeUsed = mode.ToString();
+                }
+                else
+                {
+                    swf = Decompress(data, PressorMode.ZlibOnly);
+                    modeUsed = PressorMode.ZlibOnly.ToString();
+                }
                 var outPath = Path.ChangeExtension(path, ".swf");
                 // Pressor replaces .ssf with .swf in-place (same basename)
                 await File.WriteAllBytesAsync(outPath, swf, cancellationToken);
@@ -327,7 +340,7 @@ namespace SSF2ModManager.Services
                 }
                 r.OutputPath = outPath;
                 r.Success = true;
-                r.ModeUsed = mode.ToString();
+                r.ModeUsed = modeUsed;
             }
             catch (Exception ex)
             {
@@ -481,6 +494,7 @@ namespace SSF2ModManager.Services
             return Path.Combine(folder, name);
         }
 
+        /// <param name="useGarbageHeader">Ignored. Create moddable build always auto-decompresses (header and zlib-only).</param>
         public async Task<PressorModdableResult> CreateModdableBuildAsync(
             string sourceFolder,
             bool useGarbageHeader = true,
@@ -488,6 +502,7 @@ namespace SSF2ModManager.Services
             CancellationToken cancellationToken = default,
             string? outputParent = null)
         {
+            _ = useGarbageHeader;
             if (string.IsNullOrWhiteSpace(sourceFolder) || !Directory.Exists(sourceFolder))
                 throw new DirectoryNotFoundException("That game folder was not found.");
 
@@ -518,8 +533,7 @@ namespace SSF2ModManager.Services
 
             var batch = new PressorBatchResult();
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var mode = useGarbageHeader ? PressorMode.WithGarbageHeader : PressorMode.ZlibOnly;
-            var loaded = new List<(string Path, byte[] Swf)>();
+            var loaded = new List<(string Path, byte[] Swf, string ModeUsed)>();
             foreach (var path in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -527,7 +541,9 @@ namespace SSF2ModManager.Services
                 {
                     progress?.Report($"Uncompressing {Path.GetFileName(path)}…");
                     var raw = await File.ReadAllBytesAsync(path, cancellationToken);
-                    loaded.Add((path, Decompress(raw, mode)));
+                    // Always try garbage header and zlib-only; one install format must work.
+                    var swf = Decompress(raw, out var mode);
+                    loaded.Add((path, swf, mode.ToString()));
                 }
                 catch (Exception ex)
                 {
@@ -592,7 +608,7 @@ namespace SSF2ModManager.Services
                         File.Delete(item.Path);
                     one.OutputPath = outPath;
                     one.Success = true;
-                    one.ModeUsed = mode.ToString();
+                    one.ModeUsed = item.ModeUsed;
                     progress?.Report(Path.GetFileName(outPath) + " → " + Path.GetDirectoryName(relative));
                 }
                 catch (Exception ex)

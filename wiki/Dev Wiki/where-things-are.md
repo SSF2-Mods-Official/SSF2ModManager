@@ -90,7 +90,7 @@ A content pack is a character, stage or music record that the manager installs. 
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `Resource.as` (engine2 `changed/`) | A `file` starting with `expansions/packs/` loads from the game folder. The check runs before the `ssf2mm/` and `expansions/` → `expansions/character/` rules. | No log. The check is the character or stage loading. |
+| `Resource.Location` | `expansions/packs/` and `expansions/character/` (and stages `expansions/stages/`) load from the game folder as written. A short `expansions/<id>/…` file still rewrites to `expansions/character/<id>/…`. `ssf2mm/` rewrites to `data/ssf2mm/`. Soft-fail unload logs `soft-fail unload id=… loc=…`. | `[ResourceManager] soft-fail unload id=<id> loc=<path>` when the URL misses |
 | `GamePrepareService.AddExpansionPacksBranch` | Adds that branch when the manager patches `Resource.as`. | No log. `ContentPackLocationTests` checks it. |
 | `ContentPackService.MigrateLegacyPacks` | Moves `data/ssf2mm/packs/<id>` into `expansions/packs` and rewrites `ssf2mm/packs/` file fields. Runs from `EnsureRoot`. | No log. The old folder is gone afterwards. |
 
@@ -102,4 +102,4 @@ A content pack is a character, stage or music record that the manager installs. 
 2. Change the game's code — decompile and compile engine2.
 3. Make a small mod — copy the template and turn it on.
 4. [Launcher shell](launcher-shell.md) — the window title, Manage Mods card text, and News.
-5. Pressor — compress and uncompress `.ssf`, and create a moddable build.
+5. [Pressor](pressor.md) — compress and uncompress `.ssf`, and create a moddable build.
