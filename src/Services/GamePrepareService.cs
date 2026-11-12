@@ -3172,12 +3172,20 @@ namespace SSF2ModManager.Services
                 return (0, null, null);
             }
 
-            var key = DatMappingService.ExtractManifestKey(File.ReadAllText(resourceManager));
+            var resourceManagerText = File.ReadAllText(resourceManager);
+            var key = DatMappingService.ExtractManifestKey(resourceManagerText);
             var blob = System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(manifestBin))
                 .Trim('\0', '\uFEFF', ' ', '\r', '\n', '\t');
+            var plainJson = DatMappingService.ManifestUsesPlainJsonParse(resourceManagerText)
+                || DatMappingService.LooksLikeJsonPublic(blob);
             var json = DatMappingService.DecodeJsonBlob(blob, key);
             var rewrittenJson = DatMappingService.RewriteFileExtensionsToSwf(json);
-            var encoded = DatMappingService.EncodeJsonBlob(rewrittenJson, string.IsNullOrWhiteSpace(key) ? null : key);
+            var encoded = DatMappingService.EncodeJsonBlob(
+                rewrittenJson,
+                string.IsNullOrWhiteSpace(key) ? null : key,
+                plainJson: plainJson);
+            if (plainJson)
+                progress?.Report("Manifest is plain JSON (fork JSON.parse); writing UTF-8 .swf file fields.");
 
             var idMatch = Regex.Match(Path.GetFileName(manifestBin), @"^(\d+)_");
             var id = idMatch.Success ? int.Parse(idMatch.Groups[1].Value) : 0;

@@ -476,9 +476,13 @@ namespace SSF2ModManager.Services
         /// <summary>
         /// Encodes JSON the same way the public SSF2 build stores it:
         /// Utils.e(Base64(json), key) when a key is provided, else plain Base64(json).
+        /// Forks that <c>JSON.parse(new String(manifest))</c> need <paramref name="plainJson"/>.
         /// </summary>
-        public static byte[] EncodeJsonBlob(string json, string? key)
+        public static byte[] EncodeJsonBlob(string json, string? key, bool plainJson = false)
         {
+            if (plainJson)
+                return Encoding.UTF8.GetBytes(json);
+
             var innerBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
             if (!string.IsNullOrWhiteSpace(key))
             {
@@ -487,6 +491,15 @@ namespace SSF2ModManager.Services
             }
             return Encoding.UTF8.GetBytes(innerBase64);
         }
+
+        /// <summary>True when ResourceManager loads manifest with <c>JSON.parse(new String(...))</c> (no Utils.d).</summary>
+        public static bool ManifestUsesPlainJsonParse(string resourceManagerScript) =>
+            Regex.IsMatch(
+                resourceManagerScript ?? "",
+                @"JSON\.parse\s*\(\s*new\s+String\s*\(",
+                RegexOptions.IgnoreCase);
+
+        public static bool LooksLikeJsonPublic(string value) => LooksLikeJson(value);
 
         public static string FriendlySwfRelativePath(DatMappingEntry entry)
         {

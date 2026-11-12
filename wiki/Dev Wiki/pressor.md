@@ -76,6 +76,16 @@ Log line: `Patching engine and mappings for runnable .swf layout…`
 
 Fix: after sort, patch `SSF2.swf` (Resource raw SWF, `encrypt_files=false`, manifest `.swf`) and rewrite `mappings.swf` `file` fields.
 
+### Black screen — Invalid JSON parse in ResourceManager
+
+Symptom: boot dies with `SyntaxError: Error #1132: Invalid JSON parse input` in `ResourceManager$cinit`.
+
+Function: `RewriteManifestBinary` Base64-wrapped a fork manifest that `JSON.parse(new String(...))` expects as plain UTF-8 JSON.
+
+Log line: `Manifest is plain JSON (fork JSON.parse); writing UTF-8 .swf file fields.`
+
+Fix: when ResourceManager uses plain `JSON.parse`, write rewritten JSON bytes as UTF-8 (not Base64).
+
 ## References
 
 1. [Where things are](where-things-are.md) — data folders and `CreateModdableBuildAsync` row.

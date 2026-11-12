@@ -519,6 +519,20 @@ _loc1_[""mario""] = new Array();
         }
 
         [Fact]
+        public void EncodeJsonBlob_PlainJson_StaysUtf8Json()
+        {
+            var json = @"{""character"":{""mario"":{""file"":""mario.ssf""}}}";
+            var rewritten = DatMappingService.RewriteFileExtensionsToSwf(json);
+            var bytes = DatMappingService.EncodeJsonBlob(rewritten, key: null, plainJson: true);
+            var text = Encoding.UTF8.GetString(bytes);
+            text.Should().StartWith("{");
+            text.Should().Contain("mario.swf");
+            DatMappingService.ManifestUsesPlainJsonParse(
+                "public static const manifestJSONData:Object = JSON.parse(new String(new ResourceManager.manifestJSON()));")
+                .Should().BeTrue();
+        }
+
+        [Fact]
         public void PatchEncryptFiles_SetsFalse()
         {
             var dir = Path.Combine(Path.GetTempPath(), "ssf2mm-patch-" + Guid.NewGuid().ToString("N"), "scripts");
