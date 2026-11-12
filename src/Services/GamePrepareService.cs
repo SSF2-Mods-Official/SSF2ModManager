@@ -3205,7 +3205,7 @@ namespace SSF2ModManager.Services
             var exportDir = Path.Combine(workRoot, "mappings-meta");
             Directory.CreateDirectory(exportDir);
             await _jpexs.ExportAsync(
-                jpexsPath ?? "", mappingsSwfPath, exportDir, "binaryData", cancellationToken);
+                jpexsPath ?? "", mappingsSwfPath, exportDir, "script,binaryData", cancellationToken);
 
             var metadataBinary = Directory.GetFiles(exportDir, "*.bin", SearchOption.AllDirectories)
                 .OrderByDescending(f => new FileInfo(f).Length)
@@ -3220,12 +3220,26 @@ namespace SSF2ModManager.Services
             const string mappingsKey = "b7d60849-fa99-4514-b41e-16693ce7acc0";
             var blob = System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(metadataBinary))
                 .Trim('\0', '\uFEFF', ' ', '\r', '\n', '\t');
-            var json = DatMappingService.DecodeJsonBlob(blob, mappingsKey);
+            var mappingsScript = Directory.GetFiles(exportDir, "Mappings.as", SearchOption.AllDirectories)
+                .FirstOrDefault();
+            var forkPlainParse = mappingsScript != null &&
+                File.ReadAllText(mappingsScript).Contains(
+                    "JSON.parse(new String(new mappingsJSON()))", StringComparison.Ordinal);
+            // Decode with stock key when needed (also recovers a prior bad Utils.e rewrite).
+            var json = DatMappingService.LooksLikeJsonPublic(blob)
+                ? DatMappingService.DecodeJsonBlob(blob, null)
+                : DatMappingService.DecodeJsonBlob(blob, mappingsKey);
             var rewrittenJson = DatMappingService.RewriteFileExtensionsToSwf(json);
             if (Regex.IsMatch(rewrittenJson, "\"file\"\\s*:\\s*\"[^\"]+\\.ssf\"", RegexOptions.IgnoreCase))
                 throw new InvalidOperationException("mappings rewrite left .ssf file fields behind.");
 
-            var encoded = DatMappingService.EncodeJsonBlob(rewrittenJson, mappingsKey);
+            // Forks: try JSON.parse(plain) then Base64 — write plain UTF-8.
+            // Stock public Beta: Utils.e with mappingsKey.
+            var encoded = forkPlainParse || DatMappingService.LooksLikeJsonPublic(blob)
+                ? DatMappingService.EncodeJsonBlob(rewrittenJson, key: null, plainJson: true)
+                : DatMappingService.EncodeJsonBlob(rewrittenJson, mappingsKey);
+            if (forkPlainParse || DatMappingService.LooksLikeJsonPublic(blob))
+                progress?.Report("mappingsJSON is plain JSON; writing UTF-8 .swf file fields.");
             var newBin = Path.Combine(workRoot, "mappings-rewritten.bin");
             await File.WriteAllBytesAsync(newBin, encoded, cancellationToken);
 

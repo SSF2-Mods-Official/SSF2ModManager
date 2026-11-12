@@ -86,6 +86,16 @@ Log line: `Manifest is plain JSON (fork JSON.parse); writing UTF-8 .swf file fie
 
 Fix: when ResourceManager uses plain `JSON.parse`, write rewritten JSON bytes as UTF-8 (not Base64).
 
+### Character select — Invalid JSON parse in Mappings
+
+Symptom: CSS dies with `#1132` in `Mappings()` / `CharacterSelectBox`.
+
+Function: `RewriteMappingsSwfFileFieldsAsync` wrote stock Utils.e ciphertext. This fork tries `JSON.parse(new String(mappingsJSON))` first.
+
+Log line: `mappingsJSON is plain JSON; writing UTF-8 .swf file fields.`
+
+Fix: when `Mappings.as` uses that plain parse, write UTF-8 JSON into `mappingsJSON`.
+
 ## References
 
 1. [Where things are](where-things-are.md) — data folders and `CreateModdableBuildAsync` row.
