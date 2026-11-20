@@ -1,0 +1,73 @@
+using System.IO;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace SSF2ModManager.Services
+{
+    /// <summary>Which archive (YouTube) mods were imported into one Shell: <c>expansions/user/archive-installs.json</c>.</summary>
+    public static class ArchiveInstalls
+    {
+        public const string FileName = "archive-installs.json";
+
+        public static string PathFor(string shellRoot) =>
+            Path.Combine(ShellWorkspaceService.UserStateDirectory(shellRoot), FileName);
+
+        public static void Record(string shellRoot, string archiveId, string? name, IEnumerable<(OneClickKind Kind, string Id)> items)
+        {
+            if (string.IsNullOrWhiteSpace(archiveId) || string.IsNullOrWhiteSpace(shellRoot))
+                return;
+            var doc = Load(shellRoot);
+            if (doc["mods"] is not JObject mods)
+            {
+                mods = new JObject();
+                doc["mods"] = mods;
+            }
+            var list = items.Where(i => !string.IsNullOrWhiteSpace(i.Id)).ToList();
+            mods[archiveId] = new JObject
+            {
+                ["name"] = name ?? "",
+                ["at"] = DateTime.UtcNow.ToString("o"),
+                ["items"] = new JArray(list.Select(i => new JObject { ["kind"] = i.Kind.ToString(), ["id"] = i.Id }))
+            };
+            Directory.CreateDirectory(Path.GetDirectoryName(PathFor(shellRoot))!);
+            File.WriteAllText(PathFor(shellRoot), doc.ToString(Formatting.Indented));
+            DebugLogger.Log($"[archive] record id={archiveId} items={list.Count}");
+        }
+
+        public static HashSet<string> InstalledIds(string? shellRoot)
+        {
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(shellRoot) || !Directory.Exists(shellRoot))
+                return ids;
+            if (Load(shellRoot)["mods"] is not JObject mods)
+                return ids;
+            foreach (var prop in mods.Properties())
+            {
+                var items = (prop.Value["items"] as JArray)?.OfType<JObject>().ToList() ?? new List<JObject>();
+                if (items.Count == 0)
+                {
+                    ids.Add(prop.Name);
+                    continue;
+                }
+                if (items.Any(i => GameBananaInstalls.ItemExists(shellRoot, (string?)i["kind"], (string?)i["id"])))
+                    ids.Add(prop.Name);
+            }
+            return ids;
+        }
+
+        private static JObject Load(string shellRoot)
+        {
+            var path = PathFor(shellRoot);
+            if (!File.Exists(path))
+                return new JObject { ["mods"] = new JObject() };
+            try
+            {
+                return JObject.Parse(File.ReadAllText(path)) ?? new JObject { ["mods"] = new JObject() };
+            }
+            catch
+            {
+                return new JObject { ["mods"] = new JObject() };
+            }
+        }
+    }
+}

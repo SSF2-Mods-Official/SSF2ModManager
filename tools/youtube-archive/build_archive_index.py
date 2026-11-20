@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Scrape YouTube playlists/searches → review CSV/XLSX (resumable)."""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+# Unbuffered progress when piped / backgrounded
+try:
+    sys.stdout.reconfigure(line_buffering=True)  # type: ignore[attr-defined]
+except Exception:
+    pass
+
+import pandas as pd
+import requests
+
+from classify import classify_mod_type, classify_permission, summarize_description
+from gamebanana import search_gamebanana
+from links import extract_download_links, primary_link
+from paths_util import (
+    CACHE,
+    CHECKS,
+    DEFAULT_PLAYLISTS,
+    DEFAULT_SEARCHES,
+    OVERRIDES,
+    REVIEW_CSV,
+    REVIEW_XLSX,
+    STATE,
+    VIDEOS,
+    ensure_dirs,
+)
+from verify import check_link
+
+UA = "SSF2ModManager-ArchiveIndex/0.1"
+
+
+def load_json(path: Path, default):
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return default
+
+
+def save_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def yt_dlp_flat(url: str) -> list[dict]:
+    cmd = [
+        sys.executable,
+        "-m",
+        "yt_dlp",
+        "--flat-playlist",
+        "--dump-single-json",
+        "--no-warnings",
+        url,
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        print(f"[warn] yt-dlp failed for {url}: {proc.stderr[:400]}", file=sys.stderr)
+        return []
+    try:
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return []
+    entries = data.get("entries") or []
+    out = []
+    for e in entries:
+        if not e:
+            continue
+        vid = e.get("id")
+        if not vid:
+            continue
+        out.append(
+            {
+                "id": vid,
+                "title": e.get("title") or "",
+                "url": e.get("url") or f"https://www.youtube.com/watch?v={vid}",
+                "uploader": e.get("uploader") or e.get("channel") or "",
+            }
+        )
+    return out
+
+
+def yt_dlp_video(video_id: str) -> dict | None:
+    cache_path = VIDEOS / f"{video_id}.json"
+    if cache_path.exists():
+        return json.loads(cache_path.read_text(encoding="utf-8"))
+    url = f"https://www.youtube.com/watch?v={video_id}"
+    cmd = [
+        sys.executable,
+        "-m",
+        "yt_dlp",
+        "--skip-download",
+        "--dump-single-json",
+        "--no-warnings",
+        url,
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        print(f"[warn] metadata fail {video_id}: {proc.stderr[:300]}", file=sys.stderr)
+        return None
+    try:
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return None
+    save_json(cache_path, data)
+    time.sleep(0.5)
+    return data
+
+
+def apply_overrides(row: dict, overrides: dict) -> dict:
+    o = overrides.get(row["id"]) or {}
+    for k, v in o.items():
+        if v is not None and v != "":
+            row[k] = v
+    return row
+
+
+def process_video(video_id: str, title_hint: str, session: requests.Session, overrides: dict) -> dict | None:
+    meta = yt_dlp_video(video_id)
+    if not meta:
+        return None
+    title = meta.get("title") or title_hint or ""
+    desc = meta.get("description") or ""
+    creator = meta.get("uploader") or meta.get("channel") or ""
+    upload = meta.get("upload_date") or ""
+    if upload and len(upload) == 8:
+        upload = f"{upload[0:4]}-{upload[4:6]}-{upload[6:8]}"
+    youtube_url = meta.get("webpage_url") or f"https://www.youtube.com/watch?v={video_id}"
+
+    mod_type = classify_mod_type(title, desc)
+    permission = classify_permission(desc)
+    summary = summarize_description(title, desc)
+    links = extract_download_links(desc)
+
+    checked = []
+    for link in links:
+        ck = CHECKS / f"{video_id}_{abs(hash(link['url'])) % 10_000_000}.json"
+        if ck.exists():
+            result = json.loads(ck.read_text(encoding="utf-8"))
+        else:
+            result = check_link(link["url"], link["host"], session)
+            save_json(ck, result)
+        checked.append(result)
+
+    working = [c for c in checked if c.get("status") == "Working"]
+    primary = primary_link(
+        [{"url": c["url"], "host": c["host"]} for c in working]
+    ) or primary_link(links)
+    primary_status = "Dead"
+    primary_url = ""
+    if primary:
+        primary_url = primary["url"]
+        match = next((c for c in checked if c["url"] == primary_url), None)
+        if match:
+            primary_status = match.get("status") or "Error"
+        elif working:
+            primary_url = working[0]["url"]
+            primary_status = "Working"
+
+    if any(c.get("status") == "Working" for c in checked):
+        link_status = "Working"
+        if not primary_url and working:
+            primary_url = working[0]["url"]
+            primary_status = "Working"
+    elif checked:
+        link_status = checked[0].get("status") or "Error"
+    else:
+        link_status = "Dead"
+
+    gb = search_gamebanana(title, session)
+
+    row = {
+        "id": video_id,
+        "title": title,
+        "youtubeUrl": youtube_url,
+        "creator": creator,
+        "uploadDate": upload,
+        "modType": mod_type,
+        "descriptionSummary": summary,
+        "downloadLink": primary_url,
+        "linkStatus": link_status if primary_status == "Working" or not working else primary_status,
+        "allLinks": json.dumps(
+            [{"url": c["url"], "host": c["host"], "status": c["status"]} for c in checked],
+            ensure_ascii=False,
+        ),
+        "permission": permission,
+        "onGameBanana": gb.get("onGameBanana") or "uncertain",
+        "gameBananaUrl": gb.get("gameBananaUrl") or "",
+        "notes": "",
+        "host": (primary or {}).get("host") or "",
+    }
+    if working:
+        row["linkStatus"] = "Working"
+        row["downloadLink"] = working[0]["url"]
+        row["host"] = working[0]["host"]
+    return apply_overrides(row, overrides)
+
+
+def collect_ids(playlists: list[str], searches: list[str], search_limit: int) -> dict[str, str]:
+    """id -> title hint"""
+    found: dict[str, str] = {}
+    for pl in playlists:
+        print(f"[scan] playlist {pl}")
+        for e in yt_dlp_flat(pl):
+            found[e["id"]] = e.get("title") or ""
+        time.sleep(0.3)
+    for q in searches:
+        url = f"ytsearch{search_limit}:{q}"
+        print(f"[scan] search {q}")
+        for e in yt_dlp_flat(url):
+            found.setdefault(e["id"], e.get("title") or "")
+        time.sleep(0.5)
+    return found
+
+
+def write_tables(rows: list[dict]) -> None:
+    if not rows:
+        print("[warn] no rows to write")
+        return
+    df = pd.DataFrame(rows)
+    # Hyperlink-friendly Video column for Excel
+    df_out = df.copy()
+    df_out.insert(
+        0,
+        "Video",
+        df_out.apply(
+            lambda r: f'=HYPERLINK("{r["youtubeUrl"]}","{str(r["title"]).replace(chr(34), chr(39))}")',
+            axis=1,
+        ),
+    )
+    cols = [
+        "Video",
+        "creator",
+        "uploadDate",
+        "modType",
+        "descriptionSummary",
+        "downloadLink",
+        "linkStatus",
+        "permission",
+        "onGameBanana",
+        "gameBananaUrl",
+        "notes",
+        "id",
+        "youtubeUrl",
+        "title",
+        "host",
+        "allLinks",
+    ]
+    for c in cols:
+        if c not in df_out.columns:
+            df_out[c] = ""
+    df_out = df_out[cols]
+    df_out.to_csv(REVIEW_CSV, index=False, encoding="utf-8-sig")
+    df_out.to_excel(REVIEW_XLSX, index=False)
+    print(f"[ok] wrote {REVIEW_CSV} ({len(rows)} rows)")
+    print(f"[ok] wrote {REVIEW_XLSX}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Build SSF2 YouTube mods review table")
+    ap.add_argument("--playlists", nargs="*", default=None, help="Playlist URLs (default: built-in two)")
+    ap.add_argument("--no-search", action="store_true", help="Skip YouTube search queries")
+    ap.add_argument("--search-limit", type=int, default=50, help="Results per search query")
+    ap.add_argument("--limit", type=int, default=0, help="Max videos to process (0=all)")
+    args = ap.parse_args()
+
+    ensure_dirs()
+    playlists = args.playlists if args.playlists is not None else DEFAULT_PLAYLISTS
+    searches = [] if args.no_search else DEFAULT_SEARCHES
+    overrides = load_json(OVERRIDES, {})
+    state = load_json(STATE, {"done": []})
+    done = set(state.get("done") or [])
+
+    ids = collect_ids(playlists, searches, args.search_limit)
+    print(f"[scan] unique videos={len(ids)}")
+    ordered = list(ids.items())
+    if args.limit > 0:
+        ordered = ordered[: args.limit]
+
+    session = requests.Session()
+    session.headers.update({"User-Agent": UA})
+    rows_by_id = {}
+    if REVIEW_CSV.exists():
+        try:
+            prev = pd.read_csv(REVIEW_CSV)
+            for _, r in prev.iterrows():
+                rows_by_id[str(r.get("id"))] = r.to_dict()
+        except Exception:
+            pass
+
+    for i, (vid, hint) in enumerate(ordered, 1):
+        if vid in done and vid in rows_by_id:
+            print(f"[{i}/{len(ordered)}] skip cached {vid}")
+            continue
+        print(f"[{i}/{len(ordered)}] {vid} {hint[:60]}")
+        row = process_video(vid, hint, session, overrides)
+        if row:
+            rows_by_id[vid] = row
+            done.add(vid)
+            state["done"] = sorted(done)
+            save_json(STATE, state)
+            # Checkpoint every 10
+            if i % 10 == 0:
+                write_tables(list(rows_by_id.values()))
+
+    write_tables(list(rows_by_id.values()))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -294,5 +294,24 @@ namespace SSF2ModManager.Services
                 return dir;
             }
         }
+
+        /// <summary>Bundled YouTube archive catalog (shipped next to content).</summary>
+        public static string ArchiveModsBundledIndex =>
+            FindUnderSidecar("ArchiveMods", "archive-mods-index.json")
+            ?? Path.Combine(ContentDirectory, "ArchiveMods", "archive-mods-index.json");
+
+        /// <summary>Cached copy of the remote archive index.</summary>
+        public static string ArchiveModsCacheFolder
+        {
+            get
+            {
+                var dir = Path.Combine(AppDataDir, "ArchiveMods");
+                Directory.CreateDirectory(dir);
+                return dir;
+            }
+        }
+
+        public static string ArchiveModsCacheIndex =>
+            Path.Combine(ArchiveModsCacheFolder, "archive-mods-index.json");
     }
 }

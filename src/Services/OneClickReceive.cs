@@ -108,8 +108,13 @@ namespace SSF2ModManager.Services
             CancellationToken cancellationToken = default)
         {
             var url = DirectDownloadUrl(archiveUrl);
+            if (!GameBananaUrlHelper.TryExtractFileId(url, out _))
+                url = await HostUrlResolver.ResolveAsync(url, cancellationToken);
             using var http = new HttpClient();
-            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", AppInfo.UserAgent);
+            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
+                HostUrlResolver.HostName(archiveUrl) is "mediafire" or "gdrive"
+                    ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                    : AppInfo.UserAgent);
             http.Timeout = TimeSpan.FromMinutes(10);
             using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             response.EnsureSuccessStatusCode();
@@ -472,7 +477,8 @@ namespace SSF2ModManager.Services
             CancellationToken cancellationToken = default,
             int gameBananaModId = 0,
             int gameBananaFileId = 0,
-            string? modName = null)
+            string? modName = null,
+            string? archiveId = null)
         {
             if (string.IsNullOrWhiteSpace(shellRoot) || !Directory.Exists(shellRoot))
                 throw new DirectoryNotFoundException("SSF2 Shell build folder was not found.");
@@ -492,6 +498,7 @@ namespace SSF2ModManager.Services
                     installed.Add((OneClickKind.Pack, Path.GetRelativePath(ShellWorkspaceService.ExpansionsRoot(shellRoot), pack.Dest)));
                 }
                 GameBananaInstalls.Record(shellRoot, gameBananaModId, gameBananaFileId, modName, installed);
+                ArchiveInstalls.Record(shellRoot, archiveId ?? "", modName, installed);
                 DebugLogger.Log($"[oneclick] installed stages=0 characters=0 songs=0 packs={placed.Count}");
                 await PaletteCacheWarmService.WarmInstalledAsync(shellRoot, placed, progress, cancellationToken);
                 return;
@@ -616,12 +623,12 @@ namespace SSF2ModManager.Services
                 StampGameBananaId(result.ExpansionFolder, gameBananaModId);
                 installed.Add((OneClickKind.Character, Path.GetFileName(result.ExpansionFolder)));
             }
-
             foreach (var copy in rewritten.Values)
             {
                 try { Directory.Delete(Path.GetDirectoryName(copy)!, true); } catch { }
             }
             GameBananaInstalls.Record(shellRoot, gameBananaModId, gameBananaFileId, modName, installed);
+            ArchiveInstalls.Record(shellRoot, archiveId ?? "", modName, installed);
             DebugLogger.Log($"[oneclick] installed stages={stages.Count} characters={characters.Count} songs={songs.Count} alts={alts.Count}");
         }
 

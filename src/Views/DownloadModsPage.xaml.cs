@@ -44,6 +44,7 @@ namespace SSF2ModManager.Views
         private readonly CategoryFeed _gameFeed = new("all", "All", "Mod", 0);
         private bool _loading;
         private bool _ready;
+        private bool _archiveLoaded;
 
         private readonly string _shell;
 
@@ -68,10 +69,31 @@ namespace SSF2ModManager.Views
             };
         }
 
+        private bool IsArchiveSource =>
+            CmbSource.SelectedItem is System.Windows.Controls.ComboBoxItem { Content: string s }
+            && s.Equals("Archive", StringComparison.OrdinalIgnoreCase);
+
         public void RefreshInstalled()
         {
             if (_rows.Count > 0)
                 ApplyFilter();
+        }
+
+        private async void Source_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (!_ready)
+                return;
+            _rows.Clear();
+            _archiveLoaded = false;
+            foreach (var feed in _feeds.Concat(new[] { _gameFeed }))
+            {
+                feed.Page = 0;
+                feed.More = true;
+            }
+            ChkSemi.Visibility = IsArchiveSource ? Visibility.Collapsed : Visibility.Visible;
+            ChkNineB.Visibility = IsArchiveSource ? Visibility.Collapsed : Visibility.Visible;
+            BtnMore.Visibility = IsArchiveSource ? Visibility.Collapsed : Visibility.Visible;
+            await LoadMoreAsync();
         }
 
         private async void Filter_Changed(object sender, RoutedEventArgs e)
@@ -88,8 +110,11 @@ namespace SSF2ModManager.Views
 
         private void BtnPage_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button { Tag: BrowseRow row } && !string.IsNullOrWhiteSpace(row.Mod.ProfileUrl))
-                Process.Start(new ProcessStartInfo(row.Mod.ProfileUrl) { UseShellExecute = true });
+            if (sender is not Button { Tag: BrowseRow row })
+                return;
+            var url = row.PageUrl;
+            if (!string.IsNullOrWhiteSpace(url))
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
 
         private async void BtnDownload_Click(object sender, RoutedEventArgs e)
@@ -100,6 +125,18 @@ namespace SSF2ModManager.Views
                 return;
             try
             {
+                if (row.Archive != null)
+                {
+                    var url = row.Archive.DownloadUrl;
+                    if (string.IsNullOrWhiteSpace(url))
+                    {
+                        MessageBox.Show(row.Name + " has no download link.", "Download Mods",
+                            MessageBoxButton.OK, MessageBoxImage.Information);
+                        return;
+                    }
+                    launcher.ReceiveOneClick($"ssf2mm:{url},Mod,0", row.Name, row.Archive.Id);
+                    return;
+                }
                 var files = row.Mod.Files ?? await _api.GetModFilesAsync(row.Mod.Id);
                 var file = files.OrderByDescending(f => f.DateAdded).FirstOrDefault();
                 if (file == null)
@@ -113,7 +150,7 @@ namespace SSF2ModManager.Views
             catch (Exception ex)
             {
                 DebugLogger.Error("Download Mods file lookup failed", ex);
-                MessageBox.Show("Could not reach GameBanana for " + row.Name + ".\n\n" + ex.Message, "Download Mods",
+                MessageBox.Show("Could not start download for " + row.Name + ".\n\n" + ex.Message, "Download Mods",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -127,10 +164,15 @@ namespace SSF2ModManager.Views
             BtnMore.IsEnabled = false;
             if (_rows.Count == 0)
                 TxtLoading.Visibility = Visibility.Visible;
-            var target = ShownCount() + ShowPerLoad;
-            var pages = 0;
             try
             {
+                if (IsArchiveSource)
+                {
+                    await LoadArchiveAsync();
+                    return;
+                }
+                var target = ShownCount() + ShowPerLoad;
+                var pages = 0;
                 while (ShownCount() < target && HasMoreForFilter())
                 {
                     var added = new List<BrowseRow>();
@@ -148,14 +190,42 @@ namespace SSF2ModManager.Views
             }
             catch (Exception ex)
             {
-                TxtStatus.Text = "Could not load mods from GameBanana: " + ex.Message;
+                TxtStatus.Text = "Could not load mods: " + ex.Message;
             }
             finally
             {
                 _loading = false;
                 TxtLoading.Visibility = Visibility.Collapsed;
-                BtnMore.IsEnabled = HasMoreForFilter();
+                BtnMore.IsEnabled = !IsArchiveSource && HasMoreForFilter();
             }
+        }
+
+        private async Task LoadArchiveAsync()
+        {
+            if (_archiveLoaded)
+            {
+                ApplyFilter();
+                return;
+            }
+            TxtStatus.Text = "Syncing archive index…";
+            var sync = await ArchiveModsSyncService.SyncAsync();
+            if (!sync.Success && !string.IsNullOrWhiteSpace(sync.ErrorMessage))
+                DebugLogger.Log("[archive] sync soft-fail " + sync.ErrorMessage);
+            foreach (var entry in ArchiveModsCatalog.Installable())
+            {
+                var kind = (entry.ModType ?? "").Trim().ToLowerInvariant();
+                _rows.Add(new BrowseRow
+                {
+                    Archive = entry,
+                    Kind = kind,
+                    CategoryName = kind == "stage" ? "Stage" : "Character",
+                    CategoryLabel = kind == "stage" ? "Stage" : "Character",
+                    Checked = true
+                });
+            }
+            _archiveLoaded = true;
+            ApplyFilter();
+            DebugLogger.Log($"[browse] archive rows={_rows.Count}");
         }
 
         private int ShownCount() => _rows.Count(r => r.Visible(SelectedFilter(), "", ChkNineB.IsChecked == true, ChkSemi.IsChecked == true));
@@ -232,11 +302,21 @@ namespace SSF2ModManager.Views
             var showNineB = ChkNineB.IsChecked == true;
             var showSemi = ChkSemi.IsChecked == true;
             var shown = _rows.Where(r => r.Visible(filter, q, showNineB, showSemi)).ToList();
-            var hidden = _rows.Count(r => r.Visible(filter, q, true, true) && BrowseModFilter.IsUnsupported(r.Mod));
-            var hiddenSemi = _rows.Count(r => r.Checked && BrowseModFilter.IsSemiSupported(r.Mod) && !showSemi);
-            var installed = GameBananaInstalls.InstalledModIds(_shell);
+            if (IsArchiveSource)
+            {
+                var installed = ArchiveInstalls.InstalledIds(_shell);
+                foreach (var row in _rows)
+                    row.Installed = row.Archive != null && installed.Contains(row.Archive.Id);
+                LstMods.ItemsSource = shown;
+                TxtStatus.Text = shown.Count + " archive mod(s)";
+                DebugLogger.Log($"[browse] archive shown={shown.Count} rows={_rows.Count}");
+                return;
+            }
+            var hidden = _rows.Count(r => r.Visible(filter, q, true, true) && rowIsGb(r) && BrowseModFilter.IsUnsupported(r.Mod));
+            var hiddenSemi = _rows.Count(r => r.Checked && rowIsGb(r) && BrowseModFilter.IsSemiSupported(r.Mod) && !showSemi);
+            var gbInstalled = GameBananaInstalls.InstalledModIds(_shell);
             foreach (var row in _rows)
-                row.Installed = installed.Contains(row.Mod.Id);
+                row.Installed = rowIsGb(row) && gbInstalled.Contains(row.Mod.Id);
             LstMods.ItemsSource = shown;
             TxtStatus.Text = shown.Count + " mod(s)"
                 + (hidden > 0 ? $", {hidden} unsupported mod(s) hidden" : "")
@@ -244,6 +324,8 @@ namespace SSF2ModManager.Views
                 + (HasMoreForFilter() ? "" : " — end of the list");
             DebugLogger.Log($"[browse] shown={shown.Count} hiddenUnsupported={hidden} rows={_rows.Count}");
         }
+
+        private static bool rowIsGb(BrowseRow r) => r.Archive == null;
 
         /// <summary>All reads the game feed plus every category with its own id; a category without one reads the game feed.</summary>
         private IEnumerable<CategoryFeed> FeedsForFilter()
@@ -264,7 +346,7 @@ namespace SSF2ModManager.Views
 
         private CategoryFeed? FeedFor(string kind) => _feeds.FirstOrDefault(f => f.Kind == kind);
 
-        private bool HasMoreForFilter() => FeedsForFilter().Any(f => f.More);
+        private bool HasMoreForFilter() => !IsArchiveSource && FeedsForFilter().Any(f => f.More);
 
         private sealed class CategoryFeed
         {
@@ -289,13 +371,21 @@ namespace SSF2ModManager.Views
             public event PropertyChangedEventHandler? PropertyChanged;
 
             public GameBananaMod Mod { get; set; } = new();
+            public ArchiveModEntry? Archive { get; set; }
             public string CategoryLabel { get; set; } = "";
             public string CategoryName { get; set; } = "";
             public string Kind { get; set; } = "";
 
-            public string Name => string.IsNullOrWhiteSpace(Mod.Name) ? "Mod " + Mod.Id : Mod.Name;
+            public string Name => Archive != null
+                ? (string.IsNullOrWhiteSpace(Archive.Name) ? Archive.Id : Archive.Name)
+                : (string.IsNullOrWhiteSpace(Mod.Name) ? "Mod " + Mod.Id : Mod.Name);
+
+            public string PageUrl => Archive != null
+                ? (Archive.YoutubeUrl ?? "")
+                : (Mod.ProfileUrl ?? "");
+
             private bool _installed;
-            /// <summary>Recorded in the loaded build's gamebanana-installs.json and its items still exist.</summary>
+            /// <summary>Recorded in the loaded build's installs json and its items still exist.</summary>
             public bool Installed
             {
                 get => _installed;
@@ -311,28 +401,50 @@ namespace SSF2ModManager.Views
             public Visibility DownloadVisibility => Installed ? Visibility.Collapsed : Visibility.Visible;
             /// <summary>Details loaded or failed; until then the description has not been checked for 9B.</summary>
             public bool Checked { get; set; }
-            public bool NineB => BrowseModFilter.MentionsNineB(Mod);
+            public bool NineB => Archive == null && BrowseModFilter.MentionsNineB(Mod);
 
-            public bool Visible(string filter, string query, bool showNineB, bool showSemi) =>
-                Checked
-                && (filter == "all" || Kind == filter)
-                && (query.Length == 0
-                    || Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                    || Byline.Contains(query, StringComparison.OrdinalIgnoreCase))
-                && (showNineB || !BrowseModFilter.IsUnsupported(Mod))
-                && (showSemi || !BrowseModFilter.IsSemiSupported(Mod));
-            public string? PreviewUrl => Mod.PreviewMedia?.Images?.FirstOrDefault()?.ThumbnailUrl;
+            public bool Visible(string filter, string query, bool showNineB, bool showSemi)
+            {
+                if (!Checked) return false;
+                if (filter is "event" or "music" or "tutorial" or "intro" or "mod")
+                {
+                    if (Archive != null) return false;
+                }
+                if (!(filter == "all" || Kind == filter))
+                    return false;
+                if (query.Length > 0
+                    && !Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    && !Byline.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                if (Archive != null)
+                    return true;
+                return (showNineB || !BrowseModFilter.IsUnsupported(Mod))
+                    && (showSemi || !BrowseModFilter.IsSemiSupported(Mod));
+            }
+
+            public string? PreviewUrl => Archive != null
+                ? (string.IsNullOrWhiteSpace(Archive.PreviewUrl) ? null : Archive.PreviewUrl)
+                : Mod.PreviewMedia?.Images?.FirstOrDefault()?.ThumbnailUrl;
 
             public string Byline
             {
                 get
                 {
-                    var parts = new List<string> { CategoryLabel };
+                    if (Archive != null)
+                    {
+                        var parts = new List<string> { CategoryLabel };
+                        if (!string.IsNullOrWhiteSpace(Archive.Creator))
+                            parts.Add("by " + Archive.Creator);
+                        if (!string.IsNullOrWhiteSpace(Archive.Host))
+                            parts.Add(Archive.Host);
+                        return string.Join(" · ", parts);
+                    }
+                    var gb = new List<string> { CategoryLabel };
                     if (!string.IsNullOrWhiteSpace(Mod.Submitter?.Name))
-                        parts.Add("by " + Mod.Submitter!.Name);
+                        gb.Add("by " + Mod.Submitter!.Name);
                     if (!string.IsNullOrWhiteSpace(Mod.Version))
-                        parts.Add("version " + Mod.Version);
-                    return string.Join(" · ", parts);
+                        gb.Add("version " + Mod.Version);
+                    return string.Join(" · ", gb);
                 }
             }
 
@@ -340,13 +452,20 @@ namespace SSF2ModManager.Views
             {
                 get
                 {
-                    var parts = new List<string> { Count(Mod.Likes) + " likes", Count(Mod.Views) + " views" };
+                    if (Archive != null)
+                    {
+                        var parts = new List<string> { "YouTube archive" };
+                        if (!string.IsNullOrWhiteSpace(Archive.Uploaded))
+                            parts.Add("uploaded " + Archive.Uploaded);
+                        return string.Join(" · ", parts);
+                    }
+                    var gb = new List<string> { Count(Mod.Likes) + " likes", Count(Mod.Views) + " views" };
                     if (Mod.Downloads > 0)
-                        parts.Add(Count(Mod.Downloads) + " downloads");
+                        gb.Add(Count(Mod.Downloads) + " downloads");
                     var ts = Mod.DateModifiedTimestamp > 0 ? Mod.DateModifiedTimestamp : Mod.DateAddedTimestamp;
                     if (ts > 0)
-                        parts.Add("updated " + DateTimeOffset.FromUnixTimeSeconds(ts).LocalDateTime.ToString("MMM d, yyyy"));
-                    return string.Join(" · ", parts);
+                        gb.Add("updated " + DateTimeOffset.FromUnixTimeSeconds(ts).LocalDateTime.ToString("MMM d, yyyy"));
+                    return string.Join(" · ", gb);
                 }
             }
 
@@ -354,8 +473,13 @@ namespace SSF2ModManager.Views
             {
                 get
                 {
-                    var text = BrowseModFilter.PlainText(Mod.FullText);
-                    return text.Length > 220 ? text[..220] + "…" : text;
+                    if (Archive != null)
+                    {
+                        var text = Archive.Summary ?? "";
+                        return text.Length > 220 ? text[..220] + "…" : text;
+                    }
+                    var plain = BrowseModFilter.PlainText(Mod.FullText);
+                    return plain.Length > 220 ? plain[..220] + "…" : plain;
                 }
             }
 
@@ -363,6 +487,8 @@ namespace SSF2ModManager.Views
             {
                 get
                 {
+                    if (Archive != null)
+                        return string.IsNullOrWhiteSpace(Archive.DownloadUrl) ? "" : Archive.Host + " · " + Archive.DownloadUrl;
                     var file = Mod.Files?.OrderByDescending(f => f.DateAdded).FirstOrDefault();
                     return file == null ? "" : file.FileName + " · " + file.FileSizeFormatted;
                 }

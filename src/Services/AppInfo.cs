@@ -12,6 +12,7 @@ namespace SSF2ModManager.Services
         public const string VersionCheckUrl = "https://raw.githubusercontent.com/SSF2-Mods-Official/SSF2ModManager/main/version.txt";
         public const string NewsIndexUrl = "https://raw.githubusercontent.com/SSF2-Mods-Official/SSF2ModManager/main/news-index.json";
         public const string NewsRawBaseUrl = "https://raw.githubusercontent.com/SSF2-Mods-Official/SSF2ModManager/main/src/News";
+        public const string ArchiveModsIndexUrl = "https://raw.githubusercontent.com/SSF2-Mods-Official/SSF2ModManager/main/src/ArchiveMods/archive-mods-index.json";
 
         public static string GetAssemblyVersion()
         {

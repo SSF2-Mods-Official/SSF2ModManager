@@ -28,6 +28,9 @@ _recover/
 __pycache__/
 *.pyc
 
+# YouTube archive scrape cache (large yt-dlp dumps); keep overrides/CSV local or regenerable
+work/youtube-archive/cache/
+
 # Local installs, scratch, and downloaded toolchains
 SSF2 Mod Manager*/
 .tools-cache/

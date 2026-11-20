@@ -109,8 +109,6 @@ namespace SSF2ModManager.Views
                 if (_miniQueueReady)
                     RememberMiniSong();
                 _ = PrefetchNeighborPreviewsAsync();
-                if (_musicSyncMuted && !_musicSyncApplying && _miniPlayer.Current != null)
-                    PushSyncedSong(_miniPlayer.Current.Id);
             });
             _miniPlayer.PlaybackStateChanged += (_, _) => Dispatcher.Invoke(UpdateLauncherMiniPlayer);
             _miniPlayer.PositionChanged += (_, _) => Dispatcher.Invoke(UpdateLauncherMiniProgress);
@@ -291,7 +289,14 @@ namespace SSF2ModManager.Views
             if (lines.Count == 0)
             {
                 if (reportCurrent)
+                {
                     SetStatus("Up to date", "SSF2 Beta Mod Manager, Next2Flash, and SSF2 Shell.");
+                    MessageBox.Show(
+                        "You are on the latest versions of SSF2 Beta Mod Manager, Next2Flash, and SSF2 Shell.",
+                        "Updates",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
                 return;
             }
             var question = "These can be updated:\n\n" + string.Join("\n", lines) + "\n\nUpdate them now?";
@@ -812,7 +817,8 @@ namespace SSF2ModManager.Views
             return ShellWorkspaceService.FindShellFolder();
         }
 
-        public void ReceiveOneClick(string url, string? modName = null) => _ = ReceiveOneClickAsync(url, modName);
+        public void ReceiveOneClick(string url, string? modName = null, string? archiveId = null) =>
+            _ = ReceiveOneClickAsync(url, modName, archiveId);
 
         private System.Threading.CancellationTokenSource? _downloadCancel;
 
@@ -848,7 +854,7 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private async System.Threading.Tasks.Task ReceiveOneClickAsync(string url, string? modName)
+        private async System.Threading.Tasks.Task ReceiveOneClickAsync(string url, string? modName, string? archiveId = null)
         {
             if (!ProtocolService.TryParse(url, out var req))
             {
@@ -858,7 +864,10 @@ namespace SSF2ModManager.Views
             }
 
             GameBananaUrlHelper.TryExtractFileId(req.ArchiveUrl, out var fileId);
-            DebugLogger.Log($"[oneclick] receive file={fileId}");
+            var isArchive = !string.IsNullOrWhiteSpace(archiveId) || fileId <= 0;
+            DebugLogger.Log(isArchive
+                ? $"[oneclick] receive archive={archiveId ?? "url"}"
+                : $"[oneclick] receive file={fileId}");
             var shell = ResolveShellRoot();
             if (string.IsNullOrWhiteSpace(shell))
             {
@@ -873,7 +882,7 @@ namespace SSF2ModManager.Views
             try
             {
                 Activate();
-                LockForWork(true, "Checking the download on GameBanana…");
+                LockForWork(true, isArchive ? "Preparing download…" : "Checking the download on GameBanana…");
                 using (var api = new GameBananaApiClient())
                 {
                     if (fileId > 0)
@@ -989,7 +998,8 @@ namespace SSF2ModManager.Views
                 LockForWork(true, "Importing…");
                 var progress = new Progress<string>(message => TxtBusy.Text = message);
                 await OneClickReceive.InstallAsync(shell, receipt, dlg.Chosen, progress,
-                    gameBananaModId: req.ModId ?? 0, gameBananaFileId: fileId, modName: modName);
+                    gameBananaModId: req.ModId ?? 0, gameBananaFileId: fileId, modName: modName,
+                    archiveId: archiveId);
                 LockForWork(false, "");
                 (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                 SetStatus("1-Click", "Import finished.");
@@ -1294,7 +1304,8 @@ namespace SSF2ModManager.Views
 
         private void Shell_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
         {
-            NotePointer(e.GetPosition(this));
+            // e.GetPosition throws when OriginalSource is a Documents.Run (ContentElement).
+            NotePointer(Mouse.GetPosition(this));
             if (_logoBounce)
             {
                 ShowBouncePreview();
@@ -1316,10 +1327,13 @@ namespace SSF2ModManager.Views
                     }
                 }
                 // Text Runs are ContentElements — VisualTreeHelper.GetParent throws on them.
+                // Run is ContentElement, not FrameworkContentElement, so use LogicalTreeHelper.
                 if (src is System.Windows.Media.Visual || src is System.Windows.Media.Media3D.Visual3D)
                     src = VisualTreeHelper.GetParent(src);
                 else if (src is FrameworkContentElement fce)
                     src = fce.Parent;
+                else if (src is ContentElement)
+                    src = LogicalTreeHelper.GetParent(src);
                 else
                     break;
             }
@@ -2090,6 +2104,8 @@ namespace SSF2ModManager.Views
                     return;
                 SetLauncherMarqueeText("Loading…");
                 _miniPlayer.PlayTrack(song, _miniPlayer.Queue.Count > 0 ? _miniPlayer.Queue : null);
+                if (_musicSyncMuted)
+                    PushSyncedSong(song.Id);
                 UpdateLauncherMiniPlayer();
                 _ = PrefetchNeighborPreviewsAsync();
             }
@@ -2130,6 +2146,8 @@ namespace SSF2ModManager.Views
         {
             if (!await EnsureMiniQueueAsync()) return;
             _miniPlayer.Previous();
+            if (_musicSyncMuted && _miniPlayer.Current != null)
+                PushSyncedSong(_miniPlayer.Current.Id);
             UpdateLauncherMiniPlayer();
         }
 
@@ -2137,6 +2155,8 @@ namespace SSF2ModManager.Views
         {
             if (!await EnsureMiniQueueAsync()) return;
             _miniPlayer.Next();
+            if (_musicSyncMuted && _miniPlayer.Current != null)
+                PushSyncedSong(_miniPlayer.Current.Id);
             UpdateLauncherMiniPlayer();
         }
 
@@ -2166,6 +2186,16 @@ namespace SSF2ModManager.Views
                 _musicSyncHoldTicks = 0;
                 _musicSyncSentId = null;
                 _miniPlayer.Volume = 0;
+                _musicSyncApplying = true;
+                try
+                {
+                    if (_miniPlayer.IsPlaying)
+                        _miniPlayer.Pause();
+                }
+                finally
+                {
+                    _musicSyncApplying = false;
+                }
                 _musicSyncMuted = true;
             }
             string? id = null;

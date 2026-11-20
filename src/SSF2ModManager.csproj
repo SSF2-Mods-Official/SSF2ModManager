@@ -54,6 +54,10 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <DestinationRelativePath>runtime\News\%(RecursiveDir)%(Filename)%(Extension)</DestinationRelativePath>
     </None>
+    <None Include="ArchiveMods\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <DestinationRelativePath>runtime\ArchiveMods\%(RecursiveDir)%(Filename)%(Extension)</DestinationRelativePath>
+    </None>
     <None Include="ffmpeg\**\*" Condition="Exists('ffmpeg\ffmpeg.exe') Or Exists('ffmpeg\bin\ffmpeg.exe')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <DestinationRelativePath>runtime\ffmpeg\%(RecursiveDir)%(Filename)%(Extension)</DestinationRelativePath>

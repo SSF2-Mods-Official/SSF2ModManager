@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Publish installable Archive rows from review.csv + overrides → archive-mods-index.json."""
+from __future__ import annotations
+
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+
+from links import host_for
+from paths_util import OVERRIDES, PUBLISH, REVIEW_CSV, ensure_dirs
+
+
+def load_overrides() -> dict:
+    if OVERRIDES.exists():
+        return json.loads(OVERRIDES.read_text(encoding="utf-8"))
+    return {}
+
+
+def is_installable(row: dict) -> bool:
+    mod_type = str(row.get("modType") or "").lower().strip()
+    if mod_type not in ("character", "stage"):
+        return False
+    status = str(row.get("linkStatus") or "").lower()
+    if status != "working":
+        return False
+    url = str(row.get("downloadLink") or "").strip()
+    if not url.startswith("http"):
+        return False
+    host = str(row.get("host") or host_for(url)).lower()
+    if host in ("mega", "other", ""):
+        return False
+    on_gb = str(row.get("onGameBanana") or "").lower()
+    if on_gb == "yes":
+        return False
+    perm = str(row.get("permission") or "").lower()
+    if perm == "restrictive":
+        return False
+    return True
+
+
+def main() -> int:
+    ensure_dirs()
+    if not REVIEW_CSV.exists():
+        print(f"[err] missing {REVIEW_CSV} — run build_archive_index.py first", file=sys.stderr)
+        return 1
+    df = pd.read_csv(REVIEW_CSV)
+    overrides = load_overrides()
+    entries = []
+    for _, r in df.iterrows():
+        row = r.to_dict()
+        vid = str(row.get("id") or "")
+        if vid in overrides:
+            for k, v in overrides[vid].items():
+                if v is not None and v != "":
+                    row[k] = v
+        if not is_installable(row):
+            continue
+        url = str(row["downloadLink"]).strip()
+        host = str(row.get("host") or host_for(url)).lower()
+        entries.append(
+            {
+                "id": vid,
+                "name": str(row.get("title") or vid).strip(),
+                "creator": str(row.get("creator") or "").strip(),
+                "modType": str(row["modType"]).lower().strip(),
+                "summary": str(row.get("descriptionSummary") or "").strip(),
+                "downloadUrl": url,
+                "host": host,
+                "youtubeId": vid,
+                "youtubeUrl": str(row.get("youtubeUrl") or f"https://www.youtube.com/watch?v={vid}"),
+                "uploaded": str(row.get("uploadDate") or ""),
+                "permission": str(row.get("permission") or "unclear").lower(),
+                "onGameBanana": str(row.get("onGameBanana") or "no").lower(),
+            }
+        )
+
+    # Dedupe by id
+    by_id = {e["id"]: e for e in entries}
+    entries = sorted(by_id.values(), key=lambda e: e.get("uploaded") or "", reverse=True)
+    doc = {
+        "version": 1,
+        "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "entries": entries,
+    }
+    PUBLISH.parent.mkdir(parents=True, exist_ok=True)
+    PUBLISH.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"[ok] published {len(entries)} installable entries → {PUBLISH}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
