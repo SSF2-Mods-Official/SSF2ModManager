@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using SSF2ModManager.Models;
 using Button = System.Windows.Controls.Button;
 using SSF2ModManager.Services;
@@ -70,8 +71,8 @@ namespace SSF2ModManager.Views
         }
 
         private bool IsArchiveSource =>
-            CmbSource.SelectedItem is System.Windows.Controls.ComboBoxItem { Content: string s }
-            && s.Equals("Archive", StringComparison.OrdinalIgnoreCase);
+            CmbSource.SelectedItem is System.Windows.Controls.ComboBoxItem item
+            && string.Equals(item.Tag as string, "archive", StringComparison.OrdinalIgnoreCase);
 
         public void RefreshInstalled()
         {
@@ -424,9 +425,43 @@ namespace SSF2ModManager.Views
                     && (showSemi || !BrowseModFilter.IsSemiSupported(Mod));
             }
 
-            public string? PreviewUrl => Archive != null
-                ? (string.IsNullOrWhiteSpace(Archive.PreviewUrl) ? null : Archive.PreviewUrl)
-                : Mod.PreviewMedia?.Images?.FirstOrDefault()?.ThumbnailUrl;
+            /// <summary>GameBanana preview, or YouTube hqdefault for every archive row (character and stage).</summary>
+            public string? PreviewUrl
+            {
+                get
+                {
+                    if (Archive != null)
+                    {
+                        var yt = Archive.PreviewUrl;
+                        return string.IsNullOrWhiteSpace(yt) ? null : yt;
+                    }
+                    return Mod.PreviewMedia?.Images?.FirstOrDefault()?.ThumbnailUrl;
+                }
+            }
+
+            public BitmapImage? PreviewImage
+            {
+                get
+                {
+                    var url = PreviewUrl;
+                    if (string.IsNullOrWhiteSpace(url))
+                        return null;
+                    try
+                    {
+                        var bmp = new BitmapImage();
+                        bmp.BeginInit();
+                        bmp.UriSource = new Uri(url, UriKind.Absolute);
+                        bmp.CacheOption = BitmapCacheOption.OnLoad;
+                        bmp.EndInit();
+                        bmp.Freeze();
+                        return bmp;
+                    }
+                    catch
+                    {
+                        return null;
+                    }
+                }
+            }
 
             public string Byline
             {
@@ -456,7 +491,7 @@ namespace SSF2ModManager.Views
                 {
                     if (Archive != null)
                     {
-                        var parts = new List<string> { "YouTube archive" };
+                        var parts = new List<string> { "YouTube Archive" };
                         if (!string.IsNullOrWhiteSpace(Archive.Uploaded))
                             parts.Add("uploaded " + Archive.Uploaded);
                         return string.Join(" · ", parts);

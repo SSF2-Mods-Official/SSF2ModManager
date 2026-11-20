@@ -18,7 +18,7 @@ group: Mods
 | Installed | `GameBananaInstalls.InstalledModIds` for the page's Shell; see [GameBanana installs](gamebanana-installs.md). An installed card shows the **Installed** badge and hides **Download** (`DownloadVisibility`). The launcher calls `DownloadModsPage.RefreshInstalled` after a 1-Click import. |
 | Related | [One-click install](one-click-install.md), [Launcher and shell](launcher-shell.md) |
 
-Download Mods lists every SSF2 mod on GameBanana, newest first, and hides mods made only for 0.9b. The **Archive** source lists Character and Stage mods from the YouTube archive index ([Archive mods](archive-mods.md)).
+Download Mods lists every SSF2 mod on GameBanana, newest first, and hides mods made only for 0.9b. The **YouTube Archive** source lists Character and Stage mods from the YouTube archive index ([Archive mods](archive-mods.md)); stage cards use the same YouTube thumbnail as characters.
 
 ## Contents
 

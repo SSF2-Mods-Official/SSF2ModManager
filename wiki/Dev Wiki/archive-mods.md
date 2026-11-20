@@ -33,7 +33,7 @@ The published index is the installable slice. The review CSV keeps Dead, Restric
 
 ## How to use it
 
-On Download Mods, pick **Archive**. Cards use the YouTube thumbnail. **Page** opens the video. **Download** resolves MediaFire or Google Drive to a file URL, then runs the same 1-Click install dialog as GameBanana.
+On Download Mods, pick **YouTube Archive**. Character and stage cards both use the YouTube `hqdefault` thumbnail (`ArchiveModEntry.PreviewUrl`). **Page** opens the video. **Download** resolves MediaFire or Google Drive to a file URL, then runs the same 1-Click install dialog as GameBanana.
 
 ## How it works
 

@@ -52,9 +52,18 @@ namespace SSF2ModManager.Models
         [JsonProperty("onGameBanana")]
         public string OnGameBanana { get; set; } = "";
 
-        public string PreviewUrl =>
-            string.IsNullOrWhiteSpace(YoutubeId)
-                ? ""
-                : "https://img.youtube.com/vi/" + YoutubeId + "/hqdefault.jpg";
+        /// <summary>YouTube card thumbnail (characters and stages). Falls back to entry id when youtubeId is blank.</summary>
+        public string PreviewUrl
+        {
+            get
+            {
+                var id = !string.IsNullOrWhiteSpace(YoutubeId) ? YoutubeId.Trim()
+                    : !string.IsNullOrWhiteSpace(Id) ? Id.Trim()
+                    : "";
+                return string.IsNullOrWhiteSpace(id)
+                    ? ""
+                    : "https://img.youtube.com/vi/" + id + "/hqdefault.jpg";
+            }
+        }
     }
 }

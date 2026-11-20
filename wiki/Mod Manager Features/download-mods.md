@@ -8,10 +8,10 @@ order: 30
 
 ## Source
 
-Pick **GameBanana** or **Archive** at the top.
+Pick **GameBanana** or **YouTube Archive** at the top.
 
 - **GameBanana** is the live community feed.
-- **Archive** is a curated Character/Stage list from YouTube videos with working MediaFire or Google Drive links that are not already on GameBanana. Cards use the YouTube thumbnail; **Page** opens the video.
+- **YouTube Archive** is a curated Character/Stage list from YouTube videos with working MediaFire or Google Drive links that are not already on GameBanana. Every card (including stages) uses the YouTube thumbnail; **Page** opens the video.
 
 ## Categories
 

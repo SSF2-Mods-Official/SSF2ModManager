@@ -4,10 +4,10 @@
     <DockPanel Margin="12">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <DockPanel Margin="0,0,0,8">
-                <ComboBox x:Name="CmbSource" Width="140" Margin="0,0,8,0"
+                <ComboBox x:Name="CmbSource" Width="160" Margin="0,0,8,0"
                           Style="{StaticResource DarkComboBox}" SelectionChanged="Source_Changed">
-                    <ComboBoxItem Content="GameBanana" IsSelected="True"/>
-                    <ComboBoxItem Content="Archive"/>
+                    <ComboBoxItem Content="GameBanana" Tag="gamebanana" IsSelected="True"/>
+                    <ComboBoxItem Content="YouTube Archive" Tag="archive"/>
                 </ComboBox>
                 <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
                            Text="Source"/>
@@ -43,7 +43,7 @@
                         <Border DockPanel.Dock="Left" Width="176" Height="99" Margin="0,0,12,0"
                                 CornerRadius="4" ClipToBounds="True"
                                 Background="{DynamicResource SurfaceBrush}">
-                            <Image Source="{Binding PreviewUrl, TargetNullValue={x:Null}}" Stretch="UniformToFill"
+                            <Image Source="{Binding PreviewImage, TargetNullValue={x:Null}}" Stretch="UniformToFill"
                                    RenderOptions.BitmapScalingMode="HighQuality"/>
                         </Border>
                         <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
