@@ -89,6 +89,7 @@ Write-Host "  updated SSF2ModManager.exe ($([math]::Round((Get-Item -LiteralPath
 Sync-Tree (Join-Path $root "src\Languages") (Join-Path $runtime "Languages") "runtime\Languages"
 Sync-Tree (Join-Path $root "src\News") (Join-Path $runtime "News") "runtime\News"
 Sync-Tree (Join-Path $root "src\Themes") (Join-Path $runtime "Themes") "runtime\Themes"
+Sync-Tree (Join-Path $root "src\ArchiveMods") (Join-Path $runtime "ArchiveMods") "runtime\ArchiveMods"
 
 $n2fFfdec = Join-Path (Split-Path $root) "Next2Flash\toolchain\ffdec\ffdec.jar"
 if (-not (Test-Path -LiteralPath $n2fFfdec)) {

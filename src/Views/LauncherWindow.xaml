@@ -4,10 +4,10 @@
         xmlns:svc="clr-namespace:SSF2ModManager.Services"
         Title="{x:Static svc:AppInfo.ProductName}"
         Width="640" Height="360"
-        MinWidth="640" MinHeight="360"
+        MinWidth="480" MinHeight="300"
         WindowStartupLocation="CenterScreen"
         FontFamily="{StaticResource AppFont}"
-        ResizeMode="CanMinimize"
+        ResizeMode="CanResize"
         Background="{DynamicResource BackgroundBrush}"
         PreviewKeyDown="Shell_PreviewKeyDown"
         PreviewMouseDown="Shell_PreviewMouseDown">

@@ -93,6 +93,8 @@ namespace SSF2ModManager.Views
             ChkSemi.Visibility = IsArchiveSource ? Visibility.Collapsed : Visibility.Visible;
             ChkNineB.Visibility = IsArchiveSource ? Visibility.Collapsed : Visibility.Visible;
             BtnMore.Visibility = IsArchiveSource ? Visibility.Collapsed : Visibility.Visible;
+            if (IsArchiveSource && CmbCategory.SelectedIndex != 0)
+                CmbCategory.SelectedIndex = 0;
             await LoadMoreAsync();
         }
 

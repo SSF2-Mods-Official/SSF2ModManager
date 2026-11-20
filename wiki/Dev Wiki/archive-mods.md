@@ -11,8 +11,8 @@ group: Mods
 
 | Archive mods |
 | --- |
-| Index | `src/ArchiveMods/archive-mods-index.json` (GitHub raw) |
-| Sync | `ArchiveModsSyncService.SyncAsync` |
+| Index | `src/ArchiveMods/archive-mods-index.json` (local first; GitHub raw when pushed) |
+| Sync | `ArchiveModsSyncService.SyncAsync` (local-first; seeds `%AppData%\…\ArchiveMods\`) |
 | Resolve | `HostUrlResolver.ResolveAsync` |
 | Install | `LauncherWindow.ReceiveOneClick` → `OneClickReceive.DownloadAsync` |
 | Installed | `ArchiveInstalls` (`expansions/user/archive-installs.json`) |
@@ -39,8 +39,8 @@ On Download Mods, pick **Archive**. Cards use the YouTube thumbnail. **Page** op
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `ArchiveModsSyncService.SyncAsync` | GET `AppInfo.ArchiveModsIndexUrl`, cache under `%AppData%\SSF2ModManager\ArchiveMods\` when `updated` changes | `[archive] sync entries=<n>` |
-| `ArchiveModsCatalog.Load` | Reads the cached index (or bundled copy) | `[archive] load entries=<n>` |
+| `ArchiveModsSyncService.SyncAsync` | Local-first: seed cache from the best non-empty on-disk index (`src/ArchiveMods`, `runtime/ArchiveMods`, exe sidecars). Remote GitHub refresh only when local is empty or `forceRemote` | `[archive] sync local entries=<n>`, `[archive] seed cache from=…` |
+| `ArchiveModsCatalog.Load` | Picks the non-empty candidate with the most entries (skips stale empty build copies) | `[archive] load entries=<n> path=…` |
 | `HostUrlResolver.ResolveAsync` | MediaFire share page → CDN href; Drive file id → `uc?export=download` (+ confirm token) | `[archive] resolve host=mediafire ok=1` |
 | `OneClickReceive.DownloadAsync` | Calls `HostUrlResolver` then streams bytes | `[oneclick] download total=<n>` |
 | `ArchiveInstalls.Record` | Writes archive id + installed item ids for the Shell | `[archive] record id=<id> items=<n>` |

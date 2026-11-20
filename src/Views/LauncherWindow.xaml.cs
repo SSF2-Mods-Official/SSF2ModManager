@@ -547,10 +547,9 @@ namespace SSF2ModManager.Views
             var frame = SystemParameters.WindowNonClientFrameThickness;
             if (frame.Top < 8)
                 frame = new Thickness(8, 31, 8, 8);
+            // Default to the SSF2 client size; MinWidth/MinHeight stay lower so the user can resize.
             Width = StageBackdrop.ClientWidth + frame.Left + frame.Right;
             Height = StageBackdrop.ClientHeight + frame.Top + frame.Bottom;
-            MinWidth = Width;
-            MinHeight = Height;
         }
 
         private void SetInstallFolder(string path, bool save = true)

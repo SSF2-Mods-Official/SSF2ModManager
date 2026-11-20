@@ -56,7 +56,7 @@ The launcher window title and the title-bar label are `SSF2 Beta Mod Manager`.
 | `AppendJukeboxSongs` | Merges My Jukebox titles from `expansions/user/songcache.json` and every `expansions/songs/Uploaded Songs/*.mp3` (including `bgm_v09b_*`) into the mini player list, with `PreviewMp3Path` set so play does not need a SWF | — |
 | `AppMusicPlayerService` | Queue, seek, loop/shuffle, volume, visualizer; Repeat One + SeamlessLoop seeks to `LoopMs` | — |
 | `ApplyLauncherSeekFromHit` | Seek bar: UI preview while dragging; `commit: true` only on release | — |
-| `FitSsf2ClientSize` | Outer window so the client area is 640×360 | — |
+| `FitSsf2ClientSize` | Default outer window so the client area is 640×360. `ResizeMode` is `CanResize`; min size stays lower so the user can grow or shrink the window | — |
 | `ApplyLauncherBanner` | Window fill beside the rail. A custom file from `GetManagerBackgroundCustomPath` wins when the menu match is off: a gif loops frames, a video loops on `VidLauncherStage`, a still image pans. Otherwise a stage uses `StageBackdrop.LoadSnapshot`. None hides it | — |
 | `StageBackdrop.ComposeBackground` | Stacks the `{stageId}_bg` sprite back to front: bitmap fills, nested sprites, then a solid fill. `LoadSnapshot` uses that image. `DecodeLargest` runs only when the sprite has nothing to draw | — |
 | `BtnRailMusic_Click` | Off the home screen, moves `PlayerCard` into `MiniPlayerPopup`. Home hides the button and parks the card | — |
@@ -66,7 +66,7 @@ The launcher window title and the title-bar label are `SSF2 Beta Mod Manager`.
 | `BtnRailExpand_Click` | Widens `SidebarColumn` from 52 to 112 and shows rail names | — |
 | `ShowPageChrome` | Hides `HomeTiles` and shows `PageHost`. The rail and the preview bar stay | — |
 | `ApplySectionAccent` | Section bar uses that page's home-tile color | — |
-| `Shell_PreviewMouseMove` | A control `Tag`, or its `ToolTip` string, replaces `TxtStatus`. Moving off, or leaving the window, restores `PreviewIdleText` (product name and version). `ToolTipOpening` is handled so no popup shows. Parent walk skips non-Visual nodes (`Run`) via `FrameworkContentElement.Parent` | — |
+| `Shell_PreviewMouseMove` | A control `Tag`, or its `ToolTip` string, replaces `TxtStatus`. Moving off, or leaving the window, restores `PreviewIdleText` (product name and version). `ToolTipOpening` is handled so no popup shows. Pointer position uses `Mouse.GetPosition(this)` (not `e.GetPosition`) so a `Documents.Run` under the cursor does not throw. Parent walk skips non-Visual nodes via `FrameworkContentElement.Parent` / `LogicalTreeHelper` | — |
 | `AppMusicPlayerService.Volume` | Stored level. `OpenCurrent` and `MediaOpened` apply it again. `SetMiniPlayerVolume` writes it without reloading the banner | — |
 | `RememberMiniSong` | Saves `LastPlayedSongId` when the track changes. `EnsureMiniQueueAsync` selects it on the next launch | — |
 | `ManagerBackgroundMedia.Install` | Copies an upload to a new `manager-background-{id}` file and deletes older copies | — |
@@ -115,6 +115,10 @@ The News page lists each article as a preview: title, date, and excerpt. **Check
 The title-bar Discord button draws `DiscordMarkGeometry` in the button foreground, then the word Discord.
 
 ## Fixed
+
+### Preview mouse move fatals on text Runs
+
+Hovering styled text (a `System.Windows.Documents.Run`) called `e.GetPosition(this)` and threw `InvalidOperationException: 'System.Windows.Documents.Run' is not a Visual or Visual3D` on every move. Function: `Shell_PreviewMouseMove`. Fix: `Mouse.GetPosition(this)`.
 
 ### Mini player titles miss jukebox / 0.9b songs
 

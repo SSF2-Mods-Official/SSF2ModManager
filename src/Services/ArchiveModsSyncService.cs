@@ -10,48 +10,117 @@ namespace SSF2ModManager.Services
         public bool Success { get; set; }
         public string? ErrorMessage { get; set; }
         public int EntryCount { get; set; }
+        public string Source { get; set; } = "";
     }
 
     public static class ArchiveModsSyncService
     {
-        public static async Task<ArchiveModsSyncResult> SyncAsync(bool force = false, CancellationToken ct = default)
+        /// <summary>
+        /// Prefer a local non-empty index (bundled / repo / cache). Optionally refresh from GitHub when online.
+        /// </summary>
+        public static async Task<ArchiveModsSyncResult> SyncAsync(bool forceRemote = false, CancellationToken ct = default)
         {
             var result = new ArchiveModsSyncResult();
             try
             {
                 Directory.CreateDirectory(AppPaths.ArchiveModsCacheFolder);
-                using var http = CreateClient();
-                var json = await http.GetStringAsync(AppInfo.ArchiveModsIndexUrl, ct);
-                var index = JsonConvert.DeserializeObject<ArchiveModIndex>(json);
-                if (index?.Entries == null)
+
+                // Local-first: seed cache from the best on-disk index so Archive works before a push.
+                var localPath = ArchiveModsCatalog.FindBestLocalIndexPath();
+                if (!string.IsNullOrWhiteSpace(localPath)
+                    && !string.Equals(localPath, AppPaths.ArchiveModsCacheIndex, StringComparison.OrdinalIgnoreCase))
                 {
-                    result.Success = true;
-                    return result;
+                    SeedCacheFrom(localPath);
                 }
 
-                var marker = Path.Combine(AppPaths.ArchiveModsCacheFolder, ".sync-updated");
-                var updated = index.Updated?.Trim() ?? "";
-                if (!force && File.Exists(marker) && File.Exists(AppPaths.ArchiveModsCacheIndex)
-                    && string.Equals(File.ReadAllText(marker).Trim(), updated, StringComparison.Ordinal))
+                if (!forceRemote)
                 {
-                    result.Success = true;
-                    result.EntryCount = index.Entries.Count;
-                    return result;
+                    var local = ArchiveModsCatalog.Load();
+                    if (local.Entries.Count > 0)
+                    {
+                        result.Success = true;
+                        result.EntryCount = local.Entries.Count;
+                        result.Source = "local";
+                        DebugLogger.Log($"[archive] sync local entries={result.EntryCount}");
+                        return result;
+                    }
                 }
 
-                await File.WriteAllTextAsync(AppPaths.ArchiveModsCacheIndex, json, ct);
-                await File.WriteAllTextAsync(marker, updated, ct);
-                result.Success = true;
-                result.EntryCount = index.Entries.Count;
-                DebugLogger.Log($"[archive] sync entries={result.EntryCount}");
+                var remote = await TryRemoteRefreshAsync(ct);
+                if (remote.Success && remote.EntryCount > 0)
+                    return remote;
+
+                var fallback = ArchiveModsCatalog.Load();
+                result.Success = fallback.Entries.Count > 0;
+                result.EntryCount = fallback.Entries.Count;
+                result.Source = "local";
+                if (!result.Success)
+                {
+                    result.ErrorMessage = remote.ErrorMessage ?? "No local or remote archive index found.";
+                    DebugLogger.Log("[archive] sync empty");
+                }
+                return result;
             }
             catch (Exception ex)
             {
                 DebugLogger.Error("Archive mods sync failed", ex);
                 result.Success = false;
                 result.ErrorMessage = ex.Message;
+                return result;
+            }
+        }
+
+        private static async Task<ArchiveModsSyncResult> TryRemoteRefreshAsync(CancellationToken ct)
+        {
+            var result = new ArchiveModsSyncResult { Source = "remote" };
+            try
+            {
+                using var http = CreateClient();
+                var json = await http.GetStringAsync(AppInfo.ArchiveModsIndexUrl, ct);
+                var index = JsonConvert.DeserializeObject<ArchiveModIndex>(json);
+                var count = index?.Entries?.Count ?? 0;
+                if (count == 0)
+                {
+                    result.Success = false;
+                    result.ErrorMessage = "Remote archive index is empty.";
+                    return result;
+                }
+
+                var marker = Path.Combine(AppPaths.ArchiveModsCacheFolder, ".sync-updated");
+                var updated = index!.Updated?.Trim() ?? "";
+                await File.WriteAllTextAsync(AppPaths.ArchiveModsCacheIndex, json, ct);
+                await File.WriteAllTextAsync(marker, updated, ct);
+                result.Success = true;
+                result.EntryCount = count;
+                DebugLogger.Log($"[archive] sync remote entries={count}");
+            }
+            catch (Exception ex)
+            {
+                result.Success = false;
+                result.ErrorMessage = ex.Message;
+                DebugLogger.Log("[archive] sync remote skip " + ex.Message);
             }
             return result;
+        }
+
+        private static void SeedCacheFrom(string path)
+        {
+            try
+            {
+                var json = File.ReadAllText(path);
+                var index = JsonConvert.DeserializeObject<ArchiveModIndex>(json);
+                if (index?.Entries == null || index.Entries.Count == 0)
+                    return;
+                File.WriteAllText(AppPaths.ArchiveModsCacheIndex, json);
+                File.WriteAllText(
+                    Path.Combine(AppPaths.ArchiveModsCacheFolder, ".sync-updated"),
+                    index.Updated?.Trim() ?? "");
+                DebugLogger.Log($"[archive] seed cache from={path} entries={index.Entries.Count}");
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[archive] seed skip " + ex.Message);
+            }
         }
 
         private static HttpClient CreateClient()
