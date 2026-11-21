@@ -7,7 +7,7 @@ from typing import Any
 
 import requests
 
-from links import google_drive_file_id, normalize_dropbox
+from links import clean_url, google_drive_file_id, normalize_dropbox
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -118,8 +118,9 @@ def check_link(url: str, host: str, session: requests.Session | None = None) -> 
     time.sleep(0.05)  # light throttle; parallel scrapes rely on workers, not long sleeps
     try:
         if host == "mediafire":
-            resolved, status = resolve_mediafire(s, url)
-            return {"url": url, "host": host, "status": status, "resolved": resolved}
+            page = clean_url(url)
+            resolved, status = resolve_mediafire(s, page)
+            return {"url": page, "host": host, "status": status, "resolved": resolved}
         if host == "gdrive":
             resolved, status = resolve_gdrive(s, url)
             return {"url": url, "host": host, "status": status, "resolved": resolved}
