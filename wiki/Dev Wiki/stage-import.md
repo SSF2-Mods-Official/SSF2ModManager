@@ -14,17 +14,19 @@ group: Stages
 | Import | `ShellStageCloneService.ImportIntoShellAsync` |
 | Identity | `ShellStageCloneService.ReadStageImportIdentity` |
 | Taken id | `ShellCharacterCloneService.NextFreeLinkage` |
+| Stage Select | `StageGridStore.placeMissingExpansionStages` |
 | Preview | `stagepreview.png` beside the source SWF |
 | Related | [Character import](character-import.md) |
 
-`ImportIntoShellAsync` reads the stage id from the file. When that id is already playable, [Character import](character-import.md) `NextFreeLinkage` picks the next free id. The display name stays the one from the file. A clone can keep the source stage's `stagepreview.png`.
+`ImportIntoShellAsync` reads the stage id from the file. When that id is already playable, [Character import](character-import.md) `NextFreeLinkage` picks the next free id. The display name stays the one from the file. A clone can keep the source stage's `stagepreview.png`. One-click and Make Mods write the expansion folder and mappings name; Stage Select placement is owned by the menu editor when Stage Select opens.
 
 ## Contents
 
 1. [How it works](#how-it-works)
-2. [Files](#files)
-3. [Check](#check)
-4. [References](#references)
+2. [Stage Select placement](#stage-select-placement)
+3. [Files](#files)
+4. [Check](#check)
+5. [References](#references)
 
 ## How it works
 
@@ -42,6 +44,18 @@ Clone stage has the checkbox **Keep using clone's assets**. Import stage asks on
 | `ImportIntoShellAsync` | A taken id is renamed with `CloneAsync`. The display name passed through is the file's display name. `keepSourcePreview` copies the source stage's png and does not write the generated label. | Last Destination stays Last Destination. The folder id is `LastDestination2`. |
 | `CloneIntoShellAsync` | The checkbox copies the source stage's png. Unchecked writes the generated label. | `[progress] Keeping battlefield's preview.` |
 
+## Stage Select placement
+
+Live Stage Select uses `stage_editor_grid`, not mappings `stage_select_screen` rows, when that save exists. When Stage Select opens, `StageEditorMod` calls `StageGridStore.applySaved`, which runs `placeMissingExpansionStages` for every expansion id from `ResourceManager.getStageExpansions` that is not already on the grid and not in `stage_editor_seen_expansions`.
+
+| Function | What it does | Log line |
+| --- | --- | --- |
+| `placeMissingExpansionStages` | Places each new expansion once, then persists `stage_editor_seen_expansions` | `auto-placed expansion <id>` |
+| `syncMissingExpansions` | Same place pass without reloading the save; Stage Select show in edit mode calls this after expansions have registered | `auto-placed expansion <id>` |
+| `GridRows.placeOnFirstOpenPage` | Puts the id on the first page with room from `startPage` (expansions use `1` = page 2). Full pages open a new page up to `MAX_PAGES` | — |
+
+Expansions skip page 1 so they do not fill holes among stock stages. Boot may run before expansion discovery; Stage Select show runs the place pass again. The check is `[stage_editor] auto-placed expansion <id>`.
+
 ## Files
 
 | What | Path |
@@ -51,6 +65,7 @@ Clone stage has the checkbox **Keep using clone's assets**. Import stage asks on
 | Import button | `src/Views/MakeModsWindow.xaml.cs` `BtnBrowseStageFile_Click` and `BtnRunImportStage_Click` |
 | Clone checkbox | `src/Views/MakeModsWindow.xaml` `ChkStageKeepOldAssets` |
 | Import list | `src/Views/KeepCloneAssetsWindow.xaml` |
+| Stage Select auto-place | `SSF2 Shell Base/shell/src/mods/menu_editor/src/StageGridStore.as`, `GridRows.as` |
 
 ## Check
 
@@ -60,8 +75,16 @@ dotnet test src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj --filter 
 
 `ReadStageImportIdentity` says `boxingring` for a file whose first `id` is `bG` and whose clip is `stage_boxingring`. A HUD `displayName` of `toUpperCase` stays out. It still says `LastDestination` when the file has no stage clip and its `id` is `LastDestination`. `PreviewBesideSwf` returns `stagepreview.png` beside the SWF and returns nothing when that png is absent. `SwfPackage.IsStage` is true for `statsName` plus `backgrounds`, and for `jumpSpeed` plus `backgrounds`.
 
+Boot shows `[stage_editor] boot` then `applySaved …`. Opening Stage Select shows `Stage Select shown …`. A new expansion adds `auto-placed expansion <id>`.
+
+## Fixed
+
+### Stage editor lines never reached game.log
+
+Symptom: `[css_editor] boot` appeared but no `[stage_editor]` lines. Function: `StageEditorMod.log`. Cause: it called `EngineRefs.GameLog.write`, which does not append to `game.log`. Fix: same path as CSS — `m_host.appendGameLog` then `EngineRefs.gameLog`. Log after fix: `[stage_editor] boot`.
 
 ## References
 
 1. [Character import](character-import.md) — the same next-free id and the one list for a batch of clones.
 2. [Where things are](where-things-are.md) — the shell folder the import writes into.
+3. [Uncaught errors](uncaught-errors.md) — sealed stage backgrounds and `Utils.advanceFrame`.

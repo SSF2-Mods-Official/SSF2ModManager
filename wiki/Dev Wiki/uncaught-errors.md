@@ -46,13 +46,19 @@ A 0.9b frame script threw Error #1010 before `isStarted`. `isLiveMatchContext` r
 
 `towerofsalvation2` threw `#1069` right after character init. `handleUncaughtStorm` treated every `#1069` as fatal even with `StageData` up, so it ran crash recover. Match `#1069` now logs `uncaught tolerate — stay in match count=… id=1069` and stays.
 
+### Imported stage BG #1069 in `Utils.advanceFrame`
+
+Symptom: a match on an imported expansion stage (for example WhiteCity as `finaldestination2`) logs `ReferenceError: Error #1069` every frame from `Utils.advanceFrame` → `Vcam.nextFrameBG` → `StageData.advanceAllStageFrames`. Function: `Utils.advanceFrame` / `recursiveMovieClipPlayChildren`. Cause: `Boolean(mc.bypassTicker)` on a sealed timeline clip that has no `bypassTicker`. Fix: read only when `"bypassTicker" in mc`. Log after fix: no `#1069` from that stack; camera still logs `[v09b] stage camera id=<id>`.
+
 ## Files
 
 | What | Path |
 | --- | --- |
 | `handleUncaughtStorm` | `SSF2 Shell Base/shell/src/mods/manager_bridge/src/StreamCrash.as` |
 | `updatePalettes` | `SSF2 Shell Base/patches/engine2/patches/com/mcleodgaming/ssf2/menus/MatchResultsMenu.as.patch` |
+| `advanceFrame` / `bypassTicker` | `SSF2 Shell Base/patches/engine2/patches/com/mcleodgaming/ssf2/util/Utils.as.patch` |
 
 ## References
 
 1. [Stream debug](stream-debug.md) — how F5 launches the game that runs this mod.
+2. [Stage import](stage-import.md) — expansion install and Stage Select placement.
