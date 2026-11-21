@@ -245,13 +245,18 @@ def process_video(video_id: str, title_hint: str, overrides: dict) -> dict | Non
     permission = classify_permission(desc)
     summary = summarize_description(title, desc)
     links = extract_download_links(desc)
-    # Many creators put MediaFire/Drive only in a comment (often their own).
-    if not links:
+    # Creators often put MediaFire/Drive only in a comment (uploader / pinned).
+    # Always merge comments for character/stage/pack — desc may only have Steam/dead hosts.
+    if mod_type in INSTALLABLE_TYPES:
         comments = yt_dlp_comments(video_id)
         channel_id = str(meta.get("channel_id") or meta.get("uploader_id") or "")
-        links = links_from_comments(comments, uploader=creator, channel_id=channel_id)
-        if links:
-            summary = (summary + " [download link from comments]").strip()
+        comment_links = links_from_comments(comments, uploader=creator, channel_id=channel_id)
+        if comment_links:
+            before = {L["url"].lower() for L in links}
+            links = merge_links(links, comment_links)
+            if any(L["url"].lower() not in before for L in comment_links):
+                if "[download link from comments]" not in summary:
+                    summary = (summary + " [download link from comments]").strip()
 
     checked = []
     # Verify real hosts for character / stage / pack; leave other types unchecked.

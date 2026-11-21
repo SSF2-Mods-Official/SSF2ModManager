@@ -40,7 +40,12 @@ python publish_index.py
 
 # Re-check Dead/Error hosts (optional recovery pass)
 python reverify_dead.py
+
+# Pull comment download links for character/stage/pack rows that are not Working
+python rescan_comments.py --workers 8
+python publish_index.py
 ```
+
 
 Order: the two curated playlists are scanned and fully fetched first; only then run a small set of general searches for new ids. Only character/stage rows hit MediaFire/Drive; no automatic GameBanana check; sleeps are short.
 
