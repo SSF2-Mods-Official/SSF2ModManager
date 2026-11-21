@@ -48,15 +48,19 @@ python publish_index.py
 # Project Sandbag playlists (character / stage / pack) from the published index
 python export_playlist_urls.py
 
-# FAST path (all ~600 now): logged-in browser session, no API daily quota
-python youtube_playlists_bulk.py
+# FAST path (recommended): paste into your normal Chrome console (no API quota, no bot login)
+python build_playlist_console_script.py
+# Then on youtube.com (logged into Project Sandbag): F12 → Console → Paste → Enter
 
-# Slow official API (~200 adds/day quota) — optional alternative:
+# Optional: Playwright bulk (Google often blocks its login screen)
+# python youtube_playlists_bulk.py
+
+# Slow official API (~200 adds/day quota):
 # python youtube_playlists.py auth
 # python youtube_playlists.py sync --privacy unlisted
 ```
 
-`youtube_playlists_bulk.py` opens Chromium, you sign into Project Sandbag once, then it creates the three playlists and bulk-adds via YouTube’s own session (resumable in `playlist_sync.json`).
+`build_playlist_console_script.py` writes `work/youtube-archive/playlists/bulk_add_console.js` with all video IDs embedded. Paste it into DevTools on youtube.com while logged into Project Sandbag.
 
 
 Order: the two curated playlists are scanned and fully fetched first; only then run a small set of general searches for new ids. Only character/stage rows hit MediaFire/Drive; no automatic GameBanana check; sleeps are short.
