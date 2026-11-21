@@ -44,7 +44,16 @@ python reverify_dead.py
 # Pull comment download links for character/stage/pack rows that are not Working
 python rescan_comments.py --workers 8
 python publish_index.py
+
+# Project Sandbag playlists (character / stage / pack) from the published index
+python export_playlist_urls.py
+# OAuth once (Desktop client JSON → work/youtube-archive/youtube_client_secret.json):
+python youtube_playlists.py auth
+python youtube_playlists.py sync --privacy unlisted
+python youtube_playlists.py status
 ```
+
+YouTube API quota is ~200 playlist adds/day by default; `sync` is resumable (`playlist_sync.json`).
 
 
 Order: the two curated playlists are scanned and fully fetched first; only then run a small set of general searches for new ids. Only character/stage rows hit MediaFire/Drive; no automatic GameBanana check; sleeps are short.

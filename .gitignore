@@ -30,6 +30,9 @@ __pycache__/
 
 # YouTube archive scrape cache (large yt-dlp dumps); keep overrides/CSV local or regenerable
 work/youtube-archive/cache/
+work/youtube-archive/youtube_client_secret.json
+work/youtube-archive/youtube_token.json
+work/youtube-archive/playlist_sync.json
 
 # Local installs, scratch, and downloaded toolchains
 SSF2 Mod Manager*/
