@@ -29,6 +29,9 @@ python build_archive_index.py
 python build_archive_index.py --search-limit 30 --workers 8
 python build_archive_index.py --limit 200 --workers 8
 
+# Live progress GUI (thumbnail + title, PASS/FAIL list)
+python scrape_gui.py
+
 # Open the review board (serves review/ on http://127.0.0.1:8765)
 python serve_review.py
 

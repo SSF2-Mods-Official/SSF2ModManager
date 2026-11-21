@@ -26,6 +26,7 @@ from paths_util import (
     CHECKS,
     DEFAULT_PLAYLISTS,
     DEFAULT_SEARCHES,
+    LIVE,
     OVERRIDES,
     REVIEW_CSV,
     REVIEW_XLSX,
@@ -33,6 +34,7 @@ from paths_util import (
     VIDEOS,
     ensure_dirs,
 )
+from publish_index import is_installable
 from verify import check_link
 
 UA = "SSF2ModManager-ArchiveIndex/0.1"
@@ -327,6 +329,19 @@ def fetch_batch(
         pending.append((i, vid, hint))
 
     print(f"[scan] {label}: unique={len(ordered)} to_fetch={len(pending)} workers={workers}")
+    save_json(
+        LIVE,
+        {
+            "phase": label,
+            "status": "running" if pending else "idle",
+            "index": 0,
+            "total": len(pending),
+            "current_id": "",
+            "current_title": "",
+            "current_pass": False,
+            "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        },
+    )
     if not pending:
         return 0
 
@@ -342,13 +357,31 @@ def fetch_batch(
         for fut in as_completed(futures):
             i, vid, hint, row = fut.result()
             completed += 1
-            title = (hint or "")[:60]
+            title = (hint or (row or {}).get("title") or "")[:60]
+            passed = bool(row and is_installable(row))
             if row:
                 with _io_lock:
                     rows_by_id[vid] = row
                     done.add(vid)
                     state["done"] = sorted(done)
                     save_json(STATE, state)
+                    save_json(
+                        LIVE,
+                        {
+                            "phase": label,
+                            "status": "running",
+                            "index": completed,
+                            "total": len(pending),
+                            "batch_index": i,
+                            "batch_total": len(ordered),
+                            "current_id": vid,
+                            "current_title": row.get("title") or title,
+                            "current_pass": passed,
+                            "current_type": row.get("modType") or "",
+                            "current_link": row.get("linkStatus") or "",
+                            "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        },
+                    )
                     if completed % 10 == 0:
                         write_tables(list(rows_by_id.values()))
                 print(
@@ -356,9 +389,38 @@ def fetch_batch(
                     f"type={row.get('modType')} link={row.get('linkStatus')}"
                 )
             else:
+                with _io_lock:
+                    save_json(
+                        LIVE,
+                        {
+                            "phase": label,
+                            "status": "running",
+                            "index": completed,
+                            "total": len(pending),
+                            "batch_index": i,
+                            "batch_total": len(ordered),
+                            "current_id": vid,
+                            "current_title": title,
+                            "current_pass": False,
+                            "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        },
+                    )
                 print(f"[{label} {i}/{len(ordered)}] fail {vid} {title}")
 
     write_tables(list(rows_by_id.values()))
+    save_json(
+        LIVE,
+        {
+            "phase": label,
+            "status": "done",
+            "index": completed,
+            "total": len(pending),
+            "current_id": "",
+            "current_title": "",
+            "current_pass": False,
+            "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        },
+    )
     return len(pending)
 
 

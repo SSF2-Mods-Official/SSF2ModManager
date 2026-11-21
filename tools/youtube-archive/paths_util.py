@@ -12,6 +12,7 @@ REVIEW_CSV = WORK / "review.csv"
 REVIEW_XLSX = WORK / "review.xlsx"
 OVERRIDES = WORK / "overrides.json"
 STATE = WORK / "state.json"
+LIVE = WORK / "live.json"
 PUBLISH = ROOT / "src" / "ArchiveMods" / "archive-mods-index.json"
 
 DEFAULT_PLAYLISTS = [
