@@ -39,7 +39,7 @@ python publish_index.py
 python reverify_dead.py
 ```
 
-Speed notes: only character/stage rows hit MediaFire/Drive; no automatic GameBanana check (it false-flagged rows); sleeps are short. Keep `DEFAULT_SEARCHES` tight — query count × `--search-limit` is the queue size.
+Order: the two curated playlists are scanned and fully fetched first; only then run a small set of general searches for new ids. Only character/stage rows hit MediaFire/Drive; no automatic GameBanana check; sleeps are short.
 
 ## Installable gate (what ships in Mod Manager)
 

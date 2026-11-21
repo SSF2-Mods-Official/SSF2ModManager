@@ -19,33 +19,15 @@ DEFAULT_PLAYLISTS = [
     "https://www.youtube.com/playlist?list=PLxVzc9cz0fk_kKBWh3Nl2PUyD06bEUFmI",
 ]
 
-# Keep this tight — each query × search-limit multiplies the queue.
+# General searches run AFTER the curated playlists are fully processed.
+# Keep this small — each query × search-limit multiplies the queue.
 DEFAULT_SEARCHES = [
-    "SSF2 0.9b mod",
-    "SSF2 v0.9b download",
-    "SSF2 beta mod",
-    "Super Smash Flash 2 mod download",
-    "SSF2 9b mod",
-    "SSF2 mods MediaFire",
+    "SSF2 0.9b mod download",
     "SSF2 character mod download",
     "SSF2 stage mod download",
+    "SSF2 mods MediaFire",
     "SSF2 Google Drive mod",
-    "SSF2 stage release download",
-    "SSF2 character release download",
-    "SSF2 v0.9b stage",
-    "SSF2 v0.9b character",
-    "SSF2 beta stage mod",
-    "SSF2 beta character mod",
-    "Super Smash Flash 2 0.9b",
-    "SSF2 custom stage MediaFire",
-    "SSF2 custom character MediaFire",
-    "SSF2 FMC stage",
-    "SSF2 FMC character",
-    "SSF2 Dropbox mod",
-    "FMC SSF2 stage",
-    "FMC SSF2 character",
-    "SSF2 Touhou stage",
-    "SSF2 Touhou character",
+    "Super Smash Flash 2 mod download",
 ]
 
 

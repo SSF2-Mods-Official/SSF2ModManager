@@ -229,19 +229,28 @@ def process_video(video_id: str, title_hint: str, overrides: dict) -> dict | Non
     return apply_overrides(row, overrides)
 
 
-def collect_ids(playlists: list[str], searches: list[str], search_limit: int) -> dict[str, str]:
-    """id -> title hint"""
+def collect_playlist_ids(playlists: list[str]) -> dict[str, str]:
+    """id -> title hint from curated playlists only."""
     found: dict[str, str] = {}
     for pl in playlists:
         print(f"[scan] playlist {pl}")
         for e in yt_dlp_flat(pl):
             found[e["id"]] = e.get("title") or ""
         time.sleep(0.15)
+    return found
+
+
+def collect_search_ids(searches: list[str], search_limit: int, already: set[str]) -> dict[str, str]:
+    """id -> title hint from general searches; skips ids already known."""
+    found: dict[str, str] = {}
     for q in searches:
         url = f"ytsearch{search_limit}:{q}"
         print(f"[scan] search {q}")
         for e in yt_dlp_flat(url):
-            found.setdefault(e["id"], e.get("title") or "")
+            vid = e["id"]
+            if vid in already or vid in found:
+                continue
+            found[vid] = e.get("title") or ""
         time.sleep(0.2)
     return found
 
@@ -291,6 +300,68 @@ def write_tables(rows: list[dict]) -> None:
     print(f"[ok] wrote {REVIEW_XLSX}")
 
 
+def fetch_batch(
+    label: str,
+    ids: dict[str, str],
+    *,
+    rows_by_id: dict[str, dict],
+    done: set[str],
+    state: dict,
+    overrides: dict,
+    workers: int,
+    limit_remaining: int | None,
+) -> int:
+    """Fetch/classify a batch of video ids. Returns how many new rows were attempted."""
+    ordered = list(ids.items())
+    if limit_remaining is not None:
+        if limit_remaining <= 0:
+            print(f"[scan] {label}: skipped (--limit reached)")
+            return 0
+        ordered = ordered[:limit_remaining]
+
+    pending: list[tuple[int, str, str]] = []
+    for i, (vid, hint) in enumerate(ordered, 1):
+        if vid in done and vid in rows_by_id:
+            print(f"[{label} {i}/{len(ordered)}] skip cached {vid}")
+            continue
+        pending.append((i, vid, hint))
+
+    print(f"[scan] {label}: unique={len(ordered)} to_fetch={len(pending)} workers={workers}")
+    if not pending:
+        return 0
+
+    completed = 0
+
+    def _work(item: tuple[int, str, str]):
+        i, vid, hint = item
+        row = process_video(vid, hint, overrides)
+        return i, vid, hint, row
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(_work, item): item for item in pending}
+        for fut in as_completed(futures):
+            i, vid, hint, row = fut.result()
+            completed += 1
+            title = (hint or "")[:60]
+            if row:
+                with _io_lock:
+                    rows_by_id[vid] = row
+                    done.add(vid)
+                    state["done"] = sorted(done)
+                    save_json(STATE, state)
+                    if completed % 10 == 0:
+                        write_tables(list(rows_by_id.values()))
+                print(
+                    f"[{label} {i}/{len(ordered)}] ok {vid} {title} "
+                    f"type={row.get('modType')} link={row.get('linkStatus')}"
+                )
+            else:
+                print(f"[{label} {i}/{len(ordered)}] fail {vid} {title}")
+
+    write_tables(list(rows_by_id.values()))
+    return len(pending)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build SSF2 YouTube mods review table")
     ap.add_argument("--playlists", nargs="*", default=None, help="Playlist URLs (default: built-in two)")
@@ -306,12 +377,8 @@ def main() -> int:
     overrides = load_json(OVERRIDES, {})
     state = load_json(STATE, {"done": []})
     done = set(state.get("done") or [])
-
-    ids = collect_ids(playlists, searches, args.search_limit)
-    print(f"[scan] unique videos={len(ids)} workers={args.workers}")
-    ordered = list(ids.items())
-    if args.limit > 0:
-        ordered = ordered[: args.limit]
+    workers = max(1, int(args.workers))
+    limit_remaining: int | None = args.limit if args.limit > 0 else None
 
     rows_by_id: dict[str, dict] = {}
     if REVIEW_CSV.exists():
@@ -322,39 +389,36 @@ def main() -> int:
         except Exception:
             pass
 
-    pending: list[tuple[int, str, str]] = []
-    for i, (vid, hint) in enumerate(ordered, 1):
-        if vid in done and vid in rows_by_id:
-            print(f"[{i}/{len(ordered)}] skip cached {vid}")
-            continue
-        pending.append((i, vid, hint))
+    # 1) Curated playlists first — fetch immediately so progress starts right away.
+    playlist_ids = collect_playlist_ids(playlists)
+    attempted = fetch_batch(
+        "playlist",
+        playlist_ids,
+        rows_by_id=rows_by_id,
+        done=done,
+        state=state,
+        overrides=overrides,
+        workers=workers,
+        limit_remaining=limit_remaining,
+    )
+    if limit_remaining is not None:
+        limit_remaining = max(0, limit_remaining - attempted)
 
-    print(f"[scan] to_fetch={len(pending)} already_done={len(ordered) - len(pending)}")
-    workers = max(1, int(args.workers))
-    completed = 0
-
-    def _work(item: tuple[int, str, str]):
-        i, vid, hint = item
-        row = process_video(vid, hint, overrides)
-        return i, vid, hint, row
-
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(_work, item): item for item in pending}
-        for fut in as_completed(futures):
-            i, vid, hint, row = fut.result()
-            completed += 1
-            label = (hint or "")[:60]
-            if row:
-                with _io_lock:
-                    rows_by_id[vid] = row
-                    done.add(vid)
-                    state["done"] = sorted(done)
-                    save_json(STATE, state)
-                    if completed % 10 == 0:
-                        write_tables(list(rows_by_id.values()))
-                print(f"[{i}/{len(ordered)}] ok {vid} {label} type={row.get('modType')} link={row.get('linkStatus')}")
-            else:
-                print(f"[{i}/{len(ordered)}] fail {vid} {label}")
+    # 2) General searches only after playlists are done; skip ids already known.
+    if searches and (limit_remaining is None or limit_remaining > 0):
+        search_ids = collect_search_ids(searches, args.search_limit, set(playlist_ids) | done | set(rows_by_id))
+        fetch_batch(
+            "search",
+            search_ids,
+            rows_by_id=rows_by_id,
+            done=done,
+            state=state,
+            overrides=overrides,
+            workers=workers,
+            limit_remaining=limit_remaining,
+        )
+    else:
+        print("[scan] search phase skipped")
 
     write_tables(list(rows_by_id.values()))
     return 0
