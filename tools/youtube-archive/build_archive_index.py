@@ -263,9 +263,14 @@ def process_video(video_id: str, title_hint: str, overrides: dict) -> dict | Non
     if mod_type in INSTALLABLE_TYPES:
         for link in links:
             ck = CHECKS / f"{video_id}_{abs(hash(link['url'])) % 10_000_000}.json"
+            result = None
             if ck.exists():
-                result = json.loads(ck.read_text(encoding="utf-8"))
-            else:
+                try:
+                    result = json.loads(ck.read_text(encoding="utf-8"))
+                except Exception:
+                    result = None
+            # Never trust a prior Dead/Error — MediaFire/Drive checks flake and URLs get cleaned.
+            if result is None or str(result.get("status") or "").lower() in ("dead", "error"):
                 result = check_link(link["url"], link["host"], session)
                 save_json(ck, result)
             checked.append(result)
