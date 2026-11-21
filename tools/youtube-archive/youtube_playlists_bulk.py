@@ -92,7 +92,20 @@ def main() -> int:
         page = context.pages[0] if context.pages else context.new_page()
         page.goto("https://www.youtube.com/", wait_until="domcontentloaded")
         print()
-        input("[bulk] Press Enter once you are logged in as Project Sandbag… ")
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showinfo(
+                "Project Sandbag playlists",
+                "In the Chromium window, sign into the Project Sandbag YouTube channel.\n\n"
+                "Click OK here when you are logged in.",
+            )
+            root.destroy()
+        except Exception:
+            input("[bulk] Press Enter once you are logged in as Project Sandbag… ")
 
         # Refresh so ytcfg is present
         page.goto("https://www.youtube.com/", wait_until="networkidle")
@@ -201,8 +214,17 @@ def main() -> int:
         for mt in TYPES:
             pl = (sync.get("playlists") or {}).get(mt) or {}
             print(f"  {mt}: {len(sync.get('added', {}).get(mt) or [])}/{len(by.get(mt) or [])}  {pl.get('url')}")
-        print("[bulk] You can close the browser window.")
-        input("[bulk] Press Enter to exit… ")
+        print("[bulk] Done — you can close the browser window.")
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showinfo("Project Sandbag playlists", "Playlist fill finished. Check status in the terminal.")
+            root.destroy()
+        except Exception:
+            pass
         context.close()
     return 0
 
