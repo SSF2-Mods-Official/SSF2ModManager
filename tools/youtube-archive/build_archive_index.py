@@ -224,8 +224,10 @@ def write_tables(rows: list[dict]) -> None:
         print("[warn] no rows to write")
         return
     df = pd.DataFrame(rows)
-    # Hyperlink-friendly Video column for Excel
+    # Hyperlink-friendly Video column for Excel (rows reloaded from CSV already have Video)
     df_out = df.copy()
+    if "Video" in df_out.columns:
+        df_out = df_out.drop(columns=["Video"])
     df_out.insert(
         0,
         "Video",
