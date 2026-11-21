@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""
+Bulk-add archive videos to Project Sandbag playlists using your logged-in
+YouTube session (Studio / innertube) — no Cloud API daily quota.
+
+  python youtube_playlists_bulk.py
+
+1. A Chromium window opens (profile saved under work/youtube-archive/yt-chrome-profile).
+2. Sign in as Project Sandbag if needed, then press Enter in this terminal.
+3. Script creates three playlists (if needed) and adds all character/stage/pack IDs
+   in chunks of 50.
+
+Resumable via playlist_sync.json (same file as youtube_playlists.py).
+"""
+from __future__ import annotations
+
+import json
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+from paths_util import PLAYLIST_SYNC, PUBLISH, WORK, ensure_dirs
+
+TYPES = ("character", "stage", "pack")
+DEFAULT_TITLES = {
+    "character": "SSF2 Mod Manager — Characters (YouTube Archive)",
+    "stage": "SSF2 Mod Manager — Stages (YouTube Archive)",
+    "pack": "SSF2 Mod Manager — Packs (YouTube Archive)",
+}
+DEFAULT_DESCS = {
+    "character": "Installable character mods from the SSF2 Mod Manager YouTube Archive.",
+    "stage": "Installable stage mods from the SSF2 Mod Manager YouTube Archive.",
+    "pack": "Installable character/stage packs from the SSF2 Mod Manager YouTube Archive.",
+}
+PROFILE = WORK / "yt-chrome-profile"
+CHUNK = 40
+
+
+def load_sync() -> dict:
+    if PLAYLIST_SYNC.exists():
+        return json.loads(PLAYLIST_SYNC.read_text(encoding="utf-8"))
+    return {"playlists": {}, "added": {"character": [], "stage": [], "pack": []}}
+
+
+def save_sync(data: dict) -> None:
+    PLAYLIST_SYNC.parent.mkdir(parents=True, exist_ok=True)
+    PLAYLIST_SYNC.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def load_by_type() -> dict[str, list[str]]:
+    doc = json.loads(PUBLISH.read_text(encoding="utf-8"))
+    by: dict[str, list[str]] = defaultdict(list)
+    seen: dict[str, set[str]] = defaultdict(set)
+    for e in doc.get("entries") or []:
+        mt = str(e.get("modType") or "").lower().strip()
+        vid = str(e.get("youtubeId") or e.get("id") or "").strip()
+        if mt not in TYPES or not vid or vid in seen[mt]:
+            continue
+        seen[mt].add(vid)
+        by[mt].append(vid)
+    return by
+
+
+def main() -> int:
+    ensure_dirs()
+    if not PUBLISH.exists():
+        print(f"[err] missing {PUBLISH}", file=sys.stderr)
+        return 1
+
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("[err] pip install playwright && playwright install chromium", file=sys.stderr)
+        return 1
+
+    by = load_by_type()
+    sync = load_sync()
+    privacy = "UNLISTED"
+
+    print("[bulk] Launching Chromium (saved login profile)…")
+    print("[bulk] Sign into the Project Sandbag channel if asked, then return here.")
+
+    with sync_playwright() as p:
+        context = p.chromium.launch_persistent_context(
+            user_data_dir=str(PROFILE),
+            headless=False,
+            channel=None,
+            args=["--disable-blink-features=AutomationControlled"],
+            viewport={"width": 1280, "height": 900},
+        )
+        page = context.pages[0] if context.pages else context.new_page()
+        page.goto("https://www.youtube.com/", wait_until="domcontentloaded")
+        print()
+        input("[bulk] Press Enter once you are logged in as Project Sandbag… ")
+
+        # Refresh so ytcfg is present
+        page.goto("https://www.youtube.com/", wait_until="networkidle")
+        page.wait_for_timeout(1500)
+
+        for mt in TYPES:
+            ids = by.get(mt) or []
+            pl = (sync.get("playlists") or {}).get(mt) or {}
+            pl_id = pl.get("id")
+            if not pl_id:
+                print(f"[bulk] creating playlist: {DEFAULT_TITLES[mt]}")
+                pl_id = page.evaluate(
+                    """async ([title, description, privacy]) => {
+                      const cfg = window.ytcfg.data_ || {};
+                      const key = cfg.INNERTUBE_API_KEY;
+                      const context = cfg.INNERTUBE_CONTEXT;
+                      if (!key || !context) throw new Error('ytcfg missing — stay on youtube.com');
+                      const r = await fetch('/youtubei/v1/playlist/create?key=' + encodeURIComponent(key) + '&prettyPrint=false', {
+                        method: 'POST', credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ context, title, description, privacyStatus: privacy })
+                      });
+                      const j = await r.json();
+                      const dig = (o) => {
+                        if (!o || typeof o !== 'object') return null;
+                        if (typeof o.playlistId === 'string' && o.playlistId.startsWith('PL')) return o.playlistId;
+                        for (const v of Object.values(o)) { const x = dig(v); if (x) return x; }
+                        return null;
+                      };
+                      const found = dig(j);
+                      if (!found) throw new Error('create failed: ' + JSON.stringify(j).slice(0, 500));
+                      return found;
+                    }""",
+                    [DEFAULT_TITLES[mt], DEFAULT_DESCS[mt], privacy],
+                )
+                sync.setdefault("playlists", {})[mt] = {
+                    "id": pl_id,
+                    "title": DEFAULT_TITLES[mt],
+                    "url": f"https://www.youtube.com/playlist?list={pl_id}",
+                    "privacy": privacy.lower(),
+                }
+                save_sync(sync)
+                print(f"  → {sync['playlists'][mt]['url']}")
+            else:
+                print(f"[bulk] using existing {mt} playlist {pl_id}")
+
+            already = set(sync.setdefault("added", {}).setdefault(mt, []))
+            pending = [v for v in ids if v not in already]
+            print(f"[bulk] {mt}: {len(already)} done, {len(pending)} to add")
+
+            for i in range(0, len(pending), CHUNK):
+                chunk = pending[i : i + CHUNK]
+                try:
+                    page.evaluate(
+                        """async ({ playlistId, videoIds }) => {
+                          const cfg = window.ytcfg.data_ || {};
+                          const key = cfg.INNERTUBE_API_KEY;
+                          const context = cfg.INNERTUBE_CONTEXT;
+                          if (!key || !context) throw new Error('ytcfg missing');
+                          const actions = videoIds.map((id) => ({ action: 'ACTION_ADD_VIDEO', addedVideoId: id }));
+                          const r = await fetch('/youtubei/v1/browse/edit_playlist?key=' + encodeURIComponent(key) + '&prettyPrint=false', {
+                            method: 'POST', credentials: 'include',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ context, playlistId, actions })
+                          });
+                          const text = await r.text();
+                          if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + text.slice(0, 400));
+                          return true;
+                        }""",
+                        {"playlistId": pl_id, "videoIds": chunk},
+                    )
+                    already.update(chunk)
+                    sync["added"][mt] = sorted(already)
+                    save_sync(sync)
+                    print(f"  + {mt} {len(already)}/{len(ids)} (+{len(chunk)})")
+                except Exception as err:
+                    print(f"  [warn] chunk failed: {err}")
+                    # try one-by-one for this chunk
+                    for vid in chunk:
+                        try:
+                            page.evaluate(
+                                """async ({ playlistId, videoIds }) => {
+                                  const cfg = window.ytcfg.data_ || {};
+                                  const key = cfg.INNERTUBE_API_KEY;
+                                  const context = cfg.INNERTUBE_CONTEXT;
+                                  const actions = videoIds.map((id) => ({ action: 'ACTION_ADD_VIDEO', addedVideoId: id }));
+                                  const r = await fetch('/youtubei/v1/browse/edit_playlist?key=' + encodeURIComponent(key) + '&prettyPrint=false', {
+                                    method: 'POST', credentials: 'include',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ context, playlistId, actions })
+                                  });
+                                  if (!r.ok) throw new Error(await r.text());
+                                  return true;
+                                }""",
+                                {"playlistId": pl_id, "videoIds": [vid]},
+                            )
+                            already.add(vid)
+                            sync["added"][mt] = sorted(already)
+                            print(f"    + {vid}")
+                        except Exception as e2:
+                            print(f"    skip {vid}: {e2}")
+                    save_sync(sync)
+                time.sleep(0.6)
+
+        print("[ok] bulk add finished")
+        for mt in TYPES:
+            pl = (sync.get("playlists") or {}).get(mt) or {}
+            print(f"  {mt}: {len(sync.get('added', {}).get(mt) or [])}/{len(by.get(mt) or [])}  {pl.get('url')}")
+        print("[bulk] You can close the browser window.")
+        input("[bulk] Press Enter to exit… ")
+        context.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

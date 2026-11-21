@@ -33,6 +33,7 @@ work/youtube-archive/cache/
 work/youtube-archive/youtube_client_secret.json
 work/youtube-archive/youtube_token.json
 work/youtube-archive/playlist_sync.json
+work/youtube-archive/yt-chrome-profile/
 
 # Local installs, scratch, and downloaded toolchains
 SSF2 Mod Manager*/
