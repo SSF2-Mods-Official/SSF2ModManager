@@ -78,38 +78,84 @@ def main() -> int:
     sync = load_sync()
     privacy = "UNLISTED"
 
-    print("[bulk] Launching Chromium (saved login profile)…")
-    print("[bulk] Sign into the Project Sandbag channel if asked, then return here.")
+    print("[bulk] Launching Chrome (maximized)…")
+    print("[bulk] Look for a full Chrome window — Google sign-in should load.")
 
-    with sync_playwright() as p:
-        context = p.chromium.launch_persistent_context(
-            user_data_dir=str(PROFILE),
-            headless=False,
-            channel=None,
-            args=["--disable-blink-features=AutomationControlled"],
-            viewport={"width": 1280, "height": 900},
-        )
-        page = context.pages[0] if context.pages else context.new_page()
-        page.goto("https://www.youtube.com/", wait_until="domcontentloaded")
-        print()
+    def wait_for_login_click():
+        """Always-on-top Continue button — does not cover the whole screen."""
         try:
             import tkinter as tk
-            from tkinter import messagebox
 
             root = tk.Tk()
-            root.withdraw()
-            messagebox.showinfo(
-                "Project Sandbag playlists",
-                "In the Chromium window, sign into the Project Sandbag YouTube channel.\n\n"
-                "Click OK here when you are logged in.",
-            )
-            root.destroy()
-        except Exception:
-            input("[bulk] Press Enter once you are logged in as Project Sandbag… ")
+            root.title("Project Sandbag playlists")
+            root.attributes("-topmost", True)
+            root.geometry("420x160+40+40")
+            tk.Label(
+                root,
+                text=(
+                    "1. Use the big Chrome window (not this box).\n"
+                    "2. Sign into the Project Sandbag YouTube account.\n"
+                    "3. When you see YouTube Home logged in, click Continue."
+                ),
+                justify="left",
+                padx=12,
+                pady=12,
+            ).pack(fill="both", expand=True)
+            done = {"ok": False}
 
-        # Refresh so ytcfg is present
-        page.goto("https://www.youtube.com/", wait_until="networkidle")
-        page.wait_for_timeout(1500)
+            def on_ok():
+                done["ok"] = True
+                root.destroy()
+
+            tk.Button(root, text="Continue — I'm logged in", command=on_ok, height=2).pack(
+                fill="x", padx=12, pady=8
+            )
+            root.mainloop()
+            return done["ok"]
+        except Exception:
+            input("[bulk] Press Enter once logged in as Project Sandbag… ")
+            return True
+
+    with sync_playwright() as p:
+        # Prefer installed Google Chrome — sign-in UI is clearer than bundled Chromium.
+        launch_kwargs = dict(
+            user_data_dir=str(PROFILE),
+            headless=False,
+            args=[
+                "--disable-blink-features=AutomationControlled",
+                "--start-maximized",
+            ],
+            no_viewport=True,
+        )
+        try:
+            context = p.chromium.launch_persistent_context(channel="chrome", **launch_kwargs)
+            print("[bulk] using installed Google Chrome")
+        except Exception as err:
+            print(f"[bulk] Chrome channel unavailable ({err}); falling back to Chromium")
+            context = p.chromium.launch_persistent_context(**launch_kwargs)
+
+        page = context.pages[0] if context.pages else context.new_page()
+        try:
+            page.bring_to_front()
+        except Exception:
+            pass
+        # Direct sign-in for YouTube (easier than hunting the avatar button)
+        page.goto(
+            "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true"
+            "&continue=https%3A%2F%2Fwww.youtube.com%2F&hl=en",
+            wait_until="domcontentloaded",
+        )
+        try:
+            # Nudge OS focus (Windows)
+            page.evaluate("window.moveTo(0,0); window.resizeTo(screen.availWidth, screen.availHeight);")
+        except Exception:
+            pass
+
+        wait_for_login_click()
+
+        # Land on YouTube so ytcfg exists for playlist API calls
+        page.goto("https://www.youtube.com/", wait_until="domcontentloaded")
+        page.wait_for_timeout(2000)
 
         for mt in TYPES:
             ids = by.get(mt) or []
