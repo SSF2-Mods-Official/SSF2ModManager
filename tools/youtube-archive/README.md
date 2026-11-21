@@ -1,6 +1,6 @@
 # YouTube SSF2 mods archive
 
-Scrapes YouTube playlists (and optional searches) for SSF2 Character/Stage mods, verifies download links, checks GameBanana, and publishes the installable index the Mod Manager loads.
+Scrapes YouTube playlists (and optional searches) for SSF2 Character/Stage mods, verifies download links, and publishes the installable index the Mod Manager loads.
 
 ## Setup
 
@@ -22,14 +22,24 @@ Beta and 0.9b content are both in scope. Mod packs and non-Character/Stage rows 
 
 ```powershell
 # Scrape + classify + verify (resumable under work/youtube-archive/)
+# Default: 40 results/query, 6 parallel workers, YoutubeDL API (no per-video subprocess).
 python build_archive_index.py
+
+# Faster / smaller queue examples
+python build_archive_index.py --search-limit 30 --workers 8
+python build_archive_index.py --limit 200 --workers 8
 
 # Open the review board (serves review/ on http://127.0.0.1:8765)
 python serve_review.py
 
 # Publish installable rows → src/ArchiveMods/archive-mods-index.json
 python publish_index.py
+
+# Re-check Dead/Error hosts (optional recovery pass)
+python reverify_dead.py
 ```
+
+Speed notes: only character/stage rows hit MediaFire/Drive; no automatic GameBanana check (it false-flagged rows); sleeps are short. Keep `DEFAULT_SEARCHES` tight — query count × `--search-limit` is the queue size.
 
 ## Installable gate (what ships in Mod Manager)
 
@@ -37,7 +47,7 @@ A row is published when all of these hold:
 
 - `modType` is `character` or `stage`
 - at least one download link is `Working`
-- `onGameBanana` is not `yes`
+- host is MediaFire, Google Drive, or Dropbox (not Mega)
 - `permission` is not `restrictive`
 
 ## Outputs
@@ -52,5 +62,4 @@ A row is published when all of these hold:
 ## Limitations
 
 - MediaFire/Drive HTML can change; dead checks may false-negative.
-- GameBanana matching is title fuzzy match — mark Uncertain in review when unsure.
 - Mega links are extracted but not published as download hosts in v1.

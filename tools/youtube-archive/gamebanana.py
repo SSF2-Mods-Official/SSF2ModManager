@@ -33,7 +33,7 @@ def search_gamebanana(title: str, session: requests.Session | None = None) -> di
     if len(q) < 3:
         return {"onGameBanana": "uncertain", "gameBananaUrl": "", "matchName": ""}
     try:
-        time.sleep(0.35)
+        time.sleep(0.05)
         r = s.get(
             GB_SEARCH,
             params={

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Scrape YouTube playlists/searches → review CSV/XLSX (resumable)."""
+"""Scrape YouTube playlists/searches → review CSV/XLSX (resumable, parallel)."""
 from __future__ import annotations
 
 import argparse
 import json
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 # Unbuffered progress when piped / backgrounded
@@ -19,10 +21,8 @@ import pandas as pd
 import requests
 
 from classify import classify_mod_type, classify_permission, summarize_description
-from gamebanana import search_gamebanana
 from links import extract_download_links, primary_link
 from paths_util import (
-    CACHE,
     CHECKS,
     DEFAULT_PLAYLISTS,
     DEFAULT_SEARCHES,
@@ -36,6 +36,10 @@ from paths_util import (
 from verify import check_link
 
 UA = "SSF2ModManager-ArchiveIndex/0.1"
+INSTALLABLE_TYPES = frozenset({"character", "stage"})
+
+_thread_local = threading.local()
+_io_lock = threading.Lock()
 
 
 def load_json(path: Path, default):
@@ -47,6 +51,33 @@ def load_json(path: Path, default):
 def save_json(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _thread_session() -> requests.Session:
+    s = getattr(_thread_local, "session", None)
+    if s is None:
+        s = requests.Session()
+        s.headers.update({"User-Agent": UA})
+        _thread_local.session = s
+    return s
+
+
+def _thread_ydl():
+    """One YoutubeDL per worker thread (API is not cross-thread safe)."""
+    ydl = getattr(_thread_local, "ydl", None)
+    if ydl is None:
+        from yt_dlp import YoutubeDL
+
+        ydl = YoutubeDL(
+            {
+                "quiet": True,
+                "no_warnings": True,
+                "skip_download": True,
+                "ignoreerrors": True,
+            }
+        )
+        _thread_local.ydl = ydl
+    return ydl
 
 
 def yt_dlp_flat(url: str) -> list[dict]:
@@ -91,25 +122,15 @@ def yt_dlp_video(video_id: str) -> dict | None:
     if cache_path.exists():
         return json.loads(cache_path.read_text(encoding="utf-8"))
     url = f"https://www.youtube.com/watch?v={video_id}"
-    cmd = [
-        sys.executable,
-        "-m",
-        "yt_dlp",
-        "--skip-download",
-        "--dump-single-json",
-        "--no-warnings",
-        url,
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if proc.returncode != 0:
-        print(f"[warn] metadata fail {video_id}: {proc.stderr[:300]}", file=sys.stderr)
-        return None
     try:
-        data = json.loads(proc.stdout)
-    except json.JSONDecodeError:
+        data = _thread_ydl().extract_info(url, download=False)
+    except Exception as err:
+        print(f"[warn] metadata fail {video_id}: {err}", file=sys.stderr)
+        return None
+    if not data:
+        print(f"[warn] metadata fail {video_id}: empty", file=sys.stderr)
         return None
     save_json(cache_path, data)
-    time.sleep(0.5)
     return data
 
 
@@ -121,7 +142,8 @@ def apply_overrides(row: dict, overrides: dict) -> dict:
     return row
 
 
-def process_video(video_id: str, title_hint: str, session: requests.Session, overrides: dict) -> dict | None:
+def process_video(video_id: str, title_hint: str, overrides: dict) -> dict | None:
+    session = _thread_session()
     meta = yt_dlp_video(video_id)
     if not meta:
         return None
@@ -139,14 +161,18 @@ def process_video(video_id: str, title_hint: str, session: requests.Session, ove
     links = extract_download_links(desc)
 
     checked = []
-    for link in links:
-        ck = CHECKS / f"{video_id}_{abs(hash(link['url'])) % 10_000_000}.json"
-        if ck.exists():
-            result = json.loads(ck.read_text(encoding="utf-8"))
-        else:
-            result = check_link(link["url"], link["host"], session)
-            save_json(ck, result)
-        checked.append(result)
+    # Only hit hosts for installable types — packs/other stay Unchecked.
+    if mod_type in INSTALLABLE_TYPES:
+        for link in links:
+            ck = CHECKS / f"{video_id}_{abs(hash(link['url'])) % 10_000_000}.json"
+            if ck.exists():
+                result = json.loads(ck.read_text(encoding="utf-8"))
+            else:
+                result = check_link(link["url"], link["host"], session)
+                save_json(ck, result)
+            checked.append(result)
+    else:
+        checked = [{"url": l["url"], "host": l["host"], "status": "Unchecked", "resolved": None} for l in links]
 
     working = [c for c in checked if c.get("status") == "Working"]
     primary = primary_link(
@@ -168,12 +194,12 @@ def process_video(video_id: str, title_hint: str, session: requests.Session, ove
         if not primary_url and working:
             primary_url = working[0]["url"]
             primary_status = "Working"
+    elif checked and all(c.get("status") == "Unchecked" for c in checked):
+        link_status = "Unchecked"
     elif checked:
         link_status = checked[0].get("status") or "Error"
     else:
         link_status = "Dead"
-
-    gb = search_gamebanana(title, session)
 
     row = {
         "id": video_id,
@@ -190,8 +216,9 @@ def process_video(video_id: str, title_hint: str, session: requests.Session, ove
             ensure_ascii=False,
         ),
         "permission": permission,
-        "onGameBanana": gb.get("onGameBanana") or "uncertain",
-        "gameBananaUrl": gb.get("gameBananaUrl") or "",
+        # No automatic GameBanana match — fuzzy search false-flagged installable rows.
+        "onGameBanana": "",
+        "gameBananaUrl": "",
         "notes": "",
         "host": (primary or {}).get("host") or "",
     }
@@ -209,13 +236,13 @@ def collect_ids(playlists: list[str], searches: list[str], search_limit: int) ->
         print(f"[scan] playlist {pl}")
         for e in yt_dlp_flat(pl):
             found[e["id"]] = e.get("title") or ""
-        time.sleep(0.3)
+        time.sleep(0.15)
     for q in searches:
         url = f"ytsearch{search_limit}:{q}"
         print(f"[scan] search {q}")
         for e in yt_dlp_flat(url):
             found.setdefault(e["id"], e.get("title") or "")
-        time.sleep(0.5)
+        time.sleep(0.2)
     return found
 
 
@@ -268,8 +295,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Build SSF2 YouTube mods review table")
     ap.add_argument("--playlists", nargs="*", default=None, help="Playlist URLs (default: built-in two)")
     ap.add_argument("--no-search", action="store_true", help="Skip YouTube search queries")
-    ap.add_argument("--search-limit", type=int, default=50, help="Results per search query")
+    ap.add_argument("--search-limit", type=int, default=40, help="Results per search query (default 40)")
     ap.add_argument("--limit", type=int, default=0, help="Max videos to process (0=all)")
+    ap.add_argument("--workers", type=int, default=6, help="Parallel video workers (default 6)")
     args = ap.parse_args()
 
     ensure_dirs()
@@ -280,14 +308,12 @@ def main() -> int:
     done = set(state.get("done") or [])
 
     ids = collect_ids(playlists, searches, args.search_limit)
-    print(f"[scan] unique videos={len(ids)}")
+    print(f"[scan] unique videos={len(ids)} workers={args.workers}")
     ordered = list(ids.items())
     if args.limit > 0:
         ordered = ordered[: args.limit]
 
-    session = requests.Session()
-    session.headers.update({"User-Agent": UA})
-    rows_by_id = {}
+    rows_by_id: dict[str, dict] = {}
     if REVIEW_CSV.exists():
         try:
             prev = pd.read_csv(REVIEW_CSV)
@@ -296,20 +322,39 @@ def main() -> int:
         except Exception:
             pass
 
+    pending: list[tuple[int, str, str]] = []
     for i, (vid, hint) in enumerate(ordered, 1):
         if vid in done and vid in rows_by_id:
             print(f"[{i}/{len(ordered)}] skip cached {vid}")
             continue
-        print(f"[{i}/{len(ordered)}] {vid} {hint[:60]}")
-        row = process_video(vid, hint, session, overrides)
-        if row:
-            rows_by_id[vid] = row
-            done.add(vid)
-            state["done"] = sorted(done)
-            save_json(STATE, state)
-            # Checkpoint every 10
-            if i % 10 == 0:
-                write_tables(list(rows_by_id.values()))
+        pending.append((i, vid, hint))
+
+    print(f"[scan] to_fetch={len(pending)} already_done={len(ordered) - len(pending)}")
+    workers = max(1, int(args.workers))
+    completed = 0
+
+    def _work(item: tuple[int, str, str]):
+        i, vid, hint = item
+        row = process_video(vid, hint, overrides)
+        return i, vid, hint, row
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(_work, item): item for item in pending}
+        for fut in as_completed(futures):
+            i, vid, hint, row = fut.result()
+            completed += 1
+            label = (hint or "")[:60]
+            if row:
+                with _io_lock:
+                    rows_by_id[vid] = row
+                    done.add(vid)
+                    state["done"] = sorted(done)
+                    save_json(STATE, state)
+                    if completed % 10 == 0:
+                        write_tables(list(rows_by_id.values()))
+                print(f"[{i}/{len(ordered)}] ok {vid} {label} type={row.get('modType')} link={row.get('linkStatus')}")
+            else:
+                print(f"[{i}/{len(ordered)}] fail {vid} {label}")
 
     write_tables(list(rows_by_id.values()))
     return 0

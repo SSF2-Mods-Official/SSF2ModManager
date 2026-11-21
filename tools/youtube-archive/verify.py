@@ -90,7 +90,7 @@ def resolve_gdrive(session: requests.Session, url: str) -> tuple[str | None, str
 
 def check_link(url: str, host: str, session: requests.Session | None = None) -> dict[str, Any]:
     s = session or _session()
-    time.sleep(0.4)  # polite
+    time.sleep(0.05)  # light throttle; parallel scrapes rely on workers, not long sleeps
     try:
         if host == "mediafire":
             resolved, status = resolve_mediafire(s, url)

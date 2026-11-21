@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-21T00:39:53Z",
+  "updated": "2026-11-21T02:35:21Z",
   "entries": [
     {
       "id": "6p7cw9IG9u4",
@@ -13,8 +13,7 @@
       "youtubeId": "6p7cw9IG9u4",
       "youtubeUrl": "https://www.youtube.com/watch?v=6p7cw9IG9u4",
       "uploaded": "2023-09-23",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "wLK4m8iGEEw",
@@ -27,8 +26,7 @@
       "youtubeId": "wLK4m8iGEEw",
       "youtubeUrl": "https://www.youtube.com/watch?v=wLK4m8iGEEw",
       "uploaded": "2023-09-13",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "FaU3rJB88Qw",
@@ -41,8 +39,33 @@
       "youtubeId": "FaU3rJB88Qw",
       "youtubeUrl": "https://www.youtube.com/watch?v=FaU3rJB88Qw",
       "uploaded": "2023-08-11",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "0JNoWmdtowA",
+      "name": "SSF2 Mod Chun li",
+      "creator": "Jacker Mods",
+      "modType": "stage",
+      "summary": "holaaa gente en este video les traigo un mod de chun li espero les guste como haya quedado el Mod créditos sprites:ayaiken,keyber,leanboox,jacker mods Stage: Draco Kujo píxel art:ginoya al mod lo podrán descargar en mi server link del mod también le quería decir que mi amigo Lisandro perdió su canal hace poco así que le dejaré el link de su canal",
+      "downloadUrl": "https://www.mediafire.com/file/ud35a8nry6pcq8s/DAT22Chunli.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "0JNoWmdtowA",
+      "youtubeUrl": "https://www.youtube.com/watch?v=0JNoWmdtowA",
+      "uploaded": "2023-07-12",
+      "permission": "unclear"
+    },
+    {
+      "id": "PV9SK1_bTtY",
+      "name": "SSF2 Mods: Act 3-1 (Ninja Gaiden)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Más stages GRRAAAAAHHHHHHH Link: https://www.mediafire.com/file/qg46w7usmnoknww/SSF2+Act+3-1.rar/file Créditos: Sprite original por GabrielZr0: https://www.deviantart.com/gabrielzr0/art/Ninja-Gaiden-3-1-remake-mockup-890309908 Sasuke (EMS) por Ͷate: https://www.youtube.com/watch?v=0LSaOchFh1w Build: SSF2 Sandbox Si no di créditos o los di mal, avísenme. Muchas gracias.",
+      "downloadUrl": "https://www.mediafire.com/file/qg46w7usmnoknww/SSF2+Act+3-1.rar/file",
+      "host": "mediafire",
+      "youtubeId": "PV9SK1_bTtY",
+      "youtubeUrl": "https://www.youtube.com/watch?v=PV9SK1_bTtY",
+      "uploaded": "2023-06-30",
+      "permission": "unclear"
     },
     {
       "id": "plAXfdaFOcg",
@@ -55,8 +78,20 @@
       "youtubeId": "plAXfdaFOcg",
       "youtubeUrl": "https://www.youtube.com/watch?v=plAXfdaFOcg",
       "uploaded": "2023-06-25",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "fAzUAYpT6I8",
+      "name": "SSF2 Mods: Tazmily Village (Mother 3)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "No me lo robé, el stage original se perdió asi que lo hice desde cero con el sprite que ya era público. Espero lo disfruten. Link: https://www.mediafire.com/file/3k1pd0h5iwhtazc/SSF2+Tazmilly+Village.rar/file Créditos: Sprite por JoseFran: https://www.deviantart.com/josefran/art/Mother-Tazmilly-Village-112094812 Silver por Asui La build del video es SSF2 Sandbox Si me olvidé de dar crédito a alguien o lo hice mal avísenme.",
+      "downloadUrl": "https://www.mediafire.com/file/3k1pd0h5iwhtazc/SSF2+Tazmilly+Village.rar/file",
+      "host": "mediafire",
+      "youtubeId": "fAzUAYpT6I8",
+      "youtubeUrl": "https://www.youtube.com/watch?v=fAzUAYpT6I8",
+      "uploaded": "2023-05-21",
+      "permission": "unclear"
     },
     {
       "id": "M3MLVXrWwy8",
@@ -69,8 +104,20 @@
       "youtubeId": "M3MLVXrWwy8",
       "youtubeUrl": "https://www.youtube.com/watch?v=M3MLVXrWwy8",
       "uploaded": "2023-04-07",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "oo1-D07DEDQ",
+      "name": "SSF2 v0.9b Mods | Park House",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Stage over Smashville Features include animated bg, three music tracks, and summertime npc (ways for you to here the other track is either closing and reopening the game or play on more than 3-5 other stages and go back to the park house stage.) Knuckles Mod by The One Mussab | https://youtu.be/TouTgrSpcx4 Download Link | https://www.mediafire.com/file/wo3tpbg2nlm3qzo/DAT63parkhouse.ssf/file Any music track in this video is not owned by me so please don't take this video d...",
+      "downloadUrl": "https://www.mediafire.com/file/wo3tpbg2nlm3qzo/DAT63parkhouse.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "oo1-D07DEDQ",
+      "youtubeUrl": "https://www.youtube.com/watch?v=oo1-D07DEDQ",
+      "uploaded": "2023-04-02",
+      "permission": "unclear"
     },
     {
       "id": "Q-LqzVfNrEw",
@@ -83,8 +130,20 @@
       "youtubeId": "Q-LqzVfNrEw",
       "youtubeUrl": "https://www.youtube.com/watch?v=Q-LqzVfNrEw",
       "uploaded": "2023-03-24",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "ukwARGXiUAs",
+      "name": "Link post: Dante V2 (Devil May Cry) SSF2 MOD",
+      "creator": "Nicolas C",
+      "modType": "stage",
+      "summary": "Hey everyone!! Dante V2 available now to download! Please if you're gonna make a video, credit me (you can make a mention too).",
+      "downloadUrl": "https://www.mediafire.com/file/mhmfmtlmjwuow8l/Dante_V2_by_NicolasC.zip/file",
+      "host": "mediafire",
+      "youtubeId": "ukwARGXiUAs",
+      "youtubeUrl": "https://www.youtube.com/watch?v=ukwARGXiUAs",
+      "uploaded": "2023-03-20",
+      "permission": "unclear"
     },
     {
       "id": "WwezAooVDkw",
@@ -97,8 +156,7 @@
       "youtubeId": "WwezAooVDkw",
       "youtubeUrl": "https://www.youtube.com/watch?v=WwezAooVDkw",
       "uploaded": "2023-02-19",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "1lYm_wGCsQ4",
@@ -111,8 +169,7 @@
       "youtubeId": "1lYm_wGCsQ4",
       "youtubeUrl": "https://www.youtube.com/watch?v=1lYm_wGCsQ4",
       "uploaded": "2023-01-01",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "ztRPPtKLdWE",
@@ -125,8 +182,7 @@
       "youtubeId": "ztRPPtKLdWE",
       "youtubeUrl": "https://www.youtube.com/watch?v=ztRPPtKLdWE",
       "uploaded": "2022-12-25",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "xGDFLLJ--Ks",
@@ -139,8 +195,59 @@
       "youtubeId": "xGDFLLJ--Ks",
       "youtubeUrl": "https://www.youtube.com/watch?v=xGDFLLJ--Ks",
       "uploaded": "2022-12-24",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "aPjd3ejJkRE",
+      "name": "SSF2 v0.9b Mods | Western Air Temple",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Here's another stage over Pokemon Stadium lol Some features include animated background, moving platforms, and 2 music tracks. (ways for you to here the other track is either closing and reopening the game or play on more than 5 other stages and go back to the air temple stage.) Pixel Art by WaterPixelArt | https://www.deviantart.com/waterpixelart/art/Aang-Avatar-The-Last-Airbender-PixelArt-857855431 Aang Mod by AVATARKURUC (Just made a couple of edits) | https://www.youtu...",
+      "downloadUrl": "https://www.mediafire.com/file/e7pyi68c4p2xojs/DAT77.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "aPjd3ejJkRE",
+      "youtubeUrl": "https://www.youtube.com/watch?v=aPjd3ejJkRE",
+      "uploaded": "2022-12-01",
+      "permission": "unclear"
+    },
+    {
+      "id": "Uj0X3JUph-Q",
+      "name": "☆SSF2 9b Mods☆ Polka's Stage Remake",
+      "creator": "SkittlesNx",
+      "modType": "stage",
+      "summary": "I'll be back again in 2 or 3 month with a new stage. (maybe) Music [Blue Archive OST] Theme 95 - Jackpot 777 | Extended Version Stage Download #hololive中文 #ssf2 #hololive #polka Disclaimers: I Am Not affiliated with Hololive or Cover Corp. in any way.",
+      "downloadUrl": "https://drive.google.com/file/d/1zl5mrAJf-KvmouWcGf0LfaAH15qbB78z/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "Uj0X3JUph-Q",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Uj0X3JUph-Q",
+      "uploaded": "2022-11-06",
+      "permission": "unclear"
+    },
+    {
+      "id": "jlmsfnsBSBo",
+      "name": "SSF2 9B Mods: Spamton NEO V2",
+      "creator": "ChickenZ",
+      "modType": "stage",
+      "summary": "Spamton gets another update. His sprites have gotten a revamp fitting in with some characters who have updated sprites. This is also in preparation for his Beta version.",
+      "downloadUrl": "https://drive.google.com/file/d/1ngjevO9j09kziJ92IdSU5K0fizchugq8/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "jlmsfnsBSBo",
+      "youtubeUrl": "https://www.youtube.com/watch?v=jlmsfnsBSBo",
+      "uploaded": "2022-10-23",
+      "permission": "unclear"
+    },
+    {
+      "id": "f2HU8DpkYI0",
+      "name": "SSF2 v0.9b Mods | Halberd",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "New Stage with laggy bg over Pokemon Stadium Played in Project B by Temp64 Download Link | https://www.mediafire.com/file/j2etybafktpyh5h/DAT77.ssf/file #ssf2mods #ssf2 #mod #metaknight",
+      "downloadUrl": "https://www.mediafire.com/file/j2etybafktpyh5h/DAT77.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "f2HU8DpkYI0",
+      "youtubeUrl": "https://www.youtube.com/watch?v=f2HU8DpkYI0",
+      "uploaded": "2022-10-18",
+      "permission": "unclear"
     },
     {
       "id": "kWaFyRsuVb4",
@@ -153,8 +260,7 @@
       "youtubeId": "kWaFyRsuVb4",
       "youtubeUrl": "https://www.youtube.com/watch?v=kWaFyRsuVb4",
       "uploaded": "2022-10-18",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "ug_ITz4O7Z0",
@@ -167,8 +273,7 @@
       "youtubeId": "ug_ITz4O7Z0",
       "youtubeUrl": "https://www.youtube.com/watch?v=ug_ITz4O7Z0",
       "uploaded": "2022-10-11",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "Q9F88j4-xOA",
@@ -181,8 +286,7 @@
       "youtubeId": "Q9F88j4-xOA",
       "youtubeUrl": "https://www.youtube.com/watch?v=Q9F88j4-xOA",
       "uploaded": "2022-10-05",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "KSDfw56FeX0",
@@ -195,8 +299,20 @@
       "youtubeId": "KSDfw56FeX0",
       "youtubeUrl": "https://www.youtube.com/watch?v=KSDfw56FeX0",
       "uploaded": "2022-09-19",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "az2za_IA0rg",
+      "name": "SSF2 Mods | Reala's castle (Sonic RPG 8) Stage Release!",
+      "creator": "Eden ssf2",
+      "modType": "stage",
+      "summary": "I DO NOT OWN ANY ASSET MADE IN THIS VIDEO, ALL SOURCES/VISUALS/SOUNDS/SPRITES/CHARACTERS GO TO THEIR ORIGINAL CREATORS AND PRODUCERS! I SIMPLY TOOK THE ASSETS AND MADE IT INTO A STAGE! An old stage i made way back in 2020 with the help of one of my friends.",
+      "downloadUrl": "https://drive.google.com/file/d/15MSQLiVTvKWZdnYW2uAguFVyIVR6i7ac/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "az2za_IA0rg",
+      "youtubeUrl": "https://www.youtube.com/watch?v=az2za_IA0rg",
+      "uploaded": "2022-09-18",
+      "permission": "unclear"
     },
     {
       "id": "GMl624kqJ-U",
@@ -209,8 +325,7 @@
       "youtubeId": "GMl624kqJ-U",
       "youtubeUrl": "https://www.youtube.com/watch?v=GMl624kqJ-U",
       "uploaded": "2022-09-16",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "YgpVyIkAxhM",
@@ -223,8 +338,7 @@
       "youtubeId": "YgpVyIkAxhM",
       "youtubeUrl": "https://www.youtube.com/watch?v=YgpVyIkAxhM",
       "uploaded": "2022-09-15",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "U41dCGwQgUo",
@@ -237,8 +351,7 @@
       "youtubeId": "U41dCGwQgUo",
       "youtubeUrl": "https://www.youtube.com/watch?v=U41dCGwQgUo",
       "uploaded": "2022-08-21",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "iDJneQVW3WY",
@@ -251,8 +364,33 @@
       "youtubeId": "iDJneQVW3WY",
       "youtubeUrl": "https://www.youtube.com/watch?v=iDJneQVW3WY",
       "uploaded": "2022-08-19",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "7FIWEG0iMFM",
+      "name": "SSF2 Mods: Neo-Tokyo (Akira)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "KANEDAAAAA!!! That's Mr. Kaneda to you, punk!",
+      "downloadUrl": "https://www.mediafire.com/file/qvpv46jkviyroxa/SSF2+Neo-Tokyo+Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "7FIWEG0iMFM",
+      "youtubeUrl": "https://www.youtube.com/watch?v=7FIWEG0iMFM",
+      "uploaded": "2022-08-19",
+      "permission": "unclear"
+    },
+    {
+      "id": "-xi4z8J3mxM",
+      "name": "SSF2 Mods: Switchy (Nintendo Switch?)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Twitter moment. This mod goes over Mario. Download Link: https://www.mediafire.com/file/zj3rpm43dab7v81/SSF2+Switchy+Mod.rar/file cReDiTs tImE: Switchy's sprites by XxAlexsmashxX: https://www.deviantart.com/xxalexsmashxx/art/Switchy-New-sprite-sheet-914735757 Hatsune Miku by aldoXD: https://www.youtube.com/watch?v=92l5qg9jtZk PSP stage by me: https://www.youtube.com/watch?v=1jFnFwVLBMU SSB4 HUD by Project B: https://www.youtube.com/watch?v=L0BIsplHa0Y If I forgot to credit...",
+      "downloadUrl": "https://www.mediafire.com/file/zj3rpm43dab7v81/SSF2+Switchy+Mod.rar/file",
+      "host": "mediafire",
+      "youtubeId": "-xi4z8J3mxM",
+      "youtubeUrl": "https://www.youtube.com/watch?v=-xi4z8J3mxM",
+      "uploaded": "2022-08-14",
+      "permission": "unclear"
     },
     {
       "id": "9b9NOHd-vfI",
@@ -265,8 +403,46 @@
       "youtubeId": "9b9NOHd-vfI",
       "youtubeUrl": "https://www.youtube.com/watch?v=9b9NOHd-vfI",
       "uploaded": "2022-08-13",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "mt96vRcrasI",
+      "name": "SSF2 Mods: Training Room v2",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Now it really works like the original stage in PM! Hope you enjoy it. It goes over Battlefield.",
+      "downloadUrl": "https://www.mediafire.com/file/lho7rkq18pbmmbl/SSF2+Training+Room+v2.rar/file",
+      "host": "mediafire",
+      "youtubeId": "mt96vRcrasI",
+      "youtubeUrl": "https://www.youtube.com/watch?v=mt96vRcrasI",
+      "uploaded": "2022-08-11",
+      "permission": "unclear"
+    },
+    {
+      "id": "6iHijdg9jas",
+      "name": "SSF2 Mods: Pac-Man's House (Pac-Man)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "The Pac is back! Hope you enjoy this stage based on Pac-Man's House. Goes over Planet Namek.",
+      "downloadUrl": "https://www.mediafire.com/file/4vf70nfsuy1zybf/SSF2+Pac-Man",
+      "host": "mediafire",
+      "youtubeId": "6iHijdg9jas",
+      "youtubeUrl": "https://www.youtube.com/watch?v=6iHijdg9jas",
+      "uploaded": "2022-08-04",
+      "permission": "unclear"
+    },
+    {
+      "id": "ijeDCu7NZ6k",
+      "name": "SSF2 Mods | Planet Namek (Animated)",
+      "creator": "Eden ssf2",
+      "modType": "stage",
+      "summary": "This took me so long the stage itself is ripped from a mugen stage, and i changed some things up a little bit. I do not own any effects or whatnot in the stage, everything is credited to their rightful creators and owners. Download link: https://drive.google.com/file/d/17j5LFAXAtjELYaOvanvsjT2vgmQE9nUF/view?usp=sharing (over planet namek) Dedicated to Henry (Monksuke): This stage includes a fight between freeza and goku, on planet namek obviously.",
+      "downloadUrl": "https://drive.google.com/file/d/17j5LFAXAtjELYaOvanvsjT2vgmQE9nUF/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "ijeDCu7NZ6k",
+      "youtubeUrl": "https://www.youtube.com/watch?v=ijeDCu7NZ6k",
+      "uploaded": "2022-07-28",
+      "permission": "unclear"
     },
     {
       "id": "Oq9Fcrxp3G0",
@@ -279,8 +455,33 @@
       "youtubeId": "Oq9Fcrxp3G0",
       "youtubeUrl": "https://www.youtube.com/watch?v=Oq9Fcrxp3G0",
       "uploaded": "2022-07-24",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "WiehpDay9w4",
+      "name": "SSF2 v0.9b Mods: West City (REMAKE)",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "I decided to remake one of my old stages from 2 years ago I know it isn't as accurate as the mugen version but i tried Over Planet Namek Download Link | https://www.mediafire.com/file/de5hqw1mj00xk9x/DAT5WestCity.ssf/file Trunks by Luka 45 | https://www.youtube.com/channel/UCsmussnvaF4lRaccpSyWjyQ Future Gohan by Monksuke | https://www.youtube.com/channel/UC9BWP-Ns1FLCFA47REOlf0A/featured Mugen version of the stage | https://www.youtube.com/watch?v=n2p1GJdeCqE&ab_channel=L...",
+      "downloadUrl": "https://www.mediafire.com/file/de5hqw1mj00xk9x/DAT5WestCity.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "WiehpDay9w4",
+      "youtubeUrl": "https://www.youtube.com/watch?v=WiehpDay9w4",
+      "uploaded": "2022-07-11",
+      "permission": "unclear"
+    },
+    {
+      "id": "nLOoilbfbos",
+      "name": "SSF2 v0.9b Mods: Meteor Herd",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Made this stage almost a year ago Over Saturn Valley Knuckles Mod by GreenGalaxio | https://www.youtube.com/c/GreenGalaxioi5aBunnY5Tar33 Download Link | https://www.mediafire.com/file/zsdcewr9fsa646i/DAT94meteorherd.ssf/file Creator of the stage by gsgoat | https://steamcommunity.com/sharedfiles/filedetails/?id=2306721074&searchtext=meteor+herd Pixel Art in the thumbnail | https://www.deviantart.com/darktremor100/art/Knuckles-Pixel-Art-V2-779680560 Subscribe | https://bit....",
+      "downloadUrl": "https://www.mediafire.com/file/zsdcewr9fsa646i/DAT94meteorherd.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "nLOoilbfbos",
+      "youtubeUrl": "https://www.youtube.com/watch?v=nLOoilbfbos",
+      "uploaded": "2022-07-10",
+      "permission": "unclear"
     },
     {
       "id": "qPlq65XpDTc",
@@ -293,8 +494,20 @@
       "youtubeId": "qPlq65XpDTc",
       "youtubeUrl": "https://www.youtube.com/watch?v=qPlq65XpDTc",
       "uploaded": "2022-07-08",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "kQXEFBLoHpU",
+      "name": "SSF2 v0.9b Mods: Radical City",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Not my best stage Over Dracula Castle Sonic Mod by GreenGalaxio | https://www.youtube.com/c/GreenGalaxioi5aBunnY5Tar33 Download Link | https://www.mediafire.com/file/afkotoh031zf14p/DAT72.ssf/file Pixel Art in thumbnail | https://www.deviantart.com/kanimy0/art/Smash-2-Sonic-Pose-SSF2-Pixel-Art-796647274 Subscribe | https://bit.ly/3MU9Pfe #ssf2 #ssf2mods #mod #sonic",
+      "downloadUrl": "https://www.mediafire.com/file/afkotoh031zf14p/DAT72.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "kQXEFBLoHpU",
+      "youtubeUrl": "https://www.youtube.com/watch?v=kQXEFBLoHpU",
+      "uploaded": "2022-07-06",
+      "permission": "unclear"
     },
     {
       "id": "VCqdG19cnaU",
@@ -307,8 +520,59 @@
       "youtubeId": "VCqdG19cnaU",
       "youtubeUrl": "https://www.youtube.com/watch?v=VCqdG19cnaU",
       "uploaded": "2022-06-29",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "Gqo8YRPlBvo",
+      "name": "SSF2 9B Mods: Spamton NEO",
+      "creator": "ChickenZ",
+      "modType": "stage",
+      "summary": "A new 9B mod is a little rare from me since I'm mostly interested in Beta. This character will definitely be coming to Beta and will improve any problems found with the 9B version. A new stage also comes with it.",
+      "downloadUrl": "https://www.mediafire.com/file/vak1mdsvcqrlyo1/Spamton_Neo_for_9B.zip/file",
+      "host": "mediafire",
+      "youtubeId": "Gqo8YRPlBvo",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Gqo8YRPlBvo",
+      "uploaded": "2022-06-22",
+      "permission": "unclear"
+    },
+    {
+      "id": "xViTyc06IUY",
+      "name": "SSF2 Mods: Corrupted Zamasu (DBS)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "The true god, Zamasu, returns to battle....in his half-corrupted form! It goes over Donkey Kong. Hope you enjoy it!",
+      "downloadUrl": "https://www.mediafire.com/file/5de3no3wttagbqr/SSF2+Corrupted+Zamasu+Mod.rar/file",
+      "host": "mediafire",
+      "youtubeId": "xViTyc06IUY",
+      "youtubeUrl": "https://www.youtube.com/watch?v=xViTyc06IUY",
+      "uploaded": "2022-06-03",
+      "permission": "unclear"
+    },
+    {
+      "id": "a7Tzd6hIa_g",
+      "name": "SSF2 Mods: Super Mario Maker Stage",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "I'm back!....kind of. I got bored on making mods months ago, don't worry though, I'm still far from ending this. Hope you enjoy this stage based on Super Mario Maker!",
+      "downloadUrl": "https://www.mediafire.com/file/dmvmzvyw5udwq7m/SSF2+Super+Mario+Maker+Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "a7Tzd6hIa_g",
+      "youtubeUrl": "https://www.youtube.com/watch?v=a7Tzd6hIa_g",
+      "uploaded": "2022-05-31",
+      "permission": "unclear"
+    },
+    {
+      "id": "Cw14wVviai4",
+      "name": "SSF2 V0.9b Mod: Terraria Stage",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Shovel Knight by Richard Mohos - https://www.youtube.com/channel/UC6-hEaOQvKU142k2hAANZVQ/featured;' Link - https://www.mediafire.com/file/odlvdxtcjoffroh/DAT89.ssf/file",
+      "downloadUrl": "https://www.mediafire.com/file/odlvdxtcjoffroh/DAT89.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "Cw14wVviai4",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Cw14wVviai4",
+      "uploaded": "2022-05-14",
+      "permission": "unclear"
     },
     {
       "id": "O8SHeOOVWY0",
@@ -321,8 +585,7 @@
       "youtubeId": "O8SHeOOVWY0",
       "youtubeUrl": "https://www.youtube.com/watch?v=O8SHeOOVWY0",
       "uploaded": "2022-04-24",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "BopEyXUo1QM",
@@ -335,8 +598,7 @@
       "youtubeId": "BopEyXUo1QM",
       "youtubeUrl": "https://www.youtube.com/watch?v=BopEyXUo1QM",
       "uploaded": "2022-04-17",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "LIpWQn6PECE",
@@ -349,8 +611,20 @@
       "youtubeId": "LIpWQn6PECE",
       "youtubeUrl": "https://www.youtube.com/watch?v=LIpWQn6PECE",
       "uploaded": "2022-04-03",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "_MxN0sAiV8w",
+      "name": "SSF2 v0.9b Mod: Karakura Town",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Made \"Karakura Town\" from Bleach I made this stage like year ago forgot to release it lol Only changes I made was the background Music not owned by me Link (Over Battlefield) | https://www.mediafire.com/file/aq491lgprwwamdw/DAT89.ssf/file",
+      "downloadUrl": "https://www.mediafire.com/file/aq491lgprwwamdw/DAT89.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "_MxN0sAiV8w",
+      "youtubeUrl": "https://www.youtube.com/watch?v=_MxN0sAiV8w",
+      "uploaded": "2022-03-31",
+      "permission": "unclear"
     },
     {
       "id": "YS0yY40SUCM",
@@ -363,8 +637,20 @@
       "youtubeId": "YS0yY40SUCM",
       "youtubeUrl": "https://www.youtube.com/watch?v=YS0yY40SUCM",
       "uploaded": "2022-03-22",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "J_jAvBFuPQQ",
+      "name": "SSF2 v0.9b Mod: Wuhu Island",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Made \"Wuhu Island\" from Wii Sports Resort Couldn't make the bg as good as ssbu but it is what it is. Also sorry if the thumbnail isn't as great rn. Stage Sprites by Glitchy - https://www.deviantart.com/supersonicglitchy4 Music - https://www.youtube.com/watch?v=hhF84UDfK70&ab_channel=DystifyMusic Link - https://www.mediafire.com/file/fxo80eokrhqid9z/DAT33.ssf/file (Over Meteo Campaign) (Star Fox Stage) Alright peace",
+      "downloadUrl": "https://www.mediafire.com/file/fxo80eokrhqid9z/DAT33.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "J_jAvBFuPQQ",
+      "youtubeUrl": "https://www.youtube.com/watch?v=J_jAvBFuPQQ",
+      "uploaded": "2022-03-20",
+      "permission": "unclear"
     },
     {
       "id": "000CSmKUl2M",
@@ -377,8 +663,7 @@
       "youtubeId": "000CSmKUl2M",
       "youtubeUrl": "https://www.youtube.com/watch?v=000CSmKUl2M",
       "uploaded": "2022-02-09",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "RwEInzg8PJw",
@@ -391,8 +676,7 @@
       "youtubeId": "RwEInzg8PJw",
       "youtubeUrl": "https://www.youtube.com/watch?v=RwEInzg8PJw",
       "uploaded": "2022-01-31",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "r2nLmshpVck",
@@ -405,8 +689,46 @@
       "youtubeId": "r2nLmshpVck",
       "youtubeUrl": "https://www.youtube.com/watch?v=r2nLmshpVck",
       "uploaded": "2022-01-30",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "Hxa-GcZzMVY",
+      "name": "SSF2 Mods: BanG Dream! Stage",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "I'm bored af, don't ask. Goes over Saturn Valley. Hope you enjoy it!",
+      "downloadUrl": "https://www.mediafire.com/file/4o2tt0jbwiblvjx/SSF2+BanG+Dream!+Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "Hxa-GcZzMVY",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Hxa-GcZzMVY",
+      "uploaded": "2022-01-26",
+      "permission": "unclear"
+    },
+    {
+      "id": "203fD8TcxHg",
+      "name": "SSF2 Mods - Area 51 Download!",
+      "creator": "Leader",
+      "modType": "stage",
+      "summary": "This is my first ever mod to upload in this channel, enjoy this dead meme stage! Credits: Shrek by KG45 - https://www.youtube.com/watch?v=8hcT58fmxHU&t Shaggy made by Luka 45 - https://www.youtube.com/watch?v=PnukjSf_pUY Area 51 stage made by me, Marth Mods. Download: https://www.mediafire.com/file/m1sli2adl4uhtd6/Area_51_%2528over_Battlefield%2529.rar/file (if you are gonna use this stage in your video please credit me.)",
+      "downloadUrl": "https://www.mediafire.com/file/m1sli2adl4uhtd6/Area_51_%2528over_Battlefield%2529.rar/file",
+      "host": "mediafire",
+      "youtubeId": "203fD8TcxHg",
+      "youtubeUrl": "https://www.youtube.com/watch?v=203fD8TcxHg",
+      "uploaded": "2022-01-16",
+      "permission": "unclear"
+    },
+    {
+      "id": "EHl5E-o-otw",
+      "name": "[SSF2 Project B] Amy Introduction",
+      "creator": "Durag Dee",
+      "modType": "stage",
+      "summary": "Poor Sonic just can't seem to catch a break, can he? If you fancy my content do consider dropping a like, and subscribe if you would like to stay up to date with my content. Thank you!",
+      "downloadUrl": "https://www.mediafire.com/file/zwc3t3n6ko795c1/SSF2_Project_B_Patch_9.zip/file",
+      "host": "mediafire",
+      "youtubeId": "EHl5E-o-otw",
+      "youtubeUrl": "https://www.youtube.com/watch?v=EHl5E-o-otw",
+      "uploaded": "2021-12-29",
+      "permission": "unclear"
     },
     {
       "id": "L0BIsplHa0Y",
@@ -419,8 +741,20 @@
       "youtubeId": "L0BIsplHa0Y",
       "youtubeUrl": "https://www.youtube.com/watch?v=L0BIsplHa0Y",
       "uploaded": "2021-12-29",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "nmMyT7R61b8",
+      "name": "SSF2 Mod Tutorials: How to create custom alts for custom characters",
+      "creator": "ChickenZ",
+      "modType": "character",
+      "summary": "This tutorial shows you the steps on how to create custom alts for any character I've created or any custom character at all. Resources: Recolor Pack: https://drive.google.com/file/d/1UTXiJcot_k5Q3qPcOVyT8TiXORnqs7zG/view?usp=sharing or Image2RGB: https://cdn.discordapp.com/attachments/920178649733410846/920341346039005234/ImagetoRGB.exe Pressor 2: https://github.com/masterwebx/Pressor/releases Any image editing program. My Discord: https://discord.gg/2qwaRcjRUv",
+      "downloadUrl": "https://drive.google.com/file/d/1UTXiJcot_k5Q3qPcOVyT8TiXORnqs7zG/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "nmMyT7R61b8",
+      "youtubeUrl": "https://www.youtube.com/watch?v=nmMyT7R61b8",
+      "uploaded": "2021-12-14",
+      "permission": "unclear"
     },
     {
       "id": "eE6oo1MlN-c",
@@ -433,8 +767,33 @@
       "youtubeId": "eE6oo1MlN-c",
       "youtubeUrl": "https://www.youtube.com/watch?v=eE6oo1MlN-c",
       "uploaded": "2021-12-03",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "aaZbz69CYaY",
+      "name": "SSF2 9b Mods-Spamton's Stage",
+      "creator": "SkittlesNx",
+      "modType": "stage",
+      "summary": "Stage Music BIG SHOT [Deltarune Remix by Darkronaut] Stage Download",
+      "downloadUrl": "https://drive.google.com/file/d/179v0O5m-N1eiuMKU0-Wb_2OGD0aX_lAz/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "aaZbz69CYaY",
+      "youtubeUrl": "https://www.youtube.com/watch?v=aaZbz69CYaY",
+      "uploaded": "2021-11-19",
+      "permission": "unclear"
+    },
+    {
+      "id": "Kbhjl0gEZjQ",
+      "name": "SSF2 Mods: Wii Fit Studio",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Yep, another Wii stage, this time is a Smash 4 one though, based on Wii Fit (bruh). Goes over Lunar Core Download Link: https://www.mediafire.com/file/rrjss4xw3togbip/SSF2+Wii+Fit+Studio.rar/file cReDiTs tImE: Stage's sprite by me Roy by SRdrex: https://www.youtube.com/watch?v=b2m2LmGMT4U Wii Fit Trainer, Cloud, Ryu and other stuff are from Project B: https://www.youtube.com/watch?v=I4WfK5oA2SM Wii Fit Trainer's pixel art by LukasYond: https://www.deviantart.com/lukasyond/...",
+      "downloadUrl": "https://www.mediafire.com/file/rrjss4xw3togbip/SSF2+Wii+Fit+Studio.rar/file",
+      "host": "mediafire",
+      "youtubeId": "Kbhjl0gEZjQ",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Kbhjl0gEZjQ",
+      "uploaded": "2021-11-11",
+      "permission": "unclear"
     },
     {
       "id": "4hNF9zIXTeE",
@@ -447,8 +806,59 @@
       "youtubeId": "4hNF9zIXTeE",
       "youtubeUrl": "https://www.youtube.com/watch?v=4hNF9zIXTeE",
       "uploaded": "2021-11-10",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "ZSVfJO8PshM",
+      "name": "SSF2 Mods: Mii Channel...?",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Yep, a stage based on the Mii Channel from the Nintendo Wii......wait....why is it suddendly glitching? Happy Halloween! This stage is actually based on Wii Deleted You's version of the Mii Channel, more exactly the animatic by TheMaskedChris based on the creepypasta by IceyPie, hope you enjoy it!",
+      "downloadUrl": "https://www.mediafire.com/file/una6o9u0o75ch99/SSF2+Mii+Channel.rar/file",
+      "host": "mediafire",
+      "youtubeId": "ZSVfJO8PshM",
+      "youtubeUrl": "https://www.youtube.com/watch?v=ZSVfJO8PshM",
+      "uploaded": "2021-10-31",
+      "permission": "unclear"
+    },
+    {
+      "id": "8mZYsL47yGg",
+      "name": "SSF2 Mods: XP Pack for 1.3.1.1",
+      "creator": "ChickenZ",
+      "modType": "stage",
+      "summary": "An update for the pack that brings some changes to all characters and even includes a new stage. Download: Google Drive: https://drive.google.com/file/d/198qokpeby95KEKQxofNI1rqv0KRdfOaq/view?usp=sharing Mediafire:https://www.mediafire.com/file/b79ul59yqfp162m/XP+Pack+for+1.3.1.1.zip/file Discord: https://discord.gg/2qwaRcjRUv",
+      "downloadUrl": "https://www.mediafire.com/file/b79ul59yqfp162m/XP+Pack+for+1.3.1.1.zip/file",
+      "host": "mediafire",
+      "youtubeId": "8mZYsL47yGg",
+      "youtubeUrl": "https://www.youtube.com/watch?v=8mZYsL47yGg",
+      "uploaded": "2021-10-15",
+      "permission": "unclear"
+    },
+    {
+      "id": "g7Q9doHm8oo",
+      "name": "SSF2 9b Mods-Noelle's Room Stage",
+      "creator": "SkittlesNx",
+      "modType": "stage",
+      "summary": "Noelle Art By https://opxodo.tumblr.com/post/187753808531/lostgirl Music Used Download Link",
+      "downloadUrl": "https://drive.google.com/file/d/1ZP509RjdGpY1slq1Qqn1V9WS5l1iIirw/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "g7Q9doHm8oo",
+      "youtubeUrl": "https://www.youtube.com/watch?v=g7Q9doHm8oo",
+      "uploaded": "2021-10-07",
+      "permission": "unclear"
+    },
+    {
+      "id": "kJRcRpGk6o4",
+      "name": "SSF2 9b Mods-Cyber Field's Stage",
+      "creator": "SkittlesNx",
+      "modType": "stage",
+      "summary": "Song Used- Cyber Field Attack of the Killer Queen Knock you down Spamton Battle Spamton NEO Stage Download Link",
+      "downloadUrl": "https://drive.google.com/file/d/1ESZBcMcKx_MmJBd4wjtGbE2MJ2L5wEr-/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "kJRcRpGk6o4",
+      "youtubeUrl": "https://www.youtube.com/watch?v=kJRcRpGk6o4",
+      "uploaded": "2021-09-26",
+      "permission": "unclear"
     },
     {
       "id": "IREbD-vRbXc",
@@ -461,8 +871,85 @@
       "youtubeId": "IREbD-vRbXc",
       "youtubeUrl": "https://www.youtube.com/watch?v=IREbD-vRbXc",
       "uploaded": "2021-09-19",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "hrLg3aeJFYs",
+      "name": "SSF2 v0.9b Mod: Umbra Clock Tower",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Here is the download for the stage -https://www.mediafire.com/file/cldhi7zvll2rshf/DAT50.ssf/file Over Chaos Strike Sprites not by me. Ness Port - Temp64",
+      "downloadUrl": "https://www.mediafire.com/file/cldhi7zvll2rshf/DAT50.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "hrLg3aeJFYs",
+      "youtubeUrl": "https://www.youtube.com/watch?v=hrLg3aeJFYs",
+      "uploaded": "2021-09-04",
+      "permission": "unclear"
+    },
+    {
+      "id": "G7F4rl9ZgQg",
+      "name": "SSF2 Mods: Break The Targets 4 stage",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Yeah, I know it's a bit bigger than the original, that's because it's suited better for 4-player matches. Hope you enjoy this one! It goes over Jungle Hijinx.",
+      "downloadUrl": "https://www.mediafire.com/file/ppfradcmc6qx8yw/SSF2+BTT4.rar/file",
+      "host": "mediafire",
+      "youtubeId": "G7F4rl9ZgQg",
+      "youtubeUrl": "https://www.youtube.com/watch?v=G7F4rl9ZgQg",
+      "uploaded": "2021-08-18",
+      "permission": "unclear"
+    },
+    {
+      "id": "ootLJhDrIhI",
+      "name": "SSF2 Mods: Nevada",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Somewhere in Nevada....a fierce battle between random characters is being carried out. (Yeah I used Madness Combat's soundtrack for this stage, because I didn't like the one from Newgrounds Rumble). It goes over Hueco Mundo btw.",
+      "downloadUrl": "https://www.mediafire.com/file/la111r1af4svd7i/SSF2+Nevada+stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "ootLJhDrIhI",
+      "youtubeUrl": "https://www.youtube.com/watch?v=ootLJhDrIhI",
+      "uploaded": "2021-08-14",
+      "permission": "unclear"
+    },
+    {
+      "id": "8XreNmR8q0k",
+      "name": "SSF2 Mods: All Stars Stadium",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "I've been wanting to make this stage months ago, but anyway I finished it now so enjoy it! Goes over Galaxy Tours Download Link: https://www.mediafire.com/file/i7jpfyrp2t3aoti/SSF2+All+Stars+Stadium.rar/file cReDiTs tImE: Stage's sprite by me Vegetto by Vegito Mods: https://www.youtube.com/watch?v=pxwPaYB_SCc Kid Buu by ChickenZ: https://www.youtube.com/watch?v=E6Rhkw3ljFY SSB4 HUD from Project B: https://www.youtube.com/watch?v=I4WfK5oA2SM If I forgot to credit someone or...",
+      "downloadUrl": "https://www.mediafire.com/file/i7jpfyrp2t3aoti/SSF2+All+Stars+Stadium.rar/file",
+      "host": "mediafire",
+      "youtubeId": "8XreNmR8q0k",
+      "youtubeUrl": "https://www.youtube.com/watch?v=8XreNmR8q0k",
+      "uploaded": "2021-08-02",
+      "permission": "unclear"
+    },
+    {
+      "id": "XTifh7o-5VM",
+      "name": "SSF2 Mods: Scarlet Devil Mansion",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "I was going to release this stage alongside Sakuya, but back then I didn't remember to do so. Whatever, it goes over Chaos Shrine. Download Link: https://www.mediafire.com/file/wmegeztze17x5cv/SSF2+Scarlet+Devil+Mansion+stage.rar/file cReDiTs tImE: Original stage is a CMC mod made by Amiine and Jio_Inzagi (there's not a standalone release as far as I know, so I'm adding a download link to CMC): https://gamebanana.com/mods/50383 Music: https://www.youtube.com/watch?v=roOzch...",
+      "downloadUrl": "https://www.mediafire.com/file/wmegeztze17x5cv/SSF2+Scarlet+Devil+Mansion+stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "XTifh7o-5VM",
+      "youtubeUrl": "https://www.youtube.com/watch?v=XTifh7o-5VM",
+      "uploaded": "2021-06-10",
+      "permission": "unclear"
+    },
+    {
+      "id": "4E9bvqI0v4I",
+      "name": "SSF2 Mods: Sakuya Izayoi (Touhou)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "The Scarlet Devil Mansion's chief maid, Sakuya, joins the battle! This is the 1st character resprite mod I've finished in just a few days (like 4 or 5...wow), so I hope you enjoy it! Goes over Sheik btw.",
+      "downloadUrl": "https://www.mediafire.com/file/fxsbv619u87mtcm/SSF2+Sakuya+Mod.rar/file",
+      "host": "mediafire",
+      "youtubeId": "4E9bvqI0v4I",
+      "youtubeUrl": "https://www.youtube.com/watch?v=4E9bvqI0v4I",
+      "uploaded": "2021-05-27",
+      "permission": "unclear"
     },
     {
       "id": "yh975ZKl3cQ",
@@ -475,8 +962,7 @@
       "youtubeId": "yh975ZKl3cQ",
       "youtubeUrl": "https://www.youtube.com/watch?v=yh975ZKl3cQ",
       "uploaded": "2021-04-13",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "jlHVzSOKXho",
@@ -489,8 +975,20 @@
       "youtubeId": "jlHVzSOKXho",
       "youtubeUrl": "https://www.youtube.com/watch?v=jlHVzSOKXho",
       "uploaded": "2021-04-06",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "sT_1LuXHOnc",
+      "name": "SSF2 Mods: Home Run Contest Stage",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "No proper description cuz too lazy for that. This stage goes over Dracula's Castle. Download Link: https://www.mediafire.com/file/zprkryht4bld8wj/SSF2+Home+Run+Contest+Stage.rar/file cReDiTs tImE: Jotaro by me: https://www.youtube.com/watch?v=77NeWMDKTUM Wolf by SRdrex: https://www.youtube.com/watch?v=-HGzcIZcoZ4 SSB4 HUD from Project B: https://www.youtube.com/watch?v=I4WfK5oA2SM If I forgot to credit someone or I miscredited, please tell me quickly.",
+      "downloadUrl": "https://www.mediafire.com/file/zprkryht4bld8wj/SSF2+Home+Run+Contest+Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "sT_1LuXHOnc",
+      "youtubeUrl": "https://www.youtube.com/watch?v=sT_1LuXHOnc",
+      "uploaded": "2021-04-05",
+      "permission": "unclear"
     },
     {
       "id": "el6KCHqwzGg",
@@ -503,8 +1001,20 @@
       "youtubeId": "el6KCHqwzGg",
       "youtubeUrl": "https://www.youtube.com/watch?v=el6KCHqwzGg",
       "uploaded": "2021-04-01",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "8Jsv2Ye6gIw",
+      "name": "SSF2 Mods: Shrine of Eurydice",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Sophitia's home stage in Soul Calibur. This stage became my favorite once I replayed the whole game. Download Link (goes over Saturn Valley): https://www.mediafire.com/file/brfl0r5b70xhytz/SSF2+Shrine+of+Eurydice.rar/file cReDiTs tImE: Stage's sprite by me Kirito was made by me Link (Melee voice) by Alex_Rose: https://www.youtube.com/watch?v=gFeuxumXrfA SSB4 HUD from Project B: https://www.youtube.com/watch?v=I4WfK5oA2SM If I forgot to credit someone or I miscredited, plea...",
+      "downloadUrl": "https://www.mediafire.com/file/brfl0r5b70xhytz/SSF2+Shrine+of+Eurydice.rar/file",
+      "host": "mediafire",
+      "youtubeId": "8Jsv2Ye6gIw",
+      "youtubeUrl": "https://www.youtube.com/watch?v=8Jsv2Ye6gIw",
+      "uploaded": "2021-03-19",
+      "permission": "unclear"
     },
     {
       "id": "lECGeKa9nSE",
@@ -517,8 +1027,59 @@
       "youtubeId": "lECGeKa9nSE",
       "youtubeUrl": "https://www.youtube.com/watch?v=lECGeKa9nSE",
       "uploaded": "2021-03-14",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "lwKsf3tMR_A",
+      "name": "SSF2 Mods: Bardock",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "\"It's up to me now... I'm... I'm gonna change the future!\" Download Link (goes over Samus): https://www.mediafire.com/file/doz4ldc34ee8d4k/SSF2+Bardock.rar/file cReDiTs tImE: Bardock's sprites by Reporter100Licenca: https://www.deviantart.com/reporter100licenca/art/Bardock-JUS-Sheet-738261791 Addons by don1999: https://www.deviantart.com/don1999/art/Addons-v3-851304383 DBS Goku by SSG950: https://www.youtube.com/watch?v=njG_ahfGgzc Broly by Luka 45: https://www.youtube.com...",
+      "downloadUrl": "https://www.mediafire.com/file/doz4ldc34ee8d4k/SSF2+Bardock.rar/file",
+      "host": "mediafire",
+      "youtubeId": "lwKsf3tMR_A",
+      "youtubeUrl": "https://www.youtube.com/watch?v=lwKsf3tMR_A",
+      "uploaded": "2021-03-13",
+      "permission": "unclear"
+    },
+    {
+      "id": "nNsnatIrh70",
+      "name": "SSF2 Mods: PM Training Room (Fix)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Stages over Battlefield go BRRRRRRR (Fixed the terrain and platforms) Download Link: https://www.mediafire.com/file/9yj4grefildelz9/SSF2+Training+Room+(PM).rar/file cReDiTs tImE: The sprite was made by me, but the original stage was made by Project M Development Team (what I used as base: https://gamebanana.com/maps/193327) Every character mod/port in this video is from Project B: https://www.youtube.com/watch?v=I4WfK5oA2SM If I forgot to credit someone or I miscredited, p...",
+      "downloadUrl": "https://www.mediafire.com/file/9yj4grefildelz9/SSF2+Training+Room+(PM).rar/file",
+      "host": "mediafire",
+      "youtubeId": "nNsnatIrh70",
+      "youtubeUrl": "https://www.youtube.com/watch?v=nNsnatIrh70",
+      "uploaded": "2021-03-07",
+      "permission": "unclear"
+    },
+    {
+      "id": "N1SkDOPK6zs",
+      "name": "SSF2 Mods: Mute City v2 - Fixed-",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "READ THE DESCRIPTION This stage needs both DAT95 (stage's file) and DAT8 (misc. stuff) in order to work properly. If you use this stage in Project B, don't use the DAT8 file and edit Project B's one instead, deleting the shape 482.",
+      "downloadUrl": "https://www.mediafire.com/file/p3eylznnhydw9db/SSF2+Mute+City.rar/file",
+      "host": "mediafire",
+      "youtubeId": "N1SkDOPK6zs",
+      "youtubeUrl": "https://www.youtube.com/watch?v=N1SkDOPK6zs",
+      "uploaded": "2021-03-06",
+      "permission": "unclear"
+    },
+    {
+      "id": "R5x-wKsM5A0",
+      "name": "SSF2 Mods: Mario Circuit (MK8) -Fixed-",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Fixed the background since it wasn't playing for other people who downloaded it at first, expect the next stage (Mute City) soon! Download Link: https://www.mediafire.com/file/it3b353sewcxxk6/SSF2+Mario+Circuit.rar/file cReDiTs tImE: The stage's sprite was made by me: https://www.deviantart.com/dracocrusader Every character in this video is from Project B: https://www.youtube.com/watch?v=I4WfK5oA2SM If I forgot to credit someone or I miscredited, please tell me quickly. Th...",
+      "downloadUrl": "https://www.mediafire.com/file/it3b353sewcxxk6/SSF2+Mario+Circuit.rar/file",
+      "host": "mediafire",
+      "youtubeId": "R5x-wKsM5A0",
+      "youtubeUrl": "https://www.youtube.com/watch?v=R5x-wKsM5A0",
+      "uploaded": "2021-03-06",
+      "permission": "unclear"
     },
     {
       "id": "QKzvcWMBCxM",
@@ -531,8 +1092,20 @@
       "youtubeId": "QKzvcWMBCxM",
       "youtubeUrl": "https://www.youtube.com/watch?v=QKzvcWMBCxM",
       "uploaded": "2021-02-19",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "2VBCMI9RUnw",
+      "name": "Supreme Goku in Smash?!?!",
+      "creator": "TEDD Tranzit",
+      "modType": "character",
+      "summary": "Like and subscribe for more cancer. If you don't like the moveset. Just look at most stock image smash four mods, and there's my inspiration.",
+      "downloadUrl": "https://drive.google.com/file/d/198NGJQ9ZkbNEDoKQk19_ISp4afOgNXYM/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "2VBCMI9RUnw",
+      "youtubeUrl": "https://www.youtube.com/watch?v=2VBCMI9RUnw",
+      "uploaded": "2021-02-08",
+      "permission": "unclear"
     },
     {
       "id": "Ck2DVxWziZI",
@@ -545,8 +1118,20 @@
       "youtubeId": "Ck2DVxWziZI",
       "youtubeUrl": "https://www.youtube.com/watch?v=Ck2DVxWziZI",
       "uploaded": "2021-01-26",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "gEx6rW1sRuU",
+      "name": "SSF2 Mod Stage - Revamped Hueco Mundo",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Revamped Hueco Mundo stage for SSF2 v0.9b",
+      "downloadUrl": "https://www.mediafire.com/file/evrp8ha1ijevqj5/DAT29.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "gEx6rW1sRuU",
+      "youtubeUrl": "https://www.youtube.com/watch?v=gEx6rW1sRuU",
+      "uploaded": "2021-01-08",
+      "permission": "unclear"
     },
     {
       "id": "qCRG6NCWkKo",
@@ -559,8 +1144,33 @@
       "youtubeId": "qCRG6NCWkKo",
       "youtubeUrl": "https://www.youtube.com/watch?v=qCRG6NCWkKo",
       "uploaded": "2020-12-30",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "2VoIq7Hqc88",
+      "name": "SSF2 Mods: Black Noah (KOF '94)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Black Noah from KOF '94 when Rugal uses all of his power, my favorite version of this stage. Goes over Hidden Leaf Village. (sorry for that black bar in the left in the video, idk why that happened) Download Link: https://www.mediafire.com/file/bfcjz3k32isw8hm/SSF2+Black+Noah+Stage.rar/file cReDiTs tImE: Josuke by Nuru: https://www.youtube.com/watch?v=wtYJ6Phmceg DIO by Richárd Mohos: https://www.youtube.com/watch?v=8KaHT4RQeyk SSB4 HUD from Project B: https://www.youtube....",
+      "downloadUrl": "https://www.mediafire.com/file/bfcjz3k32isw8hm/SSF2+Black+Noah+Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "2VoIq7Hqc88",
+      "youtubeUrl": "https://www.youtube.com/watch?v=2VoIq7Hqc88",
+      "uploaded": "2020-12-27",
+      "permission": "unclear"
+    },
+    {
+      "id": "Iw4yOlmY6SU",
+      "name": "SSF2 Mods: Miku City",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "I wanted to make this stage for a while, so I hope you enjoy it! Goes over Battlefield. Download Link: https://www.mediafire.com/file/whys8j2j9dk5e8m/SSF2+Miku+City+Stage.rar/file cReDiTs tImE: This stage was made in base to the CMC+ stage made by S.D Mods: https://gamebanana.com/members/1656049 CMC+ Build where it can be played: https://gamebanana.com/gamefiles/10733 Original old Crusade mod by Jack-Hedgehog Original Mugen stage assets by MOTVN Hatsune Miku by aldoXD: htt...",
+      "downloadUrl": "https://www.mediafire.com/file/whys8j2j9dk5e8m/SSF2+Miku+City+Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "Iw4yOlmY6SU",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Iw4yOlmY6SU",
+      "uploaded": "2020-12-12",
+      "permission": "unclear"
     },
     {
       "id": "ff4J8Ssdzzk",
@@ -573,8 +1183,7 @@
       "youtubeId": "ff4J8Ssdzzk",
       "youtubeUrl": "https://www.youtube.com/watch?v=ff4J8Ssdzzk",
       "uploaded": "2020-12-10",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "Rwr31aWcI4Q",
@@ -587,8 +1196,7 @@
       "youtubeId": "Rwr31aWcI4Q",
       "youtubeUrl": "https://www.youtube.com/watch?v=Rwr31aWcI4Q",
       "uploaded": "2020-12-01",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "4M8yHanLSvo",
@@ -601,8 +1209,7 @@
       "youtubeId": "4M8yHanLSvo",
       "youtubeUrl": "https://www.youtube.com/watch?v=4M8yHanLSvo",
       "uploaded": "2020-11-29",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "aWgN8K4UF1Y",
@@ -615,8 +1222,46 @@
       "youtubeId": "aWgN8K4UF1Y",
       "youtubeUrl": "https://www.youtube.com/watch?v=aWgN8K4UF1Y",
       "uploaded": "2020-11-19",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "-ZC6XhX2fdk",
+      "name": "[SSF2 0.9b Mods] Menu 0.8 - Port Menu (Release)",
+      "creator": "Trɛmor",
+      "modType": "stage",
+      "summary": "- English: How are you... Well today I bring you something totally different to the mods of characters and stages, this is a small port of the menu of a version that we all remember fondly, for 0.9b I am pleased to tell you, the good port that resulted from 0.8. Getting through everything was quite a heavy task, but nothing of difficulty for me.",
+      "downloadUrl": "https://drive.google.com/file/d/1rZ63R9Yo2xeklprvuh7_JkZq1Tu_jakl/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "-ZC6XhX2fdk",
+      "youtubeUrl": "https://www.youtube.com/watch?v=-ZC6XhX2fdk",
+      "uploaded": "2020-11-13",
+      "permission": "unclear"
+    },
+    {
+      "id": "am25gf9NZ7M",
+      "name": "SSF2 Mods: Angelic Angel stage",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Based on the insert song \"Angelic Angel\" from Love Live! The School Idol Movie. Goes over Yoshi's Story (sorry for the slow gameplay tho, it goes normal when I'm not recording).",
+      "downloadUrl": "https://www.mediafire.com/file/0jylv9884ertho4/SSF2_Angelic_Angel_stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "am25gf9NZ7M",
+      "youtubeUrl": "https://www.youtube.com/watch?v=am25gf9NZ7M",
+      "uploaded": "2020-11-06",
+      "permission": "unclear"
+    },
+    {
+      "id": "XBW6Bt1uwsg",
+      "name": "SSF2 MODS: Grimmjow Patch Release!",
+      "creator": "Luka 45",
+      "modType": "stage",
+      "summary": "I just did a minor patch that includes Visual, Stat and Move upgrades. Sorry for being innactive, Life's been busy, hope y'all understand. School and stuff, plus a lack of motivation.",
+      "downloadUrl": "https://drive.google.com/file/d/1Lo1rRHrq_kOPIu1B5NJ8IYKFOeQ4CFD_/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "XBW6Bt1uwsg",
+      "youtubeUrl": "https://www.youtube.com/watch?v=XBW6Bt1uwsg",
+      "uploaded": "2020-11-05",
+      "permission": "unclear"
     },
     {
       "id": "5T1pKl-fzaE",
@@ -629,8 +1274,20 @@
       "youtubeId": "5T1pKl-fzaE",
       "youtubeUrl": "https://www.youtube.com/watch?v=5T1pKl-fzaE",
       "uploaded": "2020-11-05",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "94pdEBvB1oc",
+      "name": "SSF2 Mods: Love Live! stage v2",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "An update for my 1st custom Love Live stage. These are the changes: -Added more scenes from the 1st opening, so it's not just a 13 seconds gif anymore -Minor aesthetic changes (Fun fact: I remade the stage from scratch so the size may be kinda different) Download Link: https://www.mediafire.com/file/ed2u4pqrjgymsti/SSF2_Love_Live_stage_v2.rar/file cReDiTs tImE: Stage's sprite by me: https://www.deviantart.com/dracocrusader/art/Love-Live-stage-SSB-like-857116420 Animated Ba...",
+      "downloadUrl": "https://www.mediafire.com/file/ed2u4pqrjgymsti/SSF2_Love_Live_stage_v2.rar/file",
+      "host": "mediafire",
+      "youtubeId": "94pdEBvB1oc",
+      "youtubeUrl": "https://www.youtube.com/watch?v=94pdEBvB1oc",
+      "uploaded": "2020-11-01",
+      "permission": "unclear"
     },
     {
       "id": "9WMU4YAXCPA",
@@ -643,8 +1300,20 @@
       "youtubeId": "9WMU4YAXCPA",
       "youtubeUrl": "https://www.youtube.com/watch?v=9WMU4YAXCPA",
       "uploaded": "2020-10-30",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "cOwhs67laAA",
+      "name": "SSF2 Mods: Strawberry Trapper stage",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Another Love Live stage lol. This one is based on Guilty Kiss' song \"Strawberry Trapper\". Goes over Lunar Core.",
+      "downloadUrl": "https://www.mediafire.com/file/ua5s6vo8sriq6sn/SSF2_Strawberry_Trapper_stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "cOwhs67laAA",
+      "youtubeUrl": "https://www.youtube.com/watch?v=cOwhs67laAA",
+      "uploaded": "2020-10-30",
+      "permission": "unclear"
     },
     {
       "id": "ef87HdWd840",
@@ -657,8 +1326,7 @@
       "youtubeId": "ef87HdWd840",
       "youtubeUrl": "https://www.youtube.com/watch?v=ef87HdWd840",
       "uploaded": "2020-10-14",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "Y3iK6bQDhoE",
@@ -671,8 +1339,7 @@
       "youtubeId": "Y3iK6bQDhoE",
       "youtubeUrl": "https://www.youtube.com/watch?v=Y3iK6bQDhoE",
       "uploaded": "2020-10-07",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "TcvHDROJZ18",
@@ -685,8 +1352,20 @@
       "youtubeId": "TcvHDROJZ18",
       "youtubeUrl": "https://www.youtube.com/watch?v=TcvHDROJZ18",
       "uploaded": "2020-09-28",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "U8WRbDDCkw4",
+      "name": "SSF2 Mods: Green Greens",
+      "creator": "Dorien",
+      "modType": "stage",
+      "summary": "Replaces Battlefield like my other stages Download: https://drive.google.com/file/d/1OgxjYSkEJ3zyeJAoArTJWYbCbosblLra/view?usp=sharing",
+      "downloadUrl": "https://drive.google.com/file/d/1OgxjYSkEJ3zyeJAoArTJWYbCbosblLra/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "U8WRbDDCkw4",
+      "youtubeUrl": "https://www.youtube.com/watch?v=U8WRbDDCkw4",
+      "uploaded": "2020-08-28",
+      "permission": "unclear"
     },
     {
       "id": "JVzg9paLM40",
@@ -699,8 +1378,7 @@
       "youtubeId": "JVzg9paLM40",
       "youtubeUrl": "https://www.youtube.com/watch?v=JVzg9paLM40",
       "uploaded": "2020-07-10",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "H5lLO4beVN8",
@@ -713,8 +1391,7 @@
       "youtubeId": "H5lLO4beVN8",
       "youtubeUrl": "https://www.youtube.com/watch?v=H5lLO4beVN8",
       "uploaded": "2020-07-07",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "jCcb0IrrtZU",
@@ -727,8 +1404,7 @@
       "youtubeId": "jCcb0IrrtZU",
       "youtubeUrl": "https://www.youtube.com/watch?v=jCcb0IrrtZU",
       "uploaded": "2020-06-21",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "MLeDmvv0KOw",
@@ -741,8 +1417,20 @@
       "youtubeId": "MLeDmvv0KOw",
       "youtubeUrl": "https://www.youtube.com/watch?v=MLeDmvv0KOw",
       "uploaded": "2020-06-15",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "Lrsc1Wp1-aM",
+      "name": "SSF2 MODS | WASTELAND STAGE (DBZ)",
+      "creator": "Luka 45",
+      "modType": "stage",
+      "summary": "It's over Meteo Campains. It's very big. Enormous.",
+      "downloadUrl": "https://drive.google.com/file/d/1fB9bBsGhvKzEFWgbXCdQONheT8TfGJiR/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "Lrsc1Wp1-aM",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Lrsc1Wp1-aM",
+      "uploaded": "2020-06-05",
+      "permission": "unclear"
     },
     {
       "id": "Yx9ufPSA39k",
@@ -755,8 +1443,20 @@
       "youtubeId": "Yx9ufPSA39k",
       "youtubeUrl": "https://www.youtube.com/watch?v=Yx9ufPSA39k",
       "uploaded": "2020-06-02",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
+    },
+    {
+      "id": "6nmbNn4WTMA",
+      "name": "SSF2 Mods: Hyperbolic Time Chamber (Crusade)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "I liked a lot this stage from Crusade so I wanted to port it to SSF2. Goes over Distant Planet. Download Link (don't edit and reupload my mods, edit them only for yourself and give credit if you use them in your videos, thanks): https://www.mediafire.com/file/dlcvin13bem5lhq/Hyperbolic_Time_Chamber_%28Crusade%29.rar/file cReDiTs tImE: Stage's sprite by KingTremolo: https://www.deviantart.com/kingtremolo/art/Hyperbolic-Time-Chamber-711406802 Joseph Joestar by TEDD Tranzit: ...",
+      "downloadUrl": "https://www.mediafire.com/file/dlcvin13bem5lhq/Hyperbolic_Time_Chamber_%28Crusade%29.rar/file",
+      "host": "mediafire",
+      "youtubeId": "6nmbNn4WTMA",
+      "youtubeUrl": "https://www.youtube.com/watch?v=6nmbNn4WTMA",
+      "uploaded": "2020-05-30",
+      "permission": "unclear"
     },
     {
       "id": "QX1SQji_l20",
@@ -769,8 +1469,7 @@
       "youtubeId": "QX1SQji_l20",
       "youtubeUrl": "https://www.youtube.com/watch?v=QX1SQji_l20",
       "uploaded": "2020-05-21",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
     },
     {
       "id": "GuaT2YkSBtQ",
@@ -783,8 +1482,46 @@
       "youtubeId": "GuaT2YkSBtQ",
       "youtubeUrl": "https://www.youtube.com/watch?v=GuaT2YkSBtQ",
       "uploaded": "2020-05-20",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "MzJzWuDppXk",
+      "name": "SSF2 Mods: Pixel Melee Battlefield",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "A quick stage I made, hope you enjoy it! This stage goes over Battlefield (duh) Download Link (don't edit and/or reupload any of my mods, edit them for yourself only, and give credit if you use them in your videos): https://www.mediafire.com/file/8u1sv53pgvqxodo/Pixel_Battlefield_stage.rar/file cReDiTs tImE: Pixel Melee Battlefield's sprite by Daniel Bernal: https://www.artstation.com/artwork/qANlPn Battlefield 8 bit Remix by Bulby: https://youtu.be/MkRr3lIdwy8 Jonathan by...",
+      "downloadUrl": "https://www.mediafire.com/file/8u1sv53pgvqxodo/Pixel_Battlefield_stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "MzJzWuDppXk",
+      "youtubeUrl": "https://www.youtube.com/watch?v=MzJzWuDppXk",
+      "uploaded": "2020-05-10",
+      "permission": "unclear"
+    },
+    {
+      "id": "4YBUSHQsoYQ",
+      "name": "SSF2 Mods: Troupple Pond (RoA)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "A quick stage I made, thanks to Yanni Xinidakis for helping me finding the main resources. Something you guys might have noticed is that the water is in the background instead how it should be, I'd add the water in the stage's layout as a foreground element, but it's not possible since where I got the stage's sprite and background didn't have separate layers for that, still this stage is pretty much enjoyable. Hope you guys like it!",
+      "downloadUrl": "https://www.mediafire.com/file/9tzquc7dr1wi3ec/Troupple_Pond_stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "4YBUSHQsoYQ",
+      "youtubeUrl": "https://www.youtube.com/watch?v=4YBUSHQsoYQ",
+      "uploaded": "2020-05-09",
+      "permission": "unclear"
+    },
+    {
+      "id": "wtYJ6Phmceg",
+      "name": "SSF2 0.9b Mods | Josuke Higashikata | [RELEASE]",
+      "creator": "Nuru",
+      "modType": "stage",
+      "summary": "(English) This mod I loved doing it and I am happy to tell you that it is ready, I hope you enjoy this mod as I do :,) (Spanish) Este mod me encanto hacerlo y me alegra decirles que ya esta listo, espero que disfruten este mod como yo al hacerlo :,) CrEDitS TImE: Ice Mario: Franciscoj56 and Diego Bandicoot7 Sonic Beta and Emerald Beach stage: DarkTremor Yusuke: BrandonAnimates Killua, DIO, Jonathan and Sanji: Richard Mohos Josuke and Kira: TEDD tranzit Seelkadoom: Metalový...",
+      "downloadUrl": "https://www.mediafire.com/file/xwtaqq4a47lw119/SSF2_Josuke_Mod_by_Nuru_Patch.rar/file",
+      "host": "mediafire",
+      "youtubeId": "wtYJ6Phmceg",
+      "youtubeUrl": "https://www.youtube.com/watch?v=wtYJ6Phmceg",
+      "uploaded": "2020-05-01",
+      "permission": "unclear"
     },
     {
       "id": "wOLQlEafpwo",
@@ -797,8 +1534,7 @@
       "youtubeId": "wOLQlEafpwo",
       "youtubeUrl": "https://www.youtube.com/watch?v=wOLQlEafpwo",
       "uploaded": "2020-04-29",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "4kdMbwstgxw",
@@ -811,8 +1547,7 @@
       "youtubeId": "4kdMbwstgxw",
       "youtubeUrl": "https://www.youtube.com/watch?v=4kdMbwstgxw",
       "uploaded": "2020-04-25",
-      "permission": "unclear",
-      "onGameBanana": "no"
+      "permission": "unclear"
     },
     {
       "id": "lFAhLXREMLM",
@@ -825,8 +1560,891 @@
       "youtubeId": "lFAhLXREMLM",
       "youtubeUrl": "https://www.youtube.com/watch?v=lFAhLXREMLM",
       "uploaded": "2020-04-23",
-      "permission": "unclear",
-      "onGameBanana": "uncertain"
+      "permission": "unclear"
+    },
+    {
+      "id": "pxJs4-FZziY",
+      "name": "SSF2 Mods: Gamer",
+      "creator": "Dorien",
+      "modType": "stage",
+      "summary": "This is my first time making a custom stage in adobe animate Download:https://drive.google.com/open?id=1WfbEWUFDUr5E3eaO2R4EPUA9KMZrnL53",
+      "downloadUrl": "https://drive.google.com/open?id=1WfbEWUFDUr5E3eaO2R4EPUA9KMZrnL53",
+      "host": "gdrive",
+      "youtubeId": "pxJs4-FZziY",
+      "youtubeUrl": "https://www.youtube.com/watch?v=pxJs4-FZziY",
+      "uploaded": "2020-04-17",
+      "permission": "unclear"
+    },
+    {
+      "id": "Bxs__7U1H1c",
+      "name": "Revamped Sonic the Hedgehog Release | 800 Subscriber Special | SSF2 Custom Mods",
+      "creator": "GreenGalaxio",
+      "modType": "character",
+      "summary": "800 subs this quick? O_O Wowie! Thanks so much!",
+      "downloadUrl": "https://drive.google.com/open?id=11CIvkGrT5pjgl7jHXLH0Xir-Oa5YMk3V",
+      "host": "gdrive",
+      "youtubeId": "Bxs__7U1H1c",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Bxs__7U1H1c",
+      "uploaded": "2020-03-21",
+      "permission": "unclear"
+    },
+    {
+      "id": "Z4aQbYKqu3c",
+      "name": "SSF2 Mod:The Laboratory (Jetpack Joyride)",
+      "creator": "Dorien",
+      "modType": "stage",
+      "summary": "I started playing Jetpack Joyride again and decided to make a mod of it. Credit goes to Sword Sweep for helping me make the stage. Download Link:https://drive.google.com/open?id=1wu5_zl7HFywN1bZU8-DLVaNLwfzN3gtY",
+      "downloadUrl": "https://drive.google.com/open?id=1wu5_zl7HFywN1bZU8-DLVaNLwfzN3gtY",
+      "host": "gdrive",
+      "youtubeId": "Z4aQbYKqu3c",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Z4aQbYKqu3c",
+      "uploaded": "2020-03-14",
+      "permission": "unclear"
+    },
+    {
+      "id": "Zkkm8gnzihw",
+      "name": "700 SUBSCRIBER SPECIAL | MECHA SONIC, STAR LIGHT ZONE AND HILL TOP ZONE RELEASE | SSF2 CUSTOM MODS",
+      "creator": "GreenGalaxio",
+      "modType": "character",
+      "summary": "Thank you guys for getting me this far! Not even 2 months after my 600 sub special and 700!? THAT'S INSANE!!!",
+      "downloadUrl": "https://drive.google.com/open?id=1Kx3tw3kkYZh_Cr__PJUMCG5doAy0Sj20",
+      "host": "gdrive",
+      "youtubeId": "Zkkm8gnzihw",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Zkkm8gnzihw",
+      "uploaded": "2020-03-11",
+      "permission": "unclear"
+    },
+    {
+      "id": "e-fHGdgnBdQ",
+      "name": "[SSF2 Mods] - Botanic Panic - Cuphead [With Animations] (Released) - 0.9b and 1.2",
+      "creator": "Trɛmor",
+      "modType": "stage",
+      "summary": "We return with the stages, this time from one of my favorite games with themes of the beloved and beloved cartoons of yesterday by its server, this is Cuphead of the Botanic Panic Stage Link of the Mod: (0.9b) Link of the Mod: (Beta 1.2) Enjoy! c:",
+      "downloadUrl": "https://www.mediafire.com/file/l8uz1tgdwsy6qbn/SSF2_1.2_Mod_Stage_-_Botanic_Panic_%28Over_Saturn_Valley%29.rar/file",
+      "host": "mediafire",
+      "youtubeId": "e-fHGdgnBdQ",
+      "youtubeUrl": "https://www.youtube.com/watch?v=e-fHGdgnBdQ",
+      "uploaded": "2020-03-05",
+      "permission": "unclear"
+    },
+    {
+      "id": "5ZXfTjevCeE",
+      "name": "SSF2 Mods: Frozen Suburbs",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Just a quick stage I made based on Scott Pilgrim Vs The World: The Game. Download Link: https://www.mediafire.com/file/y07sqew103pa914/Frozen_Suburbs_Stage.rar/file cReDiTs tImE: PM Sonic by The One Musaab: https://www.youtube.com/watch?v=TI2DML_5FQQ JoJo HUD by me, not released yet. Mario's pixel art in HUD by Nickdex79: https://www.deviantart.com/nickdex79/art/Mario-Smash-Ultimate-Pixel-Art-SSF2-Style-751166199 SSF2 Mods Logo (in the thumbnail) by KingAtreyu: https://www...",
+      "downloadUrl": "https://www.mediafire.com/file/y07sqew103pa914/Frozen_Suburbs_Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "5ZXfTjevCeE",
+      "youtubeUrl": "https://www.youtube.com/watch?v=5ZXfTjevCeE",
+      "uploaded": "2020-02-26",
+      "permission": "unclear"
+    },
+    {
+      "id": "9RB8z43x52Q",
+      "name": "[SSF2 0.9b Mods] Kyo Showcase W.I.P and New Sora Stage Port in 0.9b",
+      "creator": "Trɛmor",
+      "modType": "stage",
+      "summary": "►Link of the Stage: Enjoy c: ►Follow me on my networks: ●Twitter:https://twitter.com/DarkTremor100YT ●Skype: sergio34556 ●Discord: DarkTremor100#1465 ●Xbox Live: DarkTremor100 ●Roblox:DarkTremor100",
+      "downloadUrl": "https://www.mediafire.com/file/32fsrp3tbuw58cc/SSF2_Mod_Stage_-_New_Sora_Stage_1.2.rar/file",
+      "host": "mediafire",
+      "youtubeId": "9RB8z43x52Q",
+      "youtubeUrl": "https://www.youtube.com/watch?v=9RB8z43x52Q",
+      "uploaded": "2020-02-25",
+      "permission": "unclear"
+    },
+    {
+      "id": "j8WvhnQsWK0",
+      "name": "SSF2 Mods: Venus Lighthouse Beta port",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "._.XD This stage goes over Saturn Valley Download Link (don't edit and release my mods, keep the edits for yourself and give me credit if you showcase this mod, thank you!): https://www.mediafire.com/file/f8phemq2ni30vtl/Venus_Lighthouse_Beta_port.rar/file cReDiTs tImE: Venus Lighthouse from SSF2 Beta 1.2 by McleodGaming: https://www.mcleodgaming.com/games/ssf2 Aigis by Roxas CrossBlade: https://www.youtube.com/watch?v=pMMA2MqfzJI CJ by Nindroide SW: https://www.youtube.co...",
+      "downloadUrl": "https://www.mediafire.com/file/f8phemq2ni30vtl/Venus_Lighthouse_Beta_port.rar/file",
+      "host": "mediafire",
+      "youtubeId": "j8WvhnQsWK0",
+      "youtubeUrl": "https://www.youtube.com/watch?v=j8WvhnQsWK0",
+      "uploaded": "2020-02-14",
+      "permission": "unclear"
+    },
+    {
+      "id": "Z9SUFYgd2n0",
+      "name": "SSF2 0.9b | Inside Buu Stage Release",
+      "creator": "Nuru",
+      "modType": "stage",
+      "summary": "(English) Well, here with another video and this time I show you the DBZ Inside Buu stage (obviously), this stage I wanted to start a few weeks ago but I had laziness (I have to be honest xd), and well nothing more to say we don't see , goodbye ;) (Spanish) Bueno, aqui con otro video y esta vez les demuestro el stage de Inside Buu de DBZ (obviamente), este stage lo queria empezar hace unas semanas atras pero tenia flojera (tengo que ser sincero xd), y bueno nada mas que de...",
+      "downloadUrl": "https://www.mediafire.com/file/18jua0y5nd01afr/Inside_Buu_Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "Z9SUFYgd2n0",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Z9SUFYgd2n0",
+      "uploaded": "2020-02-03",
+      "permission": "unclear"
+    },
+    {
+      "id": "E6Rhkw3ljFY",
+      "name": "SSF2 9B Mods: Kid Buu V2 & SSBU HUD",
+      "creator": "ChickenZ",
+      "modType": "stage",
+      "summary": "Just a small update to Kid Buu. He now has a Japanese voice version and a version that is cloned over Black Mage. I've also made a new stage to go along with him.",
+      "downloadUrl": "https://drive.google.com/open?id=1NWv3FD71u9k7OgZeBviPDtWW_KI4WvuC",
+      "host": "gdrive",
+      "youtubeId": "E6Rhkw3ljFY",
+      "youtubeUrl": "https://www.youtube.com/watch?v=E6Rhkw3ljFY",
+      "uploaded": "2020-01-26",
+      "permission": "unclear"
+    },
+    {
+      "id": "MnaZ4NlaUyE",
+      "name": "[SSF2 Mods] - Final Destination - Ultimate [With Animations] (Released) - 0.9b and Beta",
+      "creator": "Trɛmor",
+      "modType": "stage",
+      "summary": "This stage if it cost me enough to elaborate it, this will be one of my mods made by me, favorites, I hope you enjoy it and that it is to your liking P.S: The Background is real no clickbait Link of the Mod: (0.9b) Link of the Mod: (Beta 1.2.2.1) Thanks for: Sword Sweep - Permission to use Animation Bbpanzu - Animation of Halos Enjoy! c:",
+      "downloadUrl": "https://www.mediafire.com/file/oaaqg67b0ovcpwv/SSF2_Beta_Mod_Stage_-_Final_Destination_%28Ultimate%29.rar/file",
+      "host": "mediafire",
+      "youtubeId": "MnaZ4NlaUyE",
+      "youtubeUrl": "https://www.youtube.com/watch?v=MnaZ4NlaUyE",
+      "uploaded": "2020-01-21",
+      "permission": "unclear"
+    },
+    {
+      "id": "XmjYrACI--U",
+      "name": "SSF2 Mods- Youtube HQ [Over➜(Final Destination)]",
+      "creator": "SkittlesNx",
+      "modType": "stage",
+      "summary": "Music Used ★Main Theme - YouTube Heroes ➜https://www.youtube.com/watch?v=yDYMDfYmnEU ★Download Link ➜Youtube HQ ★ Subscribe: ➜ https://www.youtube.com/channel/UCxWht32k8S3I-TxG45AZHLg ★ Twitter: ➜ https://twitter.com/SkittlesNx Leave a like and subs for more great content XD ●▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬● ●▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬● ➜ ●▬▬▬▬▬● IMPORTANT XD ●▬▬▬▬▬●",
+      "downloadUrl": "https://drive.google.com/open?id=1Rwk5ooXXCJJVSHgOOdx9173_Y31AUXxZ",
+      "host": "gdrive",
+      "youtubeId": "XmjYrACI--U",
+      "youtubeUrl": "https://www.youtube.com/watch?v=XmjYrACI--U",
+      "uploaded": "2020-01-17",
+      "permission": "unclear"
+    },
+    {
+      "id": "0tNjpOB3eIE",
+      "name": "[SSF2 Stage Mod] Lightup Town",
+      "creator": "Biddle3",
+      "modType": "stage",
+      "summary": "Alright, so this is my first complete stage mod, and I'm gonna share it! It took me a long time to actually get the thing down. But hope you enjoy.",
+      "downloadUrl": "https://www.mediafire.com/file/oadc0jkg8yvfwp7/DAT25.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "0tNjpOB3eIE",
+      "youtubeUrl": "https://www.youtube.com/watch?v=0tNjpOB3eIE",
+      "uploaded": "2020-01-04",
+      "permission": "unclear"
+    },
+    {
+      "id": "Bvfbzlzv9CM",
+      "name": "SSF2 Mods: Love Live stage (Sunshine Ver.) revamp",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Since I've already made a stage for Muse, why not give the same treatment to Aqours? The changes are mostly aesthetical ones based on the stage in the intro \"Aozora Jumping Heart\", even though I didn't edit my own stage (in terms of just changing the images and done) to be another one, since details like the opening and the stage's background had a completely different amount of frames, I had to redo the stage from scratch. Let alone Adobe Flash CS6 lags a lot (like, every...",
+      "downloadUrl": "https://www.mediafire.com/file/x3deeoe5jtek1n7/Love_Live_Sunshine_Stage_revamped.rar/file",
+      "host": "mediafire",
+      "youtubeId": "Bvfbzlzv9CM",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Bvfbzlzv9CM",
+      "uploaded": "2019-12-23",
+      "permission": "unclear"
+    },
+    {
+      "id": "ovuaL9Iuft4",
+      "name": "SSF2 Mods: Love Live stage revamped!",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Remember my old Love Live stage which was just a Smashville resprite? Now it got a revamp being completely based on Love Live's 1st opening! (Bokura Wa Ima No Naka De), and I'm so proud of this.",
+      "downloadUrl": "https://www.mediafire.com/file/muup8n3btrmkw5e/Love_Live_Stage_revamped.rar/file",
+      "host": "mediafire",
+      "youtubeId": "ovuaL9Iuft4",
+      "youtubeUrl": "https://www.youtube.com/watch?v=ovuaL9Iuft4",
+      "uploaded": "2019-12-17",
+      "permission": "unclear"
+    },
+    {
+      "id": "sSQ8KqImlIU",
+      "name": "SSF2 Mods: The Swampy Estuary",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Ranno's stage from Rivals of Aether! Download Link, goes over Central Highway (don't edit my mods and release them, edits shall remain for personal use, and give me credit if you use it): https://www.mediafire.com/file/00urr1bpudytwho/The_Swampy_Estuary_Stage.rar/file cReDiTs tImE: Ranno (thumbnail) and stage's sprite are from Rivals of Aether Silver by Asui: https://www.youtube.com/watch?v=i3yTy9CDShQ Luffy by Richárd Mohos: https://www.youtube.com/watch?v=dTvyEb2DJUY SSB...",
+      "downloadUrl": "https://www.mediafire.com/file/00urr1bpudytwho/The_Swampy_Estuary_Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "sSQ8KqImlIU",
+      "youtubeUrl": "https://www.youtube.com/watch?v=sSQ8KqImlIU",
+      "uploaded": "2019-12-14",
+      "permission": "unclear"
+    },
+    {
+      "id": "DbkCBrRk2d8",
+      "name": "SSF2 Mods: Esaka (The King Of Fighters '94)",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "I've just learned about making animated stages (thx to a friend 4 that). The following stage was one of those 1st ones I wanted to do when I started at modding, but due to lack of knowledge I couldn't do it, but now that's just the past. Expect other animated stages in the future!",
+      "downloadUrl": "https://www.mediafire.com/file/nzx4nz7ihxcj4c1/Esaka_%28KOF_%2794%29_Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "DbkCBrRk2d8",
+      "youtubeUrl": "https://www.youtube.com/watch?v=DbkCBrRk2d8",
+      "uploaded": "2019-12-12",
+      "permission": "unclear"
+    },
+    {
+      "id": "4pdkcjSoVvA",
+      "name": "SSF2 Mods: Gangplank Galleon Beta port",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "A beta port of this stage, because why not. Download Link (give me credit if you use this mod in a video): cReDiTs tImE: Stage's sprite from SSF2 Beta by MCleodGaming: (Thumbnail) Donkey Kong's original pixel art from SSF2, edited by Kanimy0: SSBU Hud by ChickenZ: SSF2 Mods Logo by KingAtreyu:",
+      "downloadUrl": "https://www.mediafire.com/file/n1kqwebqkzl8edh/Gangplank_Galleon_Beta_port.rar/file",
+      "host": "mediafire",
+      "youtubeId": "4pdkcjSoVvA",
+      "youtubeUrl": "https://www.youtube.com/watch?v=4pdkcjSoVvA",
+      "uploaded": "2019-12-09",
+      "permission": "unclear"
+    },
+    {
+      "id": "_1eFOcdZ_RI",
+      "name": "SSF2 Mods v0.9b: 4th Great Ninja War",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Hello guys decided to make this stage and release it Ignore the bandicam sign Download Link : https://www.mediafire.com/file/b2iwzgmwg5ekbxi/DAT89.ssf/file The music is not owned by me Ok bye",
+      "downloadUrl": "https://www.mediafire.com/file/b2iwzgmwg5ekbxi/DAT89.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "_1eFOcdZ_RI",
+      "youtubeUrl": "https://www.youtube.com/watch?v=_1eFOcdZ_RI",
+      "uploaded": "2019-12-07",
+      "permission": "unclear"
+    },
+    {
+      "id": "DA37dgwaDUQ",
+      "name": "SSF2 0 9b CutMan Stage (With Download)(Special for my birthday :D)",
+      "creator": "Nuru",
+      "modType": "stage",
+      "summary": "(English) Well, not many know but this I upload today because it is my birthday, and something I always liked were the 8-bit games and this stage is one of my favorites. And I think it would be all see you next time bye bye Link(over Battlefield):https://www.mediafire.com/file/hjar9o8jupsy8dv/SSF2_CutMan_Stage_over_Battlefield.rar/file Credits: Black Goku by Game Hunter:https://www.youtube.com/channel/UChwwM_tSVy0TEB32CMpjb0Q DIO by Richard Mohos:https://www.youtube.com/ch...",
+      "downloadUrl": "https://www.mediafire.com/file/hjar9o8jupsy8dv/SSF2_CutMan_Stage_over_Battlefield.rar/file",
+      "host": "mediafire",
+      "youtubeId": "DA37dgwaDUQ",
+      "youtubeUrl": "https://www.youtube.com/watch?v=DA37dgwaDUQ",
+      "uploaded": "2019-11-15",
+      "permission": "unclear"
+    },
+    {
+      "id": "i3yTy9CDShQ",
+      "name": "SSF2 Mods: Silver the Hedgehog Release",
+      "creator": "Asui",
+      "modType": "character",
+      "summary": "Ok, no more password guys memes dead pog Update: Fixed a missing hurtbox in his falling animation Silver has finally been released! This was supposed to be uploaded yesterday but wasn't for 2 reasons 1.Life 2.I got new pixel art for Silver which was created by NamelessVega So with that said, here’s the DL link: Credits: Leemena Dan Gladiacloud Sonic Team SKCollabs: https://www.deviantart.com/skcollabs NamelessVega: https://www.deviantart.com/namelessvega Deku and Heavens A...",
+      "downloadUrl": "https://drive.google.com/file/d/1JbNZI_hHpxkSwsNqiXD0S36ZydLI0Qck/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "i3yTy9CDShQ",
+      "youtubeUrl": "https://www.youtube.com/watch?v=i3yTy9CDShQ",
+      "uploaded": "2019-10-25",
+      "permission": "unclear"
+    },
+    {
+      "id": "IPUlTIhJcLo",
+      "name": "SSF2 Mods-Central Highway V0.8 Export + 2 Showcases!.",
+      "creator": "Dude Keane",
+      "modType": "stage",
+      "summary": "After a long time, I come back with 2 showcases and a \"new\" stage, Greninja mods showcase and \"The Grand Finale\" stage, created by aldoXD Nuru, Mario & Luigi Bowser's Inside Story. My mod is a stage export of SSF2 version 0.8 of Central Highway. I hope you enjoyed.",
+      "downloadUrl": "https://drive.google.com/file/d/1W71vhgjCPaH6q9D3-UsMb13YDONWxhl5/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "IPUlTIhJcLo",
+      "youtubeUrl": "https://www.youtube.com/watch?v=IPUlTIhJcLo",
+      "uploaded": "2019-10-16",
+      "permission": "unclear"
+    },
+    {
+      "id": "X7JRhGGb0do",
+      "name": "SSF2 Mods - WarioWare Inc (0.7) stage release and Shovel Knight showcase",
+      "creator": "Dude Keane",
+      "modType": "stage",
+      "summary": "And finally I bring a new mod, even though it's a stage, \"WarioWare, Inc.\" From SSF2 version 0.7. Next to a showcase of one of the most appealing characters I've ever played on SSF2, Shovel Knight, created by Richard Mohos. And please, don't download Shovel Knight, go to his channel that you will understand.",
+      "downloadUrl": "https://drive.google.com/file/d/15squvJ057uKxOFO5TcgEk78Y_8ZRrfQG/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "X7JRhGGb0do",
+      "youtubeUrl": "https://www.youtube.com/watch?v=X7JRhGGb0do",
+      "uploaded": "2019-09-25",
+      "permission": "unclear"
+    },
+    {
+      "id": "0eeczCZJsx0",
+      "name": "SSF2 Mods- Rainy Night Stage v1 [Over➜(Konoha Village )]",
+      "creator": "SkittlesNx",
+      "modType": "stage",
+      "summary": "XD Music Used ★[Muse Dash] 魔咒 feat. 早木旋子 - ANK【音源】 【高音質】 ➜https://www.youtube.com/watch?v=eQjuYUyLOWs ★[Muse Dash/BOFU2017] Blackest Luxury Car - Chicala Lpis 【音源】 【高音質】 ➜https://www.youtube.com/watch?v=aLKBGayj2N4 ★[Muse Dash] Etude -Sunset- - Polymath9【音源】 【高音質】 ➜https://www.youtube.com/watch?v=NqbEhnt8nVo ★Download Link ➜Rainy Night Stage v1 ★ Subscribe: ➜ https://www.youtube.com/channel/UCxWht32k8S3I-TxG45AZHLg ★ Twitter: ➜ https://twitter.com/SkittlesNx Leave a like a...",
+      "downloadUrl": "https://drive.google.com/open?id=1QwpEiShbBCpf2MJm-_FagJa0ParR_rqm",
+      "host": "gdrive",
+      "youtubeId": "0eeczCZJsx0",
+      "youtubeUrl": "https://www.youtube.com/watch?v=0eeczCZJsx0",
+      "uploaded": "2019-09-14",
+      "permission": "unclear"
+    },
+    {
+      "id": "CXN-Vx8MFLg",
+      "name": "SSF2 Mods: Kirby's Dream Course stage!",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Before working again on Jotaro, I bring ya guys a stage from Kirby's Dream Course! I played this back when I was just a kid and this is also one of the 1st games I played from Kirby series. It's kinda underrated tbh, maybe because there were games like Kirby Super Star and such, so people wasn't that interested in a golf-styled game.",
+      "downloadUrl": "https://www.mediafire.com/file/n8v4r6k7ed07wea/Kirby%27s_Dream_Course_Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "CXN-Vx8MFLg",
+      "youtubeUrl": "https://www.youtube.com/watch?v=CXN-Vx8MFLg",
+      "uploaded": "2019-08-28",
+      "permission": "unclear"
+    },
+    {
+      "id": "d5A2Vq39QMg",
+      "name": "SSF2 Mods - Senran Kagura: Peach Beach Splash stage!",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Hope you enjoy this stage based on Senran Kagura: Peach Beach Splash! I've been playing this game for a while, but I didn't have an idea to make a stage for it until now, again I had to do the whole stage's sprite (except the speakers, those are from Dr. Mashirito's JUS sprites), plus some changes to the stage's terrain.",
+      "downloadUrl": "https://www.mediafire.com/file/o6mhpdsgxnq0qby/Senran_Kagura_PBS_Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "d5A2Vq39QMg",
+      "youtubeUrl": "https://www.youtube.com/watch?v=d5A2Vq39QMg",
+      "uploaded": "2019-08-23",
+      "permission": "unclear"
+    },
+    {
+      "id": "p_-IVQYWmug",
+      "name": "SSF2 Mods-Midair v2 Release!(Read the description).",
+      "creator": "Dude Keane",
+      "modType": "stage",
+      "summary": "Hi guys, Keane and Watch here, and finally I'm bringing an update of Midair's stage, which is a bit more true to what appeared on Super Smash Bros Brawl, but I want to point out again that I'm not plagiarizing the Midair stage of the SSF2 XP Project I just wanted to make mine a bit similar to the original, so I hope you enjoy it. Please give the credits to the mod creator Balanced Sora and Bomberman by zachary kasirye:https://www.youtube.com/channel/UCiBcEO7VcblO_v9YIcLZhx...",
+      "downloadUrl": "https://drive.google.com/file/d/11qKwKwLRI6dgxlIElgu--93k6yilqSt7/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "p_-IVQYWmug",
+      "youtubeUrl": "https://www.youtube.com/watch?v=p_-IVQYWmug",
+      "uploaded": "2019-08-22",
+      "permission": "unclear"
+    },
+    {
+      "id": "fCOBvCIK_XY",
+      "name": "SSF2 Mods- Oriental Stage v2 [ Over➜(Chaos Shrine)]",
+      "creator": "SkittlesNx",
+      "modType": "stage",
+      "summary": "Hi Music Used ★[Muse Dash/Cytus] Oriens - ginkiha【音源】 【高音質】 ➜https://www.youtube.com/watch?v=bbsBXFduUjk ★[Muse Dash] Armeria no Torikago - a_hisa 【音源】 【高音質】➜https://www.youtube.com/watch?v=zdfBhYU7U9o ★Download Link ➜Muse Dash Stage v2 ★ Subscribe: ➜ https://www.youtube.com/channel/UCxWh... ★ Twitter: ➜ https://twitter.com/SkittlesNx Leave a like and subs for more great content XD ●▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬● ●▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬● ➜ ●▬▬▬▬▬● IMPORTANT XD ●▬▬▬▬▬●",
+      "downloadUrl": "https://drive.google.com/open?id=1dKLQnDxqx7bx9CR-UTfEHNIyq8LNoHHv",
+      "host": "gdrive",
+      "youtubeId": "fCOBvCIK_XY",
+      "youtubeUrl": "https://www.youtube.com/watch?v=fCOBvCIK_XY",
+      "uploaded": "2019-08-13",
+      "permission": "unclear"
+    },
+    {
+      "id": "yTpLNfzD0Wo",
+      "name": "SSF2 Mods-Project M HUD Release.",
+      "creator": "Dude Keane",
+      "modType": "character",
+      "summary": "So this HUD is not very good from Project M, I made a custom in the main menu, as you have seen, but apart from that, it is very similar to the original HUD. For me to leave it the first time, it was a lot of work, I created this HUD last year, with certain bugs, but I fixed everything later. Please don't forget to give me credit if you record.",
+      "downloadUrl": "https://drive.google.com/file/d/138cn6EvYo6Im4VRT6C9a0V5RcFrrVy1k/view",
+      "host": "gdrive",
+      "youtubeId": "yTpLNfzD0Wo",
+      "youtubeUrl": "https://www.youtube.com/watch?v=yTpLNfzD0Wo",
+      "uploaded": "2019-08-12",
+      "permission": "unclear"
+    },
+    {
+      "id": "qQqjYaIEtPg",
+      "name": "SSF2 0 9b QuickMan Stage (With Download)",
+      "creator": "Nuru",
+      "modType": "stage",
+      "summary": "Hello, I hope you are well today, well as you see here a new stage and as I said in the video I will make some arrangements but that will be later, obviously mods as jotaro after I will publish some wips etc. link:https://www.mediafire.com/file/me3cq22sfwuq3a3/DAT29.ssf/file well now with nothing more to say until next bye bye.",
+      "downloadUrl": "https://www.mediafire.com/file/me3cq22sfwuq3a3/DAT29.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "qQqjYaIEtPg",
+      "youtubeUrl": "https://www.youtube.com/watch?v=qQqjYaIEtPg",
+      "uploaded": "2019-08-07",
+      "permission": "unclear"
+    },
+    {
+      "id": "A42jYiUhdmI",
+      "name": "SSF2 MODS | Chuck Norris Beta testing",
+      "creator": "Luka 45",
+      "modType": "stage",
+      "summary": "The myth, the legend is in SSF2 Chuck Norris by Game Hunter DIO and DIO's mansion by Richard Mohos/Cloud Credit to KingAtreyu for the SSF2 Mods Logo Descarga stage v2 with wii music download: This is an awesome mod, can't wait to see it's progress. It will be worth the wait, trust me. Please Like, Comment and Subscribe!",
+      "downloadUrl": "https://drive.google.com/open?id=1z_bkY9cVPKoN9i8dHtDYwTsanXYVQw7B",
+      "host": "gdrive",
+      "youtubeId": "A42jYiUhdmI",
+      "youtubeUrl": "https://www.youtube.com/watch?v=A42jYiUhdmI",
+      "uploaded": "2019-08-06",
+      "permission": "unclear"
+    },
+    {
+      "id": "9AbURyQV8gA",
+      "name": "SSF2 MODS | Evil Goku (Work In Progress #2)",
+      "creator": "Luka 45",
+      "modType": "stage",
+      "summary": "Hi guys, presenting to you, Evil Goku's Super Saiya-jin form. You can acess this form by clicking down special, when Evil Goku is over 100% damage, as clearly seen in the video. I know I've said I'd upload his progress A LOT SOONER, but you have to keep in mind, that his SSJ form is almost COMPLETELY CUSTOM, and this wasn't easy to do.",
+      "downloadUrl": "https://drive.google.com/open?id=1QkN2L86yzyCMeChkm2EGBNUcNFKKZ63A",
+      "host": "gdrive",
+      "youtubeId": "9AbURyQV8gA",
+      "youtubeUrl": "https://www.youtube.com/watch?v=9AbURyQV8gA",
+      "uploaded": "2019-08-05",
+      "permission": "unclear"
+    },
+    {
+      "id": "ia_LNh4cZrU",
+      "name": "SSF2 Mods: Chuck Norris showcase + Crane Fever Stage!",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "Don't ask for a download link, because this mod isn't mine and it's not finished yet. So I gave a try to GH's Chuck Norris! The base form has some Street Fighter vibes I've liked a lot, plus his iconic roundhouse kick, probably one of the most random+great mods I've tried.",
+      "downloadUrl": "https://www.mediafire.com/file/5touxny3nox9kel/Crane_Fever_Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "ia_LNh4cZrU",
+      "youtubeUrl": "https://www.youtube.com/watch?v=ia_LNh4cZrU",
+      "uploaded": "2019-08-04",
+      "permission": "unclear"
+    },
+    {
+      "id": "2sZVnikR4rU",
+      "name": "SSF2 Mods-Battlefield v0.8 port to 0.9b",
+      "creator": "Dude Keane",
+      "modType": "stage",
+      "summary": "In fact, this battlefield version of 0.8 only needed to change the number from DAT50 to DAT89, but it also serves as port. Balanced Mario, Kirby and Lloyd by zachary kasirye:https://www.youtube.com/watch?v=hO_YtDmApK4 SSF2 Logo by SSF2 Mods:https://www.youtube.com/channel/UCoIJdSKniiWLNrEQdZFwPUw Download link:https://drive.google.com/file/d/1T2WFR7w7981nFuzsgajCi2_cTUTd1-UD/view Enjoy :-)",
+      "downloadUrl": "https://drive.google.com/file/d/1T2WFR7w7981nFuzsgajCi2_cTUTd1-UD/view",
+      "host": "gdrive",
+      "youtubeId": "2sZVnikR4rU",
+      "youtubeUrl": "https://www.youtube.com/watch?v=2sZVnikR4rU",
+      "uploaded": "2019-08-03",
+      "permission": "unclear"
+    },
+    {
+      "id": "XzY9lwIkjaQ",
+      "name": "SSF2 Mods-Midair Stadium",
+      "creator": "Dude Keane",
+      "modType": "stage",
+      "summary": "This is my version of the Super Smash Bros Brawl stage, Midair Stadium, one of the best stages created in the Super Smash Bros series, in my opinion. Please give the credits to the creator of the mod ... Enjoy :-) Shadow by SSF2 XP:https://www.youtube.com/watch?v=vj8AKUs0la8&list=PLxVzc9cz0fk-AGhlexK1nVRGtdTnL6nQ_&index=50 SSF2 Logo by SSF2 Mods:https://www.youtube.com/channel/UCoIJdSKniiWLNrEQdZFwPUw Link:https://drive.google.com/file/d/1mX6FXHTghdUmyAACnS5SmOgMQ93K4oaR/v...",
+      "downloadUrl": "https://drive.google.com/file/d/1mX6FXHTghdUmyAACnS5SmOgMQ93K4oaR/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "XzY9lwIkjaQ",
+      "youtubeUrl": "https://www.youtube.com/watch?v=XzY9lwIkjaQ",
+      "uploaded": "2019-08-02",
+      "permission": "unclear"
+    },
+    {
+      "id": "r9qp_n7xs1Y",
+      "name": "SSF2 Mods-Pokémon Colosseum",
+      "creator": "Dude Keane",
+      "modType": "stage",
+      "summary": "This is my version of the Pokémon stage, which appeared on McLeodGaming direct in 2015, I hope you enjoy it ;-). Balanced Yoshi and Wario by zachary kasirye:https://www.youtube.com/watch?v=hO_YtDmApK4 SSF2 Logo by SSF2 Mods:https://www.youtube.com/channel/UCoIJdSKniiWLNrEQdZFwPUw Please give the credits to the creator of the mod ... Link:https://drive.google.com/file/d/1oLQknpJFvAOv6ZhNLsfcvNCNSBtdDbAb/view?usp=sharing",
+      "downloadUrl": "https://drive.google.com/file/d/1oLQknpJFvAOv6ZhNLsfcvNCNSBtdDbAb/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "r9qp_n7xs1Y",
+      "youtubeUrl": "https://www.youtube.com/watch?v=r9qp_n7xs1Y",
+      "uploaded": "2019-08-01",
+      "permission": "unclear"
+    },
+    {
+      "id": "78w-h8c1JS4",
+      "name": "SSF2 Mods- Muse Dash Stage v1 [ Over➜(Chaos Shrine)]",
+      "creator": "SkittlesNx",
+      "modType": "stage",
+      "summary": "I Hope you like this 😍 ★[Muse Dash] Armeria no Torikago - a_hisa 【音源】 【高音質】 ➜https://www.youtube.com/watch?v=zdfBhYU7U9o ★Download Link ➜Muse Dash Stage v1 ★ Subscribe: ➜ https://www.youtube.com/channel/UCxWh... ★ Twitter: ➜ https://twitter.com/SkittlesNx Leave a like and subs for more great content XD ●▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬● ●▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬● ➜ ●▬▬▬▬▬● IMPORTANT XD ●▬▬▬▬▬●",
+      "downloadUrl": "https://drive.google.com/open?id=1fgqlaHmMiQViACBdYYi9H7RmQMMckbza",
+      "host": "gdrive",
+      "youtubeId": "78w-h8c1JS4",
+      "youtubeUrl": "https://www.youtube.com/watch?v=78w-h8c1JS4",
+      "uploaded": "2019-07-28",
+      "permission": "unclear"
+    },
+    {
+      "id": "NMkeEd5i4kU",
+      "name": "SSF2 MODS: Midoriya \"Deku\" Izuku Release! (mod)",
+      "creator": "Richárd Mohos",
+      "modType": "character",
+      "summary": "The day has come! Deku is finally released. It could have happened a bit sooner if it wasn't for him being more on the side project side and also if I hadn't took a bit of a hiatus on him while I was mainly focusing on ShadowSeraphimon and Lucario.",
+      "downloadUrl": "https://www.mediafire.com/file/nqocdsyzy0zu7ng/SSF2_Deku.zip/file",
+      "host": "mediafire",
+      "youtubeId": "NMkeEd5i4kU",
+      "youtubeUrl": "https://www.youtube.com/watch?v=NMkeEd5i4kU",
+      "uploaded": "2019-07-23",
+      "permission": "unclear"
+    },
+    {
+      "id": "GIjVsQIjRz0",
+      "name": "SSF2 v0.9b Mod: Lucas Revamped",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "So I decided to revamp this mod because I wanted it to be more of Lucas than Ness also original mod was made by Pichu Mario Lucas Revamped https://www.mediafire.com/file/xwg4x8a8juvoq75/DAT59.ssf/file Pirate Boat: In my discord server - Update: I dont have this stage no more Join Here: https://discord.gg/6HbC4qU Follow my Instagram: BrandonAnimates",
+      "downloadUrl": "https://www.mediafire.com/file/xwg4x8a8juvoq75/DAT59.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "GIjVsQIjRz0",
+      "youtubeUrl": "https://www.youtube.com/watch?v=GIjVsQIjRz0",
+      "uploaded": "2019-07-03",
+      "permission": "unclear"
+    },
+    {
+      "id": "T7Xakrwjz64",
+      "name": "SSF2 Mods: Gabriel Dropout themed stage released!",
+      "creator": "Draco Joestar",
+      "modType": "stage",
+      "summary": "It's now time for another stage! This one is kinda simple because of the stage's sprite though, but still I wanted to make it, even more when it comes to an anime I liked a lot, Gabriel Dropout. I had to make the stage's sprite (also the platforms) since there wasn't anything I could use as reference to make the whole stage, I could've used Kirby's Adventure's clouds sprites, but I didn't like the result by that way.",
+      "downloadUrl": "https://www.mediafire.com/file/4t9orbh827qi6gg/Gabriel_Dropout_Stage.rar/file",
+      "host": "mediafire",
+      "youtubeId": "T7Xakrwjz64",
+      "youtubeUrl": "https://www.youtube.com/watch?v=T7Xakrwjz64",
+      "uploaded": "2019-06-17",
+      "permission": "unclear"
+    },
+    {
+      "id": "uzt0z8RIvqw",
+      "name": "Final Destination SSB4 | SSF2 Mods 0.9b",
+      "creator": "DiegoBandicoot7 Extras",
+      "modType": "stage",
+      "summary": "Español: Espero que disfruten el mod, me demore bastante en hacerlo pero aquí esta, me gustaría agradecer a Nurugaming por ayudarme en el vídeo, porque últimamente e estado ocupado en mis cosas pero por lo menos aquí esta ya el mod, le recomiendo entrar a mi grupo de Discord para saber que estoy haciendo y ver el progreso de futuros mods para el canal, bueno y sin nada mas que decir, hasta la próxima!! English: I hope you enjoyed the mod, I would like to thank Nurugaming f...",
+      "downloadUrl": "https://www.mediafire.com/file/ts626650e8yb8s1/DAT25.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "uzt0z8RIvqw",
+      "youtubeUrl": "https://www.youtube.com/watch?v=uzt0z8RIvqw",
+      "uploaded": "2019-04-12",
+      "permission": "unclear"
+    },
+    {
+      "id": "fk_CHrETUOs",
+      "name": "SSF2 Mods- Pathway Stage v1 [ Over➜(Saturn Valley)]",
+      "creator": "SkittlesNx",
+      "modType": "stage",
+      "summary": "Pink Leafs I did not sprite. I Hope you like👍 Next version will be post in my Discord first then to youtube later when I upload my next mod. ★Music- 千本桜 - Senbonzakura 【8bit】【chiptune】【vocaloid cover】 ➜https://www.youtube.com/watch?v=hj8dgILfSKQ ★Download Link ➜https://drive.google.com/open?id=1JsgjPrq-4JrdXJdydBk13IOO5gnqomo6 ★My Discord ➜https://discord.gg/yxhKZFa ★ Subscribe: ➜ https://www.youtube.com/channel/UCxWht32k8S3I-TxG45AZHLg ★ Twitter: ➜ https://twitter.com/Ski...",
+      "downloadUrl": "https://drive.google.com/open?id=1JsgjPrq-4JrdXJdydBk13IOO5gnqomo6",
+      "host": "gdrive",
+      "youtubeId": "fk_CHrETUOs",
+      "youtubeUrl": "https://www.youtube.com/watch?v=fk_CHrETUOs",
+      "uploaded": "2019-03-07",
+      "permission": "unclear"
+    },
+    {
+      "id": "LglpBDFGD-M",
+      "name": "SSF2 v0.9b Mod: Sword Fights on Heights Stage",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "So I made this ROBLOX stage and it took a while Download link (please don't edit) -https://www.mediafire.com/file/i5g13rtx90d25qd/DAT30.ssf/file Kid Buu made by ChickenZ - Get it here https://www.youtube.com/watch?v=0vPPE-DZ72E Goku Black made by Game Hunter - Get it here https://www.youtube.com/watch?v=q4wvVFgvgK4 Ok peace",
+      "downloadUrl": "https://www.mediafire.com/file/i5g13rtx90d25qd/DAT30.ssf/file",
+      "host": "mediafire",
+      "youtubeId": "LglpBDFGD-M",
+      "youtubeUrl": "https://www.youtube.com/watch?v=LglpBDFGD-M",
+      "uploaded": "2019-02-14",
+      "permission": "unclear"
+    },
+    {
+      "id": "0vPPE-DZ72E",
+      "name": "SSF2 9B Mods: Kid Buu Version 1 & World Tournament Beta Port",
+      "creator": "ChickenZ",
+      "modType": "character",
+      "summary": "So this is my first released character mod. This mod I was working on for a bit and of course he has custom moves. There will be more to come.",
+      "downloadUrl": "https://www.mediafire.com/file/cor311483y42zsy/Kid_Buu_and_World_Tournament.zip/file",
+      "host": "mediafire",
+      "youtubeId": "0vPPE-DZ72E",
+      "youtubeUrl": "https://www.youtube.com/watch?v=0vPPE-DZ72E",
+      "uploaded": "2019-02-07",
+      "permission": "unclear"
+    },
+    {
+      "id": "B51XeLyZuCI",
+      "name": "SSF2 MODS: Sailor Moon release (mod)",
+      "creator": "Richárd Mohos",
+      "modType": "character",
+      "summary": "She has finally arrived, the Pretty Soldier, Sailor Moon! And that's not all she brought all of the other Solar System Guardians with herself. They can appear as assists in her up special or help Sailor Moon out in some instances in her Final Smash which she got 10 in total.",
+      "downloadUrl": "https://www.mediafire.com/file/75h203d8vdq0wxx/SSF2_Sailor_Moon.zip/file",
+      "host": "mediafire",
+      "youtubeId": "B51XeLyZuCI",
+      "youtubeUrl": "https://www.youtube.com/watch?v=B51XeLyZuCI",
+      "uploaded": "2019-01-30",
+      "permission": "unclear"
+    },
+    {
+      "id": "OYwm1N8GfNM",
+      "name": "SSF2 MODS: Sakata Gintoki release (mod)",
+      "creator": "Richárd Mohos",
+      "modType": "character",
+      "summary": "Gintoki is finally here and comes with a ton of references to other media while also having his own unique moveset too. Like I mentioned before his core mechanic is a similar thing to a rage where his moveset switches to a different one if he gets damaged above 75% and that moveset is the one that relies on the reference attacks. I added a guide to the file in case you don't get some of them since not all of them are from very popular things.",
+      "downloadUrl": "https://www.mediafire.com/file/4bb4a9qdktxk56m/SSF2_Sakata_Gintoki.zip/file",
+      "host": "mediafire",
+      "youtubeId": "OYwm1N8GfNM",
+      "youtubeUrl": "https://www.youtube.com/watch?v=OYwm1N8GfNM",
+      "uploaded": "2018-11-16",
+      "permission": "unclear"
+    },
+    {
+      "id": "lVLn60JTum8",
+      "name": "SSF2 9B Mods: Yoshi Island Stage & Bowser",
+      "creator": "ChickenZ",
+      "modType": "stage",
+      "summary": "Its been a while since I last uploaded a mod. Sorry about that. Anyway here is the bowser port people have been asking for.",
+      "downloadUrl": "https://www.mediafire.com/file/az87irkv9n7nr06/Bowser.zip/file",
+      "host": "mediafire",
+      "youtubeId": "lVLn60JTum8",
+      "youtubeUrl": "https://www.youtube.com/watch?v=lVLn60JTum8",
+      "uploaded": "2018-11-16",
+      "permission": "unclear"
+    },
+    {
+      "id": "7zflPMp0DPQ",
+      "name": "SSF2 MODS: Cloud Strife revamp release (mod)",
+      "creator": "Richárd Mohos",
+      "modType": "character",
+      "summary": "So after a very long development time the revamped version of my Cloud mod is here. Just like how I originally interpreted the mod it is mostly based on Cloud's appearance in Dissidia and Dissidia 012. His moveset's mechanics as well as his moves' origins are all explained in his \"Movelist.txt\" file so you can get more information about it there.",
+      "downloadUrl": "https://www.mediafire.com/file/qhb5e74qkz6huuq/SSF2_Cloud_%28revamped%29.zip/file",
+      "host": "mediafire",
+      "youtubeId": "7zflPMp0DPQ",
+      "youtubeUrl": "https://www.youtube.com/watch?v=7zflPMp0DPQ",
+      "uploaded": "2018-10-18",
+      "permission": "unclear"
+    },
+    {
+      "id": "w_B3hAhcGVs",
+      "name": "SSF2 MODS: Ramen Stage (Link-Posted)",
+      "creator": "jotardo kujoh (Travis)",
+      "modType": "stage",
+      "summary": "A showcase of one of my favorite stages: the ramen shop stage I like it personally because it takes more times than any other stage i did in the past Credit: Ike was made by me, but it is cancelled Download: NOPE XD UPDATED Download: https://drive.google.com/file/d/1JuzvTy23pEngziS-5Ychf9X4ODUXLKUP/view?usp=drivesdk",
+      "downloadUrl": "https://drive.google.com/file/d/1JuzvTy23pEngziS-5Ychf9X4ODUXLKUP/view?usp=drivesdk",
+      "host": "gdrive",
+      "youtubeId": "w_B3hAhcGVs",
+      "youtubeUrl": "https://www.youtube.com/watch?v=w_B3hAhcGVs",
+      "uploaded": "2018-08-06",
+      "permission": "unclear"
+    },
+    {
+      "id": "gOWAhsM37OA",
+      "name": "SSF2 0.9b Mods: Sonic Gather Battle Sonic Release",
+      "creator": "The One Musaab",
+      "modType": "character",
+      "summary": "When making a video, link this video and credit Leemena Dan. DO NOT LINK TO THE DOWNLOAD LINK!!! Also, rename the DAT to DAT62.ssf Downloads: Mediafire: http://www.mediafire.com/file/7jqg7w1p9adf60q/DAT62gatherbattle.ssf Google Drive: https://drive.google.com/file/d/1--US5QYZZ8eGSaV7xAjmBYx9n_SELdye/view Dropbox: https://www.dropbox.com/s/b7gtekwump621lq/DAT62gatherbattle.ssf?dl=0 SSF2 By McleodGaming Sonic Gather Battle Sprites By Leemena Dan Sonic Battle Sprites By Sonic...",
+      "downloadUrl": "https://drive.google.com/file/d/1--US5QYZZ8eGSaV7xAjmBYx9n_SELdye/view",
+      "host": "gdrive",
+      "youtubeId": "gOWAhsM37OA",
+      "youtubeUrl": "https://www.youtube.com/watch?v=gOWAhsM37OA",
+      "uploaded": "2018-01-12",
+      "permission": "unclear"
+    },
+    {
+      "id": "rrKP_fMyDjY",
+      "name": "SSF2 MODS Trunks Revamp + Peach Castle 64",
+      "creator": "Brandon",
+      "modType": "stage",
+      "summary": "Credit goes to itsgamer200 for making the stage BionicAndrew for megaman resprite and demian darkness for making the actual trunks mod and letting me edit it Link for Trunks - https://www.mediafire.com/file/20zdt40z3bhjz3i/DAT87.ssf Link for Peach Castle 64 - (UPDATE: dont have it anymore) Link for Megaman Resprite - (Update: i dont think BionicAndrew even mod anymore)",
+      "downloadUrl": "https://www.mediafire.com/file/20zdt40z3bhjz3i/DAT87.ssf",
+      "host": "mediafire",
+      "youtubeId": "rrKP_fMyDjY",
+      "youtubeUrl": "https://www.youtube.com/watch?v=rrKP_fMyDjY",
+      "uploaded": "2017-10-29",
+      "permission": "unclear"
+    },
+    {
+      "id": "mYVsWPwXUXc",
+      "name": "SSF2 Beta 1.0.0/0.9b Mod: Studiopolis Zone Act 2 Stage",
+      "creator": "Frank♪",
+      "modType": "stage",
+      "summary": "ESP Hola gente de shutuf............................ y pos espero les guste el nuevo stage :P nos vemos el proximo video :3 ENG Hello people from youtube ............................ and post hope you like the new stage :p we see the next video :3 Link SSF2 Beta 1.0.0: Studiopolis Zone Act 2: https://www.mediafire.com/file/e0trckt47dhc1v0/Studiopolis%20Zone%20Act%202.zip Press Garden Act 2: http://www.mediafire.com/file/rzd2a12sx7yekfj/DAT56.ssf SSF2 0.9b Studiopolis Zone ...",
+      "downloadUrl": "https://www.mediafire.com/file/e0trckt47dhc1v0/Studiopolis%20Zone%20Act%202.zip",
+      "host": "mediafire",
+      "youtubeId": "mYVsWPwXUXc",
+      "youtubeUrl": "https://www.youtube.com/watch?v=mYVsWPwXUXc",
+      "uploaded": "2017-09-26",
+      "permission": "unclear"
+    },
+    {
+      "id": "Vu6A64DYu78",
+      "name": "SSF2 MODS: Sanji edit + JSS One Piece stage (mod)",
+      "creator": "Richárd Mohos",
+      "modType": "stage",
+      "summary": "Since I didn't finish Killua yet I decided to showcase Josais Bozo's Sanji over Lloyd so he doesn't have Lloyd's voice and instead of sword hits he has normal hitting effects and sounds now. About the stage: It's the Going Merry stage from Jump Super Stars with two versions: One with \"Die Legende\", One Piece's first opening in german and the other one is with \"We are\", more specifically the Strawhat version. Side note: There are two little easter eggs that I put into the v...",
+      "downloadUrl": "https://www.mediafire.com/file/ljfeclqpmfi692i/JSS_One_Piece_Stage_SSF2.zip",
+      "host": "mediafire",
+      "youtubeId": "Vu6A64DYu78",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Vu6A64DYu78",
+      "uploaded": "2017-09-17",
+      "permission": "unclear"
+    },
+    {
+      "id": "eW1pDYEK1Kk",
+      "name": "SSF2 0.9b Mods: SSB4 Sonic True Version 6 Release",
+      "creator": "The One Musaab",
+      "modType": "character",
+      "summary": "Changelog: - Spin Shot - New Taunt Sprites - Side Taunt is \"Sonic Speed\" - Down B and Side B now function like in SSB4 - DAir has no SFX (Special Effects) Downloads: SSB4 Sonic By The One Musaab SSB4 Sonic Sprite (thumbnail) By Lisnovski",
+      "downloadUrl": "https://www.dropbox.com/s/mog5fxhalzjxcku/DAT62ssb4v6.ssf?dl=0",
+      "host": "dropbox",
+      "youtubeId": "eW1pDYEK1Kk",
+      "youtubeUrl": "https://www.youtube.com/watch?v=eW1pDYEK1Kk",
+      "uploaded": "2017-06-10",
+      "permission": "unclear"
+    },
+    {
+      "id": "LpmGU4hGTs0",
+      "name": "Link Post: Super Sonic Blue(with aura) SSF2 MOD",
+      "creator": "Nicolas C",
+      "modType": "stage",
+      "summary": "Hi everyone! Today I'm posting the mod that you guys waiting for a long time: the Super Sonic Blue with aura mod. Well, I hope you like, subscribe and share with your friends.",
+      "downloadUrl": "https://www.mediafire.com/file/liqwceqg1ljufg2/Super_Sonic_Blue_%2528with_aura%2529_by_NicolasC.zip/file",
+      "host": "mediafire",
+      "youtubeId": "LpmGU4hGTs0",
+      "youtubeUrl": "https://www.youtube.com/watch?v=LpmGU4hGTs0",
+      "uploaded": "2017-06-03",
+      "permission": "unclear"
+    },
+    {
+      "id": "v8nSkeFxK_0",
+      "name": "SSF2 Mods: Project M Sonic: Perfected Release",
+      "creator": "The One Musaab",
+      "modType": "character",
+      "summary": "NOTE: This update is only for Normal PM Sonic Changelist: - Remade FAir animation - Changed FAir hitboxes - Buffed FAir - Fixed run animation - Reduce power of Utilt - Utilt has more endlag Downloads: Mediafire: Google Drive: Dropbox: PM Sonic Mod By The One Musaab",
+      "downloadUrl": "https://www.dropbox.com/s/lfdm6uvimfc1rbw/DAT62.ssf?dl=0",
+      "host": "dropbox",
+      "youtubeId": "v8nSkeFxK_0",
+      "youtubeUrl": "https://www.youtube.com/watch?v=v8nSkeFxK_0",
+      "uploaded": "2017-05-22",
+      "permission": "unclear"
+    },
+    {
+      "id": "aU_-MYwsvBU",
+      "name": "SSF2 Stage Mods: Kongo Jungle 64 Release",
+      "creator": "The One Musaab",
+      "modType": "stage",
+      "summary": "A.K.A Congo Jungle, Kongo Jungle 64 has joined SSF2 and has made its way into SSF2 X Brawl Minus. DO NOT EDIT! Downloads (Over Planet Namek): Mediafire: Google Drive: Dropbox: Brawl- Meta Knight Mod By The One Musaab Brawl- Donkey Kong Mod By The One Musaab Kongo Jungle 64 By The One Musaab",
+      "downloadUrl": "https://www.mediafire.com/?d4hwl1w44nukmmj",
+      "host": "mediafire",
+      "youtubeId": "aU_-MYwsvBU",
+      "youtubeUrl": "https://www.youtube.com/watch?v=aU_-MYwsvBU",
+      "uploaded": "2017-05-20",
+      "permission": "unclear"
+    },
+    {
+      "id": "YHREJAp9zLU",
+      "name": "SSF2 Mods: Project M Sonic: Battle and Hyper Edition V2 Release",
+      "creator": "The One Musaab",
+      "modType": "character",
+      "summary": "THE NORMAL PM SONIC HERE IS OUTDATED The Latest Normal PM Sonic: https://www.youtube.com/watch?v=v8nSkeFxK_0 Fixes: - Flying Downloads: Mediafire: Google Drive: Dropbox: PM Sonic Mod By The One Musaab SSFM Mario By SSFM",
+      "downloadUrl": "https://www.dropbox.com/s/o4tzwen5cbi0uqb/The%20True%20Final.zip?dl=0",
+      "host": "dropbox",
+      "youtubeId": "YHREJAp9zLU",
+      "youtubeUrl": "https://www.youtube.com/watch?v=YHREJAp9zLU",
+      "uploaded": "2017-05-20",
+      "permission": "unclear"
+    },
+    {
+      "id": "-tGM3FRZe2A",
+      "name": "SSF2 MODS: SM Galaxy stage (omega) V1 | Animcreepha",
+      "creator": "DavidM",
+      "modType": "stage",
+      "summary": "Ábreme :v | Open me :v ESPAÑOL Hola amigos, mucho tiempo no xd? Bueh como ha vieron en la imagen del vídeo, les traigo un stage del SSB4 y es la stage de Mario Galaxy solo que está es omega. Hmmmm, Corrin Elije Smash x3 Este Mod está en proceso, yo haré todas las sprites y esas cosas.",
+      "downloadUrl": "https://www.mediafire.com/download/c7nz9r9da773b39",
+      "host": "mediafire",
+      "youtubeId": "-tGM3FRZe2A",
+      "youtubeUrl": "https://www.youtube.com/watch?v=-tGM3FRZe2A",
+      "uploaded": "2017-05-13",
+      "permission": "unclear"
+    },
+    {
+      "id": "QBImBWc32G0",
+      "name": "SSF2 Mods:Expansion characters and clocktown in ver.0.8b (Read Description)",
+      "creator": "Luka 45",
+      "modType": "stage",
+      "summary": "this is new......and i hid the smashvile stage :D try to find it just drag the file in ssf2 0.8b download:",
+      "downloadUrl": "https://www.mediafire.com/?0hig00dhq0hdnug",
+      "host": "mediafire",
+      "youtubeId": "QBImBWc32G0",
+      "youtubeUrl": "https://www.youtube.com/watch?v=QBImBWc32G0",
+      "uploaded": "2017-05-08",
+      "permission": "unclear"
+    },
+    {
+      "id": "77526JPRH54",
+      "name": "SSF2 MOD ( STAGE SSB4 HIX ) (W.I.P GOOEY )",
+      "creator": "josais bozo",
+      "modType": "stage",
+      "summary": "Buenas mis ranas o3o !! Bueno les traigo mi stage mal echa de hace un año jaja, se las quise compartir porque tengo algo medio abandonado el canal. Espero y sea de suagrado y esas cosas =3= SOBRE GOOEY: el mod esta en proceso y le esstoy echando muchas ganas !!",
+      "downloadUrl": "https://drive.google.com/file/d/0BzTJL5djfk_sSlIyZ3ltbTVQYzg/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "77526JPRH54",
+      "youtubeUrl": "https://www.youtube.com/watch?v=77526JPRH54",
+      "uploaded": "2017-05-08",
+      "permission": "unclear"
+    },
+    {
+      "id": "R3jlZWwkHfs",
+      "name": "SSF2 Mods: SSB4 Sonic True Version 5 Cloned Release",
+      "creator": "The One Musaab",
+      "modType": "character",
+      "summary": "Now you can have your dream matches against SSB4 Sonic and PM Sonic. Downloads (Over Mario): Mediafire: Google Drive: Dropbox: SSB4 Sonic Mod By The One Musaab Cloned By The One Musaab",
+      "downloadUrl": "https://www.dropbox.com/home?preview=DAT44ssb4sonic.ssf",
+      "host": "dropbox",
+      "youtubeId": "R3jlZWwkHfs",
+      "youtubeUrl": "https://www.youtube.com/watch?v=R3jlZWwkHfs",
+      "uploaded": "2017-04-22",
+      "permission": "unclear"
+    },
+    {
+      "id": "Vzp9i0RO8A8",
+      "name": "SSF2 Mods: SSB4 Sonic True Version 5 Release",
+      "creator": "The One Musaab",
+      "modType": "character",
+      "summary": "NOTE: I DIDN'T MAKE ALL THE SPRITES. CREDIT TO BLUR AND SONIC3DFAN FOR THE SPRITES I apologise in advance for the side b being exactly like the down b. This is because Side B and Down B use the same code.",
+      "downloadUrl": "https://www.dropbox.com/home?preview=DAT62ssb4v5.ssf",
+      "host": "dropbox",
+      "youtubeId": "Vzp9i0RO8A8",
+      "youtubeUrl": "https://www.youtube.com/watch?v=Vzp9i0RO8A8",
+      "uploaded": "2017-04-16",
+      "permission": "unclear"
+    },
+    {
+      "id": "vW10olj9j1I",
+      "name": "SSF2 Mods | (Legacy TE) Alt. Underworld",
+      "creator": "Project Melee: Flash Edition Official",
+      "modType": "stage",
+      "summary": "Stage By - Cristian Ramos-Perez Video By - Cristian Ramos-Perez Download: https://www.mediafire.com/?15vflnl627dabzl Note #1: Rename to \"DAT26.ssf\" Note #2: You need the Skyworld booter to load up the slot for this stage. If you do not have this tool, Install it. Skyworld Booter: https://www.mediafire.com/?nd6m53y2z48hdqd Note #3: We plan to add the third cloud so we can make the stage look like the actual stage.",
+      "downloadUrl": "https://www.mediafire.com/?nd6m53y2z48hdqd",
+      "host": "mediafire",
+      "youtubeId": "vW10olj9j1I",
+      "youtubeUrl": "https://www.youtube.com/watch?v=vW10olj9j1I",
+      "uploaded": "2017-04-11",
+      "permission": "unclear"
+    },
+    {
+      "id": "zh2VAQQ3MZo",
+      "name": "SSF2 TARGET TEST STAGES",
+      "creator": "hakuno kishinami",
+      "modType": "stage",
+      "summary": "YouTube mod video: SSF2 TARGET TEST STAGES",
+      "downloadUrl": "https://www.mediafire.com/?0ez63f2kyz2ody4",
+      "host": "mediafire",
+      "youtubeId": "zh2VAQQ3MZo",
+      "youtubeUrl": "https://www.youtube.com/watch?v=zh2VAQQ3MZo",
+      "uploaded": "2017-04-03",
+      "permission": "unclear"
+    },
+    {
+      "id": "1lCufKRp2Z8",
+      "name": "SSF2 Mods: Omega Midgar Stage | Sinser & Animcreepha",
+      "creator": "DavidM",
+      "modType": "stage",
+      "summary": "Ábreme :v | Open me :v Español Hola Gente... Pues hoy traigo nada más una mejora a un Stage, y es Midgar que es hecho por Sinser pero ya no tiene las plataformas 030 solo eso además trataré de arreglar las gráficas Xd. Gracias Sinser por dejarme hacerla.",
+      "downloadUrl": "https://www.mediafire.com/download/7h3o4f9k0acfbs7",
+      "host": "mediafire",
+      "youtubeId": "1lCufKRp2Z8",
+      "youtubeUrl": "https://www.youtube.com/watch?v=1lCufKRp2Z8",
+      "uploaded": "2017-04-01",
+      "permission": "unclear"
+    },
+    {
+      "id": "p11slwtvq28",
+      "name": "SSF2 Mods: Adventure Sonic 5.5 Release",
+      "creator": "The One Musaab",
+      "modType": "character",
+      "summary": "Pls don't edit my mods and call it your own. Or else, I will lock my mods. Changelist: Super Sonic Sprite Fixes Downloads: Mediafire: Google Drive: How To Download: 1.",
+      "downloadUrl": "https://www.mediafire.com/?abzabgebzjb8k88",
+      "host": "mediafire",
+      "youtubeId": "p11slwtvq28",
+      "youtubeUrl": "https://www.youtube.com/watch?v=p11slwtvq28",
+      "uploaded": "2017-03-15",
+      "permission": "unclear"
+    },
+    {
+      "id": "4HHlx5BPpA4",
+      "name": "SSF2 MOD (NARUTO STAGE)",
+      "creator": "josais bozo",
+      "modType": "stage",
+      "summary": "Buenas ranas -3- YAER TENIA GANAS DE HACER ALGO NUEVO.... Y PUUUM jajajaja xD espero y les guste link de mi mod: nos vemos para la proxima -3-",
+      "downloadUrl": "https://drive.google.com/file/d/0BzTJL5djfk_sSGczbk16X0dvaDQ/view?usp=sharing",
+      "host": "gdrive",
+      "youtubeId": "4HHlx5BPpA4",
+      "youtubeUrl": "https://www.youtube.com/watch?v=4HHlx5BPpA4",
+      "uploaded": "2017-01-11",
+      "permission": "unclear"
     }
   ]
 }

@@ -32,9 +32,6 @@ def is_installable(row: dict) -> bool:
     host = str(row.get("host") or host_for(url)).lower()
     if host in ("mega", "other", ""):
         return False
-    on_gb = str(row.get("onGameBanana") or "").lower()
-    if on_gb == "yes":
-        return False
     perm = str(row.get("permission") or "").lower()
     if perm == "restrictive":
         return False
@@ -73,7 +70,6 @@ def main() -> int:
                 "youtubeUrl": str(row.get("youtubeUrl") or f"https://www.youtube.com/watch?v={vid}"),
                 "uploaded": str(row.get("uploadDate") or ""),
                 "permission": str(row.get("permission") or "unclear").lower(),
-                "onGameBanana": str(row.get("onGameBanana") or "no").lower(),
             }
         )
 
