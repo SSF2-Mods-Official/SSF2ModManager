@@ -53,37 +53,62 @@ def resolve_mediafire(session: requests.Session, url: str) -> tuple[str | None, 
         return None, "Error"
 
 
+def _gdrive_confirm_url(file_id: str, html: str) -> str:
+    """Build the usercontent download URL past the virus-scan interstitial."""
+    conf = re.search(r'name=["\']confirm["\']\s+value=["\']([^"\']+)["\']', html, re.I)
+    if not conf:
+        conf = re.search(r"confirm=([0-9A-Za-z_-]+)", html)
+    uuid = re.search(r'name=["\']uuid["\']\s+value=["\']([^"\']+)["\']', html, re.I)
+    confirm = conf.group(1) if conf else "t"
+    out = (
+        f"https://drive.usercontent.google.com/download"
+        f"?id={file_id}&export=download&confirm={confirm}"
+    )
+    if uuid:
+        out += f"&uuid={uuid.group(1)}"
+    return out
+
+
 def resolve_gdrive(session: requests.Session, url: str) -> tuple[str | None, str]:
     file_id = google_drive_file_id(url)
     if not file_id:
         return None, "Error"
-    base = f"https://drive.google.com/uc?export=download&id={file_id}"
+    # Modern large-file flow lands on drive.usercontent.google.com with a virus-scan form.
+    bases = [
+        f"https://drive.usercontent.google.com/download?id={file_id}&export=download",
+        f"https://drive.google.com/uc?export=download&id={file_id}",
+    ]
     try:
-        r = session.get(base, timeout=25, allow_redirects=True, stream=True)
-        ctype = (r.headers.get("Content-Type") or "").lower()
-        # Confirm interstitial
-        if "text/html" in ctype:
-            text = r.text
-            if "Google Drive - Virus scan warning" in text or "confirm=" in text:
-                conf = re.search(r"confirm=([0-9A-Za-z_-]+)", text)
-                if conf:
-                    url2 = f"{base}&confirm={conf.group(1)}"
-                    r2 = session.get(url2, timeout=25, allow_redirects=True, stream=True)
-                    ctype2 = (r2.headers.get("Content-Type") or "").lower()
-                    if "text/html" not in ctype2 and r2.status_code < 400:
-                        r2.close()
-                        return url2, "Working"
-                    r2.close()
-            if "not found" in text.lower() or r.status_code >= 400:
+        for base in bases:
+            r = session.get(base, timeout=25, allow_redirects=True, stream=True)
+            ctype = (r.headers.get("Content-Type") or "").lower()
+            if r.status_code >= 400:
                 r.close()
+                continue
+            if "text/html" not in ctype:
+                r.close()
+                return base, "Working"
+            text = r.text or ""
+            r.close()
+            if "not found" in text.lower() and "virus scan" not in text.lower():
                 return None, "Dead"
-            r.close()
-            return None, "Dead"
-        if r.status_code >= 400:
-            r.close()
-            return None, "Dead"
-        r.close()
-        return base, "Working"
+            if (
+                "Virus scan warning" in text
+                or "download-form" in text
+                or "confirm=" in text
+                or 'name="confirm"' in text
+            ):
+                url2 = _gdrive_confirm_url(file_id, text)
+                r2 = session.get(url2, timeout=25, allow_redirects=True, stream=True)
+                ctype2 = (r2.headers.get("Content-Type") or "").lower()
+                disp = (r2.headers.get("Content-Disposition") or "").lower()
+                ok = r2.status_code < 400 and (
+                    "text/html" not in ctype2 or "attachment" in disp
+                )
+                r2.close()
+                if ok:
+                    return url2, "Working"
+        return None, "Dead"
     except requests.RequestException:
         return None, "Error"
 
