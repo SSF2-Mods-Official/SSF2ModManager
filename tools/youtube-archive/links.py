@@ -17,7 +17,16 @@ HOST_PATTERNS = [
 
 def clean_url(url: str) -> str:
     u = url.rstrip(").,];>'\"")
-    # Strip common tracking junk at end of MediaFire /file/…/file
+    # MediaFire zip names sometimes include a literal "#"" (Stage Pack #5). Browsers
+    # treat that as a fragment and drop the rest — percent-encode path hashes.
+    if re.search(r"mediafire\.com", u, re.I) and "#" in u:
+        head, _, tail = u.partition("#")
+        # e.g. .../Stage+Pack+  +  5.zip/file  →  .../Stage+Pack+%235.zip/file
+        if tail and not tail.startswith("http"):
+            u = head + "%23" + tail
+    # http MediaFire pages often 404/redirect oddly; https resolves cleanly.
+    if re.match(r"http://(www\.)?mediafire\.com/", u, re.I):
+        u = "https://" + u[len("http://") :]
     return u
 
 
