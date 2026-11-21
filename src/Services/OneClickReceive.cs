@@ -735,7 +735,9 @@ namespace SSF2ModManager.Services
         {
             var from = stage.PreviewPath;
             var kind = string.IsNullOrWhiteSpace(from) ? "none"
-                : from.Contains(Path.DirectorySeparatorChar + GameBananaShotsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? "gamebanana" : "archive";
+                : from.Contains(Path.DirectorySeparatorChar + YoutubeShotsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? "youtube"
+                : from.Contains(Path.DirectorySeparatorChar + GameBananaShotsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? "gamebanana"
+                : "archive";
             DebugLogger.Log($"[oneclick] preview stage={stage.Id} from={kind}");
             if (string.IsNullOrWhiteSpace(from) || !File.Exists(from))
                 return;
@@ -941,7 +943,10 @@ namespace SSF2ModManager.Services
             return item.Id ?? Path.GetFileNameWithoutExtension(item.RelativePath);
         }
 
-        /// <summary>PNGs in the download, archive ones first, then the GameBanana screenshots saved under <c>_gamebanana</c>.</summary>
+        /// <summary>
+        /// Preview images for the stage picker: files in the download first, then YouTube thumb under
+        /// <c>_youtube</c>, then GameBanana shots under <c>_gamebanana</c>.
+        /// </summary>
         public static List<string> PreviewCandidates(OneClickReceipt receipt)
         {
             if (string.IsNullOrWhiteSpace(receipt.ExtractedRoot) || !Directory.Exists(receipt.ExtractedRoot))
@@ -949,17 +954,51 @@ namespace SSF2ModManager.Services
             return Directory.GetFiles(receipt.ExtractedRoot, "*.*", SearchOption.AllDirectories)
                 .Where(f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
                          || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
-                         || f.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(f => IsGameBananaShot(receipt, f) ? 1 : 0)
+                         || f.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
+                         || f.EndsWith(".webp", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => IsYoutubeShot(receipt, f) ? 1 : IsGameBananaShot(receipt, f) ? 2 : 0)
                 .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
 
         public const string GameBananaShotsFolder = "_gamebanana";
+        public const string YoutubeShotsFolder = "_youtube";
 
         public static bool IsGameBananaShot(OneClickReceipt receipt, string path) =>
             Path.GetRelativePath(receipt.ExtractedRoot, path)
                 .StartsWith(GameBananaShotsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsYoutubeShot(OneClickReceipt receipt, string path) =>
+            Path.GetRelativePath(receipt.ExtractedRoot, path)
+                .StartsWith(YoutubeShotsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Downloads <c>hqdefault.jpg</c> for a YouTube video into the receipt's <c>_youtube</c> folder.</summary>
+        public static async Task SaveYoutubeThumbAsync(string? youtubeId, OneClickReceipt receipt, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(youtubeId) || string.IsNullOrWhiteSpace(receipt.ExtractedRoot))
+                return;
+            var id = youtubeId.Trim();
+            if (id.Length is < 6 or > 20)
+                return;
+            var folder = Path.Combine(receipt.ExtractedRoot, YoutubeShotsFolder);
+            Directory.CreateDirectory(folder);
+            var dest = Path.Combine(folder, "youtube thumbnail.jpg");
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+                http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", AppInfo.UserAgent);
+                var url = "https://img.youtube.com/vi/" + id + "/hqdefault.jpg";
+                var bytes = await http.GetByteArrayAsync(url, ct);
+                if (bytes.Length < 100)
+                    return;
+                await File.WriteAllBytesAsync(dest, bytes, ct);
+                DebugLogger.Log($"[oneclick] youtube thumb id={id} bytes={bytes.Length}");
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[oneclick] youtube thumb skip " + ex.Message);
+            }
+        }
 
         /// <summary>
         /// False when GameBanana's file list is non-empty and names nothing the manager can install.

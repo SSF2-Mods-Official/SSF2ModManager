@@ -316,6 +316,27 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void PreviewCandidates_Lists_Youtube_Thumb()
+        {
+            var dir = Temp();
+            try
+            {
+                var yt = Path.Combine(dir, OneClickReceive.YoutubeShotsFolder);
+                Directory.CreateDirectory(yt);
+                var thumb = Path.Combine(yt, "youtube thumbnail.jpg");
+                File.WriteAllBytes(thumb, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 });
+                var receipt = new OneClickReceipt { ExtractedRoot = dir };
+                var list = OneClickReceive.PreviewCandidates(receipt);
+                list.Should().ContainSingle();
+                OneClickReceive.IsYoutubeShot(receipt, list[0]).Should().BeTrue();
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Fact]
         public void ReadSongGuid_ReadsPoolStringAfterGuidKey()
         {
             var value = "tboz-rugrats-my-getaway";

@@ -82,13 +82,20 @@ namespace SSF2ModManager.Views
                     row.Preview.Items.Add(new PreviewChoice { Label = "None (keep the file's own, if any)" });
                     foreach (var p in previews)
                     {
-                        var label = OneClickReceive.IsGameBananaShot(receipt, p)
-                            ? "GameBanana " + System.IO.Path.GetFileNameWithoutExtension(p)
-                            : System.IO.Path.GetRelativePath(receipt.ExtractedRoot, p);
+                        string label;
+                        if (OneClickReceive.IsYoutubeShot(receipt, p))
+                            label = "YouTube thumbnail";
+                        else if (OneClickReceive.IsGameBananaShot(receipt, p))
+                            label = "GameBanana " + System.IO.Path.GetFileNameWithoutExtension(p);
+                        else
+                            label = System.IO.Path.GetRelativePath(receipt.ExtractedRoot, p);
                         row.Preview.Items.Add(new PreviewChoice { Path = p, Label = label });
                     }
                     row.Preview.SelectionChanged += (_, _) => thumb.Source = Load((row.Preview.SelectedItem as PreviewChoice)?.Path);
-                    row.Preview.SelectedIndex = previews.Count > 0 ? 1 : 0;
+                    // Prefer YouTube / first available shot over "None".
+                    var prefer = previews.FindIndex(p => OneClickReceive.IsYoutubeShot(receipt, p));
+                    if (prefer < 0) prefer = 0;
+                    row.Preview.SelectedIndex = previews.Count > 0 ? prefer + 1 : 0;
                     line.Children.Add(row.Preview);
                     panel.Children.Add(line);
                 }

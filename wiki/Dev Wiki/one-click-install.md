@@ -23,8 +23,9 @@ group: Mods
 
 1. [How it works](#how-it-works)
 2. [Files](#files)
-3. [Check](#check)
-4. [References](#references)
+3. [Fixed](#fixed)
+4. [Check](#check)
+5. [References](#references)
 
 ## How it works
 
@@ -55,6 +56,8 @@ A song is a beta file whose id starts with `bgm_`. `PlanSongIds` keeps that id w
 | `ClassifyDirectory` | Pack, stage, character, or song. Leaves out a 9b folder and prefers sandbox. | `[oneclick] kind=stage id=triplebaka selected=1` |
 | `ClassifyArchive` | Zip/rar/7z extract, or a bare Flash file (`FWS`/`CWS`/`ZWS`) copied as `mod.swf` then classified | `[oneclick] classify bare-swf name=mod.swf` |
 | `IsSwfOrSsfFile` / `ExtensionFromMagic` | Detects SWF magic so Drive lone-stage downloads are not opened as SharpCompress archives | — |
+| `SaveYoutubeThumbAsync` | For YouTube Archive stage installs, downloads `hqdefault.jpg` into `_youtube/` so the Preview dropdown can use it | `[oneclick] youtube thumb id=<id> bytes=<n>` |
+| `PreviewCandidates` | PNGs/JPGs in the extract: pack files, then `_youtube`, then `_gamebanana` | — |
 | `PlanSongIds` | A taken `bgm_` id becomes that id plus the next free number, starting at 2. | — |
 | `InstallAsync` | A pack calls `ModPackageService.DeployExtracted`. A stage calls [Stage import](stage-import.md) `ImportIntoShellAsync`. A character calls [Character import](character-import.md) `ImportIntoShellAsync`. A song is copied to `data/sound`. | `[oneclick] installed stages=1 characters=0 songs=2` |
 | `IsTimelineDocument` | `MainTimeline` or a name ending in `.MainTimeline` is left out. | `[oneclick]` does not list Olympus Coliseum. |
@@ -73,6 +76,11 @@ A song is a beta file whose id starts with `bgm_`. `PlanSongIds` keeps that id w
 | `RunFfdecAsync` | `src/Services/JpexsCliService.cs` |
 | `RewritePairsAsync` | `src/Services/CharacterCloneService.cs` |
 | Confirm list | `src/Views/OneClickReceiveWindow.xaml` |
+
+## Fixed
+
+### YouTube Archive stages had no Preview choices
+Symptom: 1-Click Preview dropdown only offered "None" for YouTube Archive stages. Function: `SaveYoutubeThumbAsync` / `PreviewCandidates`. Cause: only GameBanana screenshots were fetched into `_gamebanana`. Fix: download `hqdefault.jpg` into `_youtube/` when `archiveId` is set. Log: `[oneclick] youtube thumb id=<id> bytes=<n>`, then `[oneclick] preview stage=<id> from=youtube`.
 
 ## Check
 

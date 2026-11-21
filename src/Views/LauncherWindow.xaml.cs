@@ -987,8 +987,16 @@ namespace SSF2ModManager.Views
                 }
                 if (receipt.Items.Any(i => i.Kind == OneClickKind.Stage) && receipt.DeleteExtractOnCleanup)
                 {
-                    LockForWork(true, "Getting GameBanana screenshots…");
-                    await SaveGameBananaShotsAsync(details, receipt);
+                    if (!string.IsNullOrWhiteSpace(archiveId))
+                    {
+                        LockForWork(true, "Getting YouTube thumbnail…");
+                        await OneClickReceive.SaveYoutubeThumbAsync(archiveId, receipt);
+                    }
+                    else
+                    {
+                        LockForWork(true, "Getting GameBanana screenshots…");
+                        await SaveGameBananaShotsAsync(details, receipt);
+                    }
                 }
                 LockForWork(false, "");
                 var dlg = new OneClickReceiveWindow(receipt, modName) { Owner = this };
