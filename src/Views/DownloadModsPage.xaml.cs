@@ -250,12 +250,18 @@ namespace SSF2ModManager.Views
             foreach (var entry in ArchiveModsCatalog.Installable())
             {
                 var kind = (entry.ModType ?? "").Trim().ToLowerInvariant();
+                var label = kind switch
+                {
+                    "stage" => "Stage",
+                    "pack" => "Pack",
+                    _ => "Character"
+                };
                 _archiveRows.Add(new BrowseRow
                 {
                     Archive = entry,
                     Kind = kind,
-                    CategoryName = kind == "stage" ? "Stage" : "Character",
-                    CategoryLabel = kind == "stage" ? "Stage" : "Character",
+                    CategoryName = label,
+                    CategoryLabel = label,
                     Checked = true
                 });
             }
@@ -450,7 +456,9 @@ namespace SSF2ModManager.Views
                 {
                     if (Archive != null) return false;
                 }
-                if (!(filter == "all" || Kind == filter))
+                // Packs are multi character/stage zips — show under All, Pack, Characters, and Stages.
+                var packOk = Kind == "pack" && filter is "all" or "character" or "stage" or "pack";
+                if (!(filter == "all" || Kind == filter || packOk))
                     return false;
                 if (query.Length > 0
                     && !Name.Contains(query, StringComparison.OrdinalIgnoreCase)

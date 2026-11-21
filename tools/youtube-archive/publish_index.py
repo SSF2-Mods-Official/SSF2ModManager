@@ -21,7 +21,7 @@ def load_overrides() -> dict:
 
 def is_installable(row: dict) -> bool:
     mod_type = str(row.get("modType") or "").lower().strip()
-    if mod_type not in ("character", "stage"):
+    if mod_type not in ("character", "stage", "pack"):
         return False
     status = str(row.get("linkStatus") or "").lower()
     if status != "working":

@@ -50,7 +50,7 @@ namespace SSF2ModManager.Services
                 if (string.IsNullOrWhiteSpace(e.Id) || string.IsNullOrWhiteSpace(e.DownloadUrl))
                     continue;
                 var type = (e.ModType ?? "").Trim().ToLowerInvariant();
-                if (type is not ("character" or "stage"))
+                if (type is not ("character" or "stage" or "pack"))
                     continue;
                 yield return e;
             }

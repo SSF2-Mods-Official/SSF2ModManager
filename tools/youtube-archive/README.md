@@ -48,8 +48,8 @@ Order: the two curated playlists are scanned and fully fetched first; only then 
 
 A row is published when all of these hold:
 
-- `modType` is `character` or `stage`
-- at least one download link is `Working`
+- `modType` is `character`, `stage`, or `pack` (multi character/stage zip)
+- at least one download link is `Working` (description first; if none, uploader/top comments)
 - host is MediaFire, Google Drive, or Dropbox (not Mega)
 - `permission` is not `restrictive`
 

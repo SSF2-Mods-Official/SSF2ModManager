@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]  # SSF2ModManager
 WORK = ROOT / "work" / "youtube-archive"
 CACHE = WORK / "cache"
 VIDEOS = CACHE / "videos"
+COMMENTS = CACHE / "comments"
 CHECKS = CACHE / "checks"
 REVIEW_CSV = WORK / "review.csv"
 REVIEW_XLSX = WORK / "review.xlsx"
@@ -33,5 +34,5 @@ DEFAULT_SEARCHES = [
 
 
 def ensure_dirs() -> None:
-    for p in (WORK, CACHE, VIDEOS, CHECKS):
+    for p in (WORK, CACHE, VIDEOS, COMMENTS, CHECKS):
         p.mkdir(parents=True, exist_ok=True)

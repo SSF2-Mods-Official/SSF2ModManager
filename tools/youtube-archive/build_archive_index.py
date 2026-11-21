@@ -24,6 +24,7 @@ from classify import classify_mod_type, classify_permission, summarize_descripti
 from links import extract_download_links, primary_link
 from paths_util import (
     CHECKS,
+    COMMENTS,
     DEFAULT_PLAYLISTS,
     DEFAULT_SEARCHES,
     LIVE,
@@ -38,7 +39,8 @@ from publish_index import is_installable
 from verify import check_link
 
 UA = "SSF2ModManager-ArchiveIndex/0.1"
-INSTALLABLE_TYPES = frozenset({"character", "stage"})
+# Packs are multi character/stage zips — still verify hosts and publish when Working.
+INSTALLABLE_TYPES = frozenset({"character", "stage", "pack"})
 
 _thread_local = threading.local()
 _io_lock = threading.Lock()
@@ -136,6 +138,88 @@ def yt_dlp_video(video_id: str) -> dict | None:
     return data
 
 
+def yt_dlp_comments(video_id: str) -> list[dict]:
+    """Top comments (cached). Used when the description has no download host."""
+    cache_path = COMMENTS / f"{video_id}.json"
+    if cache_path.exists():
+        try:
+            data = json.loads(cache_path.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data
+        except Exception:
+            pass
+    url = f"https://www.youtube.com/watch?v={video_id}"
+    try:
+        from yt_dlp import YoutubeDL
+
+        # Do not pass max_comments=[n,0,0] — the zero reply slots make yt-dlp return no comments.
+        ydl = YoutubeDL(
+            {
+                "quiet": True,
+                "no_warnings": True,
+                "skip_download": True,
+                "getcomments": True,
+            }
+        )
+        info = ydl.extract_info(url, download=False) or {}
+        comments = info.get("comments") or []
+    except Exception as err:
+        print(f"[warn] comments fail {video_id}: {err}", file=sys.stderr)
+        comments = []
+    save_json(cache_path, comments)
+    return comments
+
+
+def links_from_comments(comments: list[dict], *, uploader: str = "", channel_id: str = "") -> list[dict]:
+    """Prefer the uploader's comments (pinned download posts), then everyone else."""
+    uploader_l = (uploader or "").strip().lower()
+    channel = (channel_id or "").strip()
+    uploader_blobs: list[str] = []
+    other_blobs: list[str] = []
+    for c in comments or []:
+        if not isinstance(c, dict):
+            continue
+        text = str(c.get("text") or "")
+        if not text.strip():
+            continue
+        author = str(c.get("author") or "")
+        author_id = str(c.get("author_id") or c.get("author_url") or "")
+        is_uploader = False
+        if channel and channel in author_id:
+            is_uploader = True
+        elif uploader_l and uploader_l in author.lower().replace("@", ""):
+            is_uploader = True
+        elif uploader_l and author.lower().replace("@", "") in uploader_l:
+            is_uploader = True
+        (uploader_blobs if is_uploader else other_blobs).append(text)
+
+    found: list[dict] = []
+    seen: set[str] = set()
+    for blob in uploader_blobs + other_blobs:
+        for link in extract_download_links(blob):
+            key = link["url"].lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append(link)
+        if found and uploader_blobs:
+            # Once we have hosts from the uploader, stop scanning others.
+            break
+    return found
+
+
+def merge_links(primary: list[dict], extra: list[dict]) -> list[dict]:
+    seen = {L["url"].lower() for L in primary}
+    out = list(primary)
+    for link in extra:
+        key = link["url"].lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(link)
+    return out
+
+
 def apply_overrides(row: dict, overrides: dict) -> dict:
     o = overrides.get(row["id"]) or {}
     for k, v in o.items():
@@ -161,9 +245,16 @@ def process_video(video_id: str, title_hint: str, overrides: dict) -> dict | Non
     permission = classify_permission(desc)
     summary = summarize_description(title, desc)
     links = extract_download_links(desc)
+    # Many creators put MediaFire/Drive only in a comment (often their own).
+    if not links:
+        comments = yt_dlp_comments(video_id)
+        channel_id = str(meta.get("channel_id") or meta.get("uploader_id") or "")
+        links = links_from_comments(comments, uploader=creator, channel_id=channel_id)
+        if links:
+            summary = (summary + " [download link from comments]").strip()
 
     checked = []
-    # Only hit hosts for installable types — packs/other stay Unchecked.
+    # Verify real hosts for character / stage / pack; leave other types unchecked.
     if mod_type in INSTALLABLE_TYPES:
         for link in links:
             ck = CHECKS / f"{video_id}_{abs(hash(link['url'])) % 10_000_000}.json"
