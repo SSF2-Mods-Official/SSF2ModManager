@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 
@@ -22,12 +23,17 @@ namespace SSF2ModManager.Services
             @"confirm=([0-9A-Za-z_-]+)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        private static readonly Regex DriveUuid = new(
+            @"name=""uuid""\s+value=""([^""]+)""",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         public static string HostName(string url)
         {
             if (string.IsNullOrWhiteSpace(url)) return "other";
             if (url.Contains("mediafire.com", StringComparison.OrdinalIgnoreCase)) return "mediafire";
             if (url.Contains("drive.google.com", StringComparison.OrdinalIgnoreCase)
-                || url.Contains("docs.google.com", StringComparison.OrdinalIgnoreCase))
+                || url.Contains("docs.google.com", StringComparison.OrdinalIgnoreCase)
+                || url.Contains("drive.usercontent.google.com", StringComparison.OrdinalIgnoreCase))
                 return "gdrive";
             if (url.Contains("dropbox.com", StringComparison.OrdinalIgnoreCase)) return "dropbox";
             return "direct";
@@ -39,7 +45,14 @@ namespace SSF2ModManager.Services
                 throw new ArgumentException("URL is empty.", nameof(url));
 
             var host = HostName(url);
-            using var http = CreateClient();
+            using var handler = new HttpClientHandler
+            {
+                AllowAutoRedirect = true,
+                CookieContainer = new CookieContainer(),
+                UseCookies = true,
+                AutomaticDecompression = DecompressionMethods.All
+            };
+            using var http = CreateClient(handler);
             string resolved = host switch
             {
                 "mediafire" => await ResolveMediaFireAsync(http, url, cancellationToken),
@@ -51,9 +64,79 @@ namespace SSF2ModManager.Services
             return resolved;
         }
 
-        private static HttpClient CreateClient()
+        /// <summary>
+        /// Opens the download response with a cookie jar (needed for Drive confirm + MediaFire CDN).
+        /// Caller must dispose the returned client and response.
+        /// </summary>
+        public static async Task<(HttpClient Client, HttpResponseMessage Response)> OpenDownloadAsync(
+            string archiveUrl,
+            CancellationToken cancellationToken = default)
         {
-            var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+            var host = HostName(archiveUrl);
+            var handler = new HttpClientHandler
+            {
+                AllowAutoRedirect = true,
+                CookieContainer = new CookieContainer(),
+                UseCookies = true,
+                AutomaticDecompression = DecompressionMethods.All
+            };
+            var http = CreateClient(handler);
+            http.Timeout = TimeSpan.FromMinutes(10);
+            try
+            {
+                string url = archiveUrl;
+                if (host is "mediafire" or "gdrive" or "dropbox")
+                    url = await ResolveWithClientAsync(http, archiveUrl, host, cancellationToken);
+
+                var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                // Drive sometimes still serves HTML on the first uc URL; retry usercontent once.
+                if (host == "gdrive" && IsHtml(response))
+                {
+                    response.Dispose();
+                    var id = ExtractDriveId(archiveUrl)
+                        ?? throw new InvalidOperationException("Could not read a Google Drive file id from the URL.");
+                    var direct = UserContentDownloadUrl(id, "t");
+                    response = await http.GetAsync(direct, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                }
+                response.EnsureSuccessStatusCode();
+                if (IsHtml(response))
+                {
+                    response.Dispose();
+                    http.Dispose();
+                    throw new InvalidOperationException(
+                        host == "gdrive"
+                            ? "Google Drive returned a web page instead of the file (not public, or confirm failed)."
+                            : "Download host returned a web page instead of the file.");
+                }
+                return (http, response);
+            }
+            catch
+            {
+                http.Dispose();
+                throw;
+            }
+        }
+
+        private static bool IsHtml(HttpResponseMessage response)
+        {
+            var ctype = response.Content.Headers.ContentType?.MediaType ?? "";
+            return ctype.Contains("html", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static async Task<string> ResolveWithClientAsync(
+            HttpClient http, string url, string host, CancellationToken ct) =>
+            host switch
+            {
+                "mediafire" => await ResolveMediaFireAsync(http, url, ct),
+                "gdrive" => await ResolveDriveAsync(http, url, ct),
+                "dropbox" => NormalizeDropbox(url),
+                _ => url
+            };
+
+        private static HttpClient CreateClient(HttpMessageHandler? handler = null)
+        {
+            var http = handler == null ? new HttpClient() : new HttpClient(handler);
+            http.Timeout = TimeSpan.FromMinutes(2);
             http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
             return http;
@@ -87,28 +170,39 @@ namespace SSF2ModManager.Services
         {
             var id = ExtractDriveId(url)
                 ?? throw new InvalidOperationException("Could not read a Google Drive file id from the URL.");
+
+            // Prefer the usercontent endpoint — works for public files without a virus-scan form.
+            var direct = UserContentDownloadUrl(id, "t");
+            using (var probe = await http.GetAsync(direct, HttpCompletionOption.ResponseHeadersRead, ct))
+            {
+                if (probe.IsSuccessStatusCode && !IsHtml(probe))
+                    return direct;
+            }
+
             var baseUrl = "https://drive.google.com/uc?export=download&id=" + id;
             using var response = await http.GetAsync(baseUrl, HttpCompletionOption.ResponseHeadersRead, ct);
-            var ctype = response.Content.Headers.ContentType?.MediaType ?? "";
-            if (!ctype.Contains("html", StringComparison.OrdinalIgnoreCase))
+            if (response.IsSuccessStatusCode && !IsHtml(response))
             {
-                response.Dispose();
-                return baseUrl;
+                // Followed to a binary URL
+                return response.RequestMessage?.RequestUri?.ToString() ?? baseUrl;
             }
+
             var html = await response.Content.ReadAsStringAsync(ct);
             var conf = DriveConfirm.Match(html);
-            if (conf.Success)
-                return baseUrl + "&confirm=" + conf.Groups[1].Value;
-            if (html.Contains("Virus scan warning", StringComparison.OrdinalIgnoreCase))
-            {
-                // Cookie-based confirm: try confirm=t
-                return baseUrl + "&confirm=t";
-            }
-            throw new InvalidOperationException("Google Drive file is not publicly downloadable.");
+            var confirm = conf.Success ? conf.Groups[1].Value : "t";
+            var uuid = DriveUuid.Match(html);
+            if (uuid.Success)
+                return UserContentDownloadUrl(id, confirm) + "&uuid=" + uuid.Groups[1].Value;
+            return UserContentDownloadUrl(id, confirm);
         }
+
+        public static string UserContentDownloadUrl(string fileId, string confirm = "t") =>
+            "https://drive.usercontent.google.com/download?id=" + fileId
+            + "&export=download&confirm=" + confirm;
 
         public static string? ExtractDriveId(string url)
         {
+            if (string.IsNullOrWhiteSpace(url)) return null;
             var m = DriveFileId.Match(url);
             if (m.Success) return m.Groups[1].Value;
             try

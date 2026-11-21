@@ -107,35 +107,44 @@ namespace SSF2ModManager.Services
             IProgress<DownloadProgress>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            var url = DirectDownloadUrl(archiveUrl);
-            if (!GameBananaUrlHelper.TryExtractFileId(url, out _))
-                url = await HostUrlResolver.ResolveAsync(url, cancellationToken);
-            using var http = new HttpClient();
-            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
-                HostUrlResolver.HostName(archiveUrl) is "mediafire" or "gdrive"
-                    ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                    : AppInfo.UserAgent);
-            http.Timeout = TimeSpan.FromMinutes(10);
-            using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            var total = response.Content.Headers.ContentLength ?? -1;
-            DebugLogger.Log($"[oneclick] download total={total}");
-            progress?.Report(new DownloadProgress { Received = 0, Total = total });
             var temp = Path.Combine(Path.GetTempPath(), "ssf2mm-oneclick-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
             var partial = Path.Combine(temp, "download.bin");
             try
             {
-                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                await using var file = File.Create(partial);
-                var buffer = new byte[81920];
-                long received = 0;
-                int read;
-                while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+                HttpClient? ownedClient = null;
+                HttpResponseMessage response;
+                if (GameBananaUrlHelper.TryExtractFileId(DirectDownloadUrl(archiveUrl), out _))
                 {
-                    await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                    received += read;
-                    progress?.Report(new DownloadProgress { Received = received, Total = total });
+                    var url = DirectDownloadUrl(archiveUrl);
+                    ownedClient = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+                    ownedClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", AppInfo.UserAgent);
+                    response = await ownedClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    response.EnsureSuccessStatusCode();
+                }
+                else
+                {
+                    // MediaFire / Drive need one cookie jar for resolve + download.
+                    (ownedClient, response) = await HostUrlResolver.OpenDownloadAsync(archiveUrl, cancellationToken);
+                }
+
+                using (ownedClient)
+                using (response)
+                {
+                    var total = response.Content.Headers.ContentLength ?? -1;
+                    DebugLogger.Log($"[oneclick] download total={total}");
+                    progress?.Report(new DownloadProgress { Received = 0, Total = total });
+                    await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                    await using var file = File.Create(partial);
+                    var buffer = new byte[81920];
+                    long received = 0;
+                    int read;
+                    while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+                    {
+                        await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                        received += read;
+                        progress?.Report(new DownloadProgress { Received = received, Total = total });
+                    }
                 }
             }
             catch

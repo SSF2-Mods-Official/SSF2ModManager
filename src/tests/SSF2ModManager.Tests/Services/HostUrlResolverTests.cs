@@ -30,6 +30,18 @@ namespace SSF2ModManager.Tests.Services
                 .Should().Contain("dl=1");
 
         [Fact]
+        public void UserContentDownloadUrl_for_hakurei() =>
+            HostUrlResolver.UserContentDownloadUrl("1gyD48T7JTBLDthjPXUHtO0GToLJSiw_M")
+                .Should().Be(
+                    "https://drive.usercontent.google.com/download?id=1gyD48T7JTBLDthjPXUHtO0GToLJSiw_M&export=download&confirm=t");
+
+        [Fact]
+        public void ExtractDriveId_hakurei_share() =>
+            HostUrlResolver.ExtractDriveId(
+                    "https://drive.google.com/file/d/1gyD48T7JTBLDthjPXUHtO0GToLJSiw_M/view")
+                .Should().Be("1gyD48T7JTBLDthjPXUHtO0GToLJSiw_M");
+
+        [Fact]
         public void MediaFire_html_fixture_extracts_cdn()
         {
             var html = """
