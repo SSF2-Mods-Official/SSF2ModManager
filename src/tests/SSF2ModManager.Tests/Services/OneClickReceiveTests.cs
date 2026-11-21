@@ -274,6 +274,48 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void ClassifyArchive_Accepts_Bare_Swf_Without_Zip()
+        {
+            var dir = Temp();
+            try
+            {
+                var path = Path.Combine(dir, "download.bin");
+                File.WriteAllBytes(path, Swf("Main", "stage_hakurei"));
+                // Pretend Drive saved CWS/FWS bytes with a .bin name (pre-magic rename).
+                var receipt = OneClickReceive.ClassifyArchive(path);
+                receipt.Items.Should().ContainSingle(i => i.Kind == OneClickKind.Stage);
+                OneClickReceive.IsSwfOrSsfFile(path).Should().BeTrue();
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Fact]
+        public void ExtensionFromMagic_Detects_Swf()
+        {
+            var dir = Temp();
+            try
+            {
+                var path = Path.Combine(dir, "x.bin");
+                File.WriteAllBytes(path, Swf("Main", "stage_x"));
+                // ExtensionFromMagic is private; ClassifyArchive path rename is covered above.
+                // Public helper:
+                OneClickReceive.IsSwfOrSsfFile(path).Should().BeTrue();
+                var cws = Path.Combine(dir, "cws.bin");
+                var bytes = Swf("Main", "stage_y");
+                bytes[0] = (byte)'C';
+                File.WriteAllBytes(cws, bytes);
+                OneClickReceive.IsSwfOrSsfFile(cws).Should().BeTrue();
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Fact]
         public void ReadSongGuid_ReadsPoolStringAfterGuidKey()
         {
             var value = "tboz-rugrats-my-getaway";

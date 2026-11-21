@@ -165,19 +165,35 @@ namespace SSF2ModManager.Services
             Directory.CreateDirectory(temp);
             try
             {
-                using var archive = ArchiveFactory.OpenArchive(archivePath);
-                foreach (var entry in archive.Entries.Where(e => !e.IsDirectory))
+                // Lone .swf/.ssf downloads (common on Drive/MediaFire) are not zip/rar.
+                if (IsSwfOrSsfFile(archivePath))
                 {
-                    var key = entry.Key?.Replace('/', Path.DirectorySeparatorChar) ?? "";
-                    if (string.IsNullOrWhiteSpace(key))
-                        continue;
-                    var dest = Path.GetFullPath(Path.Combine(temp, key));
-                    if (!dest.StartsWith(Path.GetFullPath(temp), StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    var dir = Path.GetDirectoryName(dest);
-                    if (dir != null)
-                        Directory.CreateDirectory(dir);
-                    entry.WriteToFile(dest, new ExtractionOptions { Overwrite = true });
+                    var name = Path.GetFileName(archivePath);
+                    if (string.IsNullOrWhiteSpace(name) || name.Equals("download.bin", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("download.swf", StringComparison.OrdinalIgnoreCase)
+                        || !Path.HasExtension(name))
+                        name = "mod.swf";
+                    else if (name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
+                        name = Path.ChangeExtension(name, ".swf");
+                    File.Copy(archivePath, Path.Combine(temp, name), overwrite: true);
+                    DebugLogger.Log("[oneclick] classify bare-swf name=" + name);
+                }
+                else
+                {
+                    using var archive = ArchiveFactory.OpenArchive(archivePath);
+                    foreach (var entry in archive.Entries.Where(e => !e.IsDirectory))
+                    {
+                        var key = entry.Key?.Replace('/', Path.DirectorySeparatorChar) ?? "";
+                        if (string.IsNullOrWhiteSpace(key))
+                            continue;
+                        var dest = Path.GetFullPath(Path.Combine(temp, key));
+                        if (!dest.StartsWith(Path.GetFullPath(temp), StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var dir = Path.GetDirectoryName(dest);
+                        if (dir != null)
+                            Directory.CreateDirectory(dir);
+                        entry.WriteToFile(dest, new ExtractionOptions { Overwrite = true });
+                    }
                 }
             }
             catch
@@ -1097,6 +1113,23 @@ namespace SSF2ModManager.Services
         private static bool IsOverSlot(string relative) =>
             Segments(relative).Any(s => s.StartsWith("over", StringComparison.OrdinalIgnoreCase));
 
+        /// <summary>Flash SWF (FWS/CWS/ZWS) or a path already named .swf/.ssf.</summary>
+        public static bool IsSwfOrSsfFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return false;
+            var ext = Path.GetExtension(path);
+            if (ext.Equals(".swf", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".ssf", StringComparison.OrdinalIgnoreCase))
+                return true;
+            var head = new byte[3];
+            using var stream = File.OpenRead(path);
+            if (stream.Read(head, 0, 3) < 3)
+                return false;
+            return head[1] == (byte)'W' && head[2] == (byte)'S'
+                && (head[0] == (byte)'F' || head[0] == (byte)'C' || head[0] == (byte)'Z');
+        }
+
         private static string ExtensionFromMagic(string path)
         {
             var head = new byte[8];
@@ -1108,6 +1141,9 @@ namespace SSF2ModManager.Services
                 return ".rar";
             if (n >= 6 && head[0] == (byte)'7' && head[1] == (byte)'z')
                 return ".7z";
+            if (n >= 3 && head[1] == (byte)'W' && head[2] == (byte)'S'
+                && (head[0] == (byte)'F' || head[0] == (byte)'C' || head[0] == (byte)'Z'))
+                return ".swf";
             return ".bin";
         }
     }

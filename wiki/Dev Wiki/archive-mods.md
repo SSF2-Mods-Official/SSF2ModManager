@@ -80,6 +80,9 @@ Symptom: Hakurei Shrine (`1gyD48T7JTBLDthjPXUHtO0GToLJSiw_M`) and other Drive ro
 ### YouTube Archive showed GameBanana or stayed empty
 Symptom: switching Source mixed lists or Archive never filled. Function: `DownloadModsPage.Source_Changed` / `LoadMoreAsync`. Cause: one shared `_rows` list and `_loading` blocked Archive while a GameBanana page was in flight. Fix: separate `_gbRows` / `_archiveRows` and `_loadGen`.
 
+### Cannot determine stream type after Drive download
+Symptom: Hakurei Shrine downloaded then failed with SharpCompress "Cannot determine stream type". Function: `OneClickReceive.ClassifyArchive`. Cause: the Drive file is a lone `CWS` SWF (~6MB), not a zip/rar. Fix: `IsSwfOrSsfFile` + bare-SWF branch before `ArchiveFactory`. Log: `[oneclick] classify bare-swf name=mod.swf`.
+
 ## Check
 
 ```
