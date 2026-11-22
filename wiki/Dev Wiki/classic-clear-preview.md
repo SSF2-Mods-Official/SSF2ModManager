@@ -48,7 +48,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `armExistingMapStocks` | Click handlers on live sidebar stage icons. | `map sidebar arm=` |
 | `selectMapSlot` | Stock click selects match N; resolves char from route or live stock linkage; paints foe + stage. | `map slot=N char= stage=` |
 | `paintSlotPreview` | `installFoePa` (base) on foe PA; foe tag; stage preview panel. | `map stage preview id= via=` / `map foe base=` |
-| `showStagePreview` | Draggable / resizable stage chip panel; wheel scales icon; **Copy dims** / **C** → clipboard. | `map stage preview` / `map stage dims copy=` |
+| `showStagePreview` | Panel default `x=-9 y=252 w=227 h=110`; icon **cover-fits** the content box (mask); wheel overrides scale; **Copy dims** / **C** → clipboard. | `map stage preview` / `map stage dims copy=` |
 | `addRouteButtons` | After soft settle, re-parent overlay on top of Classic menu so **Change Char** / **Change Stage** are visible. | `map route ui=1` |
 | `showRouteDropdown` | Scrollable list; row id in `name` (Sprite is not dynamic — no `__pickId`). | `map dropdown kind=` |
 | `applyRoutePick` | Write teammate/stage for selected slot; `series` = pack id; refresh stock + preview. | `map pick char=` / `map pick stage=` / `route save via=map` |
@@ -83,7 +83,7 @@ JUMP → Classic map looks like live match 1. Log `map via=soft`, `map route ui=
 | Function | `showStagePreview` + `copyStagePreviewDims` |
 | Log | `map stage dims copy=x=…` |
 
-Drag the panel, resize from the bottom-right handle, wheel to scale the icon, **Copy dims** / **C** for clipboard text to bake into defaults later.
+Defaults baked from live tune: `x=-9 y=252 w=227 h=110`. Icon cover-fits the content area (masked). Drag / resize / wheel / **Copy dims** still available.
 
 ### Dropdown #1056 / stage preview on route / stock click no preview
 
