@@ -24,12 +24,16 @@ The base costume is the palette used when no alternate is selected. An active co
 
 1. [How it works](#how-it-works)
 2. [Palette block](#palette-block)
-3. [Preview log](#preview-log)
-4. [Leftover colors](#leftover-colors)
-5. [Bowser cuff colors](#bowser-cuff-colors)
-6. [Files](#files)
-7. [Check](#check)
-8. [References](#references)
+3. [Import select recolor](#import-select-recolor)
+4. [Beta select_from_head recolor](#beta-select_from_head-recolor)
+5. [Generated costumes (beta and 0.9b)](#generated-costumes-beta-and-09b)
+6. [Preview log](#preview-log)
+7. [Leftover colors](#leftover-colors)
+8. [Bowser cuff colors](#bowser-cuff-colors)
+9. [Files](#files)
+10. [Check](#check)
+11. [Fixed](#fixed)
+12. [References](#references)
 
 ## How it works
 
@@ -50,6 +54,24 @@ A block is `{ colors, replacements }` paired by index. A pair counts as a recolo
 If `paletteSwapPA` is missing and `paletteSwap` is set, `getCostume` copies `paletteSwap` onto `paletteSwapPA`.
 
 `PaletteDeep.replacePaletteHelper` skips a pair whose two values are equal, and skips a pair whose RGB matches when the replacement alpha is 0. A later pair still runs.
+
+## Import select recolor
+
+[Character import](character-import.md) shows `ImportCostumeWindow` after the keep-old-assets step. Continue with a Misc.as / costume JSON (or empty) runs `CostumePaletteRecolor` on the CSS select PNG before inject. Skip (or close the dialog) leaves select unrecolored. Bootstrap prefers the chosen file’s base `paletteSwapPA`, then scans the fighter SWF; Amy-style packs often need the sidecar because the SWF has no pool. Log: `Assets: no base paletteSwapPA — select left unrecolored.` or a successful bitmap inject for `select`.
+
+| Function | What it does | Log |
+| --- | --- | --- |
+| `CostumePaletteRecolor.LoadFromFile` / `ParseBasePalettePa` | Reads base `paletteSwapPA` pairs from Misc.as or JSON | Status line in the dialog |
+| `CostumePaletteRecolor.ApplyToBgra` | Maps select pixels by RGB | Used inside bootstrap |
+| `ExpansionAssetsBootstrap.TryRecolorPng` | Optional step before select inject | `no base paletteSwapPA` when empty |
+
+## Beta select_from_head recolor
+
+[CSS select from head PA](css-select-from-head.md) bakes base costume into `select.png` only: clone the natural chip `BitmapData`, prefer `paletteSwapPA` from `getCostume(id, null, -1)` (body if PA empty), exact-RGB remap (same rules as [Import select recolor](#import-select-recolor) `CostumePaletteRecolor.ApplyToBgra`), then bake costume `hue` / `saturation` / `brightness` / `contrast` with `Utils.setColorFilter` into the pixels. Disk `select_src` / `charselect` stay natural. Log: `pa_recolor … via=map-hs`.
+
+## Generated costumes (beta and 0.9b)
+
+When an expansion has no SWF `costume_data`, no `costumes.json`, and no `costumes.as`, `ensureHueCostumesBackfill` writes `costumes.json`: identity base plus about nine alts using AdjustColor fields only — `hue`, `saturation`, `contrast` (engine `Utils` / `fl.motion.AdjustColor`). Empty `paletteSwap` / `paletteSwapPA` arrays are included so CSS / Ext code that reads `replacements[i]` does not hit #1009. Log: `costumes id=<id> n=10 via=adjust` (0.9b) or `via=adjust-beta` (beta). Do not set `profile` / `author` / `info` — Palette Maker `isCustomCostume` treats those as customs and drops them from the stock strip. After write, `loadExpansionCostumesJson` then `appendExpansionCostumes` merges into `misc.costume_data`. A legacy `costumes.hue.skip` file is ignored for this check. Already-stamped packs are queued with `via=hue` so existing installs get the file without deleting `select_from_head.ok`.
 
 ## Preview log
 
@@ -100,9 +122,19 @@ From `leftover_base_recolor/fixture`, compile with `mxmlc -load-config+=air-conf
 
 In the game, turn the pack on from F1. It is off until then. A full quit loads `leftover_base_recolor/mod.swf` and `data/ssf2mm/expansions/mod.swf`. `getMergedCostumeList` runs `COSTUME_LIST_MERGE`. The log `[leftover_base] scan chars= fixed=` has `fixed` above 0 when any costume gained a pair. Pick an alternate whose code skips a base recolor. The portrait and the fighter both use that JSON. A custom color also logs `[leftover_base] apply name= customs=` with a count above 0.
 
+For a beta pack with no SWF `costume_data` and no `costumes.json` (even with a legacy `costumes.hue.skip`), boot writes the list. Log: `costumes id=<id> n=10 via=adjust-beta`. In match, Ext calls that read `getPaletteSwapData().paletteSwapPA.replacements[i]` must not throw #1009.
+
+## Fixed
+
+### Shadow isMephiles #1009 with no costumes
+
+Shadow's SWF registers characters only (no `costume_data`). Backfill used to write `costumes.hue.skip` `not-9b` and skip the list. `getCostume` then left `paletteSwapPA` null, so `shadowExt/isMephiles()` died on `replacements[1]` during dsmash / uair / side-B. Function: `ensureHueCostumesBackfill`. Log: `costumes id=shadow n=10 via=adjust-beta`.
+
 ## References
 
 1. [Where things are](where-things-are.md) — mod folders and the compile command.
 2. [Character select portrait](character-select-portrait.md) — how a palette pick paints the portrait the player sees.
-3. Wiki app and downloads — the Info, Contents, and References shape.
-4. [Online sync](online-sync.md) — which costume index other players see online.
+3. [Character import](character-import.md) — optional costume dialog before expansion write.
+4. [Character assets editor](character-assets-editor.md) — select inject and contain-fit.
+5. [CSS select from head PA](css-select-from-head.md) — beta base recolor and 0.9b hue costumes at ensure.
+6. [Online sync](online-sync.md) — which costume index other players see online.
