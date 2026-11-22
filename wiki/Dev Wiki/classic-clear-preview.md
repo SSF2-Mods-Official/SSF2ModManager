@@ -34,7 +34,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**.
 4. Classic map: soft Classic start frozen on match 1. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`.
 5. Pool panel: **Universe** picks a shared vanilla stage pool. **Partners** row (~2) — click to remove, **+** to add. **Stages** row is read-only (change Universe to swap). Saves `info.json` `classicMode` with vanilla `series`.
-6. Sidebar map stocks stay whatever soft Classic rolled (not overwritten by the partner list).
+6. Sidebar map stocks and stage-1 foe PA show the **picked character** (JUMP cosmetics; not live Classic rolls).
 7. Other modes: All-Star / Congrats / Select chip as before. **P** cycles Mario ref on portrait modes.
 8. Esc closes dropdowns first, then the editor.
 
@@ -48,7 +48,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `addPoolPanel` / `refreshPoolRows` | Universe button + partner stock row + stage chip row. | `map pool ui=1` |
 | `applyPoolPick` | Universe copy / partner-add / stage-add; `series` = pack id. | `map pick universe=` / `partner-add=` / `stage-add=` |
 | `persistPools` | `writeClassicModeLocal` + `applyLiveClassicMode`. | `pool save via=` |
-| `recolorAllMapStocksToBase` | After settle, base costume on live sidebar stocks only. | `map stocks base n=` |
+| `paintMapAsPickedCharacter` | After settle, every sidebar stock + stage-1 foe PA = JUMP’d character. | `map stocks pick id= n=` |
 | `buildAllstarStage` | Restarea stage + PA; view `allstar`. | `mode=1` |
 | `buildCongratulations` | Trophy slot; view `results`. | `mode=2` |
 | `buildSelectChip` | 74×62 select mask; view `select`. | `mode=3` |
@@ -63,7 +63,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build
 
 ## Check
 
-JUMP → Classic map: `map via=soft`, `map pool ui=1`. Universe pick → stage row matches template; `pool save via=universe`. Partner/stage +/− → `pool save via=`. Reopen JUMP → same pools. `info.json` `classicMode.series` = pack id.
+JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=1`. All sidebar stocks + stage-1 foe are that character. Universe/partners still save as before.
 
 ## Fixed
 
