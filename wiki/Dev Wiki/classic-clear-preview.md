@@ -34,8 +34,9 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**. Space does **not** cycle modes.
 4. Classic map: soft Classic start frozen on match 1 + route sidebar. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`. Esc quits the soft mode back to CSS.
 5. Click a sidebar **stock** to select that match — foe PA and stage preview update. **Change Character** / **Change Stage** open dropdowns; pick an id to write `classicMode` (series = pack id) and refresh the stock. Esc closes a dropdown first.
-6. Other modes: All-Star / Congrats / Select chip placement as before. **P** cycles Mario ref on portrait modes.
-7. Esc closes.
+6. Stage preview panel: drag to move, bottom-right handle to resize, wheel over it to scale the chip. **Copy dims** (or **C**) puts `stagePreview x= y= w= h= iconScale=` on the clipboard.
+7. Other modes: All-Star / Congrats / Select chip placement as before. **P** cycles Mario ref on portrait modes.
+8. Esc closes.
 
 ## How it works
 
@@ -46,7 +47,8 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `armLiveMapPa` | Arm drag on the live `{id}_classic` already painted by `updateCharPA`. Does **not** rewrite `x/y/scale`. Save writes absolute transform for [ExpansionPortraitLayout](expansion-character-folder.md). | `map pa via=live` |
 | `armExistingMapStocks` | Click handlers on live sidebar stage icons. | `map sidebar arm=` |
 | `selectMapSlot` | Stock click selects match N; resolves char from route or live stock linkage; paints foe + stage. | `map slot=N char= stage=` |
-| `paintSlotPreview` | `installFoePa` (base) on foe PA; foe tag; stage preview panel bottom-left (not over the route). | `map stage preview id= via=` / `map foe base=` |
+| `paintSlotPreview` | `installFoePa` (base) on foe PA; foe tag; stage preview panel. | `map stage preview id= via=` / `map foe base=` |
+| `showStagePreview` | Draggable / resizable stage chip panel; wheel scales icon; **Copy dims** / **C** → clipboard. | `map stage preview` / `map stage dims copy=` |
 | `addRouteButtons` | After soft settle, re-parent overlay on top of Classic menu so **Change Char** / **Change Stage** are visible. | `map route ui=1` |
 | `showRouteDropdown` | Scrollable list; row id in `name` (Sprite is not dynamic — no `__pickId`). | `map dropdown kind=` |
 | `applyRoutePick` | Write teammate/stage for selected slot; `series` = pack id; refresh stock + preview. | `map pick char=` / `map pick stage=` / `route save via=map` |
@@ -72,6 +74,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build
 JUMP → Classic map looks like live match 1. Log `map via=soft`, `map route ui=1`, and `map pa via=live`. **Change Char** / **Change Stage** visible at top. Stock click → `map slot=N` with base foe PA. Dropdown → `map pick` + `route save via=map`. Reopen JUMP → same slot 0.
 
 ## Fixed
+
+### Stage preview layout tunable in JUMP
+
+| Field | Value |
+| --- | --- |
+| Symptom | Stage chip too small / covering the route; needed hand-tuned corner placement |
+| Function | `showStagePreview` + `copyStagePreviewDims` |
+| Log | `map stage dims copy=x=…` |
+
+Drag the panel, resize from the bottom-right handle, wheel to scale the icon, **Copy dims** / **C** for clipboard text to bake into defaults later.
 
 ### Dropdown #1056 / stage preview on route / stock click no preview
 
