@@ -1,0 +1,111 @@
+---
+title: Expansion character folder
+summary: Target layout for character packs — one info.json, PNGs under assets/, no root select.png or assets.swf.
+order: 40
+group: Characters
+---
+
+# Expansion character folder
+
+## Info
+
+| Expansion character folder |
+| --- |
+| Normalize | `CharacterFolderNormalize.Apply` |
+| Info | `info.json` — display label is **`name` only** (no `displayName` key) |
+| UI art | `assets/` = `select.png` + `charselect.png` + `series_icon.svg`; optional `select_src.png` (stock temp) / `stock.png` |
+| Fighter | `<id>.swf` at folder root |
+| Template | `character-assets-template/` (shareable `assets/` pack) |
+| Related | [Manage Mods](manage-mods.md), [CSS select from head PA](css-select-from-head.md) |
+
+A character pack folder keeps metadata in **one** `info.json`. CSS / icon sidecars live under `assets/`. Root `select.png`, `series_icon.svg`, and `css_meta.json` are legacy.
+
+## Contents
+
+1. [Target layout](#target-layout)
+2. [Assets table](#assets-table)
+3. [How it works](#how-it-works)
+4. [Not yet](#not-yet)
+5. [Check](#check)
+6. [References](#references)
+
+## Target layout
+
+```
+expansions/character/<Folder>/
+  <id>.swf
+  info.json          # name, creator, …, selectFromHead (stamp), css fields, credits
+  costumes.json
+  assets/            # see Assets table
+  FLA/               # only when the user asks for FLA
+```
+
+Do **not** keep `name.txt`, `select_from_head.ok`, `costumes.hue.skip`, `css_meta.json`, `displayName` on `info.json`, or `assets.swf(.ssf2mm.bak)`. The chip label is `info.json` `name`. Select-from-head stamp is `info.json` `selectFromHead`. Engine `Stats` still has a `displayName` field in memory — that value is loaded from `info.json` `name`.
+
+## Litter
+
+| File | Why it appeared | Keep? |
+| --- | --- | --- |
+| `css_meta.json` | Old CSS sidecar; writers must use `info.json` | No — normalize deletes |
+| `classic.json` | Legacy Classic route; migrate into `info.json` `classicMode` | No — normalize migrates then deletes |
+| `*.swf.bak-pre-ssf2event` | Backup before merging 0.9b `SSF2Event` ABC into the fighter (`SwfNineBSsf2Event`) | No once `.ssf2event-merged` exists |
+| `.ssf2event-merged` | Marker so the merge does not run again | Yes (tiny); or delete both marker + bak after merge is confirmed |
+
+## Assets table
+
+Portrait slots (`cssp`, `classic`, `allstar`, trophy, …) all load `charselect.png` and place it with `info.json` `portraits.*`. Stock icons use `stock.png` when present; otherwise `select_src.png` is the **stock temp** (never plated `select.png`). Rename `stock_template.png` → `stock.png` to ship a real stock.
+
+| File | Role | Required |
+| --- | --- | --- |
+| `select.png` | CSS chip (`select` / `event`) — baked nameplate + PA in mask | yes |
+| `charselect.png` | Full player-box PA; source for map / All-Star / results / chip crop | yes |
+| `series_icon.svg` | Manage Mods / meta series art | yes when known |
+| `select_src.png` | Natural PA source; also **stock temp** when `stock.png` is absent | keep |
+| `stock.png` | Real stock icon (rename from `stock_template.png`) | optional |
+
+`info.json` `portraits` (placement; edited by [Classic clear preview](classic-clear-preview.md)):
+
+| Key | Used by |
+| --- | --- |
+| `bounds` | Bust crop in charselect space → chip bake |
+| `select` | PA x/y/scale inside the select mask |
+| `classicMap` | Classic map countdown PA |
+| `allstar` | All-Star rest-area PA |
+| `results` | Shared Classic/All-Star results / trophy PA |
+
+`info.json` `classicMode` (optional Classic route; edited by JUMP Classic route — see [Classic Mode XP](classic-mode-xp.md)). Omit for a name-based vanilla cast route.
+
+Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHead`. Do **not** keep `cssp.png`, `classic.png`, `allstar.png`, or `icon.png` under `assets/` once charselect+select exist. Keep `select_src.png` and optional `stock.png`.
+
+## How it works
+
+| Function | What it does | Log |
+| --- | --- | --- |
+| `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art under `assets/`, fills missing PNGs, deletes litter (`css_meta`, `classic.json`, …), drops `assets.swf` when `assets/select.png` is usable. Keeps `select_src.png` / `stock.png`. | `[charfolder] normalize id=` |
+| `ExpansionFolderUi.tryFolderAssetMC` (`stock`) | `stock.png` wins; else `select_src.png` as stock temp. Never plated `select.png`. | `via=stock.png` / `via=select_src.png (stock temp)` |
+| `wrapStockBitmapData` / `bitmapDataToStockTempMC` | Real stock PNGs fit as-is. Large `select_src` stock temp: opaque-trim, head square, cover-fit to `random_stock` size. | `stock temp via=select_src size=` |
+| `ExpansionInfo.FillMissing` | Writes empty fields only — shipped `info.json` wins. Keys: `name`, `creator`, `description`, `download`, `hash`, `gamebanana`, `youtube`, `id`, `seriesIcon`, `credits`, `selectFromHead`. Never writes `displayName`. | `[expinfo] fill id=` |
+| `ExpansionCssSidecars.writeExpansionCssSidecars` | Merges `name` / `seriesIcon` / `id` into `info.json`. Does **not** create `css_meta.json`. | `[ResourceManager] Wrote …/info.json` |
+| `ExpansionInfo.ContentHash` | SHA-256 of the primary fighter/stage SWF (hex). Used for online identity. | — |
+| `InstallExpansionFromTemplate` | Copies the template, drops template fighter SWFs, installs `<id>.swf`, writes `info.json`. Does **not** copy or create `assets.swf` / `assets_<id>.swf`. | — |
+| Game readers | Prefer `info.json` for name / `selectFromHead` / former css_meta keys. Folder PNGs under `assets/` win when stamped. | — |
+
+A download that already includes `info.json` keeps its values. Install only fills blanks (creator / description from GameBanana or Archive, `download` URL, `hash`).
+
+## Not yet
+
+- Normalize pass that deletes leftover cssp/classic/allstar/icon PNGs once charselect+select exist (keep `select_src` + `stock`)
+- Live `ExpansionPortraitLayout` on every map/rest/results path (previewer save lands first)
+
+## Check
+
+After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.svg`, plus kept `select_src.png` / optional `stock.png`. `info.json` has `name` / `selectFromHead` / optional `portraits`. Stock MCs log `via=stock.png` or `select_src.png (stock temp)`. Manage Mods shows the stamped chip.
+
+## References
+
+1. [Manage Mods](manage-mods.md) — preview uses `assets/select.png`.
+2. [Classic Mode XP](classic-mode-xp.md) — `classicMode` on `info.json`.
+3. [CSS select from head PA](css-select-from-head.md) — stamp + `portraits.bounds`.
+4. [Classic clear preview](classic-clear-preview.md) — JUMP edit/save of `portraits` / `classicMode`.
+5. [GameBanana installs](gamebanana-installs.md) — `gamebanana` on info.json.
+6. [CSS sprite preview](css-sprite-preview.md) — fighter sprite / TAUNT playground.
