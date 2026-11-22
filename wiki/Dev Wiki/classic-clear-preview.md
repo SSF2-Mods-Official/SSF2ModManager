@@ -1,0 +1,138 @@
+---
+title: Classic clear preview
+summary: JUMP on CSS edits Classic map PA on the real match-1 screen, plus All-Star / congrats / select. Route edit is stock → CSS → stage select into info.json classicMode.
+order: 45
+group: Characters
+---
+
+# Classic clear preview
+
+## Info
+
+| Classic clear preview |
+| --- |
+| Pack | `data/ssf2mm/classic_clear_preview` |
+| Source | `SSF2 Shell Base/shell/src/mods/classic_clear_preview` |
+| Entry | `ClassicClearPreviewMod` |
+| Related | [Expansion character folder](expansion-character-folder.md), [Classic Mode XP](classic-mode-xp.md), [CSS select from head PA](css-select-from-head.md) |
+
+Essential pack. JUMP opens a live editor for the selected character. Classic map soft-starts real Classic Mode (`ClassicMode` + `classic_mode` SWF) and freezes on match-1 map so PA placement matches live Classic. Click a sidebar stock to pick opponent (CSS, P1 only) then stage (SSS); that writes `info.json` `classicMode`. Portrait transforms land under `portraits`.
+
+## Contents
+
+1. [How to use it](#how-to-use-it)
+2. [How it works](#how-it-works)
+3. [Rebuild](#rebuild)
+4. [Check](#check)
+5. [Fixed](#fixed)
+6. [References](#references)
+
+## How to use it
+
+1. Full quit so the essential SWF loads.
+2. Character Select → pick a character → **JUMP**.
+3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**. Space does **not** cycle modes.
+4. Classic map: soft Classic start frozen on match 1 + route sidebar. Drag PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`. Esc quits the soft mode back to CSS.
+5. Click a sidebar **stock** → CSS (P1 HUD only) → pick character → **Space / START** locks → Stage Select → pick stage → returns to map; `classicMode` teammates/stages update.
+6. Other modes: All-Star / Congrats / Select chip placement as before. **P** cycles Mario ref on portrait modes.
+7. Esc closes.
+
+## How it works
+
+| Function | What it does | Log |
+| --- | --- | --- |
+| `ClassicClearPreviewMod` | Boots; JUMP opens preview. | `[classic_clear_preview] boot` |
+| `softStartClassicMap` | `ClassicMode(..., stub=true)`. After paint: skip to settled frame, `holdSoftMapFrame` — do **not** assign an Object onto typed `modeInstance` (#1034). Keeps live `updateCharPA` / `updateSidebar` art. | `map via=soft` / `map soft stub skip typed=1` |
+| `armLiveMapPa` | Arm drag on the live `{id}_classic` already painted by `updateCharPA`. Does **not** rewrite `x/y/scale` (that was preview≠live). Save writes current absolute transform for [ExpansionPortraitLayout](expansion-character-folder.md). | `map pa via=live` |
+| `armExistingMapStocks` | Click handlers on live sidebar stage icons only — does not replace stocks. | `map sidebar arm=` |
+| `beginPickCharacter` | Hide soft map + overlay; `show()` saved CSS; P1 ports only. | `map stock=N pick=char` |
+| `lockPickCharacter` | Space/START → remember char, open SSS. | `map stock=N char=` |
+| `lockPickStage` | Stage pick → write `classicMode`, then `refreshMapStockSlot` for that sidebar icon. | `map stock=N stage=` / `route save via=map` / `map stock refresh` |
+| `refreshMapStockSlot` | Replace only the edited `stages.stageN` stock via `placeStockOnIcon` + re-arm click. Does not wipe other live costume stocks. | `map stock refresh slot=N char=` |
+| `buildAllstarStage` | Restarea stage + PA; view `allstar`. | `mode=1` |
+| `buildCongratulations` | Trophy slot; view `results`. | `mode=2` |
+| `buildSelectChip` | 74×62 select mask; view `select`. | `mode=3` |
+| `saveCurrent` | Writes `portraits` (or classicMode via map pick). | `save view=` |
+| `toggleMarioRef` | **P** — front → behind → off. | `mario ref=0\|1\|2` |
+
+`resolveLibraryMC` wraps `{id}_classic` / trophy and applies `portraits.classicMap` on the inner `PA` child so `updateCharPA` can park the root at `placeholder` without wiping the offset. Log `inner=1` on soft settle means that wrap is present.
+
+## Rebuild
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build-mod.ps1" classic_clear_preview
+powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build-mod.ps1" expansions
+```
+
+## Check
+
+JUMP → Classic map looks like live match 1 (sidebar stocks + VS PA). Log `map via=soft` and `map pa via=live`. Move PA → Save → `save view=classicMap …`. Esc returns to CSS. Click stock → CSS (not black) → Space → SSS → `route save via=map` and `map stock refresh slot=N char=`.
+
+## Fixed
+
+### Stock icon stayed old after char + stage pick
+
+| Field | Value |
+| --- | --- |
+| Symptom | After stock → CSS → SSS, sidebar stock still showed the previous character |
+| Function | `refreshMapStockSlot` (from `lockPickStage`) |
+| Log | `map stock refresh slot=N char=` |
+
+`finishPickAndShowMap` only re-armed clicks (`armExistingMapStocks`) and never replaced the live stock art. Refresh only the edited slot so other costume-painted stocks stay.
+
+### Black screen from timeline seek
+
+| Field | Value |
+| --- | --- |
+| Symptom | JUMP Classic map black; `#1009` at `classic_normal_2/frame150` |
+| Function | `softStartClassicMap` (was `buildClassicMap` seek 180) |
+| Log | `map via=soft` |
+
+Fake `getLibraryMc("menu_classic_mode")` + `gotoAndStop(180)` never runs SWF `showCountDown` / `updateCharPA`, so the timeline stays empty. Soft-start the real `ClassicMode` instead and freeze `nextMatch`.
+
+### Preview PA / stocks / CSS pick broke soft map
+
+| Field | Value |
+| --- | --- |
+| Symptom | Preview PA ≠ live Classic; all stocks Mario; stock click → black CSS |
+| Function | `armLiveMapPa` / `armExistingMapStocks` / `beginPickCharacter` |
+| Log | `map pa via=live` / `map sidebar arm=` / `map stock=N pick=char` |
+
+`installCharPa` replaced live `{id}_classic` with a charselect bitmap. `fillClassicSidebar` wiped costume-recolored stocks. Stock pick hid the soft menu without `show()` on the CSS removed at soft start.
+
+### Preview PA moved after soft settle
+
+| Field | Value |
+| --- | --- |
+| Symptom | JUMP map PA position ≠ real Classic match-1 |
+| Function | `armLiveMapPa` |
+| Log | `map pa via=live` |
+
+Re-applying `portraits.classicMap` after `updateCharPA` moved the clip off the live layout (old saves were offset/fitScale). Soft settle now leaves the live transform alone and only arms drag.
+
+### classicMap save did not stick
+
+| Field | Value |
+| --- | --- |
+| Symptom | Save `ok=1` but next JUMP / live Classic back at placeholder (`map pa via=live inner=0`) |
+| Function | `RealExpansionsMod.resolveLibraryMC` → `wrapClassicPortraitMC` + `applyClassicLayout` |
+| Log | `map pa via=live inner=1` |
+
+Folder `{id}_classic` returned an unwrapped clip. `updateCharPA` sets that root to `placeholder`, so saved `x/y/scale` on the root never survive. Wrap puts the editable transform on inner `PA`; live and JUMP both apply `portraits.classicMap` there.
+
+### Soft stub #1034 flood / stage pick #1009
+
+| Field | Value |
+| --- | --- |
+| Symptom | Every soft-map frame: `map soft stub fail` Object→`ClassicMode`; stage click `#1009` at `StageButton/button_CLICK` |
+| Function | `onSoftClassicPoll` / `onStageSelectHook` / `StageButton.button_CLICK` |
+| Log | `map soft stub skip typed=1` then `route save via=map` |
+
+`modeInstance` is a typed `ClassicMode` slot — assigning a stub Object always throws, and the catch never set `m_softStubbed`, so it retried every frame. Freeze with settled-frame hold only. Stage pick uses `requestedId`; `StageButton` runs `STAGE_SELECT` before touching `LevelData` so cancel cannot #1009.
+
+## References
+
+1. [Expansion character folder](expansion-character-folder.md) — three-file `assets/` + `portraits` schema.
+2. [Classic Mode XP](classic-mode-xp.md) — `classicMode` merge and misc default.
+3. [CSS select from head PA](css-select-from-head.md) — initial bounds stamp.
+4. [Where things are](where-things-are.md) — `data/ssf2mm`.
