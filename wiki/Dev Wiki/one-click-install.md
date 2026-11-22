@@ -45,21 +45,25 @@ A song is a beta file whose id starts with `bgm_`. `PlanSongIds` keeps that id w
 | `DirectDownloadUrl` | `/mmdl/{fileId}` becomes `https://gamebanana.com/dl/{fileId}`. | — |
 | `DownloadAsync` | Reads that file and reports bytes received. | `[oneclick] download total=9211095` |
 | `FormatDownload` | The overlay text for those bytes. | — |
-| `ReceiveOneClick` | Shows `FormatDownload` on the launcher with a **Cancel** button, then the confirm list. Cancel stops `DownloadAsync` through its token and deletes the partial file. Download Mods calls this too. | `[oneclick] receive file=1768124`, `[oneclick] canceled file=<id>` |
+| `ReceiveOneClick` | Shows `FormatDownload` on the launcher with a **Cancel** button, then the confirm list. Cancel stops `DownloadAsync` through its token and deletes the partial file. Download Mods calls this for a single-file mod. | `[oneclick] receive file=1768124`, `[oneclick] canceled file=<id>` |
+| `BtnDownload_Click` / `DrainOneClickQueueAsync` | A multi-file Download Mods row enqueues every file, downloads them, then opens one `OneClickReceiveWindow` for all packages and installs each choice. Parallel `ReceiveOneClick` calls raced and left only one archive installed. | `[browse] download batch mod=<id> queued=<n>` |
 | `ReceiptIntro` | The confirm list's opening text: "Choose what to install into SSF2 Shell." It explains an unchecked stage only when an `Over` copy is listed (row note "Replaces a built-in stage"; the own-slot row says "Adds a new stage"), then the skipped 0.9b and other-version counts. | — |
 | `NothingToInstallMessage` | When a download is not a pack and has no listed item, the launcher shows this error instead of an empty confirm list. It counts the 0.9b files and the unrecognized files and says the Shell needs a Beta 1.4.0.1 version of the mod. | `[oneclick] nothing to install nineb=<n> unknown=<n>` |
-| `TempNote` | Names the temporary folder `%TEMP%\ssf2mm-oneclick-<guid>` and says the download and anything left unchecked are deleted. The download overlay, `ReceiptIntro`, `NothingToInstallMessage` ("has been deleted"), and the canceled status all show it. `DownloadAsync` deletes the folder on cancel or error; `ReceiveOneClick` deletes it in `finally`. | `[oneclick] canceled file=<id>` |
+| `TempNote` | Names [Manager temp](manager-temp.md) (`%AppData%\SSF2ModManager\temp`) and says the download and anything left unchecked are deleted. The download overlay, `ReceiptIntro`, `NothingToInstallMessage` ("has been deleted"), and the canceled status all show it. `DownloadAsync` deletes the folder on cancel or error; `ReceiveOneClick` deletes it in `finally`. | `[oneclick] canceled file=<id>` |
 | `DocumentClass` | SymbolClass character id 0. | — |
 | `SwfPackage.RegisterCalls` | Reads the DoABC constant pool and returns each `register("<key>", "<value>")` the document class makes (value null when it is not a string). A stage has `register("stage", …)`, a song `register("music", "bgm_…")`, and `register("id", …)` is the real id. Fountain of Dreams' `DAT212.ssf` is `MenuStages` with `register("id","menu_stages")` and a `stage_txt` clip. | — |
-| `ClassifyFile` | A beta file with a non-`Main` document class (`MenuStages`, `Misc2`, `Mappings`) replaces a game file and is not listed. Otherwise `register("stage")` is a stage, `register("music")` a song, and the id is `register("id")`; the old string heuristics run only when a file has no `register` calls. | `[oneclick] kind=stage id=draculascastle selected=1` |
+| `ClassifyFile` | A beta file with a non-`Main` document class (`MenuStages`, `Misc2`, `Mappings`) replaces a game file and is not listed. Otherwise `register("stage")` is a stage, `register("music")` a song, `register("characters")` a character, and the id is `register("id")`; the old string heuristics run only when a file has no `register` calls. See [One-click identity](one-click-identity.md). | `[oneclick] kind=stage id=draculascastle selected=1` |
+| `DecodeDisplayLabel` / `DefaultDisplayName` | Turns URL-encoded labels (`Captain%20Chris`) into spaces for the confirm name box. | — |
 | `ClassifyAlts` | After `ClassifyArchive`, the launcher passes the build's character ids (`TakenCharacterIdsAsync`). Files for a character the build already has become one **Alt** item per folder; `Vanilla` and `Announcer` folders are left out. See [Character alts](character-alts.md). | `[oneclick] alts groups=<n> vanilla=<n> announcer=<n>` |
 | `ClassifyDirectory` | Pack, stage, character, or song. Leaves out a 9b folder and prefers sandbox. | `[oneclick] kind=stage id=triplebaka selected=1` |
 | `ClassifyArchive` | Zip/rar/7z extract, or a bare Flash file (`FWS`/`CWS`/`ZWS`) copied as `mod.swf` then classified | `[oneclick] classify bare-swf name=mod.swf` |
 | `IsSwfOrSsfFile` / `ExtensionFromMagic` | Detects SWF magic so Drive lone-stage downloads are not opened as SharpCompress archives | — |
-| `SaveYoutubeThumbAsync` | For YouTube Archive stage installs, downloads `hqdefault.jpg` into `_youtube/` so the Preview dropdown can use it | `[oneclick] youtube thumb id=<id> bytes=<n>` |
-| `PreviewCandidates` | PNGs/JPGs in the extract: pack files, then `_youtube`, then `_gamebanana` | — |
+| `SaveYoutubeThumbAsync` | For YouTube Archive stage installs, downloads `hqdefault.jpg` into `_youtube/` so the confirm list can show a listing shot (reference only) | `[oneclick] youtube thumb id=<id> bytes=<n>` |
+| `PreviewCandidates` | PNGs/JPGs in the extract: pack files, then `_youtube`, then `_gamebanana` — shown as reference next to a stage row; never written as `stagepreview.png` | — |
 | `PlanSongIds` | A taken `bgm_` id becomes that id plus the next free number, starting at 2. | — |
-| `InstallAsync` | A pack calls `ModPackageService.DeployExtracted`. A stage calls [Stage import](stage-import.md) `ImportIntoShellAsync`. A character calls [Character import](character-import.md) `ImportIntoShellAsync`. A song is copied to `data/sound`. | `[oneclick] installed stages=1 characters=0 songs=2` |
+| `InstallAsync` | A pack calls `ModPackageService.DeployExtracted` ([Pack file allowlist](pack-file-allowlist.md) gates what lands). A stage calls [Stage import](stage-import.md) `ImportIntoShellAsync` with `skipFla`. A character calls [Character import](character-import.md) `ImportIntoShellAsync` with `skipFla` and `skipAssets` so art bootstrap does not gate the download. A song is copied to `data/sound`. Returns the placed character and stage ids for [Soft extract](soft-extract.md). | `[oneclick] installed stages=1 characters=0 songs=2` |
+| Classic pickers | Character rows without `classicMode.series` / `teammates` show Universe + Partners. Stage rows without `classicUniverse` show Universe (+ New…). Fields already in the pack’s `info.json` are hidden. Writes [Classic Mode XP](classic-mode-xp.md) shapes on Import. | `[oneclick] classic char=` / `classic stage=` |
+| `SoftExtractService.RunAsync` | Quiet boot that stamps CSS select and captures `stagepreview.png` for those ids, then quits | `[soft_extract] start` / `done` |
 | `IsTimelineDocument` | `MainTimeline` or a name ending in `.MainTimeline` is left out. | `[oneclick]` does not list Olympus Coliseum. |
 | `ReadSongGuid` | The string stored after the `guid` key in the song file. | — |
 | `RunFfdecAsync` | Starts the FFDec worker with `n2f ffdec -- --worker`. | Without `--`, n2f logs `unrecognized arguments: --worker`. |
@@ -79,8 +83,11 @@ A song is a beta file whose id starts with `bgm_`. `PlanSongIds` keeps that id w
 
 ## Fixed
 
-### YouTube Archive stages had no Preview choices
-Symptom: 1-Click Preview dropdown only offered "None" for YouTube Archive stages. Function: `SaveYoutubeThumbAsync` / `PreviewCandidates`. Cause: only GameBanana screenshots were fetched into `_gamebanana`. Fix: download `hqdefault.jpg` into `_youtube/` when `archiveId` is set. Log: `[oneclick] youtube thumb id=<id> bytes=<n>`, then `[oneclick] preview stage=<id> from=youtube`.
+### Multi-file Download only installed one archive
+Symptom: Halloween Pack (and other multi-file GameBanana mods) showed a separate 1-click window per file; often only one character landed in the shell. Function: `BtnDownload_Click` / `DrainOneClickQueueAsync`. Cause: each file called `ReceiveOneClick` in parallel. Fix: when `jobs.Count > 1`, enqueue and run one queue drain so one confirm lists every package. Log: `[browse] download batch mod=<id> queued=<n>`.
+
+### Display name showed `Captain%20Chris`
+Symptom: Download Mods / 1-Click name box kept URL encoding from the SWF or mod title. Function: `DecodeDisplayLabel` / `DefaultDisplayName`. Fix: `Uri.UnescapeDataString` before showing or storing `OriginalName`. Check: `DefaultDisplayName_DecodesUrlEncodedSpaces`.
 
 ## Check
 
@@ -101,3 +108,7 @@ dotnet test src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj --filter 
 4. [Where things are](where-things-are.md) — the shell folder the import writes into.
 5. [Character alts](character-alts.md) — files for a character the build already has.
 6. [GameBanana installs](gamebanana-installs.md) — names, previews, and the per-build install record.
+7. [Pack file allowlist](pack-file-allowlist.md) — only SSF2 extensions are copied from a pack into expansions.
+8. [Manager temp](manager-temp.md) — one AppData folder for downloads; **Temp folder** on Download Mods.
+9. [One-click identity](one-click-identity.md) — how each mod type is identified (9b/beta character, stage, music, event).
+10. [Soft extract](soft-extract.md) — quiet bake of CSS select and stage previews after import.

@@ -1,0 +1,240 @@
+using System.IO;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
+
+namespace SSF2ModManager.Services
+{
+    /// <summary>
+    /// Shared Classic Mode universes: <c>expansions/classic_universes.json</c> plus stock keys.
+    /// See Dev Wiki Classic Mode XP.
+    /// </summary>
+    public static class ClassicUniverses
+    {
+        public const string FileName = "classic_universes.json";
+        public const string NewKey = "__new__";
+
+        /// <summary>Stock ClassicModeData universe keys commonly present in SSF2.</summary>
+        public static readonly string[] VanillaKeys =
+        {
+            "misc", "mario", "zelda", "pokemon", "kirby", "metroid", "starfox", "donkeykong",
+            "yoshi", "wario", "fzero", "gameandwatch", "sonic", "pacman", "fireemblem",
+            "earthbound", "animalcrossing", "pikmin", "xenoblade", "splatoon", "arms",
+            "banjokazooie", "castlevania", "megaMan", "megaman", "streetfighter",
+            "finalfantasy", "dragonball", "naruto", "bleach", "kingdomhearts",
+            "chibirobo", "bomberman", "persona"
+        };
+
+        public static string RegistryPath(string shellRoot) =>
+            Path.Combine(shellRoot, "expansions", FileName);
+
+        public static JObject LoadRegistry(string shellRoot)
+        {
+            var path = RegistryPath(shellRoot);
+            if (!File.Exists(path))
+                return new JObject();
+            try
+            {
+                return JObject.Parse(File.ReadAllText(path));
+            }
+            catch
+            {
+                return new JObject();
+            }
+        }
+
+        public static void SaveRegistry(string shellRoot, JObject reg)
+        {
+            var path = RegistryPath(shellRoot);
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir))
+                Directory.CreateDirectory(dir);
+            File.WriteAllText(path, reg.ToString(Newtonsoft.Json.Formatting.Indented));
+        }
+
+        public static string Slugify(string? displayName)
+        {
+            var s = Regex.Replace((displayName ?? "").Trim().ToLowerInvariant(), @"[^a-z0-9]+", "_");
+            s = s.Trim('_');
+            return string.IsNullOrEmpty(s) ? "universe" : s;
+        }
+
+        public static string UniqueSlug(string shellRoot, string? displayName)
+        {
+            var reg = LoadRegistry(shellRoot);
+            var baseSlug = Slugify(displayName);
+            var slug = baseSlug;
+            var n = 2;
+            while (reg[slug] != null)
+            {
+                slug = baseSlug + "_" + n;
+                n++;
+            }
+            return slug;
+        }
+
+        /// <summary>Create or update a named universe. Returns the slug.</summary>
+        public static string Upsert(string shellRoot, string? slug, string displayName, IEnumerable<string>? stages)
+        {
+            var reg = LoadRegistry(shellRoot);
+            if (string.IsNullOrWhiteSpace(slug))
+                slug = UniqueSlug(shellRoot, displayName);
+            var stageArr = new JArray();
+            if (stages != null)
+            {
+                foreach (var id in stages)
+                {
+                    if (!string.IsNullOrWhiteSpace(id))
+                        stageArr.Add(id.Trim());
+                }
+            }
+            reg[slug!] = new JObject
+            {
+                ["name"] = string.IsNullOrWhiteSpace(displayName) ? slug : displayName.Trim(),
+                ["stages"] = stageArr
+            };
+            SaveRegistry(shellRoot, reg);
+            return slug!;
+        }
+
+        public static void AppendStage(string shellRoot, string slug, string stageId)
+        {
+            if (string.IsNullOrWhiteSpace(slug) || string.IsNullOrWhiteSpace(stageId))
+                return;
+            var reg = LoadRegistry(shellRoot);
+            var entry = reg[slug] as JObject;
+            if (entry == null)
+                return;
+            var stages = entry["stages"] as JArray ?? new JArray();
+            if (stages.Any(t => string.Equals(t.ToString(), stageId, StringComparison.OrdinalIgnoreCase)))
+                return;
+            stages.Add(stageId);
+            entry["stages"] = stages;
+            SaveRegistry(shellRoot, reg);
+        }
+
+        /// <summary>(key, label) for Universe dropdowns. Includes + New…</summary>
+        public static List<(string Key, string Label)> ListForPicker(string shellRoot)
+        {
+            var outList = new List<(string, string)> { (NewKey, "+ New…") };
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { NewKey };
+            foreach (var v in VanillaKeys)
+            {
+                if (seen.Add(v))
+                    outList.Add((v, v));
+            }
+            foreach (var prop in LoadRegistry(shellRoot).Properties())
+            {
+                if (!seen.Add(prop.Name))
+                    continue;
+                var name = (prop.Value as JObject)?["name"]?.ToString();
+                outList.Add((prop.Name, string.IsNullOrWhiteSpace(name) ? prop.Name : name!));
+            }
+            return outList;
+        }
+
+        public static JObject? PeekInfoBeside(string? swfOrFolder)
+        {
+            if (string.IsNullOrWhiteSpace(swfOrFolder))
+                return null;
+            string? dir = File.Exists(swfOrFolder)
+                ? Path.GetDirectoryName(swfOrFolder)
+                : (Directory.Exists(swfOrFolder) ? swfOrFolder : null);
+            if (string.IsNullOrWhiteSpace(dir))
+                return null;
+            var path = Path.Combine(dir, "info.json");
+            if (!File.Exists(path))
+                return null;
+            try
+            {
+                return JObject.Parse(File.ReadAllText(path));
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public static bool HasSeries(JObject? info)
+        {
+            var classic = info?["classicMode"] as JObject;
+            var series = classic?["series"]?.ToString();
+            return !string.IsNullOrWhiteSpace(series);
+        }
+
+        public static bool HasTeammates(JObject? info)
+        {
+            var classic = info?["classicMode"] as JObject;
+            if (classic == null) return false;
+            var t = classic["teammates"];
+            if (t is JArray arr) return arr.Count > 0;
+            return !string.IsNullOrWhiteSpace(t?.ToString());
+        }
+
+        public static bool HasClassicUniverse(JObject? info) =>
+            !string.IsNullOrWhiteSpace(info?["classicUniverse"]?.ToString());
+
+        public static void WriteCharacterClassicMode(string folder, string series, IReadOnlyList<string>? teammates)
+        {
+            var info = ExpansionInfo.Load(folder);
+            var classic = info["classicMode"] as JObject ?? new JObject();
+            classic["series"] = series;
+            if (teammates != null && teammates.Count > 0)
+                classic["teammates"] = new JArray(teammates);
+            info["classicMode"] = classic;
+            ExpansionInfo.Save(folder, info);
+        }
+
+        public static void WriteStageClassicUniverse(string folder, string universeKey)
+        {
+            var info = ExpansionInfo.Load(folder);
+            info["classicUniverse"] = universeKey;
+            ExpansionInfo.Save(folder, info);
+        }
+
+        public static List<string> ListPartnerCandidates(string shellRoot)
+        {
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var mappingsPath = Path.Combine(shellRoot, "data", "mappings.json");
+                if (!File.Exists(mappingsPath))
+                    mappingsPath = Path.Combine(shellRoot, "data", "mappings.ssf");
+                // Character folders are enough when mappings are binary.
+            }
+            catch { /* ignore */ }
+
+            var charRoot = Path.Combine(shellRoot, "expansions", "character");
+            if (Directory.Exists(charRoot))
+            {
+                foreach (var dir in Directory.EnumerateDirectories(charRoot))
+                {
+                    var id = ExpansionInfo.Load(dir)["id"]?.ToString();
+                    if (string.IsNullOrWhiteSpace(id))
+                        id = Path.GetFileName(dir);
+                    if (!string.IsNullOrWhiteSpace(id) && id != "random")
+                        ids.Add(id!);
+                }
+            }
+
+            foreach (var v in new[]
+                     {
+                         "mario", "luigi", "peach", "bowser", "yoshi", "donkeykong", "link", "zelda",
+                         "samus", "kirby", "fox", "pikachu", "jigglypuff", "marth", "falco", "ganondorf",
+                         "sheik", "younglink", "mewtwo", "roy", "pichu", "gameandwatch", "metaKnight",
+                         "pit", "zerosuitsamus", "wario", "snake", "ike", "pokemontrainer", "diddykong",
+                         "lucas", "sonic", "kingdedede", "olimar", "lucario", "rob", "toonlink",
+                         "wolf", "villager", "megaman", "wiifittrainer", "rosalina", "littlemac",
+                         "greninja", "palutena", "pacman", "robin", "shulk", "bowserjr", "duckhunt",
+                         "ryu", "cloud", "corrin", "bayonetta", "inkling", "ridley", "simon", "richter",
+                         "chrom", "darksamus", "ken", "incineroar", "piranhaplant", "joker", "hero",
+                         "banjo", "terry", "byleth", "minmin", "steve", "sephiroth", "pyra", "mythra",
+                         "kazuya", "sora", "tails", "knuckles", "shadow"
+                     })
+                ids.Add(v);
+
+            var list = ids.ToList();
+            list.Sort(StringComparer.OrdinalIgnoreCase);
+            return list;
+        }
+    }
+}

@@ -32,6 +32,12 @@ namespace SSF2ModManager.Services
         public string? PreviewPath { get; set; }
         /// <summary>An alt's files: the resource id each one registers, and its path in the download.</summary>
         public List<(string ResourceId, string Path)> Files { get; init; } = new();
+        /// <summary>Classic universe key (vanilla or named slug). Null when pack already set series / classicUniverse.</summary>
+        public string? ClassicSeries { get; set; }
+        /// <summary>Display name when creating a new shared universe at install.</summary>
+        public string? ClassicUniverseNewName { get; set; }
+        /// <summary>Partner ids when classicMode.teammates was missing.</summary>
+        public List<string>? ClassicPartners { get; set; }
 
         public string Label
         {
@@ -107,8 +113,7 @@ namespace SSF2ModManager.Services
             IProgress<DownloadProgress>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            var temp = Path.Combine(Path.GetTempPath(), "ssf2mm-oneclick-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(temp);
+            var temp = ManagerTemp.NewJob("oneclick");
             var partial = Path.Combine(temp, "download.bin");
             try
             {
@@ -161,8 +166,7 @@ namespace SSF2ModManager.Services
 
         public static OneClickReceipt ClassifyArchive(string archivePath)
         {
-            var temp = Path.Combine(Path.GetTempPath(), "ssf2mm-oneclick-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(temp);
+            var temp = ManagerTemp.NewJob("oneclick");
             try
             {
                 // Lone .swf/.ssf downloads (common on Drive/MediaFire) are not zip/rar.
@@ -288,13 +292,13 @@ namespace SSF2ModManager.Services
             return receipt;
         }
 
-        /// <summary>Where downloads wait, e.g. C:\Users\x\AppData\Local\Temp\ssf2mm-oneclick-….</summary>
-        public static string TempFolderPattern => Path.Combine(Path.GetTempPath(), "ssf2mm-oneclick-…");
+        /// <summary>Where downloads wait, e.g. %AppData%\SSF2ModManager\temp\oneclick-….</summary>
+        public static string TempFolderPattern => Path.Combine(ManagerTemp.Root, "oneclick-…");
 
         /// <summary>Says where the download is held and that unused files are deleted.</summary>
         public static string TempNote(bool alreadyDeleted) => alreadyDeleted
-            ? $"The download was held in a temporary folder ({TempFolderPattern}) and has been deleted."
-            : $"The download is held in a temporary folder ({TempFolderPattern}). Anything you leave unchecked, and the download itself, is deleted when you install or cancel.";
+            ? $"The download was held in {ManagerTemp.Root} and has been deleted."
+            : $"The download is held under {ManagerTemp.Root}. Anything you leave unchecked, and the download itself, is deleted when you install or cancel.";
 
         /// <summary>The text above the confirm list.</summary>
         public static string ReceiptIntro(OneClickReceipt receipt)
@@ -494,7 +498,7 @@ namespace SSF2ModManager.Services
             return map;
         }
 
-        public static async Task InstallAsync(
+        public static async Task<IReadOnlyList<(OneClickKind Kind, string Id)>> InstallAsync(
             string shellRoot,
             OneClickReceipt receipt,
             IReadOnlyList<OneClickItem> chosen,
@@ -503,7 +507,11 @@ namespace SSF2ModManager.Services
             int gameBananaModId = 0,
             int gameBananaFileId = 0,
             string? modName = null,
-            string? archiveId = null)
+            string? archiveId = null,
+            string? creator = null,
+            string? description = null,
+            string? downloadUrl = null,
+            string? youtubeId = null)
         {
             if (string.IsNullOrWhiteSpace(shellRoot) || !Directory.Exists(shellRoot))
                 throw new DirectoryNotFoundException("SSF2 Shell build folder was not found.");
@@ -511,6 +519,7 @@ namespace SSF2ModManager.Services
             if (selected.Count == 0)
                 throw new InvalidOperationException("Nothing was selected.");
             var installed = new List<(OneClickKind Kind, string Id)>();
+            var stamp = BuildStamp(modName, creator, description, downloadUrl, gameBananaModId, youtubeId, archiveId);
 
             if (selected.Any(i => i.Kind == OneClickKind.Pack))
             {
@@ -519,14 +528,14 @@ namespace SSF2ModManager.Services
                 var placed = ModPackageService.DeployExtracted(shellRoot, root, includeSingleGenericMod: true);
                 foreach (var pack in placed)
                 {
-                    StampGameBananaId(pack.Dest, gameBananaModId);
+                    StampInfo(pack.Dest, stamp);
                     installed.Add((OneClickKind.Pack, Path.GetRelativePath(ShellWorkspaceService.ExpansionsRoot(shellRoot), pack.Dest)));
                 }
                 GameBananaInstalls.Record(shellRoot, gameBananaModId, gameBananaFileId, modName, installed);
                 ArchiveInstalls.Record(shellRoot, archiveId ?? "", modName, installed);
                 DebugLogger.Log($"[oneclick] installed stages=0 characters=0 songs=0 packs={placed.Count}");
                 await PaletteCacheWarmService.WarmInstalledAsync(shellRoot, placed, progress, cancellationToken);
-                return;
+                return installed;
             }
 
             var songs = selected.Where(i => i.Kind == OneClickKind.Song).ToList();
@@ -543,7 +552,7 @@ namespace SSF2ModManager.Services
                 var packed = new List<(string ResourceId, string Path)>();
                 foreach (var (rid, path) in alt.Files)
                 {
-                    var work = Path.Combine(Path.GetTempPath(), "ssf2mm-altsound-" + Guid.NewGuid().ToString("N"));
+                    var work = ManagerTemp.NewJob("altsound");
                     Directory.CreateDirectory(work);
                     var dest = Path.Combine(work, Path.GetFileNameWithoutExtension(path) + ".swf");
                     packed.Add((rid, AltSoundPackService.ShrinkToSounds(path, dest, rid)));
@@ -564,8 +573,15 @@ namespace SSF2ModManager.Services
                     var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(item.FullPath, cancellationToken));
                     pairs.AddRange(map.Where(kv => IndexOfAscii(bytes, kv.Key) >= 0).Select(kv => (kv.Key, kv.Value)));
                 }
-                var rename = NamePair(item);
-                if (rename != null)
+                // Character display names go through ImportIntoShellAsync(displayNameOverride).
+                // Ident-rewriting them as I-pairs can collide Sound vs document (Error #2136).
+                var rename = item.Kind == OneClickKind.Character ? null : NamePair(item);
+                if (item.Kind == OneClickKind.Character
+                    && NamePair(item) != null)
+                    DebugLogger.Log(
+                        $"[oneclick] rename skip Character id={item.Id} reason=display-via-import " +
+                        $"stored={item.OriginalName} shown={item.DisplayName}");
+                else if (rename != null)
                     pairs.Add(rename.Value);
                 else if (item.Kind == OneClickKind.Character && !string.IsNullOrWhiteSpace(item.DisplayName)
                     && !item.DisplayName.Equals(item.OriginalName, StringComparison.Ordinal))
@@ -575,7 +591,7 @@ namespace SSF2ModManager.Services
                 progress?.Report(rename != null
                     ? $"Naming {item.Id} \"{rename.Value.To}\"…"
                     : "Pointing the stage at the imported songs…");
-                var work = Path.Combine(Path.GetTempPath(), "ssf2mm-oneclick-rewrite-" + Guid.NewGuid().ToString("N"));
+                var work = ManagerTemp.NewJob("rewrite");
                 rewritten[item] = await clone.RewritePairsAsync(item.FullPath, work, pairs, cancellationToken);
                 DebugLogger.Log($"[oneclick] rewrite {item.Kind} id={item.Id} pairs={pairs.Count} rename={(rename != null ? 1 : 0)}");
             }
@@ -609,20 +625,25 @@ namespace SSF2ModManager.Services
                 var path = rewritten.TryGetValue(stage, out var swapped) ? swapped : stage.FullPath;
                 var dest = await stageImport.ImportIntoShellAsync(
                     shellRoot, path, ShellStageCloneService.PreviewBesideSwf(stage.FullPath),
-                    progress, cancellationToken, skipFla: true);
-                SavePreview(stage, dest);
-                StampGameBananaId(dest, gameBananaModId);
-                var stageId = Path.GetFileName(dest);
+                    progress, cancellationToken, skipFla: true,
+                    displayName: stage.DisplayName);
+                // Listing thumbs stay out of stagepreview.png — soft extract captures the match camera.
+                DebugLogger.Log($"[oneclick] preview stage={stage.Id} from=none");
+                var folderName = Path.GetFileName(dest);
+                var stageStamp = stamp;
                 if (!string.IsNullOrWhiteSpace(stage.DisplayName))
+                    stageStamp = CloneStamp(stamp, name: stage.DisplayName, displayName: stage.DisplayName);
+                StampInfo(dest, stageStamp);
+                var linkageId = ExpansionInfo.Load(dest)["id"]?.ToString();
+                if (string.IsNullOrWhiteSpace(linkageId))
+                    linkageId = ShellCharacterCloneService.ExpansionGameId(folderName);
+                if (!string.IsNullOrWhiteSpace(stage.DisplayName) && mappings != null)
                 {
-                    SetInfoName(dest, stage.DisplayName!);
-                    if (mappings != null)
-                    {
-                        NameStage(mappings, stageId, stage.DisplayName!, stage.FullPath);
-                        named++;
-                    }
+                    NameStage(mappings, folderName, linkageId!, stage.DisplayName!, stage.FullPath);
+                    named++;
                 }
-                installed.Add((OneClickKind.Stage, stageId));
+                ApplyStageClassicUniverse(shellRoot, dest, linkageId!, stage);
+                installed.Add((OneClickKind.Stage, folderName));
             }
 
             if (mappings != null && (songs.Count > 0 || named > 0))
@@ -644,8 +665,13 @@ namespace SSF2ModManager.Services
                 progress?.Report("Importing character " + (character.Id ?? character.RelativePath) + "…");
                 var path = rewritten.TryGetValue(character, out var swapped) ? swapped : character.FullPath;
                 var result = await characterImport.ImportIntoShellAsync(
-                    shellRoot, path, progress, cancellationToken, skipFla: true);
-                StampGameBananaId(result.ExpansionFolder, gameBananaModId);
+                    shellRoot, path, progress, cancellationToken, skipFla: true, skipAssets: true,
+                    displayNameOverride: character.DisplayName);
+                var charStamp = stamp;
+                if (!string.IsNullOrWhiteSpace(character.DisplayName))
+                    charStamp = CloneStamp(stamp, name: character.DisplayName, displayName: character.DisplayName);
+                StampInfo(result.ExpansionFolder, charStamp);
+                ApplyCharacterClassicMode(shellRoot, result.ExpansionFolder, character);
                 installed.Add((OneClickKind.Character, Path.GetFileName(result.ExpansionFolder)));
             }
             foreach (var copy in rewritten.Values)
@@ -655,6 +681,7 @@ namespace SSF2ModManager.Services
             GameBananaInstalls.Record(shellRoot, gameBananaModId, gameBananaFileId, modName, installed);
             ArchiveInstalls.Record(shellRoot, archiveId ?? "", modName, installed);
             DebugLogger.Log($"[oneclick] installed stages={stages.Count} characters={characters.Count} songs={songs.Count} alts={alts.Count}");
+            return installed;
         }
 
         /// <summary>
@@ -676,16 +703,25 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Sets <c>stage[id].name</c>, which <c>StageSelectMenu.displayName</c> reads before it falls back to the id.
-        /// A new entry points at <c>expansions/stages/&lt;id&gt;/&lt;id&gt;.swf</c> with the guid the stage file registers.
+        /// Sets <c>stage[linkageId].name</c>, which <c>StageSelectMenu.displayName</c> reads before it falls back to the id.
+        /// A new entry points at <c>expansions/stages/&lt;folder&gt;/&lt;folder&gt;.swf</c> (SWF matches folder name).
         /// </summary>
-        public static void NameStage(JObject mappings, string stageId, string name, string? sourceFile = null)
+        public static void NameStage(
+            JObject mappings,
+            string folderName,
+            string linkageId,
+            string name,
+            string? sourceFile = null)
         {
-            var existing = (mappings["stage"] as JObject)?[stageId] as JObject;
+            folderName = (folderName ?? "").Trim();
+            linkageId = (linkageId ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(linkageId))
+                linkageId = folderName;
+            var existing = (mappings["stage"] as JObject)?[linkageId] as JObject;
             if (existing != null)
             {
                 existing["name"] = name;
-                DebugLogger.Log($"[oneclick] stage name id={stageId} entry=existing");
+                DebugLogger.Log($"[oneclick] stage name id={linkageId} entry=existing");
                 return;
             }
             string? guid = null;
@@ -694,36 +730,64 @@ namespace SSF2ModManager.Services
                 try { guid = SwfPackage.RegisterCalls(File.ReadAllBytes(sourceFile)).FirstOrDefault(r => r.Key == "guid").Value; }
                 catch { }
             }
-            MappingsEditService.UpsertEntry(mappings, "stage", stageId, $"expansions/stages/{stageId}/{stageId}.swf", name: name, guid: guid);
-            DebugLogger.Log($"[oneclick] stage name id={stageId} entry=new guid={(guid != null ? 1 : 0)}");
+            var folder = string.IsNullOrWhiteSpace(folderName) ? linkageId : folderName;
+            MappingsEditService.UpsertEntry(
+                mappings, "stage", linkageId,
+                $"expansions/stages/{folder}/{folder}.swf", name: name, guid: guid);
+            DebugLogger.Log($"[oneclick] stage name id={linkageId} folder={folder} entry=new guid={(guid != null ? 1 : 0)}");
         }
 
-        private static void SetInfoName(string folder, string name)
-        {
-            var path = Path.Combine(folder, "info.json");
-            try
-            {
-                var info = File.Exists(path) ? JObject.Parse(File.ReadAllText(path)) : new JObject();
-                info["name"] = name;
-                File.WriteAllText(path, info.ToString(Newtonsoft.Json.Formatting.Indented));
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.Log("[oneclick] info name skip " + ex.Message);
-            }
-        }
+        /// <summary>Legacy overload: folder and linkage are the same id.</summary>
+        public static void NameStage(JObject mappings, string stageId, string name, string? sourceFile = null) =>
+            NameStage(mappings, stageId, stageId, name, sourceFile);
 
-        /// <summary>Adds <c>"gamebanana": modId</c> to the folder's info.json.</summary>
-        public static void StampGameBananaId(string? folder, int modId)
+        static void ApplyCharacterClassicMode(string shellRoot, string folder, OneClickItem character)
         {
-            if (modId <= 0 || string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+            var series = character.ClassicSeries;
+            if (string.Equals(series, ClassicUniverses.NewKey, StringComparison.Ordinal)
+                || (!string.IsNullOrWhiteSpace(character.ClassicUniverseNewName)
+                    && (string.IsNullOrWhiteSpace(series) || series == ClassicUniverses.NewKey)))
+            {
+                series = ClassicUniverses.Upsert(
+                    shellRoot, null, character.ClassicUniverseNewName ?? "Universe",
+                    Array.Empty<string>());
+            }
+            if (string.IsNullOrWhiteSpace(series))
                 return;
-            var path = Path.Combine(folder, "info.json");
+            var partners = character.ClassicPartners;
+            ClassicUniverses.WriteCharacterClassicMode(folder, series!, partners);
+            DebugLogger.Log($"[oneclick] classic char={Path.GetFileName(folder)} series={series} partners={(partners?.Count ?? 0)}");
+        }
+
+        static void ApplyStageClassicUniverse(string shellRoot, string folder, string stageId, OneClickItem stage)
+        {
+            var key = stage.ClassicSeries;
+            if (string.Equals(key, ClassicUniverses.NewKey, StringComparison.Ordinal)
+                || (!string.IsNullOrWhiteSpace(stage.ClassicUniverseNewName)
+                    && (string.IsNullOrWhiteSpace(key) || key == ClassicUniverses.NewKey)))
+            {
+                key = ClassicUniverses.Upsert(
+                    shellRoot, null, stage.ClassicUniverseNewName ?? stage.DisplayName ?? stageId,
+                    new[] { stageId });
+            }
+            else if (!string.IsNullOrWhiteSpace(key))
+            {
+                ClassicUniverses.AppendStage(shellRoot, key!, stageId);
+            }
+            if (string.IsNullOrWhiteSpace(key))
+                return;
+            ClassicUniverses.WriteStageClassicUniverse(folder, key!);
+            DebugLogger.Log($"[oneclick] classic stage={stageId} universe={key}");
+        }
+
+        /// <summary>Fills blank info.json fields (hash, creator, download, gamebanana). Shipped values win.</summary>
+        public static void StampInfo(string? folder, ExpansionInfo.Stamp? stamp)
+        {
+            if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+                return;
             try
             {
-                var info = File.Exists(path) ? JObject.Parse(File.ReadAllText(path)) : new JObject();
-                info["gamebanana"] = modId;
-                File.WriteAllText(path, info.ToString(Newtonsoft.Json.Formatting.Indented));
+                ExpansionInfo.FillMissing(folder, stamp);
             }
             catch (Exception ex)
             {
@@ -731,29 +795,63 @@ namespace SSF2ModManager.Services
             }
         }
 
-        private static void SavePreview(OneClickItem stage, string dest)
+        /// <summary>Adds <c>"gamebanana": modId</c> to the folder's info.json when that key is empty.</summary>
+        public static void StampGameBananaId(string? folder, int modId)
         {
-            var from = stage.PreviewPath;
-            var kind = string.IsNullOrWhiteSpace(from) ? "none"
-                : from.Contains(Path.DirectorySeparatorChar + YoutubeShotsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? "youtube"
-                : from.Contains(Path.DirectorySeparatorChar + GameBananaShotsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? "gamebanana"
-                : "archive";
-            DebugLogger.Log($"[oneclick] preview stage={stage.Id} from={kind}");
-            if (string.IsNullOrWhiteSpace(from) || !File.Exists(from))
+            if (modId <= 0)
                 return;
-            var target = Path.Combine(dest, "stagepreview.png");
-            if (from.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            StampInfo(folder, new ExpansionInfo.Stamp { GameBananaModId = modId });
+        }
+
+        public static ExpansionInfo.Stamp BuildStamp(
+            string? modName,
+            string? creator,
+            string? description,
+            string? downloadUrl,
+            int gameBananaModId,
+            string? youtubeId,
+            string? archiveId)
+        {
+            var download = downloadUrl;
+            if (string.IsNullOrWhiteSpace(download) && gameBananaModId > 0)
+                download = "https://gamebanana.com/mods/" + gameBananaModId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var yt = youtubeId;
+            if (string.IsNullOrWhiteSpace(yt) && !string.IsNullOrWhiteSpace(archiveId))
+                yt = archiveId.Trim();
+            return new ExpansionInfo.Stamp
             {
-                File.Copy(from, target, overwrite: true);
-                return;
-            }
-            using var input = File.OpenRead(from);
-            var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(
-                input, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
-            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-            encoder.Frames.Add(decoder.Frames[0]);
-            using var output = File.Create(target);
-            encoder.Save(output);
+                Name = modName,
+                Creator = creator,
+                Description = TruncateDescription(description),
+                DownloadUrl = download,
+                GameBananaModId = gameBananaModId,
+                YoutubeId = yt
+            };
+        }
+
+        private static ExpansionInfo.Stamp CloneStamp(
+            ExpansionInfo.Stamp stamp, string? name = null, string? displayName = null) =>
+            new()
+            {
+                Name = name ?? stamp.Name,
+                Creator = stamp.Creator,
+                Description = stamp.Description,
+                DownloadUrl = stamp.DownloadUrl,
+                GameBananaModId = stamp.GameBananaModId,
+                YoutubeId = stamp.YoutubeId,
+                DisplayName = displayName ?? stamp.DisplayName,
+                LinkageId = stamp.LinkageId,
+                SeriesIcon = stamp.SeriesIcon
+            };
+
+        public static string TruncateDescription(string? text, int max = 2000)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return "";
+            var t = text.Trim();
+            if (t.Length <= max)
+                return t;
+            return t[..max].TrimEnd() + "…";
         }
 
         private static async Task PlaceSongAsync(
@@ -835,41 +933,74 @@ namespace SSF2ModManager.Services
             catch { return null; }
 
             var document = SwfPackage.DocumentClass(raw);
+            var flaRoot = SwfPackage.TimelineFlaRoot(document);
+            if (SwfPackage.IsTimelineDocument(document) && SwfPackage.IsIgnoredTimelineRoot(flaRoot))
+                return null;
+
             var registers = SwfPackage.RegisterCalls(swf);
             if (registers.Count > 0)
             {
                 if (document != null && !SwfPackage.IsBetaDocument(document) && !SwfPackage.IsTimelineDocument(document))
                     return null;
                 var id = registers.FirstOrDefault(r => r.Key == "id").Value;
+                // Beta: register("stage") / register("music") / register("characters") + register("id").
                 var kind = registers.Any(r => r.Key == "stage") ? OneClickKind.Stage
                     : registers.Any(r => r.Key == "music") ? OneClickKind.Song
-                    : SwfPackage.IsCharacter(swf) ? OneClickKind.Character
+                    : registers.Any(r => r.Key == "characters") || SwfPackage.IsCharacter(swf)
+                        ? OneClickKind.Character
                     : (OneClickKind?)null;
                 if (kind == null || string.IsNullOrWhiteSpace(id))
                     return null;
                 return new OneClickItem
                 {
                     Kind = kind.Value, RelativePath = relative, FullPath = path, Id = id, Selected = true,
-                    OriginalName = StoredName(kind.Value, swf)
+                    OriginalName = DecodeStoredDisplayName(StoredName(kind.Value, swf))
+                };
+            }
+
+            // 0.9b fighter: {id}_fla.MainTimeline + getChar1 (Knuckles DAT100).
+            var ascii = Encoding.ASCII.GetString(swf);
+            var nineBFighter = SwfPackage.IsTimelineDocument(document)
+                && ascii.Contains("getChar1", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(flaRoot);
+            if (nineBFighter)
+            {
+                var (linkage, shown) = CharacterCloneService.ReadImportIdentity(swf);
+                var id = !string.IsNullOrWhiteSpace(flaRoot) ? flaRoot : linkage;
+                return new OneClickItem
+                {
+                    Kind = OneClickKind.Character,
+                    RelativePath = relative,
+                    FullPath = path,
+                    Id = id,
+                    Selected = true,
+                    OriginalName = DecodeStoredDisplayName(shown)
                 };
             }
 
             var (stageId, stageName) = ShellStageCloneService.ReadStageImportIdentity(swf);
             var stageClip = HasStageClip(swf);
-            if (SwfPackage.IsStage(swf) || stageClip)
+            var nineBStage = SwfPackage.IsTimelineDocument(document)
+                && (ascii.Contains("cameraParameters", StringComparison.Ordinal)
+                    || ascii.Contains("stageMusic", StringComparison.Ordinal)
+                    || stageClip);
+            if (SwfPackage.IsStage(swf) || (stageClip && !SwfPackage.IsTimelineDocument(document)) || nineBStage)
             {
+                var id = stageId;
+                if (string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(flaRoot))
+                    id = flaRoot;
                 return new OneClickItem
                 {
                     Kind = OneClickKind.Stage,
                     RelativePath = relative,
                     FullPath = path,
-                    Id = stageId,
+                    Id = id,
                     Selected = true,
-                    OriginalName = stageName
+                    OriginalName = DecodeStoredDisplayName(stageName)
                 };
             }
 
-            if (SwfPackage.IsCharacter(swf) && (SwfPackage.IsBetaDocument(document) || document == null || SwfPackage.IsTimelineDocument(document)))
+            if (SwfPackage.IsCharacter(swf) && (SwfPackage.IsBetaDocument(document) || document == null))
             {
                 var (linkage, shown) = CharacterCloneService.ReadImportIdentity(swf);
                 return new OneClickItem
@@ -879,7 +1010,7 @@ namespace SSF2ModManager.Services
                     FullPath = path,
                     Id = linkage,
                     Selected = true,
-                    OriginalName = shown
+                    OriginalName = DecodeStoredDisplayName(shown)
                 };
             }
 
@@ -920,6 +1051,32 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
+        /// GameBanana / SWF labels sometimes keep URL encoding (<c>Captain%20Chris</c>).
+        /// </summary>
+        public static string DecodeDisplayLabel(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return "";
+            var trimmed = name.Trim();
+            try
+            {
+                return Uri.UnescapeDataString(trimmed);
+            }
+            catch (UriFormatException)
+            {
+                return trimmed;
+            }
+        }
+
+        private static string? DecodeStoredDisplayName(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return null;
+            var decoded = DecodeDisplayLabel(name);
+            return string.IsNullOrWhiteSpace(decoded) ? null : decoded;
+        }
+
+        /// <summary>
         /// The name box's start value. One stage or one character in the download takes the GameBanana mod name;
         /// otherwise the name the file stores; a song keeps its id.
         /// </summary>
@@ -931,15 +1088,17 @@ namespace SSF2ModManager.Services
             {
                 var fromFolder = CharacterAltsService.NameFromFolder(item.OriginalName ?? "", item.Id);
                 if (fromFolder != null)
-                    return fromFolder;
+                    return DecodeDisplayLabel(fromFolder);
                 var onlyAltOfCharacter = receipt.Items.Count(i => i.Kind == OneClickKind.Alt && i.Id == item.Id) == 1;
-                return onlyAltOfCharacter && !string.IsNullOrWhiteSpace(modName) ? modName.Trim() : "";
+                return onlyAltOfCharacter && !string.IsNullOrWhiteSpace(modName)
+                    ? DecodeDisplayLabel(modName)
+                    : "";
             }
             var alone = receipt.Items.Count(i => i.Kind == item.Kind && i.Selected) == 1 && item.Selected;
             if (alone && !string.IsNullOrWhiteSpace(modName))
-                return modName.Trim();
+                return DecodeDisplayLabel(modName);
             if (!string.IsNullOrWhiteSpace(item.OriginalName))
-                return item.OriginalName!;
+                return DecodeDisplayLabel(item.OriginalName);
             return item.Id ?? Path.GetFileNameWithoutExtension(item.RelativePath);
         }
 

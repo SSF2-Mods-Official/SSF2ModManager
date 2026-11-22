@@ -6,6 +6,7 @@ using SSF2ModManager.Services;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
 using Image = System.Windows.Controls.Image;
+using ListBox = System.Windows.Controls.ListBox;
 using MessageBox = System.Windows.MessageBox;
 using TextBox = System.Windows.Controls.TextBox;
 
@@ -13,33 +14,93 @@ namespace SSF2ModManager.Views
 {
     public partial class OneClickReceiveWindow : Window
     {
+        public sealed class PackageJob
+        {
+            public OneClickReceipt Receipt { get; init; } = null!;
+            public string? ModName { get; init; }
+            public string? ArchiveId { get; init; }
+            public int GameBananaModId { get; init; }
+            public int GameBananaFileId { get; init; }
+            public string? Creator { get; init; }
+            public string? Description { get; init; }
+            public string? DownloadUrl { get; init; }
+            public string? YoutubeId { get; init; }
+        }
+
+        public sealed class PackageChoice
+        {
+            public PackageJob Job { get; init; } = null!;
+            public IReadOnlyList<OneClickItem> Chosen { get; init; } = Array.Empty<OneClickItem>();
+        }
+
         private sealed class Row
         {
             public CheckBox Box = null!;
             public OneClickItem Item = null!;
+            public OneClickReceipt Receipt = null!;
+            public PackageJob Job = null!;
             public TextBox? Name;
-            public ComboBox? Preview;
-        }
-
-        private sealed class PreviewChoice
-        {
-            public string? Path { get; init; }
-            public string Label { get; init; } = "";
-            public override string ToString() => Label;
+            public ComboBox? Universe;
+            public TextBox? UniverseName;
+            public ListBox? Partners;
+            public bool ShowUniverse;
+            public bool ShowPartners;
         }
 
         private readonly List<Row> _rows = new();
+        private readonly List<PackageJob> _jobs = new();
+        private readonly string _shellRoot;
 
-        public OneClickReceiveWindow(OneClickReceipt receipt, string? modName = null)
+        public OneClickReceiveWindow(OneClickReceipt receipt, string shellRoot, string? modName = null)
+            : this(new[]
+            {
+                new PackageJob { Receipt = receipt, ModName = modName }
+            }, shellRoot)
+        {
+        }
+
+        public OneClickReceiveWindow(IReadOnlyList<PackageJob> packages, string shellRoot)
         {
             InitializeComponent();
-            IntroText.Text = OneClickReceive.ReceiptIntro(receipt);
+            if (packages == null || packages.Count == 0)
+                throw new ArgumentException("No packages.", nameof(packages));
+            _shellRoot = shellRoot ?? throw new ArgumentNullException(nameof(shellRoot));
+            _jobs.AddRange(packages);
+
+            IntroText.Text = packages.Count == 1
+                ? OneClickReceive.ReceiptIntro(packages[0].Receipt)
+                : $"Downloaded {packages.Count} mods. Check what to import from each.";
+
             var text = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush");
+            foreach (var job in packages)
+            {
+                if (packages.Count > 1)
+                {
+                    ListHost.Children.Add(new TextBlock
+                    {
+                        Text = string.IsNullOrWhiteSpace(job.ModName) ? "Mod" : job.ModName!,
+                        FontSize = 16,
+                        FontWeight = FontWeights.SemiBold,
+                        Margin = new Thickness(0, 8, 0, 8),
+                        Foreground = text
+                    });
+                }
+                AddReceiptRows(job, text);
+            }
+            BtnImport.IsEnabled = _rows.Count > 0;
+        }
+
+        private void AddReceiptRows(PackageJob job, System.Windows.Media.Brush text)
+        {
+            var receipt = job.Receipt;
+            var modName = job.ModName;
             var previews = receipt.IsPack ? new List<string>() : OneClickReceive.PreviewCandidates(receipt);
+            var universes = ClassicUniverses.ListForPicker(_shellRoot);
+            var partners = ClassicUniverses.ListPartnerCandidates(_shellRoot);
 
             foreach (var item in receipt.Items)
             {
-                var row = new Row { Item = item };
+                var row = new Row { Item = item, Receipt = receipt, Job = job };
                 var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
                 row.Box = new CheckBox { Content = item.Label, IsChecked = item.Selected, Foreground = text };
                 panel.Children.Add(row.Box);
@@ -68,42 +129,124 @@ namespace SSF2ModManager.Views
                     }
                 }
 
-                if (item.Kind == OneClickKind.Stage)
+                if (item.Kind == OneClickKind.Stage && previews.Count > 0)
                 {
-                    var line = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
-                    line.Children.Add(new TextBlock
-                    {
-                        Text = "Preview:", Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Top
-                    });
-                    var thumb = new Image { Width = 160, Height = 90, Margin = new Thickness(8, 0, 0, 0), Stretch = System.Windows.Media.Stretch.Uniform };
-                    DockPanel.SetDock(thumb, Dock.Right);
-                    line.Children.Add(thumb);
-                    row.Preview = new ComboBox { MinWidth = 240, VerticalAlignment = VerticalAlignment.Top };
-                    row.Preview.Items.Add(new PreviewChoice { Label = "None (keep the file's own, if any)" });
-                    foreach (var p in previews)
-                    {
-                        string label;
-                        if (OneClickReceive.IsYoutubeShot(receipt, p))
-                            label = "YouTube thumbnail";
-                        else if (OneClickReceive.IsGameBananaShot(receipt, p))
-                            label = "GameBanana " + System.IO.Path.GetFileNameWithoutExtension(p);
-                        else
-                            label = System.IO.Path.GetRelativePath(receipt.ExtractedRoot, p);
-                        row.Preview.Items.Add(new PreviewChoice { Path = p, Label = label });
-                    }
-                    row.Preview.SelectionChanged += (_, _) => thumb.Source = Load((row.Preview.SelectedItem as PreviewChoice)?.Path);
-                    // Prefer YouTube / first available shot over "None".
                     var prefer = previews.FindIndex(p => OneClickReceive.IsYoutubeShot(receipt, p));
                     if (prefer < 0) prefer = 0;
-                    row.Preview.SelectedIndex = previews.Count > 0 ? prefer + 1 : 0;
-                    line.Children.Add(row.Preview);
-                    panel.Children.Add(line);
+                    var shot = Load(previews[prefer]);
+                    if (shot != null)
+                    {
+                        var line = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
+                        line.Children.Add(new TextBlock
+                        {
+                            Text = "Listing shot:", Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Top
+                        });
+                        line.Children.Add(new Image
+                        {
+                            Source = shot,
+                            Width = 160,
+                            Height = 90,
+                            Stretch = System.Windows.Media.Stretch.Uniform,
+                            Opacity = 0.9
+                        });
+                        panel.Children.Add(line);
+                        panel.Children.Add(new TextBlock
+                        {
+                            Text = "Stage Select preview is captured in-game after import.",
+                            Margin = new Thickness(134, 2, 0, 0),
+                            Opacity = 0.7,
+                            Foreground = text
+                        });
+                    }
                 }
+
+                AddClassicPickers(row, panel, text, universes, partners);
 
                 ListHost.Children.Add(panel);
                 _rows.Add(row);
             }
-            BtnImport.IsEnabled = receipt.Items.Count > 0;
+        }
+
+        private void AddClassicPickers(
+            Row row,
+            StackPanel panel,
+            System.Windows.Media.Brush text,
+            List<(string Key, string Label)> universes,
+            List<string> partners)
+        {
+            var item = row.Item;
+            if (item.Kind is not (OneClickKind.Character or OneClickKind.Stage))
+                return;
+
+            var info = ClassicUniverses.PeekInfoBeside(item.FullPath);
+            var needUniverse = item.Kind == OneClickKind.Character
+                ? !ClassicUniverses.HasSeries(info)
+                : !ClassicUniverses.HasClassicUniverse(info);
+            var needPartners = item.Kind == OneClickKind.Character && !ClassicUniverses.HasTeammates(info);
+            row.ShowUniverse = needUniverse;
+            row.ShowPartners = needPartners;
+            if (!needUniverse && !needPartners)
+                return;
+
+            if (needUniverse)
+            {
+                var line = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
+                line.Children.Add(new TextBlock
+                {
+                    Text = "Universe:", Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Center
+                });
+                var combo = new ComboBox { MinWidth = 240, IsEditable = false };
+                foreach (var (key, label) in universes)
+                    combo.Items.Add(new ComboBoxItem { Content = label, Tag = key });
+                combo.SelectedIndex = Math.Min(1, combo.Items.Count - 1); // skip + New by default → first vanilla
+                if (combo.SelectedIndex < 0 && combo.Items.Count > 0)
+                    combo.SelectedIndex = 0;
+                row.Universe = combo;
+                line.Children.Add(combo);
+                panel.Children.Add(line);
+
+                var nameLine = new DockPanel { Margin = new Thickness(24, 4, 0, 0), Visibility = Visibility.Collapsed };
+                nameLine.Children.Add(new TextBlock
+                {
+                    Text = "New name:", Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Center
+                });
+                row.UniverseName = new TextBox { MinWidth = 240, Text = "" };
+                nameLine.Children.Add(row.UniverseName);
+                panel.Children.Add(nameLine);
+
+                combo.SelectionChanged += (_, _) =>
+                {
+                    var key = (combo.SelectedItem as ComboBoxItem)?.Tag as string;
+                    nameLine.Visibility = key == ClassicUniverses.NewKey ? Visibility.Visible : Visibility.Collapsed;
+                };
+            }
+
+            if (needPartners)
+            {
+                var line = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
+                line.Children.Add(new TextBlock
+                {
+                    Text = "Partners:", Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Top
+                });
+                var list = new ListBox
+                {
+                    MinWidth = 240,
+                    Height = 88,
+                    SelectionMode = System.Windows.Controls.SelectionMode.Multiple
+                };
+                foreach (var id in partners)
+                    list.Items.Add(id);
+                row.Partners = list;
+                line.Children.Add(list);
+                panel.Children.Add(line);
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "Optional — pick up to 4. Leave empty for a random default later.",
+                    Margin = new Thickness(134, 2, 0, 0),
+                    Opacity = 0.7,
+                    Foreground = text
+                });
+            }
         }
 
         private static BitmapImage? Load(string? path)
@@ -127,22 +270,67 @@ namespace SSF2ModManager.Views
         }
 
         public IReadOnlyList<OneClickItem> Chosen =>
-            _rows.Select(row =>
+            CollectChoices().SelectMany(c => c.Chosen).ToList();
+
+        public IReadOnlyList<PackageChoice> CollectChoices()
+        {
+            var byJob = new Dictionary<PackageJob, List<OneClickItem>>();
+            foreach (var row in _rows)
             {
                 row.Item.Selected = row.Box.IsChecked == true;
                 if (row.Name != null && (!string.IsNullOrWhiteSpace(row.Name.Text) || row.Item.Kind == OneClickKind.Alt))
-                    row.Item.DisplayName = row.Name.Text.Trim();
-                if (row.Preview != null)
-                    row.Item.PreviewPath = (row.Preview.SelectedItem as PreviewChoice)?.Path;
-                return row.Item;
+                    row.Item.DisplayName = OneClickReceive.DecodeDisplayLabel(row.Name.Text);
+                row.Item.PreviewPath = null;
+
+                if (row.ShowUniverse && row.Universe != null)
+                {
+                    var key = (row.Universe.SelectedItem as ComboBoxItem)?.Tag as string;
+                    row.Item.ClassicSeries = key;
+                    if (key == ClassicUniverses.NewKey)
+                        row.Item.ClassicUniverseNewName = row.UniverseName?.Text?.Trim();
+                    else
+                        row.Item.ClassicUniverseNewName = null;
+                }
+                if (row.ShowPartners && row.Partners != null)
+                {
+                    var picked = row.Partners.SelectedItems.Cast<object>()
+                        .Select(o => o.ToString()!)
+                        .Where(s => !string.IsNullOrWhiteSpace(s))
+                        .Take(4)
+                        .ToList();
+                    row.Item.ClassicPartners = picked.Count > 0 ? picked : null;
+                }
+
+                if (!byJob.TryGetValue(row.Job, out var list))
+                {
+                    list = new List<OneClickItem>();
+                    byJob[row.Job] = list;
+                }
+                list.Add(row.Item);
+            }
+            return _jobs.Select(j => new PackageChoice
+            {
+                Job = j,
+                Chosen = byJob.TryGetValue(j, out var items) ? items : Array.Empty<OneClickItem>()
             }).ToList();
+        }
 
         private void BtnImport_Click(object sender, RoutedEventArgs e)
         {
-            if (Chosen.All(i => !i.Selected))
+            if (!_rows.Any(r => r.Box.IsChecked == true))
             {
                 MessageBox.Show("Check at least one file.", "1-Click Install", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
+            }
+            foreach (var row in _rows.Where(r => r.Box.IsChecked == true && r.ShowUniverse))
+            {
+                var key = (row.Universe?.SelectedItem as ComboBoxItem)?.Tag as string;
+                if (key == ClassicUniverses.NewKey && string.IsNullOrWhiteSpace(row.UniverseName?.Text))
+                {
+                    MessageBox.Show("Name the new universe, or pick an existing one.", "1-Click Install",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
             }
             DialogResult = true;
         }

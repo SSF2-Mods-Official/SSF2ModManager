@@ -1,6 +1,6 @@
 ---
 title: Classic Mode XP
-summary: Expansion packs default to a hash-picked vanilla universe and ~2 partners. JUMP can also create a custom pack-id stage pool. Live Classic rolls stages from that pool.
+summary: Expansion packs default to a hash-picked vanilla universe and ~2 partners. Named custom universes live in a shared expansions registry; characters and stages can join them.
 order: 46
 group: Characters
 ---
@@ -13,50 +13,66 @@ group: Characters
 | --- |
 | Crash | `ClassicMode.getNextStage` → `stagesList[seriesList[id]].split` |
 | Mode SWF | `Build/data/modes/classic_mode.ssf` (`ClassicModeData` / `setMatchListData` live here, not engine2) |
-| Data | Pack `info.json` → `classicMode` only (no `classic.json`) |
+| Data | Pack `info.json` → `classicMode`; stages may set `classicUniverse`; shared `expansions/classic_universes.json` |
 | Merge | `ExpansionCharacterPacks.applyClassicJsonPacks` |
-| Editor | [Classic clear preview](classic-clear-preview.md) JUMP map stock + char/stage dropdowns |
-| Related | [Expansion character folder](expansion-character-folder.md) |
+| Editor | [Classic clear preview](classic-clear-preview.md) JUMP; [One-click install](one-click-install.md) pickers |
+| Related | [Expansion character folder](expansion-character-folder.md), [Stage import](stage-import.md) |
 
-Each expansion defaults to `seriesList[packId] = <vanilla universe>` (hash-stable) and about **2** partners, sharing `stagesList[universe]`. JUMP **+ New (custom)** sets `series` = pack id and owns `stagesList[packId]`.
+Each expansion defaults to `seriesList[packId] = <vanilla universe>` (hash-stable) and about **2** partners, sharing `stagesList[universe]`. Named custom universes are **global** in `expansions/classic_universes.json` and appear in every universe picker.
 
 ## Contents
 
 1. [How it works](#how-it-works)
 2. [Pools vs JUMP slots](#pools-vs-jump-slots)
-3. [info.json schema](#infojson-schema)
-4. [Check](#check)
-5. [Fixed](#fixed)
-6. [References](#references)
+3. [Shared named universes](#shared-named-universes)
+4. [info.json schema](#infojson-schema)
+5. [Check](#check)
+6. [Fixed](#fixed)
+7. [References](#references)
 
 ## How it works
 
 | Function | What it does | Log |
 | --- | --- | --- |
-| `applyClassicJsonPacks` | Runs when `classic_mode` is ready. Merges every pack `info.json` `classicMode` into `ClassicModeData`. | `[xp_classic] id= series= teammates= stages= via=` / `skip via=not-loaded` |
-| `mergeClassicInfoFolder` | Reads `classicMode`; writes `seriesList[id]`, `teammateList[id]`. Custom: also `stagesList[packId]`. Empty lists use name-based fill. | `via=info` |
-| `fillMissingClassicDefaults` | Any expansion folder still missing a series row → name-based vanilla universe. Writes `info.json` when missing so JUMP has a route. | `via=name` / `via=name-write` |
-| `buildNameClassicRoute` | Hash-stable: **2** partners + one vanilla universe key (stages mirrored for JUMP only). | used by `via=name` |
-| `fillEmptyClassicStagesOnDisk` | Fills empty partners/stages only. | `[xp_classic] … via=info-fill-pools` |
-| `ensureClassicMapPaDefaults` | Packs without `portraits.classicMap` get `y:-138` `scale:1` (x:0) on disk and at read time. | `via=map-pa-default` |
-| JUMP pool panel | Universe dropdown (vanilla or **+ New**) + partner/stage rows. | `[classic_clear_preview] map pool ui=1` / `pool save via=` |
-| Live `getNextStage(opponent)` | `universe = seriesList[opponent]` → **random** entry from `stagesList[universe]` (skip locked). Not slot index. | classic_mode SWF |
-| Live `getNextOpponent` | Random cast id. Does **not** walk `teammateList` as an ordered map route. | classic_mode SWF |
-| Live `getRandomTeammate(id)` | Random partner from `teammateList[id]` pool (2v2 allies). | classic_mode SWF |
+| `applyClassicJsonPacks` | Runs when `classic_mode` is ready. Loads registry, merges character `classicMode`, stage `classicUniverse`. | `[xp_classic] id= series= teammates= stages= via=` / `universes n=` |
+| `loadClassicUniverses` | Reads `expansions/classic_universes.json` into `stagesList[slug]`. | `via=universes` |
+| `mergeClassicInfoFolder` | Character `classicMode` → `seriesList` / `teammateList`. Series may be vanilla or a registry slug. | `via=info` |
+| `mergeStageClassicUniverse` | Stage `classicUniverse` appends that stage id into `stagesList[key]` (and keeps the registry in sync for custom keys). | `via=stage-universe` |
+| `fillMissingClassicDefaults` | Missing character series → name-based vanilla universe. | `via=name` / `via=name-write` |
+| `buildNameClassicRoute` | Hash-stable: **2** partners + one vanilla universe key. | used by `via=name` |
+| JUMP / one-click | Create or pick named universes; partners on characters. | see [Classic clear preview](classic-clear-preview.md) / [One-click install](one-click-install.md) |
+| Live `getNextStage(opponent)` | `universe = seriesList[opponent]` → **random** entry from `stagesList[universe]` (skip locked). | classic_mode SWF |
 
-Expansion ids with no `seriesList` row leave `universe` undefined and throw **Error #1010**. `classicMode.series` is a **vanilla** universe key, or the **pack id** when custom.
+Expansion ids with no `seriesList` row leave `universe` undefined and throw **Error #1010**. `classicMode.series` is a vanilla key or a **registry slug**.
 
 ## Pools vs JUMP slots
 
 | Field | Live Classic | JUMP / pack |
 | --- | --- | --- |
-| `seriesList[packId]` | Universe for that expansion | Vanilla key, or pack id when custom |
-| `stagesList[universe]` | Shared pool; random pick | Vanilla: read-only. Custom: editable `stagesList[packId]` |
+| `seriesList[packId]` | Universe for that expansion | Vanilla key or named-universe slug |
+| `stagesList[universe]` | Shared pool; random pick | Vanilla: read-only. Named custom: editable shared pool |
 | `teammateList[packId]` | Partner pool | ~2 partners (editable) |
 
 Sidebar map stocks stay live-rolled. “Map theme” = layout + BGM, not stage pick.
 
+## Shared named universes
+
+File: `expansions/classic_universes.json` (created on first **+ New**).
+
+```json
+{
+  "adventure_time": {
+    "name": "Adventure Time",
+    "stages": ["ooo", "candykingdom"]
+  }
+}
+```
+
+Slug = sanitized display name (unique; collide → `_2`). JUMP and one-click list vanilla keys plus these entries (label = `name`). Editing stages on a named universe updates this file and live `stagesList`.
+
 ## info.json schema
+
+Character:
 
 ```json
 "classicMode": {
@@ -66,13 +82,21 @@ Sidebar map stocks stay live-rolled. “Map theme” = layout + BGM, not stage p
 }
 ```
 
-Vanilla: `series` is a universe key; `stages` mirrors that pool for JUMP. Custom: `series` = pack id and `stages` is the owned pool. Partners stay small (~2).
+`series` is a vanilla key or a registry slug. `stages` mirrors that pool for JUMP. Partners stay small (~2).
+
+Stage (optional):
+
+```json
+"classicUniverse": "adventure_time"
+```
+
+When set, merge appends the stage’s id to that universe’s pool. One-click hides the universe picker when this field (or character `classicMode.series` / `teammates`) is already present.
 
 Default map PA when `portraits.classicMap` is missing: `{ "x": 0, "y": -138, "scale": 1 }`.
 
 ## Check
 
-Boot merge → `[xp_classic] id=… via=name|info`. JUMP → `map pool ui=1` → Universe **+ New** → `map pick universe=custom` / `pool save via=universe-custom`.
+Boot → `[xp_classic] … via=universes` then `via=name|info`. JUMP → Universe **+ New…** → name → `map pick universe=<slug> named=1`. Stage with `classicUniverse` → `via=stage-universe`.
 
 ## Fixed
 
@@ -111,5 +135,6 @@ Log: `map pool ui=1` / `pool save via=`.
 ## References
 
 1. [Classic clear preview](classic-clear-preview.md) — JUMP pool panel + PA.
-2. [Expansion character folder](expansion-character-folder.md) — single `info.json`; `classic.json` is litter.
-3. [Where things are](where-things-are.md) — expansions path under Shell Build.
+2. [One-click install](one-click-install.md) — install-time universe / partners.
+3. [Expansion character folder](expansion-character-folder.md) — single `info.json`; `classic.json` is litter.
+4. [Where things are](where-things-are.md) — expansions path under Shell Build.

@@ -18,7 +18,7 @@ group: Stages
 | Preview | `stagepreview.png` beside the source SWF |
 | Related | [Character import](character-import.md) |
 
-`ImportIntoShellAsync` reads the stage id from the file. When that id is already playable, [Character import](character-import.md) `NextFreeLinkage` picks the next free id. The display name stays the one from the file. A clone can keep the source stage's `stagepreview.png`. One-click and Make Mods write the expansion folder and mappings name; Stage Select placement is owned by the menu editor when Stage Select opens.
+`ImportIntoShellAsync` prefers a linkage from the display name ([Character import](character-import.md) `PreferredLinkage` / `ImportFolderName`). The folder and SWF use the display name; `info.json` `id` is the game linkage (`Fountain of Dreams` → folder `Fountain of Dreams`, file `Fountain of Dreams.swf`, id `Fountain_of_Dreams`). A taken id becomes the next free one. Download / one-click skips FLA. A rename clone also skips the character-only `UntypeFlaInstanceSlots` FFDec pass. Stage Select placement is owned by the menu editor when Stage Select opens. Optional `info.json` `classicUniverse` joins a Classic stage pool — see [Classic Mode XP](classic-mode-xp.md) **Shared named universes**.
 
 ## Contents
 
@@ -30,7 +30,7 @@ group: Stages
 
 ## How it works
 
-The stage browse dialog selects one or more SWF files. `BtnRunImportStage_Click` calls `ImportIntoShellAsync` once per path, in order. `SwfPackage.IsStage` is true when the file contains `backgrounds`. `ReadStageImportIdentity` reads the `stage_` clip. A file with no stage clip uses the first plain `id` that does not start with `bgm_`. `NextFreeLinkage` compares that id to stage ids already on disk. A free id is copied under that id. A taken id is renamed before the folder is written.
+The stage browse dialog selects one or more SWF files. `BtnRunImportStage_Click` calls `ImportIntoShellAsync` once per path, in order. `SwfPackage.IsStage` is true when the file contains `backgrounds`. `ReadStageImportIdentity` reads the `stage_` clip. A file with no stage clip uses the first plain `id` that does not start with `bgm_`. The preferred linkage comes from the display name; `NextFreeLinkage` compares that to stage ids already on disk. When the file's linkage differs, `CloneAsync` renames before the folder is written.
 
 Clone stage has the checkbox **Keep using clone's assets**. Import stage asks once, in one list, when a chosen file is a clone of a playable stage. A checked row copies that stage's `stagepreview.png`. An unchecked row uses a preview beside the imported file, or a generated label when the file has none.
 
@@ -38,11 +38,14 @@ Clone stage has the checkbox **Keep using clone's assets**. Import stage asks on
 | --- | --- | --- |
 | `SwfPackage.IsStage` | True when the file contains `backgrounds`. `statsName` or `jumpSpeed` in that file does not make it a character. | Boxing Ring imports as a stage. |
 | `ReadStageImportIdentity` | The stage id is the first `stage_` clip other than `stage_effects`. A file with no stage clip uses the first plain `id` that does not start with `bgm_`, then a `_bg` name. Display name is `displayName` when that string sits between the record's `id` and `backgrounds`. Otherwise the display name is the id. | `stage_boxingring` returns linkage `boxingring`. A HUD `displayName` of `toUpperCase` stays out. |
+| `PreferredLinkage` / `ImportFolderName` | Same as [Character import](character-import.md): game id from the display name; folder equals the display name when that id is free. | Display `Fountain of Dreams` → folder `Fountain of Dreams`, id `Fountain_of_Dreams`. |
+| `StageFolderNormalize.Apply` | On Manage Mods load: when `info.json` has `name`, rename the folder **and** the SWF to that display name. `info.json` `id` stays the game linkage. | `[stagefolder] normalize id=` folder=`Fountain of Dreams` swf=`Fountain of Dreams.swf` |
 | `NextFreeLinkage` | Returns the id when it is free. When it is taken, returns that id plus the next free number, starting at 2. | `battlefield` taken and `battlefield2` free returns `battlefield2`. |
 | `PreviewBesideSwf` | Returns `stagepreview.png` in the same folder as the SWF when that file exists. | A stock stage with no png returns nothing. |
 | `BtnRunImportStage_Click` | Opens one list of the clones in the batch. Each checked row is passed to `ImportIntoShellAsync` with the source preview. Cancel imports nothing. | Two Battlefield files can be checked separately. |
-| `ImportIntoShellAsync` | A taken id is renamed with `CloneAsync`. The display name passed through is the file's display name. `keepSourcePreview` copies the source stage's png and does not write the generated label. | Last Destination stays Last Destination. The folder id is `LastDestination2`. |
-| `CloneIntoShellAsync` | The checkbox copies the source stage's png. Unchecked writes the generated label. | `[progress] Keeping battlefield's preview.` |
+| `ImportIntoShellAsync` | Preferred linkage from the display name; rename when the file id differs (`IsStageClone`). Folder and SWF use the display name. `info.json` `id` is the game id. One-click passes `skipFla: true`. | Last Destination → folder `Last Destination`, swf `Last Destination.swf`. |
+| `CloneAsync` (stage) | Identifier rewrite only. Does **not** run `UntypeFlaInstanceSlots` (that pass is for character `*_fla` stance hosts and hung large stage downloads). | Progress skips `Untyping *_fla instance slots…`. |
+| `CloneIntoShellAsync` | Folder and SWF use the display name. The checkbox copies the source stage's png. | `[progress] Keeping battlefield's preview.` |
 
 ## Stage Select placement
 

@@ -1,6 +1,6 @@
 ---
 title: Classic clear preview
-summary: JUMP on CSS edits Classic map PA plus All-Star / congrats / select. Classic map also edits partner and stage pools (vanilla universe or custom pack pool).
+summary: JUMP on CSS edits Classic map PA plus All-Star / congrats / select. Classic map edits partner pools and shared named universes (or vanilla stage pools).
 order: 45
 group: Characters
 ---
@@ -16,7 +16,7 @@ group: Characters
 | Entry | `ClassicClearPreviewMod` |
 | Related | [Expansion character folder](expansion-character-folder.md), [Classic Mode XP](classic-mode-xp.md), [CSS select from head PA](css-select-from-head.md) |
 
-Essential pack. JUMP opens a live editor for the selected character. Classic map soft-starts real Classic Mode and freezes on match 1 for PA placement. A **pool panel** edits this pack’s partner list and stage pool — pick a vanilla universe, or **+ New (custom)** for an editable pack-id pool. Live Classic still rolls stages from pools — see [Classic Mode XP](classic-mode-xp.md) **Pools vs JUMP slots**.
+Essential pack. JUMP opens a live editor for the selected character. Classic map soft-starts real Classic Mode and freezes on match 1 for PA placement. A **pool panel** edits partners and the stage pool — pick a vanilla universe, or **+ New…** to name a shared custom universe (see [Classic Mode XP](classic-mode-xp.md) **Shared named universes**).
 
 ## Contents
 
@@ -33,25 +33,23 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 2. Character Select → pick a character → **JUMP**.
 3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**.
 4. Classic map: soft Classic start frozen on match 1. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`.
-5. Pool panel: **Universe** picks a shared vanilla stage pool, or **+ New (custom)** for a pack-owned pool. **Partners** row (~2) — click to remove, **+** to add. **Stages** are read-only on a vanilla universe; on custom, click to remove and **+** to add. Saves `info.json` `classicMode` (`series` = vanilla key, or pack id when custom).
+5. Pool panel: **Universe** lists vanilla + named custom universes. **+ New…** asks for a display name, writes `expansions/classic_universes.json`, and selects that slug. **Partners** — click to remove, **+** to add. **Stages** are read-only on vanilla; on a named custom universe, click to remove and **+** to add (edits the shared registry). Saves character `info.json` `classicMode.series` to that key.
 6. Sidebar map stocks and stage-1 foe PA show the **picked character** (JUMP cosmetics; not live Classic rolls).
 7. Other modes: All-Star / Congrats / Select chip as before. **P** cycles Mario ref on portrait modes.
-8. Esc closes dropdowns first, then the editor.
+8. Esc closes dropdowns / name prompt first, then the editor.
 
 ## How it works
 
 | Function | What it does | Log |
 | --- | --- | --- |
 | `ClassicClearPreviewMod` | Boots; JUMP opens preview. | `[classic_clear_preview] boot` |
-| `softStartClassicMap` | `loadRouteFromInfo` + `applyLiveClassicMode` then `ClassicMode(..., stub=true)`. Settled-frame hold — do not assign onto typed `modeInstance` (#1034). | `map via=soft` |
-| `armLiveMapPa` | Arm drag on live `{id}_classic`. Save writes absolute transform. | `map pa via=live` |
-| `addPoolPanel` / `refreshPoolRows` | Universe button + partner stock row + stage chip row. | `map pool ui=1` |
-| `applyPoolPick` | Universe copy / **custom** / partner-add / stage-add; custom sets `series` = pack id. | `map pick universe=` / `universe=custom` / `partner-add=` / `stage-add=` |
-| `persistPools` | `writeClassicModeLocal` + `applyLiveClassicMode` (writes `stagesList[packId]` when custom). | `pool save via=` |
-| `paintMapAsPickedCharacter` | After settle, every sidebar stock + stage-1 foe PA = JUMP’d character. | `map stocks pick id= n=` |
-| `buildAllstarStage` | Restarea stage + PA; view `allstar`. | `mode=1` |
-| `buildCongratulations` | Trophy slot; view `results`. | `mode=2` |
-| `buildSelectChip` | 74×62 select mask; view `select`. | `mode=3` |
+| `softStartClassicMap` | `loadRouteFromInfo` + `applyLiveClassicMode` then `ClassicMode(..., stub=true)`. | `map via=soft` |
+| `armLiveMapPa` | Arm drag on live `{id}_classic`. | `map pa via=live` |
+| `addPoolPanel` / `refreshPoolRows` | Universe button + partner + stage rows. | `map pool ui=1` |
+| `applyPoolPick` / `createNamedUniverse` | Pick vanilla or named slug; **+ New…** name → slug → registry. | `map pick universe=` / `named=1` |
+| `persistPools` | Writes character `classicMode` + registry stages when named custom. | `pool save via=` |
+| `paintMapAsPickedCharacter` | Sidebar stocks + stage-1 foe = JUMP’d character. | `map stocks pick id= n=` |
+| `buildAllstarStage` / `buildCongratulations` / `buildSelectChip` | Other JUMP modes. | `mode=1` / `2` / `3` |
 | `saveCurrent` | Writes `portraits`. | `save view=` |
 
 ## Rebuild
@@ -63,7 +61,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build
 
 ## Check
 
-JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=1`. Universe dropdown top row **+ New (custom)** → stages get **+**; `pool save via=universe-custom` and `pool live … series=custom`.
+JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=1`. Universe **+ New…** → type a name → `map pick universe=<slug> named=1`; stage row shows **+**.
 
 ## Fixed
 
@@ -83,18 +81,16 @@ JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=
 | Function | `addPoolPanel` / `persistPools` |
 | Log | `map pool ui=1` / `pool save via=` |
 
-Pool UI replaces slot pairing. Live semantics: [Classic Mode XP](classic-mode-xp.md).
-
 ### No option to make a new universe
 
 | Field | Value |
 | --- | --- |
 | Symptom | Universe dropdown only listed vanilla keys; stages always read-only |
-| Function | `showPoolDropdown` / `applyPoolPick` / `applyLiveClassicMode` |
-| Log | `map pick universe=custom` / `pool save via=universe-custom` |
+| Function | `showPoolDropdown` / `createNamedUniverse` |
+| Log | `map pick universe=<slug> named=1` |
 
 ## References
 
-1. [Classic Mode XP](classic-mode-xp.md) — pools vs JUMP; merge into `ClassicModeData`.
+1. [Classic Mode XP](classic-mode-xp.md) — shared registry; merge into `ClassicModeData`.
 2. [Expansion character folder](expansion-character-folder.md) — `info.json` / portraits.
 3. [CSS select from head PA](css-select-from-head.md) — select chip mode.

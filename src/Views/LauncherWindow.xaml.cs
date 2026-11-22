@@ -166,6 +166,7 @@ namespace SSF2ModManager.Views
         private void OnFirstRender(object? sender, EventArgs e)
         {
             ContentRendered -= OnFirstRender;
+            try { ManagerTemp.Sweep(); } catch { }
             StartAlertWatcher();
             StartGameWatcher();
             _ = WarmMiniPlayerAsync();
@@ -819,6 +820,367 @@ namespace SSF2ModManager.Views
         public void ReceiveOneClick(string url, string? modName = null, string? archiveId = null) =>
             _ = ReceiveOneClickAsync(url, modName, archiveId);
 
+        public sealed class OneClickQueueItem
+        {
+            public string Url { get; init; } = "";
+            public string? ModName { get; init; }
+            public string? ArchiveId { get; init; }
+            /// <summary>Browse card key: <c>gb:&lt;modId&gt;</c> or <c>a:&lt;archiveId&gt;</c>.</summary>
+            public string? BrowseKey { get; init; }
+            public string DisplayName => string.IsNullOrWhiteSpace(ModName) ? "Mod" : ModName!;
+            public string SourceLabel =>
+                !string.IsNullOrWhiteSpace(ArchiveId) ? "YouTube Archive" : "GameBanana";
+        }
+
+        private readonly System.Collections.ObjectModel.ObservableCollection<OneClickQueueItem> _oneClickQueue = new();
+        private bool _oneClickQueueRunning;
+
+        public System.Collections.ObjectModel.ObservableCollection<OneClickQueueItem> OneClickQueueItems => _oneClickQueue;
+        public bool OneClickQueueRunning => _oneClickQueueRunning;
+        public int OneClickQueuePending => _oneClickQueue.Count;
+        public event Action? OneClickQueueChanged;
+
+        /// <summary>Add only — does not start download. Returns false if already queued.</summary>
+        public bool EnqueueOneClick(string url, string? modName = null, string? archiveId = null, string? browseKey = null)
+        {
+            var key = QueueKey(url, archiveId);
+            if (_oneClickQueue.Any(i => QueueKey(i.Url, i.ArchiveId) == key))
+            {
+                DebugLogger.Log($"[oneclick] queue skip dup name={modName ?? "?"}");
+                SetStatus("Queue", "Already queued: " + (modName ?? "mod"));
+                return false;
+            }
+            _oneClickQueue.Add(new OneClickQueueItem
+            {
+                Url = url,
+                ModName = modName,
+                ArchiveId = archiveId,
+                BrowseKey = browseKey
+            });
+            DebugLogger.Log($"[oneclick] queue add name={modName ?? "?"} pending={_oneClickQueue.Count}");
+            SetStatus("Queue", $"{_oneClickQueue.Count} waiting — open View queue to start");
+            OneClickQueueChanged?.Invoke();
+            return true;
+        }
+
+        private static string QueueKey(string? url, string? archiveId)
+        {
+            if (!string.IsNullOrWhiteSpace(archiveId))
+                return "a:" + archiveId.Trim();
+            return "u:" + (url ?? "").Trim();
+        }
+
+        public bool IsOneClickQueued(string? browseKey)
+        {
+            if (string.IsNullOrWhiteSpace(browseKey))
+                return false;
+            return _oneClickQueue.Any(i =>
+                string.Equals(i.BrowseKey, browseKey, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(QueueKey(i.Url, i.ArchiveId), browseKey, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Removes every queued job for a browse card. Log: <c>[oneclick] queue remove key=</c></summary>
+        public int RemoveOneClickByBrowseKey(string? browseKey)
+        {
+            if (_oneClickQueueRunning || string.IsNullOrWhiteSpace(browseKey))
+                return 0;
+            var drop = _oneClickQueue.Where(i =>
+                string.Equals(i.BrowseKey, browseKey, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(QueueKey(i.Url, i.ArchiveId), browseKey, StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var item in drop)
+                _oneClickQueue.Remove(item);
+            if (drop.Count > 0)
+            {
+                DebugLogger.Log($"[oneclick] queue remove key={browseKey} n={drop.Count}");
+                OneClickQueueChanged?.Invoke();
+                SetStatus("Queue", _oneClickQueue.Count == 0 ? "Empty" : $"{_oneClickQueue.Count} waiting");
+            }
+            return drop.Count;
+        }
+
+        public void RemoveOneClickQueueItem(OneClickQueueItem item)
+        {
+            if (_oneClickQueueRunning)
+                return;
+            _oneClickQueue.Remove(item);
+            OneClickQueueChanged?.Invoke();
+            SetStatus("Queue", _oneClickQueue.Count == 0 ? "Empty" : $"{_oneClickQueue.Count} waiting");
+        }
+
+        public void ClearOneClickQueue()
+        {
+            if (_oneClickQueueRunning)
+                return;
+            _oneClickQueue.Clear();
+            OneClickQueueChanged?.Invoke();
+            SetStatus("Queue", "Empty");
+            DebugLogger.Log("[oneclick] queue clear");
+        }
+
+        /// <summary>Download every queued mod, then one install dialog for all of them.</summary>
+        public void StartOneClickQueue()
+        {
+            if (_oneClickQueueRunning || _oneClickQueue.Count == 0)
+                return;
+            _ = DrainOneClickQueueAsync();
+        }
+
+        private async System.Threading.Tasks.Task DrainOneClickQueueAsync()
+        {
+            if (_oneClickQueueRunning)
+                return;
+            _oneClickQueueRunning = true;
+            OneClickQueueChanged?.Invoke();
+            var queued = _oneClickQueue.ToList();
+            _oneClickQueue.Clear();
+            OneClickQueueChanged?.Invoke();
+
+            var shell = ResolveShellRoot();
+            if (string.IsNullOrWhiteSpace(shell))
+            {
+                MessageBox.Show("SSF2 Shell folder was not found.", "Download queue",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                _oneClickQueueRunning = false;
+                OneClickQueueChanged?.Invoke();
+                return;
+            }
+
+            var packages = new List<OneClickReceiveWindow.PackageJob>();
+            var downloads = new List<string>();
+            var errors = new List<string>();
+            try
+            {
+                Activate();
+                _downloadCancel = new System.Threading.CancellationTokenSource();
+                BtnBusyCancel.IsEnabled = true;
+                BtnBusyCancel.Visibility = Visibility.Visible;
+                for (var i = 0; i < queued.Count; i++)
+                {
+                    var item = queued[i];
+                    LockForWork(true, $"Downloading {i + 1}/{queued.Count}: {item.DisplayName}…");
+                    try
+                    {
+                        var prepared = await PrepareOneClickPackageAsync(
+                            item.Url, item.ModName, item.ArchiveId, shell, _downloadCancel.Token,
+                            progressLabel: $" ({i + 1}/{queued.Count})");
+                        if (prepared == null)
+                        {
+                            errors.Add(item.DisplayName + ": skipped");
+                            continue;
+                        }
+                        packages.Add(prepared.Value.Job);
+                        if (!string.IsNullOrWhiteSpace(prepared.Value.DownloadPath))
+                            downloads.Add(prepared.Value.DownloadPath!);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLogger.Error("Queue download failed for " + item.DisplayName, ex);
+                        errors.Add(item.DisplayName + ": " + ex.Message);
+                    }
+                }
+                BtnBusyCancel.Visibility = Visibility.Collapsed;
+                LockForWork(false, "");
+
+                if (packages.Count == 0)
+                {
+                    var msg = errors.Count > 0
+                        ? "Nothing downloaded.\n\n" + string.Join("\n", errors.Take(8))
+                        : "Nothing downloaded.";
+                    MessageBox.Show(msg, "Download queue", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    SetStatus("Queue", "Empty");
+                    return;
+                }
+
+                var dlg = new OneClickReceiveWindow(packages, shell) { Owner = this };
+                if (dlg.ShowDialog() != true)
+                {
+                    foreach (var p in packages)
+                        p.Receipt.Cleanup();
+                    SetStatus("Queue", "Canceled");
+                    return;
+                }
+
+                LockForWork(true, "Importing…");
+                var progress = new Progress<string>(message => TxtBusy.Text = message);
+                var installed = new List<(OneClickKind Kind, string Id)>();
+                foreach (var choice in dlg.CollectChoices())
+                {
+                    var selected = choice.Chosen.Where(c => c.Selected).ToList();
+                    if (selected.Count == 0)
+                        continue;
+                    var placed = await OneClickReceive.InstallAsync(
+                        shell, choice.Job.Receipt, selected, progress,
+                        gameBananaModId: choice.Job.GameBananaModId,
+                        gameBananaFileId: choice.Job.GameBananaFileId,
+                        modName: choice.Job.ModName,
+                        archiveId: choice.Job.ArchiveId,
+                        creator: choice.Job.Creator,
+                        description: choice.Job.Description,
+                        downloadUrl: choice.Job.DownloadUrl,
+                        youtubeId: choice.Job.YoutubeId);
+                    installed.AddRange(placed);
+                }
+                await SoftExtractService.RunAsync(shell, installed, progress);
+                LockForWork(false, "");
+                (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
+                SetStatus("Queue", "Import finished" + (errors.Count > 0 ? $" ({errors.Count} failed)" : ""));
+                var done = "Import finished for " + packages.Count + " mod(s).";
+                if (errors.Count > 0)
+                    done += "\n\nSome downloads failed:\n" + string.Join("\n", errors.Take(6));
+                MessageBox.Show(done, "Download queue", MessageBoxButton.OK,
+                    errors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+                foreach (var p in packages)
+                    p.Receipt.Cleanup();
+            }
+            catch (OperationCanceledException)
+            {
+                LockForWork(false, "");
+                foreach (var p in packages)
+                    p.Receipt.Cleanup();
+                SetStatus("Queue", "Canceled");
+            }
+            catch (Exception ex)
+            {
+                LockForWork(false, "");
+                foreach (var p in packages)
+                    p.Receipt.Cleanup();
+                DebugLogger.Error("Queue batch failed", ex);
+                MessageBox.Show(ex.Message, "Download queue", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                BtnBusyCancel.Visibility = Visibility.Collapsed;
+                foreach (var path in downloads)
+                {
+                    try { Directory.Delete(Path.GetDirectoryName(path)!, true); } catch { }
+                }
+                _oneClickQueueRunning = false;
+                OneClickQueueChanged?.Invoke();
+            }
+        }
+
+        private async System.Threading.Tasks.Task<(OneClickReceiveWindow.PackageJob Job, string? DownloadPath)?> PrepareOneClickPackageAsync(
+            string url,
+            string? modName,
+            string? archiveId,
+            string shell,
+            System.Threading.CancellationToken ct,
+            string progressLabel = "")
+        {
+            if (!ProtocolService.TryParse(url, out var req))
+                throw new InvalidOperationException("Could not read 1-click link for " + (modName ?? "mod"));
+
+            GameBananaUrlHelper.TryExtractFileId(req.ArchiveUrl, out var fileId);
+            GameBananaMod? details = null;
+            using (var api = new GameBananaApiClient())
+            {
+                if (fileId > 0)
+                {
+                    try
+                    {
+                        var list = await api.GetRawFileListAsync(fileId);
+                        if (!OneClickReceive.RawListHasGameFiles(list))
+                            throw new InvalidOperationException(OneClickReceive.NothingInFileListMessage(list, modName));
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException and not InvalidOperationException)
+                    {
+                        DebugLogger.Log("[oneclick] rawlist skip " + ex.Message);
+                    }
+                }
+                if (req.ModId is int mid && mid > 0)
+                {
+                    try { details = await api.GetModDetailsAsync(mid); }
+                    catch (Exception ex) { DebugLogger.Log("[oneclick] details skip " + ex.Message); }
+                }
+            }
+            if (string.IsNullOrWhiteSpace(modName))
+                modName = details?.Name;
+
+            var downloadProgress = new Progress<OneClickReceive.DownloadProgress>(p =>
+            {
+                TxtBusy.Text = OneClickReceive.FormatDownload(p.Received, p.Total) + progressLabel
+                    + "\n" + (modName ?? "mod");
+                if (p.Total > 0)
+                {
+                    BusyProgress.IsIndeterminate = false;
+                    BusyProgress.Maximum = 1;
+                    BusyProgress.Value = (double)p.Received / p.Total;
+                }
+                else
+                    BusyProgress.IsIndeterminate = true;
+            });
+            var download = await OneClickReceive.DownloadAsync(req.ArchiveUrl, downloadProgress, ct);
+            if (download.EndsWith(".ssfe", StringComparison.OrdinalIgnoreCase) && !SsfeSeal.Accept(download))
+                throw new InvalidOperationException("The .ssfe package did not check out.");
+
+            var receipt = OneClickReceive.ClassifyArchive(download);
+            if (!receipt.IsPack)
+            {
+                var taken = await OneClickReceive.TakenCharacterIdsAsync(shell);
+                await System.Threading.Tasks.Task.Run(() => OneClickReceive.ClassifyAlts(receipt, taken), ct);
+            }
+            var nothing = OneClickReceive.NothingToInstallMessage(receipt, modName);
+            if (nothing != null)
+            {
+                receipt.Cleanup();
+                throw new InvalidOperationException(nothing);
+            }
+            if (receipt.Items.Any(i => i.Kind == OneClickKind.Stage) && receipt.DeleteExtractOnCleanup)
+            {
+                if (!string.IsNullOrWhiteSpace(archiveId))
+                    await OneClickReceive.SaveYoutubeThumbAsync(archiveId, receipt, ct);
+                else
+                    await SaveGameBananaShotsAsync(details, receipt);
+            }
+
+            var meta = ResolveInstallMeta(details, archiveId, req.ModId ?? 0, req.ArchiveUrl);
+            return (new OneClickReceiveWindow.PackageJob
+            {
+                Receipt = receipt,
+                ModName = modName,
+                ArchiveId = archiveId,
+                GameBananaModId = req.ModId ?? 0,
+                GameBananaFileId = fileId,
+                Creator = meta.Creator,
+                Description = meta.Description,
+                DownloadUrl = meta.DownloadUrl,
+                YoutubeId = meta.YoutubeId
+            }, download);
+        }
+
+        private static (string? Creator, string? Description, string? DownloadUrl, string? YoutubeId) ResolveInstallMeta(
+            GameBananaMod? details, string? archiveId, int gameBananaModId, string? archiveUrl)
+        {
+            if (!string.IsNullOrWhiteSpace(archiveId))
+            {
+                var entry = ArchiveModsCatalog.Installable()
+                    .FirstOrDefault(e => string.Equals(e.Id, archiveId, StringComparison.OrdinalIgnoreCase));
+                return (
+                    string.IsNullOrWhiteSpace(entry?.Creator) ? null : entry!.Creator.Trim(),
+                    string.IsNullOrWhiteSpace(entry?.Summary) ? null : entry!.Summary.Trim(),
+                    string.IsNullOrWhiteSpace(entry?.DownloadUrl) ? archiveUrl : entry!.DownloadUrl.Trim(),
+                    string.IsNullOrWhiteSpace(entry?.YoutubeId) ? archiveId.Trim() : entry!.YoutubeId.Trim());
+            }
+            var creator = details?.Submitter?.Name;
+            var description = BrowseModFilter.PlainText(details?.FullText);
+            if (string.IsNullOrWhiteSpace(description))
+                description = details?.Description;
+            var download = details?.ProfileUrl;
+            if (string.IsNullOrWhiteSpace(download) && gameBananaModId > 0)
+                download = "https://gamebanana.com/mods/" + gameBananaModId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (string.IsNullOrWhiteSpace(download))
+                download = archiveUrl;
+            return (
+                string.IsNullOrWhiteSpace(creator) ? null : creator.Trim(),
+                string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+                string.IsNullOrWhiteSpace(download) ? null : download.Trim(),
+                null);
+        }
+
         private System.Threading.CancellationTokenSource? _downloadCancel;
 
         private void BtnBusyCancel_Click(object sender, RoutedEventArgs e)
@@ -853,7 +1215,8 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private async System.Threading.Tasks.Task ReceiveOneClickAsync(string url, string? modName, string? archiveId = null)
+        private async System.Threading.Tasks.Task ReceiveOneClickAsync(
+            string url, string? modName, string? archiveId = null, bool quietFinish = false)
         {
             if (!ProtocolService.TryParse(url, out var req))
             {
@@ -955,20 +1318,6 @@ namespace SSF2ModManager.Views
                         return;
                     }
                 }
-                else if (new SettingsService().GetWarnOnLooseMods())
-                {
-                    var warn = MessageBox.Show(
-                        "This download is not an .ssfe package. It may have problems, may be unsupported, or may be stolen.\n\nInstall it anyway?",
-                        "Semi-supported mod",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning);
-                    if (warn != MessageBoxResult.Yes)
-                    {
-                        LockForWork(false, "");
-                        SetStatus("Not installed", "Skipped a mod that is not an .ssfe package.");
-                        return;
-                    }
-                }
                 receipt = OneClickReceive.ClassifyArchive(download);
                 if (!receipt.IsPack)
                 {
@@ -999,19 +1348,28 @@ namespace SSF2ModManager.Views
                     }
                 }
                 LockForWork(false, "");
-                var dlg = new OneClickReceiveWindow(receipt, modName) { Owner = this };
+                var dlg = new OneClickReceiveWindow(receipt, shell, modName) { Owner = this };
                 if (dlg.ShowDialog() != true)
                     return;
                 LockForWork(true, "Importing…");
                 var progress = new Progress<string>(message => TxtBusy.Text = message);
-                await OneClickReceive.InstallAsync(shell, receipt, dlg.Chosen, progress,
+                var meta = ResolveInstallMeta(details, archiveId, req.ModId ?? 0, req.ArchiveUrl);
+                var placed = await OneClickReceive.InstallAsync(shell, receipt, dlg.Chosen, progress,
                     gameBananaModId: req.ModId ?? 0, gameBananaFileId: fileId, modName: modName,
-                    archiveId: archiveId);
+                    archiveId: archiveId,
+                    creator: meta.Creator,
+                    description: meta.Description,
+                    downloadUrl: meta.DownloadUrl,
+                    youtubeId: meta.YoutubeId);
+                await SoftExtractService.RunAsync(shell, placed, progress);
                 LockForWork(false, "");
                 (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                 SetStatus("1-Click", "Import finished.");
-                MessageBox.Show("Import finished.", "1-Click Install",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+                if (!quietFinish)
+                {
+                    MessageBox.Show("Import finished.", "1-Click Install",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+                }
             }
             catch (OperationCanceledException) when (_downloadCancel?.IsCancellationRequested == true)
             {
@@ -1391,7 +1749,7 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private void SetStatus(string status, string? detail = null, double? progress = null)
+        public void SetStatus(string status, string? detail = null, double? progress = null)
         {
             var line = string.IsNullOrWhiteSpace(detail) ? status : status + " — " + detail;
             TxtStatusDetail.Text = string.IsNullOrWhiteSpace(detail) ? line : detail;
