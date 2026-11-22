@@ -1,6 +1,6 @@
 ---
 title: Classic Mode XP
-summary: Expansion Classic route lives on info.json classicMode. Missing data defaults to misc series and a random teammate pool so getNextStage never 1010s.
+summary: Expansion Classic route lives on info.json classicMode. Missing data gets a vanilla teammate + stage list derived from the pack display name (no random pool).
 order: 46
 group: Characters
 ---
@@ -17,7 +17,7 @@ group: Characters
 | Editor | [Classic clear preview](classic-clear-preview.md) JUMP map stock + char/stage dropdowns |
 | Related | [Expansion character folder](expansion-character-folder.md) |
 
-Classic Mode picks each match stage from `ClassicModeData.seriesList[opponent]` → `stagesList[universe]`. Expansion ids with no row leave `universe` undefined and throw **Error #1010**. Route data is only on pack `info.json`. Packs without `classicMode` get **misc** stages and a **wide random teammate pool** (every id already in `seriesList`).
+Classic Mode picks each match stage from `ClassicModeData.seriesList[opponent]` → `stagesList[universe]`. Expansion ids with no row leave `universe` undefined and throw **Error #1010**. Route data is only on pack `info.json`. Packs without `classicMode` get a **fixed vanilla cast list** for teammates and stages, generated from the pack `info.json` `name` (folder id as fallback). Series is the pack id so stages do not share `misc`.
 
 ## Contents
 
@@ -32,8 +32,10 @@ Classic Mode picks each match stage from `ClassicModeData.seriesList[opponent]` 
 | Function | What it does | Log |
 | --- | --- | --- |
 | `applyClassicJsonPacks` | Runs when `classic_mode` is ready. Merges every pack `info.json` `classicMode` into `ClassicModeData`. | `[xp_classic] id= series= teammates= stages= via=` / `skip via=not-loaded` |
-| `mergeClassicInfoFolder` | Reads `classicMode`; writes `seriesList` / `teammateList` / optional `stagesList`. | `via=info` |
-| `fillMissingClassicDefaults` | Any expansion folder still missing a series row → `misc` + random teammate pool. | `via=misc` |
+| `mergeClassicInfoFolder` | Reads `classicMode`; writes `seriesList` / `teammateList` / optional `stagesList`. Empty lists use name-based vanilla cast. | `via=info` |
+| `fillMissingClassicDefaults` | Any expansion folder still missing a series row → pack-id series + name-based vanilla teammates/stages. Also writes `info.json` `classicMode` when missing so JUMP map sees the route. | `via=name` / `via=name-write` |
+| `buildNameClassicRoute` | Match display name to a vanilla id when possible; else hash the name into a stable subset of vanilla chars/stages. | used by `via=name` |
+| `ensureClassicMapPaDefaults` | Packs without `portraits.classicMap` get `y:-138` `scale:1` (x:0) on disk and at read time. | `via=map-pa-default` |
 | JUMP Classic map stock pick | Click sidebar stock → Change Character / Stage dropdowns → write `classicMode` (series = pack id). | `[classic_clear_preview] route save via=map` |
 
 ## info.json schema
@@ -47,11 +49,13 @@ Classic Mode picks each match stage from `ClassicModeData.seriesList[opponent]` 
 }
 ```
 
-Omit the block for a fully random Classic route (`misc` + random teammates). `teammates` / `stages` may be arrays or comma strings. Edited in-game from the JUMP Classic map sidebar.
+Omit the block only until first Classic merge — then `fillMissingClassicDefaults` writes a name-based `classicMode` (teammates + stages). `teammates` / `stages` may be arrays or comma strings. Edited in-game from the JUMP Classic map sidebar.
+
+Default map PA when `portraits.classicMap` is missing: `{ "x": 0, "y": -138, "scale": 1 }`.
 
 ## Check
 
-Boot merge → `[xp_classic] id=silverth series=misc … via=misc` (when merge runs). Classic ready-confirm with XP does not throw 1010. JUMP map → stock → dropdown pick → `route save via=map`.
+Boot merge → `[xp_classic] id=silverth series=silverth … via=name` (when merge runs). Classic ready-confirm with XP does not throw 1010. JUMP map → stock → dropdown pick → `route save via=map`.
 
 ## Fixed
 
@@ -61,7 +65,23 @@ Symptom: Classic ready-confirm crashes when an expansion id is in the opponent p
 
 Function: `fillMissingClassicDefaults` / `mergeClassicInfoFolder`.
 
-Log: `[xp_classic] id=<id> series=misc … via=misc` (or `via=info` when `classicMode` is set).
+Log: `[xp_classic] id=<id> series=<id> … via=name` (or `via=info` when `classicMode` is set).
+
+### Random misc pool for every expansion
+
+Symptom: Packs without `classicMode` shared `misc` and a giant random teammate CSV.
+
+Function: `buildNameClassicRoute` / `fillMissingClassicDefaults`.
+
+Log: `[xp_classic] id=<id> series=<id> teammates=N stages=N via=name`.
+
+### JUMP map empty route / PA too low without classicMap
+
+Symptom: Expansion foes had no saved teammate/stage list on disk; Classic map PA sat at y=0 until hand-tuned.
+
+Function: `fillMissingClassicDefaults` persists `classicMode`; `ExpansionPortraitLayout.readView` / `ensureClassicMapPaDefaults` use y=-138 scale=1.
+
+Log: `[xp_classic] id=<id> … via=name-write`; `[xp_classic] id=<id> via=map-pa-default`.
 
 ## References
 

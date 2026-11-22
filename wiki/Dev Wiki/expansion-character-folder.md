@@ -70,7 +70,7 @@ Portrait slots (`cssp`, `classic`, `allstar`, trophy, …) all load `charselect.
 | --- | --- |
 | `bounds` | Bust crop in charselect space → chip bake |
 | `select` | PA x/y/scale inside the select mask |
-| `classicMap` | Classic map countdown PA |
+| `classicMap` | Classic map countdown PA — default `{x:0,y:-138,scale:1}` when missing |
 | `allstar` | All-Star rest-area PA |
 | `results` | Shared Classic/All-Star results / trophy PA |
 
@@ -84,7 +84,7 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 | --- | --- | --- |
 | `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art under `assets/`, fills missing PNGs, deletes litter (`css_meta`, `classic.json`, …), drops `assets.swf` when `assets/select.png` is usable. Keeps `select_src.png` / `stock.png`. | `[charfolder] normalize id=` |
 | `ExpansionFolderUi.tryFolderAssetMC` (`stock`) | `stock.png` wins; else `select_src.png` as stock temp (cached as `stock_temp`, never as `stock`). Never plated `select.png`. | `via=stock.png` / `via=select_src.png (stock temp)` |
-| `wrapStockBitmapData` / `bitmapDataToStockTempMC` | Real stock PNGs fit as-is. Large `select_src` stock temp: opaque-trim, head square, cover-fit to `FALLBACK_STOCK_SIZE` (~24). Ignore `random_stock` empty bounds (~80px). | `stock temp via=select_src size=` |
+| `wrapStockBitmapData` / `bitmapDataToStockTempMC` | Target box is `FALLBACK_STOCK_SIZE` (60 ≈ 2.5× old 24). Do not take `random_stock` getBounds (~empty 80 or tiny 24). Real `stock.png` and stock temp copy into a transparent `BitmapData` (alpha stays clear, not black). Large `select_src` stock temp: opaque-trim, head square, cover-fit. | `stock temp via=select_src size=60x60` |
 | `ExpansionInfo.FillMissing` | Writes empty fields only — shipped `info.json` wins. Keys: `name`, `creator`, `description`, `download`, `hash`, `gamebanana`, `youtube`, `id`, `seriesIcon`, `credits`, `selectFromHead`. Never writes `displayName`. | `[expinfo] fill id=` |
 | `ExpansionCssSidecars.writeExpansionCssSidecars` | Merges `name` / `seriesIcon` / `id` into `info.json`. Does **not** create `css_meta.json`. | `[ResourceManager] Wrote …/info.json` |
 | `ExpansionInfo.ContentHash` | SHA-256 of the primary fighter/stage SWF (hex). Used for online identity. | — |
@@ -120,7 +120,19 @@ After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.svg`
 
 - Symptom: Match HUD stock icons huge / wrong; log `stock temp via=select_src size=84x86` then `via=assets/stock.png` with no `stock.png` on disk.
 - Function: `wrapStockBitmapData` used `random_stock.width` (~empty 84×86). `preloadPack` / `ensureLoading` put `select_src` into the `stock` cache and labeled it `stock.png`.
-- Log: `stock temp via=select_src size=24x24` and `via=select_src.png (stock temp)` when no `stock.png`.
+- Log: `stock temp via=select_src size=` matching `FALLBACK_STOCK_SIZE` and `via=select_src.png (stock temp)` when no `stock.png`.
+
+### Stock icons too small / real stock.png alpha black
+
+- Symptom: Expansion HUD stocks looked tiny after the 24px fit; packs with real `stock.png` showed black where PNG alpha should be clear.
+- Function: `wrapStockBitmapData` kept `random_stock`’s ~24px box instead of `STOCK_BOX_SIZE` 60 (expansions inlines old `ResourceManager` consts). Loader `bitmapData` for PNG was used without copying into a `transparent` buffer before fit.
+- Log: `stock temp via=select_src size=60x60`; real stock `via=stock.png` with no black fringe in the HUD.
+
+### Classic map question marks (`Variable flash is not defined`)
+
+- Symptom: Classic map foes showed `?` stock; log `stock.png decode failed … Error #1065: Variable flash is not defined`.
+- Function: Alpha copy used `new flash.geom.Point` inside the expansions SWF; runtime looks up package `flash` as a timeline variable. Use imported `Point`.
+- Log: `Loaded expansion stock.png for <id>` / `folder UI HIT <id>_stock via=` — no `Variable flash`.
 
 ## References
 
