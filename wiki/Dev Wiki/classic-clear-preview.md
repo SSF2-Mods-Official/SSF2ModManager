@@ -34,7 +34,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**. Space does **not** cycle modes.
 4. Classic map: soft Classic start frozen on match 1 + route sidebar. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`. Esc quits the soft mode back to CSS.
 5. Click a sidebar **stock** to select that match — foe PA and stage preview update. **Change Character** / **Change Stage** open dropdowns; pick an id to write `classicMode` (series = pack id) and refresh the stock. Esc closes a dropdown first.
-6. Stage preview panel: drag to move, bottom-right handle to resize, wheel over it to scale the chip. **Copy dims** (or **C**) puts `stagePreview x= y= w= h= iconScale=` on the clipboard.
+6. Stage preview is fixed at the corner (`x=-9 y=252 w=227 h=110`); chip cover-fits inside.
 7. Other modes: All-Star / Congrats / Select chip placement as before. **P** cycles Mario ref on portrait modes.
 8. Esc closes.
 
@@ -46,11 +46,12 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `softStartClassicMap` | `loadRouteFromInfo` + `applyLiveClassicMode` then `ClassicMode(..., stub=true)`. After paint: settled-frame hold — do **not** assign onto typed `modeInstance` (#1034). | `map via=soft` / `map soft stub skip typed=1` |
 | `armLiveMapPa` | Arm drag on the live `{id}_classic` already painted by `updateCharPA`. Does **not** rewrite `x/y/scale`. Save writes absolute transform for [ExpansionPortraitLayout](expansion-character-folder.md). | `map pa via=live` |
 | `armExistingMapStocks` | Click handlers on live sidebar stage icons. | `map sidebar arm=` |
-| `selectMapSlot` | Stock click selects match N; resolves char from route or live stock linkage; paints foe + stage. | `map slot=N char= stage=` |
+| `selectMapSlot` | Stock click selects match N; resolves char from route or live stock linkage; paints foe + stage. Pads stages to teammate length. | `map slot=N char= stage=` |
 | `paintSlotPreview` | `installFoePa` (base) on foe PA; foe tag; stage preview panel. | `map stage preview id= via=` / `map foe base=` |
-| `showStagePreview` | Panel default `x=-9 y=252 w=227 h=110`; icon **cover-fits** the content box (mask); wheel overrides scale; **Copy dims** / **C** → clipboard. | `map stage preview` / `map stage dims copy=` |
-| `addRouteButtons` | After soft settle, re-parent overlay on top of Classic menu so **Change Char** / **Change Stage** are visible. | `map route ui=1` |
-| `showRouteDropdown` | Scrollable list; row id in `name` (Sprite is not dynamic — no `__pickId`). | `map dropdown kind=` |
+| `installFoePa` | `{id}_classic` via `getLibraryMC` (folder `charselect`). On miss, `ExpansionFolderUi.preloadPack` then retry so expansion PA shows on later slots. | `map foe base=` / `map foe miss=` / `map foe retry=` |
+| `showStagePreview` | Fixed panel `x=-9 y=252 w=227 h=110`; icon cover-fits (opaque trim + mask). Icon `mouseEnabled=false` so it cannot steal HUD clicks. | `map stage preview` |
+| `addRouteButtons` | Soft settle: overlay on top; **Change Char** / **Change Stage** (strong click listeners). | `map route ui=1` |
+| `showRouteDropdown` | Scrollable list; row id in `name`. | `map dropdown kind=` |
 | `applyRoutePick` | Write teammate/stage for selected slot; `series` = pack id; refresh stock + preview. | `map pick char=` / `map pick stage=` / `route save via=map` |
 | `refreshMapStockSlot` | Replace edited stock with base-costume `{id}_stock` + re-arm. | `map stock refresh slot=N char=` |
 | `recolorAllMapStocksToBase` | After settle, re-place every sidebar stock with base costume. | `map stocks base n=` |
@@ -75,15 +76,35 @@ JUMP → Classic map looks like live match 1. Log `map via=soft`, `map route ui=
 
 ## Fixed
 
-### Stage preview layout tunable in JUMP
+### Expansion foe blank on slots after stage 1
 
 | Field | Value |
 | --- | --- |
-| Symptom | Stage chip too small / covering the route; needed hand-tuned corner placement |
-| Function | `showStagePreview` + `copyStagePreviewDims` |
-| Log | `map stage dims copy=x=…` |
+| Symptom | Click sidebar stock past match 1 with an expansion foe — PA empty or placeholder; vanilla foes OK |
+| Function | `installFoePa` / `ExpansionFolderUi.preloadPack` |
+| Log | `map foe miss=` then `map foe retry=` / `folder UI HIT <id>_classic` |
 
-Defaults baked from live tune: `x=-9 y=252 w=227 h=110`. Icon cover-fits the content area (masked). Drag / resize / wheel / **Copy dims** still available.
+`charselect.png` decode is async. First `getLibraryMC` for a cold pack returned null and fell through to `placeholder_classic`. Preload then retry when the pick is still that char.
+
+### Auto classicMode looks “random” each pack
+
+| Field | Value |
+| --- | --- |
+| Symptom | Different packs show different teammate/stage lists; wondered if JUMP re-rolls |
+| Function | `buildNameClassicRoute` |
+| Log | `[xp_classic] … via=name-write` |
+
+Hash of pack `name` / id — **stable** for that pack after write. Not re-rolled on each JUMP. Stage CSV length now matches teammates (min 11) so late slots keep a stage id.
+
+### Stage preview layout locked; cover-fit stole HUD clicks
+
+| Field | Value |
+| --- | --- |
+| Symptom | Cover-fit stage chip left Change Char / Stage dead; size tools no longer needed |
+| Function | `showStagePreview` / `addRouteButtons` |
+| Log | `map route ui=1` / `map dropdown kind=` |
+
+Baked panel `x=-9 y=252 w=227 h=110`. Cover-scaled `_stage_select` kept receiving hits outside the mask — set icon `mouseEnabled=false`. Drag / resize / Copy dims removed.
 
 ### Dropdown #1056 / stage preview on route / stock click no preview
 

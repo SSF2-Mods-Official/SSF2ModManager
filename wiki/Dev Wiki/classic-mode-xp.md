@@ -34,7 +34,7 @@ Classic Mode picks each match stage from `ClassicModeData.seriesList[opponent]` 
 | `applyClassicJsonPacks` | Runs when `classic_mode` is ready. Merges every pack `info.json` `classicMode` into `ClassicModeData`. | `[xp_classic] id= series= teammates= stages= via=` / `skip via=not-loaded` |
 | `mergeClassicInfoFolder` | Reads `classicMode`; writes `seriesList` / `teammateList` / optional `stagesList`. Empty lists use name-based vanilla cast. | `via=info` |
 | `fillMissingClassicDefaults` | Any expansion folder still missing a series row → pack-id series + name-based vanilla teammates/stages. Also writes `info.json` `classicMode` when missing so JUMP map sees the route. | `via=name` / `via=name-write` |
-| `buildNameClassicRoute` | Match display name to a vanilla id when possible; else hash the name into a stable subset of vanilla chars/stages. | used by `via=name` |
+| `buildNameClassicRoute` | Match display name to a vanilla id when possible; else **hash the name** into a stable subset of vanilla chars/stages (same pack → same list every boot; not re-rolled). Stage count matches teammate count (at least 11). | used by `via=name` |
 | `ensureClassicMapPaDefaults` | Packs without `portraits.classicMap` get `y:-138` `scale:1` (x:0) on disk and at read time. | `via=map-pa-default` |
 | JUMP Classic map stock pick | Click sidebar stock → Change Character / Stage dropdowns → write `classicMode` (series = pack id). | `[classic_clear_preview] route save via=map` |
 
