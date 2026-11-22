@@ -33,7 +33,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 2. Character Select → pick a character → **JUMP**.
 3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**.
 4. Classic map: soft Classic start frozen on match 1. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`. **Reset** restores `{ x: 0, y: -138, scale: 1 }`.
-5. Pool panel: **Universe** lists vanilla + named custom universes. **+ New…** asks for a display name, writes `expansions/classic_universes.json`, and selects that slug. **Partners** — click to remove, **+** to add. **Stages** are read-only on vanilla; on a named custom universe, click to remove and **+** to add (edits the shared registry). Saves character `info.json` `classicMode.series` to that key.
+5. Pool panel: **Universe** lists vanilla + named custom universes. **+ New…** asks for a display name, writes `expansions/classic_universes.json`, and selects that slug. **Partners** — click to remove, **+** to add. **Stages** are read-only on stock vanilla only; **any custom/named universe is always editable** (+ / click remove → shared registry). Saves character `info.json` `classicMode.series` to that key.
 6. Sidebar map stocks and stage-1 foe PA show the **picked character** (JUMP cosmetics; not live Classic rolls).
 7. Other modes: All-Star / Congrats / Select chip as before. **P** cycles Mario ref on portrait modes.
 8. Esc closes dropdowns / name prompt first, then the editor.
@@ -113,6 +113,14 @@ JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=
 | Symptom | Reset ignored the default classicMap y=-138 |
 | Function | `resetCurrent` |
 | Log | `reset view=classicMap y=-138` |
+
+### Custom universe stages sometimes read-only
+
+| Field | Value |
+| --- | --- |
+| Symptom | Named/custom universe lost stage + after re-open or pick |
+| Function | `isStockUniverse` / `isCustomUniverse` / `rememberNamedSlug` |
+| Log | `map pool ui=1 … edit=1` / `map pick universe= … edit=1` |
 
 ## References
 
