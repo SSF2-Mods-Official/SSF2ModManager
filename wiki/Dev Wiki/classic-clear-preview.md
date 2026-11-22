@@ -46,10 +46,12 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `armLiveMapPa` | Arm drag on the live `{id}_classic` already painted by `updateCharPA`. Does **not** rewrite `x/y/scale`. Save writes absolute transform for [ExpansionPortraitLayout](expansion-character-folder.md). | `map pa via=live` |
 | `armExistingMapStocks` | Click handlers on live sidebar stage icons. | `map sidebar arm=` |
 | `selectMapSlot` | Stock click selects match N; paints foe PA + stage preview. | `map slot=N char= stage=` |
-| `paintSlotPreview` | `installFoePa` on `foeContainer.pixelArt0`; overlay stage preview; `STAGE N` text. | `map stage preview id= via=` |
+| `paintSlotPreview` | `installFoePa` (base costume) on `foeContainer.pixelArt0`; foe tag; stage preview; `STAGE N`. | `map stage preview id= via=` / `map foe base=` |
+| `addRouteButtons` | After soft settle, re-parent overlay on top of Classic menu so **Change Char** / **Change Stage** are visible. | `map route ui=1` |
 | `showRouteDropdown` | Scrollable char or stage id list on the overlay. | `map dropdown kind=` |
 | `applyRoutePick` | Write teammate/stage for selected slot; `series` = pack id; refresh stock + preview. | `map pick char=` / `map pick stage=` / `route save via=map` |
-| `refreshMapStockSlot` | Replace only the edited `stages.stageN` stock via `placeStockOnIcon` + re-arm. | `map stock refresh slot=N char=` |
+| `refreshMapStockSlot` | Replace edited stock with base-costume `{id}_stock` + re-arm. | `map stock refresh slot=N char=` |
+| `recolorAllMapStocksToBase` | After settle, re-place every sidebar stock with base costume. | `map stocks base n=` |
 | `buildAllstarStage` | Restarea stage + PA; view `allstar`. | `mode=1` |
 | `buildCongratulations` | Trophy slot; view `results`. | `mode=2` |
 | `buildSelectChip` | 74×62 select mask; view `select`. | `mode=3` |
@@ -67,9 +69,29 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build
 
 ## Check
 
-JUMP → Classic map looks like live match 1 (sidebar stocks + VS PA). Log `map via=soft` and `map pa via=live`. Stock click → `map slot=N char= stage=` and foe PA / stage preview update. Change Character / Stage → `map pick` + `route save via=map`. Esc JUMP, JUMP again → same `map slot=0 char=` (not a new random set).
+JUMP → Classic map looks like live match 1. Log `map via=soft`, `map route ui=1`, and `map pa via=live`. **Change Char** / **Change Stage** visible at top. Stock click → `map slot=N` with base foe PA. Dropdown → `map pick` + `route save via=map`. Reopen JUMP → same slot 0.
 
 ## Fixed
+
+### Change Char / Stage buttons hidden under Classic menu
+
+| Field | Value |
+| --- | --- |
+| Symptom | Soft map settled but no Change Char / Change Stage / dropdown UI |
+| Function | `addRouteButtons` (re-`addChild` overlay after settle) |
+| Log | `map route ui=1` |
+
+`ClassicMode` adds `menu_classic_mode` above the preview overlay, covering HUD buttons. Soft settle brings the overlay to the front; empty hit areas stay `mouseEnabled=false` so sidebar stocks still click.
+
+### Route stocks / foe PA kept costume recolors
+
+| Field | Value |
+| --- | --- |
+| Symptom | Sidebar stocks and foe PA showed alts; tag could disagree with PA |
+| Function | `applyBaseCostume` from `placeStockOnIcon` / `installFoePa` |
+| Log | `map foe base=` / `map stock refresh` |
+
+Editor route uses base costume (`getCostume(id, null, -1)` + `setColorFilters` / `replacePalette`). Foe tag updates with the picked id.
 
 ### Route edit via CSS/SSS did not stick / preview did not update
 
