@@ -1,6 +1,6 @@
 ---
 title: Classic Mode XP
-summary: Expansion packs point at a hash-picked vanilla universe and get ~2 partners. JUMP picks universe / edits partners; live Classic rolls stages from that shared universe pool.
+summary: Expansion packs default to a hash-picked vanilla universe and ~2 partners. JUMP can also create a custom pack-id stage pool. Live Classic rolls stages from that pool.
 order: 46
 group: Characters
 ---
@@ -18,7 +18,7 @@ group: Characters
 | Editor | [Classic clear preview](classic-clear-preview.md) JUMP map stock + char/stage dropdowns |
 | Related | [Expansion character folder](expansion-character-folder.md) |
 
-Each expansion gets `seriesList[packId] = <vanilla universe>` (hash-stable) and about **2** partners. Stages come from the shared `stagesList[universe]` — no custom pack-id universes.
+Each expansion defaults to `seriesList[packId] = <vanilla universe>` (hash-stable) and about **2** partners, sharing `stagesList[universe]`. JUMP **+ New (custom)** sets `series` = pack id and owns `stagesList[packId]`.
 
 ## Contents
 
@@ -34,24 +34,24 @@ Each expansion gets `seriesList[packId] = <vanilla universe>` (hash-stable) and 
 | Function | What it does | Log |
 | --- | --- | --- |
 | `applyClassicJsonPacks` | Runs when `classic_mode` is ready. Merges every pack `info.json` `classicMode` into `ClassicModeData`. | `[xp_classic] id= series= teammates= stages= via=` / `skip via=not-loaded` |
-| `mergeClassicInfoFolder` | Reads `classicMode`; writes `seriesList[id]`, `teammateList[id]`, `stagesList[series]`. Empty lists use name-based fill. | `via=info` |
-| `fillMissingClassicDefaults` | Any expansion folder still missing a series row → pack-id series + name-based lists. Writes `info.json` when missing so JUMP has a route. | `via=name` / `via=name-write` |
+| `mergeClassicInfoFolder` | Reads `classicMode`; writes `seriesList[id]`, `teammateList[id]`. Custom: also `stagesList[packId]`. Empty lists use name-based fill. | `via=info` |
+| `fillMissingClassicDefaults` | Any expansion folder still missing a series row → name-based vanilla universe. Writes `info.json` when missing so JUMP has a route. | `via=name` / `via=name-write` |
 | `buildNameClassicRoute` | Hash-stable: **2** partners + one vanilla universe key (stages mirrored for JUMP only). | used by `via=name` |
 | `fillEmptyClassicStagesOnDisk` | Fills empty partners/stages only. | `[xp_classic] … via=info-fill-pools` |
 | `ensureClassicMapPaDefaults` | Packs without `portraits.classicMap` get `y:-138` `scale:1` (x:0) on disk and at read time. | `via=map-pa-default` |
-| JUMP pool panel | Universe dropdown (copy template) + partner/stage rows. | `[classic_clear_preview] map pool ui=1` / `pool save via=` |
+| JUMP pool panel | Universe dropdown (vanilla or **+ New**) + partner/stage rows. | `[classic_clear_preview] map pool ui=1` / `pool save via=` |
 | Live `getNextStage(opponent)` | `universe = seriesList[opponent]` → **random** entry from `stagesList[universe]` (skip locked). Not slot index. | classic_mode SWF |
 | Live `getNextOpponent` | Random cast id. Does **not** walk `teammateList` as an ordered map route. | classic_mode SWF |
 | Live `getRandomTeammate(id)` | Random partner from `teammateList[id]` pool (2v2 allies). | classic_mode SWF |
 
-Expansion ids with no `seriesList` row leave `universe` undefined and throw **Error #1010**. `classicMode.series` must be a **vanilla** universe key.
+Expansion ids with no `seriesList` row leave `universe` undefined and throw **Error #1010**. `classicMode.series` is a **vanilla** universe key, or the **pack id** when custom.
 
 ## Pools vs JUMP slots
 
 | Field | Live Classic | JUMP / pack |
 | --- | --- | --- |
-| `seriesList[packId]` | Universe for that expansion | Vanilla key from dropdown / hash default |
-| `stagesList[universe]` | Shared pool; random pick | Shown read-only; change via Universe |
+| `seriesList[packId]` | Universe for that expansion | Vanilla key, or pack id when custom |
+| `stagesList[universe]` | Shared pool; random pick | Vanilla: read-only. Custom: editable `stagesList[packId]` |
 | `teammateList[packId]` | Partner pool | ~2 partners (editable) |
 
 Sidebar map stocks stay live-rolled. “Map theme” = layout + BGM, not stage pick.
@@ -66,13 +66,13 @@ Sidebar map stocks stay live-rolled. “Map theme” = layout + BGM, not stage p
 }
 ```
 
-`series` is a vanilla universe. `stages` mirrors that universe for JUMP. Partners stay small (~2).
+Vanilla: `series` is a universe key; `stages` mirrors that pool for JUMP. Custom: `series` = pack id and `stages` is the owned pool. Partners stay small (~2).
 
 Default map PA when `portraits.classicMap` is missing: `{ "x": 0, "y": -138, "scale": 1 }`.
 
 ## Check
 
-Boot merge → `[xp_classic] id=… via=name|info`. JUMP → `map pool ui=1` → universe/partner/stage edits → `pool save via=`.
+Boot merge → `[xp_classic] id=… via=name|info`. JUMP → `map pool ui=1` → Universe **+ New** → `map pick universe=custom` / `pool save via=universe-custom`.
 
 ## Fixed
 
