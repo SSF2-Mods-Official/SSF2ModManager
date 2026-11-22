@@ -12,6 +12,7 @@ group: Characters
 | Classic Mode XP |
 | --- |
 | Crash | `ClassicMode.getNextStage` → `stagesList[seriesList[id]].split` |
+| Mode SWF | `Build/data/modes/classic_mode.ssf` (`ClassicModeData` / `setMatchListData` live here, not engine2) |
 | Data | Pack `info.json` → `classicMode` only (no `classic.json`) |
 | Merge | `ExpansionCharacterPacks.applyClassicJsonPacks` |
 | Editor | [Classic clear preview](classic-clear-preview.md) JUMP map stock + char/stage dropdowns |
@@ -56,7 +57,7 @@ Expansion ids with no `seriesList` / `stagesList` row leave `universe` undefined
 
 Example: JUMP slot 0 shows `ichigo` @ `palaceoftwilight`. Live fight vs Ichigo uses `seriesList[ichigo]` → bleach pool (e.g. `huecomundo`), not index 0 of the pack’s stages array. The pack’s stage CSV is only the pool when the opponent’s series key points at that series (typically when the foe is the expansion id itself). Soft-start can already have rolled match 1 before JUMP overpaints stocks from the saved route — preview and stub match list can disagree until aligned in code.
 
-Map BGM id `classic_maptheme_music` is unrelated to which stage id is chosen.
+Sidebar map nodes show **foe stock** icons (`matchData.icon` = `{id}_stock`), not stage chips. Franchise art on the preview pane is `seriesIcon` (separate). “Map theme” means the JUMP map screen layout plus BGM `classic_maptheme_music` — not which stage id is rolled.
 
 ## info.json schema
 
