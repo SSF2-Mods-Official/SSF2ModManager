@@ -33,7 +33,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 2. Character Select → pick a character → **JUMP**.
 3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**.
 4. Classic map: soft Classic start frozen on match 1. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`. **Reset** restores `{ x: 0, y: -138, scale: 1 }`.
-5. Pool panel: **Universe** lists vanilla + named custom universes. **+ New…** asks for a display name, writes `expansions/classic_universes.json`, and selects that slug. **Partners** — click to remove, **+** to add. **Stages** are read-only on stock vanilla only; **any custom/named universe is always editable** (+ / click remove → shared registry). Saves character `info.json` `classicMode.series` to that key.
+5. Pool panel: **Universe** lists vanilla + named custom universes (**`*`** marks custom). **+ New…** names one and writes `expansions/classic_universes.json`. **Partners** / **Stages** — **+** opens a picker with display names and stock/stage previews; **Back** closes it. Stages editable on custom only. Saves character `classicMode.series`.
 6. Sidebar map stocks and stage-1 foe PA show the **picked character** (JUMP cosmetics; not live Classic rolls).
 7. Other modes: All-Star / Congrats / Select chip as before. **P** cycles Mario ref on portrait modes.
 8. Esc closes dropdowns / name prompt first, then the editor.
@@ -46,8 +46,9 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `softStartClassicMap` | `loadRouteFromInfo` + `applyLiveClassicMode` then `ClassicMode(..., stub=true)`. | `map via=soft` |
 | `armLiveMapPa` | Arm drag on live `{id}_classic`. | `map pa via=live` |
 | `addPoolPanel` / `refreshPoolRows` | Universe button + partner + stage rows. | `map pool ui=1` |
-| `applyPoolPick` / `createNamedUniverse` | Pick vanilla or named slug; **+ New…** name → slug → registry. | `map pick universe=` / `named=1` |
-| `persistPools` | Writes character `classicMode` + registry stages when named custom. | `pool save via=` |
+| `applyPoolPick` / `createNamedUniverse` | Pick vanilla or named slug; **+ New…** name → slug → registry. | `map pick universe=` / `named=1` / `universes write ok=` |
+| `persistPools` | Writes character `classicMode` + `classic_universes.json` for custom. | `pool save via=` |
+| `showPoolDropdown` | Back button; custom `*`; char/stage rows use display name + icon. | `map dropdown kind=` |
 | `paintMapAsPickedCharacter` | Sidebar stocks + stage-1 foe = JUMP’d character. | `map stocks pick id= n=` |
 | `buildAllstarStage` / `buildCongratulations` / `buildSelectChip` | Other JUMP modes. | `mode=1` / `2` / `3` |
 | `saveCurrent` | Writes `portraits`. | `save view=` |
@@ -121,6 +122,14 @@ JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=
 | Symptom | Named/custom universe lost stage + after re-open or pick |
 | Function | `isStockUniverse` / `isCustomUniverse` / `rememberNamedSlug` |
 | Log | `map pool ui=1 … edit=1` / `map pick universe= … edit=1` |
+
+### Custom universe did not stick / no asterisk / plain id dropdowns
+
+| Field | Value |
+| --- | --- |
+| Symptom | `classic_universes.json` missing; re-pick treated custom as stock; dropdowns showed raw ids |
+| Function | `writeUniversesFileLocal` / `isStockClassicUniverse` / `showPoolDropdown` |
+| Log | `universes write ok=1 path=` |
 
 ## References
 
