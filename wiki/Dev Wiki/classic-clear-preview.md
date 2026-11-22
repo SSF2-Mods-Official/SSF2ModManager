@@ -89,6 +89,22 @@ JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=
 | Function | `showPoolDropdown` / `createNamedUniverse` |
 | Log | `map pick universe=<slug> named=1` |
 
+### Named universe stages not editable / registry missing
+
+| Field | Value |
+| --- | --- |
+| Symptom | After + New…, stage + missing; `classic_universes.json` never written |
+| Function | `classicUniversesFile` / `writableFile` / `isCustomUniverse` |
+| Log | `universes write ok=` / `map pool ui=1` with stage + |
+
+### Dropdown wheel scaled PA; Save/Reset dead; Classic left running
+
+| Field | Value |
+| --- | --- |
+| Symptom | Scrolling the pool dropdown changed PA scale; Save/Reset clicks no-op; Esc left Classic map live |
+| Function | `onWheel` / `addActionButtons` / `tearDownSoftClassic` |
+| Log | `save view=` / `map soft teardown` |
+
 ## References
 
 1. [Classic Mode XP](classic-mode-xp.md) — shared registry; merge into `ClassicModeData`.
