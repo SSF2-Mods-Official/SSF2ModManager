@@ -48,7 +48,8 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `addPoolPanel` / `refreshPoolRows` | Universe button + partner + stage rows. | `map pool ui=1` |
 | `applyPoolPick` / `createNamedUniverse` | Pick vanilla or named slug; **+ New…** name → slug → registry. | `map pick universe=` / `named=1` / `universes write ok=` |
 | `persistPools` | Writes character `classicMode` + `classic_universes.json` for custom. | `pool save via=` |
-| `showPoolDropdown` | Back button; custom `*`; char/stage rows use display name + icon. | `map dropdown kind=` |
+| `showPoolDropdown` | Back; `*` only when `!isStockUniverseKey`; char/stage labels from mappings metadata; stock icons via `applyBaseCostume(..., false)`; stage text at `x=62`. | `map dropdown kind=` |
+| `pruneStockFromUniversesFile` | Strips stock keys wrongly written into `classic_universes.json`. | `universes prune stock=1` |
 | `paintMapAsPickedCharacter` | Sidebar stocks + stage-1 foe = JUMP’d character. | `map stocks pick id= n=` |
 | `buildAllstarStage` / `buildCongratulations` / `buildSelectChip` | Other JUMP modes. | `mode=1` / `2` / `3` |
 | `saveCurrent` | Writes `portraits`. | `save view=` |
@@ -130,6 +131,14 @@ JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=
 | Symptom | `classic_universes.json` missing; re-pick treated custom as stock; dropdowns showed raw ids |
 | Function | `writeUniversesFileLocal` / `isStockClassicUniverse` / `showPoolDropdown` |
 | Log | `universes write ok=1 path=` |
+
+### All universes showed asterisk / stock icons not base / stage text overlap
+
+| Field | Value |
+| --- | --- |
+| Symptom | Every universe had `*`; partner stocks not base costume; stage preview text over thumbnail; partner labels used raw ids |
+| Function | `isStockUniverseKey` / `pruneStockFromUniversesFile` / `applyBaseCostume` / `characterDisplayName` / `showPoolDropdown` |
+| Log | `universes prune stock=1` |
 
 ## References
 
