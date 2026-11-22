@@ -33,7 +33,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 2. Character Select → pick a character → **JUMP**.
 3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**.
 4. Classic map: soft Classic start frozen on match 1. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`.
-5. Pool panel: **Universe** dropdown copies a vanilla `stagesList` template into this pack (series = pack id). **Partners** row — stock icons; click to remove, **+** to add. **Stages** row — stage chips; click to remove, **+** to add. Saves `info.json` `classicMode`.
+5. Pool panel: **Universe** picks a shared vanilla stage pool. **Partners** row (~2) — click to remove, **+** to add. **Stages** row is read-only (change Universe to swap). Saves `info.json` `classicMode` with vanilla `series`.
 6. Sidebar map stocks stay whatever soft Classic rolled (not overwritten by the partner list).
 7. Other modes: All-Star / Congrats / Select chip as before. **P** cycles Mario ref on portrait modes.
 8. Esc closes dropdowns first, then the editor.
