@@ -32,7 +32,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 1. Full quit so the essential SWF loads.
 2. Character Select → pick a character → **JUMP**.
 3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**.
-4. Classic map: soft Classic start frozen on match 1. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`.
+4. Classic map: soft Classic start frozen on match 1. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`. **Reset** restores `{ x: 0, y: -138, scale: 1 }`.
 5. Pool panel: **Universe** lists vanilla + named custom universes. **+ New…** asks for a display name, writes `expansions/classic_universes.json`, and selects that slug. **Partners** — click to remove, **+** to add. **Stages** are read-only on vanilla; on a named custom universe, click to remove and **+** to add (edits the shared registry). Saves character `info.json` `classicMode.series` to that key.
 6. Sidebar map stocks and stage-1 foe PA show the **picked character** (JUMP cosmetics; not live Classic rolls).
 7. Other modes: All-Star / Congrats / Select chip as before. **P** cycles Mario ref on portrait modes.
@@ -51,6 +51,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `paintMapAsPickedCharacter` | Sidebar stocks + stage-1 foe = JUMP’d character. | `map stocks pick id= n=` |
 | `buildAllstarStage` / `buildCongratulations` / `buildSelectChip` | Other JUMP modes. | `mode=1` / `2` / `3` |
 | `saveCurrent` | Writes `portraits`. | `save view=` |
+| `resetCurrent` | Classic map → `x=0` `y=-138` `scale=1`; other views → `0,0,1`. | `reset view=` |
 
 ## Rebuild
 
@@ -104,6 +105,14 @@ JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=
 | Symptom | Scrolling the pool dropdown changed PA scale; Save/Reset clicks no-op; Esc left Classic map live |
 | Function | `onWheel` / `addActionButtons` / `tearDownSoftClassic` |
 | Log | `save view=` / `map soft teardown` |
+
+### Reset put Classic map PA at y=0
+
+| Field | Value |
+| --- | --- |
+| Symptom | Reset ignored the default classicMap y=-138 |
+| Function | `resetCurrent` |
+| Log | `reset view=classicMap y=-138` |
 
 ## References
 
