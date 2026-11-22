@@ -94,7 +94,7 @@ JUMP → Classic map looks like live match 1. Log `map via=soft`, `map route ui=
 | Function | `buildNameClassicRoute` |
 | Log | `[xp_classic] … via=name-write` |
 
-Hash of pack `name` / id — **stable** for that pack after write. Not re-rolled on each JUMP. Stage CSV length matches teammates (`MAP_SLOT_COUNT` = 12) so late slots keep a stage id.
+Hash of pack `name` / id — **stable** for that pack after write. Not re-rolled on each JUMP. Stage CSV length matches teammates (`MAP_SLOT_COUNT` = 13) so late slots keep a stage id.
 
 ### Stage preview layout locked; cover-fit stole HUD clicks
 
