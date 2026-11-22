@@ -27,7 +27,8 @@ A character pack folder keeps metadata in **one** `info.json`. CSS / icon sideca
 3. [How it works](#how-it-works)
 4. [Not yet](#not-yet)
 5. [Check](#check)
-6. [References](#references)
+6. [Fixed](#fixed)
+7. [References](#references)
 
 ## Target layout
 
@@ -82,8 +83,8 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 | Function | What it does | Log |
 | --- | --- | --- |
 | `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art under `assets/`, fills missing PNGs, deletes litter (`css_meta`, `classic.json`, …), drops `assets.swf` when `assets/select.png` is usable. Keeps `select_src.png` / `stock.png`. | `[charfolder] normalize id=` |
-| `ExpansionFolderUi.tryFolderAssetMC` (`stock`) | `stock.png` wins; else `select_src.png` as stock temp. Never plated `select.png`. | `via=stock.png` / `via=select_src.png (stock temp)` |
-| `wrapStockBitmapData` / `bitmapDataToStockTempMC` | Real stock PNGs fit as-is. Large `select_src` stock temp: opaque-trim, head square, cover-fit to `random_stock` size. | `stock temp via=select_src size=` |
+| `ExpansionFolderUi.tryFolderAssetMC` (`stock`) | `stock.png` wins; else `select_src.png` as stock temp (cached as `stock_temp`, never as `stock`). Never plated `select.png`. | `via=stock.png` / `via=select_src.png (stock temp)` |
+| `wrapStockBitmapData` / `bitmapDataToStockTempMC` | Real stock PNGs fit as-is. Large `select_src` stock temp: opaque-trim, head square, cover-fit to `FALLBACK_STOCK_SIZE` (~24). Ignore `random_stock` empty bounds (~80px). | `stock temp via=select_src size=` |
 | `ExpansionInfo.FillMissing` | Writes empty fields only — shipped `info.json` wins. Keys: `name`, `creator`, `description`, `download`, `hash`, `gamebanana`, `youtube`, `id`, `seriesIcon`, `credits`, `selectFromHead`. Never writes `displayName`. | `[expinfo] fill id=` |
 | `ExpansionCssSidecars.writeExpansionCssSidecars` | Merges `name` / `seriesIcon` / `id` into `info.json`. Does **not** create `css_meta.json`. | `[ResourceManager] Wrote …/info.json` |
 | `ExpansionInfo.ContentHash` | SHA-256 of the primary fighter/stage SWF (hex). Used for online identity. | — |
@@ -100,6 +101,26 @@ A download that already includes `info.json` keeps its values. Install only fill
 ## Check
 
 After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.svg`, plus kept `select_src.png` / optional `stock.png`. `info.json` has `name` / `selectFromHead` / optional `portraits`. Stock MCs log `via=stock.png` or `select_src.png (stock temp)`. Manage Mods shows the stamped chip.
+
+## Fixed
+
+### Location doubled `expansions/character/`
+
+- Symptom: Expansion fighters failed to load (`ensureResourcesLoaded failed`); cylinders in match. Stages still worked.
+- Function: `Resource.Location` / `oneMappedFileExists` prepended `expansions/character/` onto paths that already started with `expansions/character/…`, so the loader hit `expansions/character/character/…`.
+- Log: `Loaded:  <id>` for the fighter SWF (not only `Started loading` / `Removed`).
+
+### CSS preload skipped `validateResource` / `v09b.characters`
+
+- Symptom: Pick a 9b on CSS (sprite preview / ensure), then start a match — `Started loading` then `Removed` with no `Loaded:` / no `[v09b] characters id=`; cylinders or broken spawn. A cold match without CSS preload still logged `[v09b] characters`.
+- Function: `ExpansionCharacterPacks.registerLoadedResource` (from `ModHost.ensureResourcesLoaded`) parked the SWF in `resourcesHash` without `ResourceManager.validateResource`. Match multimode `Resource.load` no-ops when already loaded, so the old handleLoaded → validate → `v09b.characters` path never ran.
+- Log: After CSS pick, `[v09b] characters id=<id>` (and `expansion stats id=<id> via=patch`) before the match `Started loading` line.
+
+### Stock temp sized to empty random_stock bounds
+
+- Symptom: Match HUD stock icons huge / wrong; log `stock temp via=select_src size=84x86` then `via=assets/stock.png` with no `stock.png` on disk.
+- Function: `wrapStockBitmapData` used `random_stock.width` (~empty 84×86). `preloadPack` / `ensureLoading` put `select_src` into the `stock` cache and labeled it `stock.png`.
+- Log: `stock temp via=select_src size=24x24` and `via=select_src.png (stock temp)` when no `stock.png`.
 
 ## References
 

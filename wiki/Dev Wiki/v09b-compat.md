@@ -39,11 +39,15 @@ Import the `.ssf` the way any other character or stage is imported. One-click in
 
 ## How it works
 
-`V09bLoad.characters` runs when the expansion has `getChar1`. It passes `V09bApi` to `initAPI` when that function exists, reads each `getCharN(null)`, and `V09bStats.transform` sets `cData.v9b`, `classAPI` to `V09bActor`, `groundToAirMultiplier` to `0.9`, copies `roll_delay` onto `climb_roll_delay`, and sets the same actor class on each projectile and item. A projectile with no `limitOverwrite` gets `false`.
+`V09bLoad.characters` runs when the expansion has `getChar1`. It passes `V09bApi` to `initAPI` when that function exists, reads each `getCharN(null)`, and `V09bStats.transform` sets `cData.v9b`, `classAPI` to `V09bActor`, `groundToAirMultiplier` to `0.9`, copies `roll_delay` onto `climb_roll_delay`, and sets the same actor class on each projectile and item. For **getChar1 only**, `cData.statsName` is set to the resource id (folder id such as `peach9b` / `knux_sora`). Forms from `getChar2+` keep the SWF `statsName` (Hyper/Super). A projectile with no `limitOverwrite` gets `false`. Item records drop keys beta `ItemData` does not declare (`ability`, `throwSpeed`, `useInAir`, `ricochet`, …) so sealed `importData` does not throw Error #1069. Real expansions under `expansions/character/<id>/` register as `CHARACTER_EXPANSION` so that door runs; a miss logs `[v09b] characters miss`. CSS / sprite preview loads the same SWF through `ensureResourcesLoaded` → `registerLoadedResource`, which must call `validateResource` so this door still runs before a match.
 
-The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that object. `getCharacter` returns it. Names the beta wrapper already has are forwarded. `callProperty` logs each name once. On Error #1063 it calls the wrapper again with that method's declared argument count, filling the missing arguments with `0`. `initialize`, `update`, `dispose`, and `__dispose` stay on the actor so they are not forwarded. `isStandBy` calls `isStandby`. `killAllSpeeds` calls `resetMovement`. `inFreeState` with a boolean argument calls the wrapper `inFreeState(0)`.
+FMC and Sandbox keep the timeline file and add an engine-side load/transform plus Ext/API layer; they do not ship a full character converter. FMC Beta also gives authors `SSF2API update for 9b.txt` so the embedded stub null-splits listeners/timers onto the owner (beta `m_api` has no owner arg and no `createTimer`). Shell matches the load-time transform in the `v09b` mod, and [Character import](character-import.md) applies that stub rewrite (`SwfNineBApiStub`) when the SWF still has the old forward. Inventory of vanilla vs FMC vs Sandbox `SSF2.swf` strings is in `work/9b-swf-diff/INVENTORY.md`.
 
-`CharacterData.m_v9b` is what makes `getCharacterStat("v9b")` and `V9B` true. `importData` only copies a field that already has an `m_` variable.
+The beta loader builds `new classAPI(SSF2Character wrapper)`. `V09bActor` is that Ext. Names the wrapper already has are forwarded through Proxy. Declared methods cover FMC `SSF2Character9B` aliases (`isStandBy`, `killAllSpeeds`, `flipX`, Extra helpers). `inFreeState` with booleans builds a `CFreeState` bitmask (first eleven flags) and calls the wrapper. A single numeric argument stays a bitmask. `callProperty` logs each miss once; on Error #1063 it retries with the declared argument count. Construction logs `[v09b] actor wrap=`.
+
+`CharacterData.m_v9b` is what makes `getCharacterStat("v9b")` and `V9B` true. Shell `CharacterData` also declares `m_weight2` (FMC field). `importData` uses FMC’s try/catch soft-fail for unknown keys (plus a null-guard on `sounds`), so a 9b `cData` key that is not declared does not throw Error #1069.
+
+Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHARACTER_SPAWN` logs `[v09b] spawn`. `BEFORE_HEALTHBOX_PAINT` scales the 0.9b health-box head (FMC's health-box offset). Clank still uses the existing `v09b.clankDamage` door. New Character.as V9B branches are last resort.
 
 `V09bClank.damage` returns `8 + 5 * priority` when the fighter is 0.9b and the priority is 0 through 7. Otherwise it returns the charged damage the engine already calculated. `Character.reactionClank` and `Projectile.reactionClank` call `ModHost.door("v09b.clankDamage", ...)`. On a projectile, a 0.9b side does not need `HasEffect` for the clank to count.
 
@@ -51,10 +55,20 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `V09bLoad.characters` | Reads `getCharN(null)` and returns the beta character list | `[v09b] characters id=<id> n=<count>` |
-| `V09bStats.transform` | Sets `v9b`, `classAPI`, `groundToAirMultiplier` `0.9`, `climb_roll_delay`, projectile and item `classAPI` | No log. The fixture checks the record |
-| `V09bApi` | The class passed to `initAPI`. Listeners and timers take either the old argument list or the list that starts with an owner | No log |
+| `V09bLoad.characters` | Reads `getCharN(null)` and returns the beta character list; remaps `statsName` to the folder id only for `getChar1` | `[v09b] characters id=<id> n=<count>` |
+| `V09bStats.transform` | Sets `v9b`, `classAPI`, optional `statsName`, `groundToAirMultiplier` `0.9`, `climb_roll_delay`, projectile and item `classAPI`; scrubs unknown `iData` keys | `[v09b] item scrub id=<name> drop=<keys>` when a key is removed |
+| `V09bApi` / `V09bApiHost` | `initAPI` gets a `V09bApiHost` instance (not the Class). Stubs call `m_api.addEventListener(owner,…)` with 4 args; a cross-SWF Class static never entered and threw `#1063`. Host null-splits like FMC’s Adapt update: null → stage bus, else `owner.addEventListener`. `getCharacter` / `getProjectile` / `getItem` / `getEnemy` return the engine sprite (`.owner`) | `[v09b] host listen owner= type=` |
+| `V09bActor` | Ext for 0.9b scripts. Boolean `inFreeState` → bitmask. FMC Extra helpers. Declares `extraHitTests` → `false` so the engine Ext hook does not Proxy-recurse into the wrapper | `[v09b] actor wrap=`; fixture `free bool` / `free multi` |
+| `HitBoxManager.getOrCreate` | FMC 9b: for each frame, register `linkageID + "_" + label.name` when `label.frame == i + 1` via `currentLabels`. Do not strip root ActionScript before the scan (stance only). Logs which labels registered and create/skip failures | `[hitbox] getOrCreate id=<linkage> … fall=0|1 got=…`; `[hitbox] create fail` / `skip … no-stance` |
+| `Character.CurrentAnimation` | Looks up `LinkageID + "_" + m_currentAnimationID` | `[hitbox] currNull key=… hasFall=` when id/label disagree |
+| `Character.playFrame` | V9B: set `m_currentAnimationID` only when `Utils.hasLabel(m_sprite, n)` (FMC). Beta chars without `heavyland` stay on `fall` id instead of a missing key | No `currNull key=…_heavyland` with `label=fall` |
+| `Character.stancePlayFrame` | V9B: assign `stance.xframe` then `tryToGotoAndStop` (FMC) | — |
+| `m_controlFrames` / fat land | `HEAVY_LAND` only `playFrame("heavyland")` when `Utils.hasLabel(…, "heavyland")`; else `land` (FMC). Upspecial → DISABLED → ground sets `HEAVY_LAND` | Land finishes without needing a hit |
 | `V09bActor.callProperty` | Forwards a wrapper method. On Error #1063, calls it again with the declared argument count | `[v09b] call name=<name> argc=<n> need=<m> branch=<argc or absent>` |
+| `V09bHooks.onHealthBoxPaint` | `BEFORE_HEALTHBOX_PAINT` scales 0.9b charHead | No log when not 0.9b |
+| `V09bHooks.onCharacterSpawn` | `AFTER_CHARACTER_SPAWN` notes a 0.9b fighter | `[v09b] spawn id=<stats> player=<n>` |
+| `V09bSsf2EventInject.install` | Deferred `loadBytes` of stub SWF into engine domain; default-package `SSF2Event` only | `[v09b] SSF2Event inject ok=1 via=domain` |
+| `SwfNineBSsf2Event.MergeStubIntoFile` | Merges stub DoABC2 into the fighter SWF with lazy flag cleared so default-package `SSF2Event` registers in the character domain | Match: no `#1065 Variable SSF2Event` |
 | `V09bClank.damage` | `8 + 5 * priority` for priority 0 through 7 | No log. The fixture checks the number |
 | `V09bLoad.prepareStage` | Installs `getProp` and calls `captureSong`. `stage` is `V09bStageScript` | `[v09b] stage props id=<id>` |
 | `V09bStageScript.getMidground` | Forwards to the `SSF2Stage` owner. Character Ext `pushEffectBehind` calls this through `SSF2API.getStage()` | Fixture: `midground forward` |
@@ -79,12 +93,16 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 
 | File | Role |
 | --- | --- |
-| `shell/src/mods/v09b/src/V09bMod.as` | Registers `v09b.characters`, `v09b.prepareStage`, `v09b.dressStage`, `v09b.clankDamage`, `v09b.stageMusic`, `v09b.backgroundClips` |
+| `shell/src/mods/v09b/src/V09bMod.as` | Registers `v09b.*` doors plus `AFTER_CHARACTER_SPAWN` / `BEFORE_HEALTHBOX_PAINT` hooks; calls `V09bSsf2EventInject.install` |
+| `shell/src/mods/v09b/src/V09bSsf2EventInject.as` | Embeds `assets/ssf2event_stub.swf` and injects into engine domain |
+| `shell/src/mods/v09b/stub/` | Sources for the stub SWF (`SSF2Event` default + `ssf2api.core`) |
+| `src/Services/SwfNineBSsf2Event.cs` | Merges stub DoABC2 into the fighter SWF with lazy flag cleared |
 | `src/Services/SwfBitmapSmoothing.cs` | Rewrites smoothed bitmap fills in expansion SWFs |
 | `shell/src/mods/v09b/src/V09bLoad.as` | Character list and stage `getProp` |
 | `shell/src/mods/v09b/src/V09bStats.as` | Stat record |
 | `shell/src/mods/v09b/src/V09bApi.as` | `initAPI` class |
-| `shell/src/mods/v09b/src/V09bActor.as` | Wrapper proxy |
+| `shell/src/mods/v09b/src/V09bActor.as` | Ext Proxy + 0.9b aliases |
+| `shell/src/mods/v09b/src/V09bHooks.as` | Spawn + health-box hooks |
 | `shell/src/mods/v09b/src/V09bClank.as` | Clank damage |
 | `shell/src/mods/v09b/src/V09bStage.as` | Camera record and embedded song |
 | `shell/src/mods/v09b/src/V09bFrame.as` | Reads the frame-script assignment from the stage file |
@@ -95,7 +113,7 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 
 ## Rebuild
 
-`tools/build-mod.ps1 v09b` and `tools/build-mod.ps1 expansions` from `SSF2 Shell Base`. The engine patches apply on the next `python tools/shellbase.py build`. The played `engine2.swf` stays the previous build until that command runs. `v09b/fixture/run-fixture.ps1` checks the stat, clank, and camera functions without the engine.
+From `SSF2 Shell Base`: compile the stub first (`python …/n2f.py asconfig --project shell/src/mods/v09b/stub/asconfig.json`), then `tools/build-mod.ps1 v09b` and `tools/build-mod.ps1 expansions`. The engine patches apply on the next `python tools/shellbase.py build`. The played `engine2.swf` stays the previous build until that command runs. `v09b/fixture/run-fixture.ps1` checks the stat, clank, and camera functions without the engine.
 
 ## Check
 
@@ -103,6 +121,7 @@ The beta loader builds `new classAPI(engine wrapper)`. `V09bActor` is that objec
 2. `tools/build-mod.ps1 v09b` and `tools/build-mod.ps1 expansions` succeed.
 3. One-click tests: a `V.9B` folder alone is listed; a download that also has Sandbox still leaves the 0.9b file out.
 4. After an engine rebuild, a match with an imported 0.9b character logs `[v09b] characters`. A 0.9b stage logs `[v09b] stage props` and `[v09b] stage clip`.
+5. Boot logs `[v09b] SSF2Event inject ok=1 via=domain` (or `via=already`). A fox4/Eggman match must not log `Variable SSF2Event is not defined`.
 
 ## Fixed
 
@@ -148,11 +167,19 @@ Kwik-E-Mart's art is the class `fourside2_bg`, and `cameraParameters.bg` is the 
 
 ### Pokemon Stadium 3 returns to the title
 
-`pokemonstadium3` logged `[v09b] stage props id=pokemonstadium3` and then Error #2030 in `V09bFrame.skipNamespaces`. The integer pool was read as 4-byte values. That file's integer is a 3-byte `s32`, so the namespace pool started too early and the read ran off the end of the ABC. `getProp("camera")` called `settle` again outside the dress catch, and the match returned to the title. Integers and uints are variable-length. `readBytes` catches a short read and logs `[v09b] frame read err=`.
+`pokemonstadium3` logged `[v09b] stage props id=pokemonstadium3` and then Error #2030 in `V09bFrame.skipNamespaces`. The integer pool was read as 4-byte values. That file's integer is a 3-byte `s32`, so the namespace pool started too early and the read ran off the end of the ABC. `getProp("camera")` called `settle` again outside the dress catch, and the match returned to the title. `intPool` now reads `s32`, `uintPool` reads `u30`, and `readBytes` catches a short read and logs `[v09b] frame read err=`. A failed settle sets `v09b_frame_failed` so dress and `stageMusic` do not throw again.
+
+### Mushroom Kingdom 3 dress throws Error #2030
+
+`mushroomkingdom32` logged `Resource could not be found: bgm_v09b_mushroomkingdom32`, then `[ModHost] patch v09b.dressStage` Error #2030 at `V09bFrame.intPool`, then the same from `v09b.stageMusic`. Its ABC integer pool is 62 entries (70 variable-length bytes). A fixed `readInt` walk consumed 244 bytes and left the rest of the ABC misaligned. `intPool` uses `s32`. Check: fixture `mk32 int pool`; a match must not log `v09b.dressStage` / `v09b.stageMusic` Error #2030.
 
 ### Saturn Valley has no picture and no song
 
 `saturnvalley2` logged `[v09b] stage camera id=saturnvalley2 layers=0 settled=0` and `[v09b] stage music id=saturnvalley2 missing`. `MainTimeline.frame1` picks a song with `randomSort` and then assigns `cameraParameters`. That script contains debug opcodes and branches, so the straight-line reader returned before `newobject`. The camera object at the end of the script has `bg` `saturnvalley2_bg`. The Sound classes are `rockinsaturn` and `FinalShowdownBossmusic`. Neither name contains `bgm`. The same shape is `pokemonstadium3_bg` with loop `13042`.
+
+### Chaos Shrine 2 is black and song titles are class names
+
+`chaosshrine2` builds a music array, `randomSort`s it, then a switch sets `loopLoc` / `songName` before `cameraParameters` (`bg` `chaosshrine2_bg`). `V09bFrame.run` stopped before that object: the frame uses `constructprop Array`, `MultinameL` index gets, and `kill` before `lookupswitch` — not plain `newarray`. Jump offsets are ignored so every switch case is visited; `kill` / runtime multinames are handled; `cameraParameters` applies; each `songName` is stored on `v09b_song_titles`. Check: `[v09b] stage camera id=chaosshrine2 layers=` ≥ 1 and `settled=1`; song HUD shows `Kingdom Hearts…`.
 
 ### A 0.9b hazard stays on its first frame
 
@@ -170,15 +197,62 @@ Every 0.9b stage played as the id `v09b_stage_music`. `SoundQueue.playMusicStock
 
 A tails2 match logged Error #1063 and Error #1006 with an empty stack after `Lucario initialized`. `callProperty` logs the method name and argument count. On #1063 it calls the wrapper method again with that method's declared argument count.
 
+### peach9b match: ModHost AFTER_CHARACTER_SPAWN #1069, no `[v09b] characters`
+
+A peach9b VS match logged `hook AFTER_CHARACTER_SPAWN #0 error: ReferenceError: Error #1069` and never `[v09b] characters` / `actor wrap`. Two causes: `V09bHooks.onCharacterSpawn` read sealed `m_characterStats` (use `getCharacterStat("v9b")` / `CharacterStats`), and `RealExpansionsMod` registered the fighter as `Resource.CHARACTER` at `expansions/<id>/` so `validateResource` never called `v09b.characters`. Registration is now `expansions/character/<id>/` with `expansion:true` → `CHARACTER_EXPANSION`. `transform` sets `statsName` to the resource id so CSS `peach9b` does not keep the SWF's internal name (`beach`). Check: `[v09b] characters id=peach9b n=1`, `[v09b] actor wrap=`, `[v09b] spawn id=peach9b`, no spawn `#1069`.
+
+### peach9b: Started loading, no Loaded, #1010 in `m_charRun`
+
+Match queued `peach9b` then removed it from the load queue with no `Loaded:` line and no `[v09b] characters`. SoftFail hid the miss. `Resource.Location` rewrote `expansions/character/peach9b/peach9b.swf` into `expansions/character/character/peach9b/peach9b.swf`, so the URLLoader failed. Location now keeps an already-full `expansions/character/` path. Soft-fail unload logs `loc=`. Check: `Loaded: peach9b`, `[v09b] characters id=peach9b`, no soft-fail unload for that id.
+
+### peach9b: `ItemData.importData` Error #1069 before spawn
+
+After the SWF loaded, `Stats.createCharacterDataFrom` → `addItems` threw Error #1069 on sealed `ItemData.importData`. Peach turnip items carry 0.9b-only keys (`ability`, `throwSpeed`, `useInAir`, `ricochet`). Bracket read of a missing `m_<key>` throws before the soft “doesn't exist” branch. `V09bStats` deletes those keys and logs `[v09b] item scrub`. Check: scrub lines, then `[v09b] actor wrap=` and `[v09b] spawn id=peach9b` with no ItemData `#1069`.
+
+### knux_sora: `CharacterData.importData` Error #1069 (`weight2`)
+
+`knux_sora` Hyper form `cData` includes `weight2:250`. FMC `CharacterData` declares `m_weight2`; Shell did not, and sealed `importData` used `this["m_"+obj] !== undefined`, which throws Error #1069 on a missing field. Shell now declares `m_weight2` and uses FMC’s try/catch import (with the existing `sounds` null-guard). `V09bLoad` remaps folder `statsName` only on `getChar1` so Hyper keeps `knux_supersora`. Check: `[v09b] characters id=knux_sora n=2`, then spawn with no CharacterData `#1069`.
+
+### knux_sora: hitbox preload `knuxbomb/frame1` Error #1009 soft-teardown
+
+The same SWF works in FMC Beta. `HitBoxManager.getOrCreate` builds a `knuxbomb` clip; `frame1` does `self = SSF2API.getProjectile(this)` then `self.setYSpeed(12)` even when `self` is null (no live projectile during hitbox scan). Flash reports that as uncaught `#1009` without aborting `Character` construction. Shell’s stream treated it as fatal because `GameController.stageData` is still null inside the `StageData` constructor (`stageData = new StageData(...)` assigns only after). `isLiveMatchContext` now also trusts `GameController.isStarted`, so match-load `#1009` from 9b frame scripts is logged and the match stays up like FMC. Check: `[v09b] characters id=knux_sora n=2`, `[v09b] spawn`, `uncaught tolerate — stay in match`, no `fatal-now` / title bounce.
+
+### Push-apart `#1009` every tick (`InteractiveSprite.hitTest`)
+
+`Character.m_pushAwayOpponents` calls `hitTest` with optimized true. A 0.9b fighter with no `CurrentAnimation` hit `mySprite.CurrentAnimation.getHitBoxes` and threw Error #1009 every frame. [Match frame](match-frame.md) null-guards `my` the same way as `their`, and skips the `Missing hitboxes` print on the optimized path so a null `fall` anim does not spam the log. Check: no `#1009` at `InteractiveSprite$/hitTest` from `m_pushAwayOpponents`; no storm of `Missing hitboxes for animation … fall`.
+
+### Stuck on `fall` / frozen until hit
+
+Upspecial ends in `DISABLED` (helpless); touching ground sets `HEAVY_LAND`. Shell always `playFrame("heavyland")` in that state; knux has no `heavyland` label (Bandana Dee does), so the sprite stayed on `fall`, land lag never finished (`done`), and controls stayed locked until a hit forced a state change. FMC only plays `heavyland` when `Utils.hasLabel`; otherwise `land`. Shell also gates V9B `playFrame` id updates with `hasLabel` (`currNull key=…_heavyland label=fall` was the earlier symptom). Check: up-B → land → idle without getting hit; no Missing hitboxes / `currNull … heavyland`.
+
+### `extraHitTests` Proxy recurse (`call name=extraHitTests … branch=err`)
+
+`SSF2GameObject.extraHitTests` calls the Ext when `"extraHitTests" in _api`. `V09bActor` is a Proxy over the wrapper, so `in` was true and the call bounced into the wrapper with a non-sprite caller (`branch=err`). FMC’s Ext hook is optional and returns false. `V09bActor.extraHitTests` is declared and returns false. Check: no `[v09b] call name=extraHitTests`.
+
+### knux_sora: Adapt `#1063` / `#1006` on bomb listeners and timers
+
+`knuxbomb/frame1` calls `SSF2API.addEventListener(self, GROUND_TOUCH, …)`. The character stub always forwarded owner-first into `m_api`. Beta `SSF2API` is 3-arg and has no `createTimer`, so the stub threw `#1063` / `#1006`. FMC’s `SSF2API update for 9b` null-splits: null → `m_api` with beta arity, else `owner.addEventListener` / `owner.createTimer`. [Character import](character-import.md) `SwfNineBApiStub` applies that rewrite on import (and to already-copied fighters when re-run). `V09bApi` still unwraps Ext → `.owner` from get* so the owner is the engine sprite that owns those methods. Check: import note or patched stub `param1.createTimer`; no storm of `#1063` on `SSF2API$/addEventListener` or `#1006` on `createTimer`/`destroyTimer`.
+
+### Timeline `#1065` Variable SSF2Event is not defined
+
+Symptom: fox4/Eggman (and other 0.9b) frame scripts throw `ReferenceError #1065: Variable SSF2Event is not defined` (e.g. `fox_idle_137/frame1`). Mod Manager `ssf2_stream` logs and tolerates; Sandbox often hides the same throw.
+
+Cause: timeline Multinames look up bare `SSF2Event` in the **character** `ApplicationDomain` default package. The SWF only ships `com.mcleodgaming.ssf2api.core.SSF2Event`. Injecting default-package `SSF2Event` into the engine domain logs `ok=1 via=domain` but does **not** stop `#1065`.
+
+Fix: [Character import](character-import.md) `SwfNineBSsf2Event` merges the stub’s `DoABC2` (default-package `SSF2Event` + `StubMain`) into the fighter SWF. The stub ABC ships with **lazy** init (`flags=1`); without a SymbolClass that never registers the class, so the merge clears the lazy bit (`flags=0`). Marker `.ssf2event-merged`. Stub `StubMain` must not use a `com.…` expression (`#1065 Variable com`). Older merges that left `flags=1` are repaired by clearing lazy on the StubMain ABC only (not the character’s own DoABC2).
+
+Log: match has no `Variable SSF2Event is not defined` after eager merge; boot may still log engine inject.
+
 ## Still open
 
-Health-box placement, grabs, and the final-smash cutscene still use the beta branches. A 0.9b `inFreeState` call that passes several booleans uses `inFreeState(0)` rather than a bit for each flag. A folder whose id is a built-in stage id is still skipped by discovery. `V09bApi` forwards the calls the 0.9b stub makes during a match; a call it does not define throws when a file reaches it. The next tails match should show `[v09b] call name=` for each method that missed. Stock engine `StageHazard` drivers are **not** ported ([0.9b engine (no hazards)](v09b-engine.md)). Camera and backgrounds still use this page’s `V09bStage` path.
+`generateItem` and similar Ext calls may still hit Error #1063 (`call name=… need=` vs argc) or other `#1009` after spawn; stream tolerates them and the match stays up. Grabs, final-smash cutscene flip/uid, and early `CHAR_HURT` still follow beta unless a hook can cover them — prefer a ModHost door over pasting FMC `Character.as` `V9B` blocks. Health-box head scale is on `BEFORE_HEALTHBOX_PAINT`. A folder whose id is a built-in stage id is still skipped by discovery. `V09bApi` forwards the calls the 0.9b stub makes during a match; a call it does not define throws when a file reaches it. Live check: import a Sandbox `(9b)*` fighter, match, expect `[v09b] characters`, `[v09b] actor wrap=`, `[v09b] spawn`, land from fall, and no `#1063`/`#1006` storm. Stock engine `StageHazard` drivers are **not** ported ([0.9b engine (no hazards)](v09b-engine.md)). Camera and backgrounds still use this page’s `V09bStage` path.
 
 ## References
 
-1. [Built-in mods](built-in-mods.md): how a boot mod registers a patch and how to compile it.
-2. [Where things are](where-things-are.md): `patches/engine2`, `tools/build-mod.ps1`, and `tools/shellbase.py build`.
-3. [Character import](character-import.md): `ImportIntoShellAsync` copies a character SWF into an expansion folder.
-4. [Stage import](stage-import.md): stage SWF copy into an expansion folder.
-5. [Music player](music-player.md): `onPatchedPlayMusic` asks `v09b.stageMusic` when the engine passes an empty song name.
-6. [0.9b engine (no hazards)](v09b-engine.md): where `SSF2.swf` lives; Shell does not port StageHazard.
+1. [How FMC makes 0.9b characters](fmc-9b-characters.md): FMC-only register / validate / Ext / V9B spawn pipeline (reference for Shell parity).
+2. [Built-in mods](built-in-mods.md): how a boot mod registers a patch and how to compile it.
+3. [Where things are](where-things-are.md): `patches/engine2`, `tools/build-mod.ps1`, and `tools/shellbase.py build`.
+4. [Character import](character-import.md): `ImportIntoShellAsync` copies a character SWF into an expansion folder.
+5. [Stage import](stage-import.md): stage SWF copy into an expansion folder.
+6. [Music player](music-player.md): `onPatchedPlayMusic` asks `v09b.stageMusic` when the engine passes an empty song name.
+7. [0.9b engine (no hazards)](v09b-engine.md): where `SSF2.swf` lives; Shell does not port StageHazard.
