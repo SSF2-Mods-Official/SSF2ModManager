@@ -45,10 +45,10 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `softStartClassicMap` | `loadRouteFromInfo` + `applyLiveClassicMode` then `ClassicMode(..., stub=true)`. After paint: settled-frame hold — do **not** assign onto typed `modeInstance` (#1034). | `map via=soft` / `map soft stub skip typed=1` |
 | `armLiveMapPa` | Arm drag on the live `{id}_classic` already painted by `updateCharPA`. Does **not** rewrite `x/y/scale`. Save writes absolute transform for [ExpansionPortraitLayout](expansion-character-folder.md). | `map pa via=live` |
 | `armExistingMapStocks` | Click handlers on live sidebar stage icons. | `map sidebar arm=` |
-| `selectMapSlot` | Stock click selects match N; paints foe PA + stage preview. | `map slot=N char= stage=` |
-| `paintSlotPreview` | `installFoePa` (base costume) on `foeContainer.pixelArt0`; foe tag; stage preview; `STAGE N`. | `map stage preview id= via=` / `map foe base=` |
+| `selectMapSlot` | Stock click selects match N; resolves char from route or live stock linkage; paints foe + stage. | `map slot=N char= stage=` |
+| `paintSlotPreview` | `installFoePa` (base) on foe PA; foe tag; stage preview panel bottom-left (not over the route). | `map stage preview id= via=` / `map foe base=` |
 | `addRouteButtons` | After soft settle, re-parent overlay on top of Classic menu so **Change Char** / **Change Stage** are visible. | `map route ui=1` |
-| `showRouteDropdown` | Scrollable char or stage id list on the overlay. | `map dropdown kind=` |
+| `showRouteDropdown` | Scrollable list; row id in `name` (Sprite is not dynamic — no `__pickId`). | `map dropdown kind=` |
 | `applyRoutePick` | Write teammate/stage for selected slot; `series` = pack id; refresh stock + preview. | `map pick char=` / `map pick stage=` / `route save via=map` |
 | `refreshMapStockSlot` | Replace edited stock with base-costume `{id}_stock` + re-arm. | `map stock refresh slot=N char=` |
 | `recolorAllMapStocksToBase` | After settle, re-place every sidebar stock with base costume. | `map stocks base n=` |
@@ -72,6 +72,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build
 JUMP → Classic map looks like live match 1. Log `map via=soft`, `map route ui=1`, and `map pa via=live`. **Change Char** / **Change Stage** visible at top. Stock click → `map slot=N` with base foe PA. Dropdown → `map pick` + `route save via=map`. Reopen JUMP → same slot 0.
 
 ## Fixed
+
+### Dropdown #1056 / stage preview on route / stock click no preview
+
+| Field | Value |
+| --- | --- |
+| Symptom | Change Char throws `#1056` on `__pickId`; stage chip tiny over the map; other stocks do not update foe/stage |
+| Function | `showRouteDropdown` / `showStagePreview` / `selectMapSlot` + `charIdFromStockSlot` |
+| Log | `map dropdown kind=` / `map stage preview` / `map slot=N char=` |
+
+`Sprite` is sealed — store the pick id in `row.name`. Stage preview sits bottom-left at a larger scale. Slot click reads char from the live stock when `classicMode` has no row yet.
 
 ### Change Char / Stage buttons hidden under Classic menu
 
