@@ -61,17 +61,22 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `ExpansionSelectFromHead.warmFsBust` | Stamp-time only: match + write `fs_bust.png` | `fs bust via=write` / `bust via=charselect` during select_from_head |
 | `ExpansionLibraryResources.makeFsCutinMC` | `fs_bust` → else **`select_src`** (face chip, no hitch) → charselect; scale **1.0**, x **−80** | `[real_expansions] fs cutin id=<id> via=bust\|select_src scale=1 x=-80` |
 | `Character.SpecialAttack` FS cutin | Engine shows `finalsmash_cutin` triangle; content is named cutin, else `<id>_fs_cutin` PA, else template | Triangle with PA on FS for 0.9b |
-| `V09bApi` / `V09bApiHost` | `initAPI` gets a `V09bApiHost` instance (not the Class). Stubs call `m_api.addEventListener(owner,…)` with 4 args; a cross-SWF Class static never entered and threw `#1063`. Host null-splits like FMC’s Adapt update: null → stage bus, else `owner.addEventListener`. `getCharacter` / `getProjectile` / `getItem` / `getEnemy` return the engine sprite (`.owner`) | `[v09b] host listen owner= type=` |
-| `V09bActor` | Ext for 0.9b scripts. Boolean `inFreeState` → bitmask. FMC Extra helpers. Declares `extraHitTests` → `false` so the engine Ext hook does not Proxy-recurse into the wrapper | `[v09b] actor wrap=`; fixture `free bool` / `free multi` |
+| `V09bApi` / `V09bApiHost` | `initAPI` gets a `V09bApiHost` instance (not the Class). Stubs call `m_api.addEventListener(owner,…)` with 4 args; a cross-SWF Class static never entered and threw `#1063`. Host null-splits like FMC’s Adapt update: null → stage bus, else `owner.addEventListener`. `getCharacter` / `getProjectile` / `getItem` / `getEnemy` return the engine sprite (`.owner`). `getCamera` forwards to beta `SSF2API.getCamera` (Falcon land and other 0.9b frame scripts) | `[v09b] host listen owner= type=` |
+| `V09bLoad.rebind` | `RESOURCE_LOADED` (match reload via `handleLoaded`) re-runs `initAPI` + SSF2Event ensure on the new `resource.MC` when the SWF has `getChar1`/`initAPI` | `[v09b] rebind id=<id>` |
+| `V09bActor` | Ext for 0.9b scripts. Boolean `inFreeState` → bitmask. FMC Extra helpers. Declares `extraHitTests` → `false` so the engine Ext hook does not Proxy-recurse into the wrapper. `destroyTimer` accepts owner-first 3-arg calls | `[v09b] actor wrap=`; fixture `free bool` / `free multi` |
 | `HitBoxManager.getOrCreate` | FMC 9b: for each frame, register `linkageID + "_" + label.name` when `label.frame == i + 1` via `currentLabels`. Do not strip root ActionScript before the scan (stance only). Logs which labels registered and create/skip failures | `[hitbox] getOrCreate id=<linkage> … fall=0|1 got=…`; `[hitbox] create fail` / `skip … no-stance` |
 | `Character.CurrentAnimation` | Looks up `LinkageID + "_" + m_currentAnimationID` | `[hitbox] currNull key=… hasFall=` when id/label disagree |
 | `Character.playFrame` | V9B: set `m_currentAnimationID` only when `Utils.hasLabel(m_sprite, n)` (FMC). Beta chars without `heavyland` stay on `fall` id instead of a missing key | No `currNull key=…_heavyland` with `label=fall` |
 | `Character.stancePlayFrame` | V9B: assign `stance.xframe` then `tryToGotoAndStop` (FMC) | — |
+| `itemPickupAnimationCheck` | After `setState(ITEM_PICKUP)`, call `pickupItem()` (FMC). Vanilla returned false and waited on `item_pickup` stance scripts | Item attaches on grab |
+| `m_controlFrames` ITEM_PICKUP | Prefer `item_pickup`, else `item`, else `land` (FMC land fallback). 0.9b usually has `item` only | No freeze stuck in ITEM_PICKUP |
+| `m_controlFrames` ITEM_TOSS | Skip auto `toss` / `toss_air` when `V9B` (FMC). Old `toss` helper also skipped for V9B | — |
 | `m_controlFrames` / fat land | `HEAVY_LAND` only `playFrame("heavyland")` when `Utils.hasLabel(…, "heavyland")`; else `land` (FMC). Upspecial → DISABLED → ground sets `HEAVY_LAND` | Land finishes without needing a hit |
 | `V09bActor.callProperty` | Forwards a wrapper method. On Error #1063, calls it again with the declared argument count | `[v09b] call name=<name> argc=<n> need=<m> branch=<argc or absent>` |
 | `V09bHooks.onHealthBoxPaint` | `BEFORE_HEALTHBOX_PAINT` scales 0.9b charHead | No log when not 0.9b |
 | `V09bHooks.onCharacterSpawn` | `AFTER_CHARACTER_SPAWN` notes a 0.9b fighter | `[v09b] spawn id=<stats> player=<n>` |
-| `V09bSsf2EventInject.install` | Deferred `loadBytes` of stub SWF into engine domain; default-package `SSF2Event` only | `[v09b] SSF2Event inject ok=1 via=domain` |
+| `V09bSsf2EventInject.install` | Deferred `loadBytes` of stub SWF into engine domain; default-package `SSF2Event` only | `[v09b] SSF2Event inject ok=1 via=engine` / `via=already` |
+| `V09bSsf2EventInject.ensureInDomain` | From `V09bLoad.characters` (and spawn when bare=0): if the character `ApplicationDomain` lacks default-package `SSF2Event`, `loadBytes` the stub into that domain | `[v09b] SSF2Event char id=<id> bare=0\|1 … via=need\|have`; inject `ok=1 via=char:<id>` |
 | `SwfNineBSsf2Event.MergeStubIntoFile` | Merges stub DoABC2 into the fighter SWF with lazy flag cleared so default-package `SSF2Event` registers in the character domain | Match: no `#1065 Variable SSF2Event` |
 | `V09bClank.damage` | `8 + 5 * priority` for priority 0 through 7 | No log. The fixture checks the number |
 | `V09bLoad.prepareStage` | Installs `getProp` and calls `captureSong`. `stage` is `V09bStageScript` | `[v09b] stage props id=<id>` |
@@ -249,11 +254,41 @@ Upspecial ends in `DISABLED` (helpless); touching ground sets `HEAVY_LAND`. Shel
 
 Symptom: fox4/Eggman (and other 0.9b) frame scripts throw `ReferenceError #1065: Variable SSF2Event is not defined` (e.g. `fox_idle_137/frame1`). Mod Manager `ssf2_stream` logs and tolerates; Sandbox often hides the same throw.
 
-Cause: timeline Multinames look up bare `SSF2Event` in the **character** `ApplicationDomain` default package. The SWF only ships `com.mcleodgaming.ssf2api.core.SSF2Event`. Injecting default-package `SSF2Event` into the engine domain logs `ok=1 via=domain` but does **not** stop `#1065`.
+Cause: timeline Multinames look up bare `SSF2Event` in the **character** `ApplicationDomain` default package. The SWF only ships `com.mcleodgaming.ssf2api.core.SSF2Event`. Injecting default-package `SSF2Event` into the engine domain logs `ok=1 via=engine` but does **not** stop `#1065`.
 
-Fix: [Character import](character-import.md) `SwfNineBSsf2Event` merges the stub’s `DoABC2` (default-package `SSF2Event` + `StubMain`) into the fighter SWF. The stub ABC ships with **lazy** init (`flags=1`); without a SymbolClass that never registers the class, so the merge clears the lazy bit (`flags=0`). Marker `.ssf2event-merged`. Stub `StubMain` must not use a `com.…` expression (`#1065 Variable com`). Older merges that left `flags=1` are repaired by clearing lazy on the StubMain ABC only (not the character’s own DoABC2).
+Fix: [Character import](character-import.md) `SwfNineBSsf2Event` merges the stub’s `DoABC2` (default-package `SSF2Event` + `StubMain`) into the fighter SWF with lazy cleared (`flags=0`), marker `.ssf2event-merged`. When a merged SWF still reports `bare=0` at load (Eggman/Spider-Man had the marker and StubMain ABC but CSS still threw `#1065`), `V09bSsf2EventInject.ensureInDomain` also `loadBytes` the stub into that character domain from `V09bLoad.characters`.
 
-Log: match has no `Variable SSF2Event is not defined` after eager merge; boot may still log engine inject.
+Log: `[v09b] SSF2Event char id=<id> bare=1 via=have` or `bare=0 via=need` then `inject ok=1 via=char:<id>`; no `Variable SSF2Event is not defined` on CSS idle or match.
+
+### Timeline `#1006` getCamera is not a function
+
+Symptom: Falcon-based 0.9b (Spider-Man) `Land_43/frame1` and HitBox seeks throw `TypeError #1006: getCamera is not a function`.
+
+Cause: frame scripts call `SSF2API.getCamera()` on the character stub. `V09bApiHost` must expose `getCamera`. Separately, match load reloads the fighter SWF through `handleLoaded` (`RESOURCE_LOADED`) without `validateResource` / `v09b.characters`, so `initAPI` never re-runs and stub `m_api` is unset — `getCamera` is then not a function even when the host method exists.
+
+Fix: `V09bApi` / `V09bApiHost.getCamera` forward to beta `SSF2API.getCamera`. `V09bHooks.onResourceLoaded` calls `V09bLoad.rebind` so the fresh MC gets `initAPI(V09bApiHost)` again. `V09bActor.destroyTimer` accepts owner-first 3-arg calls (FSmash `#1063`).
+
+Log: `[v09b] rebind id=Spider_Man` on match load (after `Loaded: Spider_Man`); no `#1006: getCamera is not a function` on land / HitBox.
+
+### Timeline `#1069` setLandingLag / getItem on Character
+
+Symptom: 0.9b frame scripts throw `ReferenceError #1069: Property setLandingLag not found on com.mcleodgaming.ssf2.engine.Character` (and the same for `getItem`, e.g. Toon Link `link_new_dspec`).
+
+Cause: `V09bApi.getCharacter` returns the engine sprite (`.owner`), so timelines call Ext helpers on sealed `Character`. FMC duplicates those helpers on `Character.as`. Shell already had them on `V09bActor` only.
+
+Fix: `Character.getItem` → `getItemAPI` (same as `SSF2Character.getItem`). `Character.setLandingLag` forwards to `APIInstance.instance` when present. `V09bActor.getItem` also forwards to `getItemAPI`.
+
+Log: no `#1069` for `setLandingLag` / `getItem` on `Character` during 0.9b specials.
+
+### Item pickup freezes / never attaches on 0.9b
+
+Symptom: picking up a stage item freezes the 0.9b fighter until hit, or the grab anim plays and the item stays on the ground.
+
+Cause: (1) engine always `playFrame("item_pickup")` but 0.9b has `item` only. (2) vanilla `itemPickupAnimationCheck` sets `ITEM_PICKUP` and returns false, relying on `item_pickup` stance scripts to call `pickupItem` — those scripts never run on 0.9b. FMC calls `pickupItem()` right after `setState(ITEM_PICKUP)`.
+
+Fix: `itemPickupAnimationCheck` → `return pickupItem()` after setState (FMC). m_controlFrames: `item_pickup` else `item` else `land`. ITEM_TOSS / old toss helper skip when `V9B`.
+
+Log: grab attaches the item; fighter keeps moving.
 
 ## Still open
 
