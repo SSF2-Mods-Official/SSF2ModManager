@@ -67,9 +67,11 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `HitBoxManager.getOrCreate` | FMC 9b: for each frame, register `linkageID + "_" + label.name` when `label.frame == i + 1` via `currentLabels`. Do not strip root ActionScript before the scan (stance only). Logs which labels registered and create/skip failures | `[hitbox] getOrCreate id=<linkage> … fall=0|1 got=…`; `[hitbox] create fail` / `skip … no-stance` |
 | `Character.CurrentAnimation` | Looks up `LinkageID + "_" + m_currentAnimationID` | `[hitbox] currNull key=… hasFall=` when id/label disagree |
 | `Character.playFrame` | V9B: set `m_currentAnimationID` only when `Utils.hasLabel(m_sprite, n)` (FMC). Missing `item_*` labels use `v9bItemFrameAlias` (prefer `item`). Beta chars without `heavyland` stay on `fall` id instead of a missing key | `[v09b] item frame from=<item_*> to=<alias>`; no `currNull key=…_heavyland` with `label=fall` |
-| `Character.v9bItemFrameAlias` | `playFrame` only: missing `item_*` labels prefer `item` (hold boxes), else tilt/smash/`a`/`b`. Do not remap `Attack`/`forceAttack` names — those need `aData` rows | `[v09b] item frame from=<item_*> to=<alias>` once |
-| `V09bStats.ensureItemAttacks` | Copies donor `aData` (`a`, tilt, smash, `b`, …) onto missing `item_jab` / `item_tilt` / … so `forceAttack("item_jab")` resolves | `[v09b] item atk id=<stats> add=<names>` |
-| `Character.Attack` (V9B `item_*`) | Skip `checkItemInterrupt` when the attack name starts with `item_` (item script already inside the interrupt) | No re-entry spam |
+| `Character.v9bItemFrameAlias` | `playFrame` only: missing `item_*` labels prefer `item` (hold boxes). Visual goto uses the alias; `m_currentAnimationID` stays the requested `item_*` so item scripts still see `item_shoot` / `item_smash` | `[v09b] item frame from=<item_*> to=<alias>` once |
+| `Character.CurrentAnimation` (V9B) | If `item_*` hitbox anim is missing, fall back to `item` then `a` | Hold boxes while id stays `item_shoot` |
+| `V09bStats.ensureItemAttacks` | Copies donor `aData` onto missing `item_jab` / `item_tilt` / `item_smash` / `item_shoot` / … | `[v09b] item atk id=<stats> add=<names>` |
+| `Character.Attack` (V9B `item_*`) | Skip `checkItemInterrupt` when the attack name starts with `item_` | No re-entry spam |
+| `Character.forceAttack` (V9B) | If already `ATTACKING` with the same `m_attack.Frame`, return true without restarting (charge / ray-gun were reset every tick) | `[v09b] forceAttack value= same=1`; charge holds; lasers fire |
 | `V09bActor.forceAttack` | Declared 1–3 arg forward to the wrapper | `[v09b] forceAttack value= ok=` |
 | `V09bActor.getType` | `"SSF2Character"` / `"SSF2Item"` / `"SSF2Projectile"` (FMC `slice(4)` → Character/Item/…) | No `call name=getType … absent` |
 | `Character.stancePlayFrame` | V9B: assign `stance.xframe` then `tryToGotoAndStop` (FMC) | — |
@@ -305,6 +307,16 @@ Cause: stage items’ `FrameInterrupt` calls `playFrame("item_jab")` and `forceA
 Fix: `ensureItemAttacks` copies donor `aData` onto `item_*`. `playFrame` aliases missing labels to `item` (prefer). `Attack("item_*")` skips interrupt re-entry. `V09bActor.getType` / `forceAttack` declared.
 
 Log: `[v09b] item atk id=… add=item_jab,…`; `forceAttack value=item_jab ok=1`; bat/sword hits.
+
+### Item smash charge / ray gun / other item states on 0.9b
+
+Symptom: jab works; holding smash never charges; ray gun / heavyshoot log `forceAttack ok=1` but no laser / no charged swing.
+
+Cause: item `FrameInterrupt` calls `forceAttack("item_smash"|"item_shoot"|…)` every tick while held. Each call restarted `Attack` and cleared charge / shoot timing. `playFrame` also set `m_currentAnimationID` to the visual alias `item`, so item scripts watching `item_shoot` / `item_smash` never matched.
+
+Fix: `forceAttack` returns true without restarting when already on that same frame (`same=1`). `playFrame` keeps `m_currentAnimationID` as the requested `item_*` and only aliases the timeline goto; `CurrentAnimation` falls back to `item`/`a` hitboxes.
+
+Log: one `forceAttack value=item_smash same=1` while holding; ray gun fires; smash releases charged.
 
 ### Item swing freezes / crashes the match on 0.9b
 
