@@ -12,9 +12,10 @@ group: Characters
 | Expansion character folder |
 | --- |
 | Normalize | `CharacterFolderNormalize.Apply` |
-| Info | `info.json` — display label is **`name` only** (no `displayName` key) |
+| Info | `info.json` — display label is **`name` only** (no `displayName` key). Pack id = game id of that name |
+| Folder | `SanitizeExpansionFolderName(name)` — spaces kept (`Doctor Eggman`) |
+| Fighter | `<id>.swf` at folder root — `id` = `ExpansionGameId(folder)` (`Doctor_Eggman.swf`) |
 | UI art | `assets/` = `select.png` + `charselect.png` + `series_icon.png`; optional `select_src.png` (stock temp) / `stock.png` / `trophy.png` |
-| Fighter | `<id>.swf` at folder root |
 | Template | `character-assets-template/` (shareable `assets/` pack) |
 | Related | [Manage Mods](manage-mods.md), [CSS select from head PA](css-select-from-head.md), [0.9b characters and stages](v09b-compat.md) |
 
@@ -35,13 +36,13 @@ A character pack folder keeps metadata in **one** `info.json`. CSS / icon sideca
 ```
 expansions/character/<Folder>/
   <id>.swf
-  info.json          # name, creator, …, selectFromHead (stamp), css fields, credits
+  info.json          # name, creator, …, id (= game id of name), selectFromHead, …
   costumes.json
   assets/            # see Assets table
   FLA/               # only when the user asks for FLA
 ```
 
-Do **not** keep `name.txt`, `select_from_head.ok`, `costumes.hue.skip`, `css_meta.json`, `displayName` on `info.json`, or `assets.swf(.ssf2mm.bak)`. The chip label is `info.json` `name`. Select-from-head stamp is `info.json` `selectFromHead`. Engine `Stats` still has a `displayName` field in memory — that value is loaded from `info.json` `name`.
+`info.json` `name` is the chip label and the source for folder + pack id + fighter SWF basename. Folder keeps spaces; id/SWF replace non-alnum with `_`. Do **not** keep `name.txt`, `select_from_head.ok`, `costumes.hue.skip`, `css_meta.json`, `displayName` on `info.json`, or `assets.swf(.ssf2mm.bak)`. Select-from-head stamp is `info.json` `selectFromHead`. Engine `Stats` still has a `displayName` field in memory — that value is loaded from `info.json` `name`. SymbolClass exports (e.g. `Silver` inside `silverth.swf`) are not the pack id.
 
 ## Litter
 
@@ -86,7 +87,7 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 
 | Function | What it does | Log |
 | --- | --- | --- |
-| `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art under `assets/`, fills missing PNGs, deletes litter (`css_meta`, `classic.json`, `cssp.png` when charselect+select exist, …), drops `assets.swf` when `assets/select.png` is usable. Keeps `select_src.png` / `stock.png` / win-stamp `classic.png` / `allstar.png`. | `[charfolder] normalize id=` |
+| `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art, fills missing PNGs, deletes litter, drops `assets.swf` when select exists. Then **AlignFromDisplayName**: set `info.id` / rename fighter to `<id>.swf` / rename folder from `name` (skip on collision or reserved `metal`). | `[charfolder] normalize id=` / `[charfolder] rename from= to=` / `[charfolder] align id=` |
 | `ExpansionFolderUi.tryFolderAssetMC` (`stock`) | `stock.png` wins; else `select_src.png` as stock temp (cached as `stock_temp`, never as `stock`). Never plated `select.png`. | `via=stock.png` / `via=select_src.png (stock temp)` |
 | `wrapStockBitmapData` / `bitmapDataToStockTempMC` | Target box is `FALLBACK_STOCK_SIZE` (60 ≈ 2.5× old 24). Do not take `random_stock` getBounds (~empty 80 or tiny 24). Real `stock.png` and stock temp copy into a transparent `BitmapData` (alpha stays clear, not black). Large `select_src` stock temp: opaque-trim, head square, cover-fit. | `stock temp via=select_src size=60x60` |
 | `ExpansionInfo.FillMissing` | Writes empty fields only — shipped `info.json` wins. Keys: `name`, `creator`, `description`, `download`, `hash`, `gamebanana`, `youtube`, `id`, `seriesIcon`, `credits`, `selectFromHead`. Never writes `displayName`. | `[expinfo] fill id=` |
@@ -96,12 +97,13 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 | Game readers | Prefer `info.json` for name / `selectFromHead` / former css_meta keys. Folder PNGs under `assets/` win when stamped. | — |
 | `Item.forceAttack` (trophystand `attack_*`) | After stock Trophy Stand plays a pose frame, door `expansions.trophyStandPose` paints pack art onto `stance.stand` | `[real_expansions] trophy stand id=<id> via=trophy.png\|taunt\|charselect` |
 | `ExpansionFolderUi` slot `trophy` | Loads `assets/trophy.png` into the folder PNG cache | — |
-| `ExpansionTrophyStand.pose` / `paintStand` | Live foe mid-taunt first (overwrites a bad PA `trophy.png`); else existing `trophy.png`; else library mid-taunt; else `charselect.png`. `fighterClip` uses `getChar1` linkage (not the MainTimeline). Paint: `STAND_SCALE` 1.35, `STAND_Y_DOWN` 41. | `[real_expansions] trophy stand id=<id> via=…` / `trophy taunt miss id= why=` |
+| `ExpansionTrophyStand.pose` / `paintStand` / `rasterClip` | Live foe mid-taunt first; else `trophy.png`; else library/domain mid-taunt; else `charselect.png`. `fighterClip`: pack id / CapCase; Beta `get{id}` / `characters` or 0.9b `getChar1` linkage; domain `new` if needed. `trimOpaque` after draw. Paint: scale 1.35, Y 41. | `trophy stand id= via=` |
+| `ExpansionTrophyStand.recolorForCaptive` | Next tick after stock `setPaletteSwapData` / `stand.filters`: exact-RGB map from `foe.getPaletteSwapData()` (body), then bake `foe.getMC().filters` (hue/sat AdjustColor) into the Bitmap — same treatment stock gives vanilla poses ([Costume recolor](costume-recolor.md)). Does not rewrite `trophy.png`. | `trophy costume id= hits= filt=` |
 | `ExpansionTrophyStand.bakeAllMissing` | Boot: packs missing `trophy.png` → load SWF, mid-taunt via linkage clip; `charselect` only if taunt miss | `[real_expansions] trophy bake n=…` / `trophy taunt miss` |
 
 A download that already includes `info.json` keeps its values. Install only fills blanks (creator / description from GameBanana or Archive, `download` URL, `hash`).
 
-Stock Trophy Stand looks up `attack_<statsName>` on the item SWF; expansion ids miss and use `attack_default`. The door replaces that generic figure with the pack sprite. Boot `bakeAllMissing` fills `trophy.png` for every existing pack that lacks one (mid-taunt from the fighter linkage clip — `getLibraryMC(packId)` alone is often the 9b MainTimeline with no usable stance). A prior boot that fell back to `charselect.png` left a PA-sized `trophy.png`; capture now re-bakes from the live foe when possible. Classic/All-Star menu `classic_trophy` still uses `charselect.png` + `portraits.*` — different from this in-match item.
+Stock Trophy Stand looks up `attack_<statsName>` on the item SWF; expansion ids miss and use `attack_default`. The door replaces that generic figure with the pack sprite. Stock then copies the captive’s `getPaletteSwapData()` and `getMC().filters` onto `stance.stand`; expansion paint does the same into the Bitmap next tick (palette pairs and/or hue filters). Boot `bakeAllMissing` fills natural `trophy.png` only. Classic/All-Star menu `classic_trophy` still uses `charselect.png` + `portraits.*` — different from this in-match item.
 
 ## Not yet
 

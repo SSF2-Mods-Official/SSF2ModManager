@@ -46,6 +46,8 @@ The base costume is the palette used when no alternate is selected. An active co
 | `leftoverBaseRecolor` | After the clone, `getCostume` asks this patch to fill the costume. With the pack off, the costume is unchanged. | `[leftover_base] name= swap= pa=` |
 | `applyPalette` | Copies `m_sprite.filters` onto the clip. | None yet. |
 | `setPaletteSwap` | Stores the two blocks and paints the health box and the stance. | None yet. |
+| Trophy Stand (stock) | On capture: `foe.getPaletteSwapData()` + `foe.getMC().filters` onto `stance.stand` | — |
+| `ExpansionTrophyStand.recolorForCaptive` | Expansion Bitmap pose: same palette + filters baked into pixels next tick | `[real_expansions] trophy costume id= hits= filt=` |
 
 ## Palette block
 
