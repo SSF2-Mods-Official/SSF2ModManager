@@ -127,6 +127,18 @@ Function: `centerCssPaOpaqueX` inside `placeCssPa` — opaque `getColorBoundsRec
 
 Log: `[real_expansions] css pa … x=` near 0 after the shift (bitmap `x` carries the offset when the wrap stays at 0).
 
+### Thumbnail still wrong after opaque-X (debug)
+
+Symptom: user still sees expansion CSS thumbnail in the wrong spot after `centerCssPaOpaqueX`.
+
+Do not guess another offset. Log which surface is off: grid `_select`, player-box `_charselect`, or series badge.
+
+| Log | Meaning |
+| --- | --- |
+| `css thumb … slot=select box=` | Grid chip local bounds (stock-like is about `-21,-21,42,42`) |
+| `css thumb … slot=charselect box=` / `css pa … x=` | Player-box PA |
+| `series thumb … blit= box=` | Series badge in the port (`blit=0,0` from disk PNG is top-left, not centered) |
+
 ## References
 
 1. [Where things are](where-things-are.md) — the compile command, and that a running game keeps the old swf.
