@@ -13,12 +13,12 @@ group: Characters
 | --- |
 | Normalize | `CharacterFolderNormalize.Apply` |
 | Info | `info.json` — display label is **`name` only** (no `displayName` key) |
-| UI art | `assets/` = `select.png` + `charselect.png` + `series_icon.svg`; optional `select_src.png` (stock temp) / `stock.png` |
+| UI art | `assets/` = `select.png` + `charselect.png` + `series_icon.png`; optional `select_src.png` (stock temp) / `stock.png` |
 | Fighter | `<id>.swf` at folder root |
 | Template | `character-assets-template/` (shareable `assets/` pack) |
 | Related | [Manage Mods](manage-mods.md), [CSS select from head PA](css-select-from-head.md) |
 
-A character pack folder keeps metadata in **one** `info.json`. CSS / icon sidecars live under `assets/`. Root `select.png`, `series_icon.svg`, and `css_meta.json` are legacy.
+A character pack folder keeps metadata in **one** `info.json`. CSS / icon sidecars live under `assets/`. Root `select.png`, `series_icon.svg` / `series_icon.png`, and `css_meta.json` are legacy.
 
 ## Contents
 
@@ -62,7 +62,7 @@ Portrait slots (`cssp`, `classic`, `allstar`, trophy, …) all load `charselect.
 | `charselect.png` | Full player-box PA; source for map / All-Star / results / chip crop | yes |
 | `classic.png` | Classic win-screen stamp (PA on PA-sampled gradient) | stamp fills |
 | `allstar.png` | All-Star win-screen stamp (same layout, warmer bias) | stamp fills |
-| `series_icon.svg` | Manage Mods / meta series art | yes when known |
+| `series_icon.png` | Series badge ([Series icon](series-icon.md)) — 8× raster of the fighter symbol | yes when known |
 | `select_src.png` | Natural PA source; also **stock temp** when `stock.png` is absent | keep |
 | `stock.png` | Real stock icon (rename from `stock_template.png`) | optional |
 | `cssp.png` | Legacy twin of charselect — same PA | no — delete |
@@ -104,7 +104,7 @@ A download that already includes `info.json` keeps its values. Install only fill
 
 ## Check
 
-After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.svg`, plus kept `select_src.png` / optional `stock.png`. `info.json` has `name` / `selectFromHead` / optional `portraits`. Stock MCs log `via=stock.png` or `select_src.png (stock temp)`. Manage Mods shows the stamped chip.
+After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.png`, plus kept `select_src.png` / optional `stock.png`. `info.json` has `name` / `selectFromHead` / optional `portraits`. Stock MCs log `via=stock.png` or `select_src.png (stock temp)`. Manage Mods shows the stamped chip.
 
 ## Fixed
 
