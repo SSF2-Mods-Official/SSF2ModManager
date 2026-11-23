@@ -96,7 +96,7 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 | Game readers | Prefer `info.json` for name / `selectFromHead` / former css_meta keys. Folder PNGs under `assets/` win when stamped. | — |
 | `Item.forceAttack` (trophystand `attack_*`) | After stock Trophy Stand plays a pose frame, door `expansions.trophyStandPose` paints pack art onto `stance.stand` | `[real_expansions] trophy stand id=<id> via=trophy.png\|taunt\|charselect` |
 | `ExpansionFolderUi` slot `trophy` | Loads `assets/trophy.png` into the folder PNG cache | — |
-| `ExpansionTrophyStand.pose` / `paintStand` | Prefer `trophy.png`; else mid-taunt bake → write PNG; else `charselect.png`. Paint: `STAND_SCALE` 1.35, feet at origin then `STAND_Y_DOWN` 40 px lower, centered on X. Clears stand filters next tick | same log |
+| `ExpansionTrophyStand.pose` / `paintStand` | Prefer `trophy.png`; else mid-taunt bake → write PNG; else `charselect.png`. Paint: `STAND_SCALE` 1.35, feet at origin then `STAND_Y_DOWN` 41 px lower, centered on X. Clears stand filters next tick | same log |
 | `ExpansionTrophyStand.bakeAllMissing` | Boot: for each pack without `assets/trophy.png`, load the fighter SWF, mid-taunt bake (else copy `charselect.png`) | `[real_expansions] trophy bake n=<done> skip=<had> fail=<n>` |
 
 A download that already includes `info.json` keeps its values. Install only fills blanks (creator / description from GameBanana or Archive, `download` URL, `hash`).
