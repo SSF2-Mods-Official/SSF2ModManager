@@ -69,13 +69,19 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `Character.playFrame` | V9B: set `m_currentAnimationID` only when `Utils.hasLabel(m_sprite, n)` (FMC). Missing `item_*` labels use `v9bItemFrameAlias` (prefer `item`). Beta chars without `heavyland` stay on `fall` id instead of a missing key | `[v09b] item frame from=<item_*> to=<alias>`; no `currNull key=…_heavyland` with `label=fall` |
 | `Character.v9bItemFrameAlias` | `playFrame` only: missing `item_*` labels prefer `item` (hold boxes). Visual goto uses the alias; `m_currentAnimationID` stays the requested `item_*` so item scripts still see `item_shoot` / `item_smash` | `[v09b] item frame from=<item_*> to=<alias>` once |
 | `Character.CurrentAnimation` (V9B) | If `item_*` hitbox anim is missing, fall back to `item` then `a` | Hold boxes while id stays `item_shoot` |
-| `V09bStats.ensureItemAttacks` | Copies donor `aData` onto missing `item_jab` / `item_tilt` / `item_smash` / `item_shoot` / … | `[v09b] item atk id=<stats> add=<names>` |
-| `Character.Attack` (V9B `item_*`) | Skip `checkItemInterrupt` when the attack name starts with `item_` | No re-entry spam |
-| `Character.forceAttack` (V9B) | If already `ATTACKING` with the same `m_attack.Frame`, return true without restarting (charge / ray-gun were reset every tick) | `[v09b] forceAttack value= same=1`; charge holds; lasers fire |
+| `V09bStats.ensureItemAttacks` | Fills missing `item_*` `aData` with Mario-shaped templates (`item_smash` gets `chargetime_max` / `chargeClick`; not a clone of `a_forwardsmash` / `b`) | `[v09b] item atk id=<stats> add=<names>` |
+| `Character.Attack` (V9B `item_*`) | Skip `checkItemInterrupt`; skip stance reset to 1 (hold `item` `done` was ending the attack every tick) | Attack stays up for charge / shoot |
+| `Character.v9bTickHeldItemAttack` | 0.9b has no `item_*` timelines, so frame scripts never call `activateItem`. While `ATTACKING` on `item_*`: charge `item_smash` / `item_homerun` without a `charging` stance; on release or for shoot/jab call `getItemAPI().activateItem()` | `[v09b] item activate frame=`; `[v09b] item charge n=` |
+| `Character.forceAttack` (V9B) | If already `ATTACKING` with the same `m_attack.Frame`, return true without restarting | `[v09b] forceAttack value= same=1` |
+| `Character.playFrame` (V9B `item_*`) | Always keep `m_currentAnimationID` as the requested `item_*` even when the visual is already `item` | Item scripts see `item_shoot` / `item_smash` |
+| `Character.CurrentFrame` (V9B `item_*`) | Prefer `m_currentAnimationID` over hold `xframe` (`item`). `getCurrentAnimation` reads this | Energy tank / shoot scripts see `item_raise` / `item_shoot` |
+| `V09bActor.$ext` | `{ getAPI → SSF2Character wrapper }` so `setOwner` / `spawnAssist` resolve `.owner` | Monitor aura / assist spawn on 9b |
 | `V09bActor.forceAttack` | Declared 1–3 arg forward to the wrapper | `[v09b] forceAttack value= ok=` |
 | `V09bActor.getType` | `"SSF2Character"` / `"SSF2Item"` / `"SSF2Projectile"` (FMC `slice(4)` → Character/Item/…) | No `call name=getType … absent` |
+| `V09bActor` owner helpers | Declares `getStanceMC` / `stancePlayFrame` / `getDamage` / `recover` / `getCurrentAnimation` / `dropItem` / `inState` so item scripts (energy tank) do not #1069 on Ext getOwner | `[v09b] item activate frame=item_raise` |
 | `Character.stancePlayFrame` | V9B: assign `stance.xframe` then `tryToGotoAndStop` (FMC) | — |
 | `itemPickupAnimationCheck` | After `setState(ITEM_PICKUP)`, call `pickupItem()` (FMC). Vanilla returned false and waited on `item_pickup` stance scripts | Item attaches on grab |
+| `Character.Attack` (V9B + `m_itemJustPickedUp`) | Pickup uses `BUTTON2` (A). Same press would `Attack("a")` → item interrupt → `item_jab`. Skip A-attacks that frame | Pickup attaches with no jab |
 | `m_controlFrames` ITEM_PICKUP | Prefer `item_pickup`, else `item`, else `land` (FMC land fallback). 0.9b usually has `item` only | No freeze stuck in ITEM_PICKUP |
 | `m_controlFrames` ITEM_TOSS | Skip auto `toss` / `toss_air` when `V9B` (FMC). Old `toss` helper also skipped for V9B | — |
 | `Character.toToss` (V9B / no toss) | Facing-relative angle into `tossItem` (not `tossItemOld`). `tossItemOld` faces from absolute angle then mirrors again, so a left-facing throw always became right | Throw follows facing / stick |
@@ -298,6 +304,16 @@ Fix: `itemPickupAnimationCheck` → `return pickupItem()` after setState (FMC). 
 
 Log: grab attaches the item; fighter keeps moving.
 
+### Pickup also jabs on 0.9b
+
+Symptom: pressing A to pick up a stage item attaches it and also swings (`item_jab` / charge click).
+
+Cause: `m_checkItem` picks up on `BUTTON2`, then `m_charAttack` runs the same press. `m_itemJustPickedUp` only skipped interrupt for `a_forward` / `a_air`, so standing `Attack("a")` still hit item `FrameInterrupt` → `forceAttack("item_jab")`.
+
+Fix: V9B `Attack` returns early when `m_itemJustPickedUp` and `Atktype === 1`; interrupt skip covers all `a*` frames that frame.
+
+Log: pickup with no `forceAttack value=item_jab` on the same press.
+
 ### Cannot swing swords / use Gust Jar on 0.9b
 
 Symptom: holding a beam sword, bat, or Gust Jar and pressing attack does nothing useful (no swing / no jar blast), or the swing pose plays but no hitboxes / Gust Jar blast.
@@ -310,13 +326,13 @@ Log: `[v09b] item atk id=… add=item_jab,…`; `forceAttack value=item_jab ok=1
 
 ### Item smash charge / ray gun / other item states on 0.9b
 
-Symptom: jab works; holding smash never charges; ray gun / heavyshoot log `forceAttack ok=1` but no laser / no charged swing.
+Symptom: jab works; hold-smash only plays the charge click; ray gun / Gust Jar log `forceAttack ok=1` but no laser / no blast.
 
-Cause: item `FrameInterrupt` calls `forceAttack("item_smash"|"item_shoot"|…)` every tick while held. Each call restarted `Attack` and cleared charge / shoot timing. `playFrame` also set `m_currentAnimationID` to the visual alias `item`, so item scripts watching `item_shoot` / `item_smash` never matched.
+Cause: (1) `ensureItemAttacks` cloned `a_forwardsmash` / `b`, so every restart played `chargeClick`. (2) Alias to hold `item` reset stance to frame 1; that hold pose’s `done` ended `ATTACKING` the same tick, so `same=1` never fired and `forceAttack` restarted every frame. (3) Beta characters call `item.activateItem()` from `item_*` timeline scripts (laser / bat swing / jar). 0.9b has no those labels, so activate never ran.
 
-Fix: `forceAttack` returns true without restarting when already on that same frame (`same=1`). `playFrame` keeps `m_currentAnimationID` as the requested `item_*` and only aliases the timeline goto; `CurrentAnimation` falls back to `item`/`a` hitboxes.
+Fix: Mario-shaped `item_*` templates; skip stance-1 reset on V9B `item_*`; `v9bTickHeldItemAttack` charges smash/homerun without a `charging` stance and calls `activateItem` on release or on shoot/jab start; `playFrame` always keeps the `item_*` anim id; `forceAttack` `same=1` once the attack stays up.
 
-Log: one `forceAttack value=item_smash same=1` while holding; ray gun fires; smash releases charged.
+Log: `forceAttack value=item_smash same=1`; `item charge n=`; `item activate frame=item_shoot` / `item_smash`; lasers and charged swings land.
 
 ### Item swing freezes / crashes the match on 0.9b
 
@@ -337,6 +353,16 @@ Cause: V9B skips the `toss` stance path (FMC) and falls through to `tossItemOld`
 Fix: V9B / no-toss branch uses facing-relative angles and `tossItem` (single facing mirror).
 
 Log / check: face left, grab-toss — item travels left; stick opposite facing — back toss.
+
+### Energy tank / assist trophy loop without activating on 0.9b
+
+Symptom: raise / assist pose loops; damage never drops; assist never spawns.
+
+Cause: hold `item` sets `xframe=item`, so `getCurrentAnimation` → `CurrentFrame` returns `item` while `m_currentAnimationID` is `item_raise`. EnergyTank only recovers when the anim is `item_raise`. Assist `spawnAssist(owner)` / monitor `setOwner(opponent)` need `owner.$ext.getAPI().owner`; `V09bActor` had no `$ext`, so the engine owner was null.
+
+Fix: V9B `CurrentFrame` returns `m_currentAnimationID` for `item_*`. `V09bActor.$ext` matches author Ext (`getAPI` → wrapper).
+
+Log / check: `[v09b] item activate frame=item_raise`; damage ticks down; assist appears; break monitor → shield on the 9b fighter.
 
 ## Still open
 
