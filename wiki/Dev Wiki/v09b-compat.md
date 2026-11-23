@@ -67,7 +67,8 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `HitBoxManager.getOrCreate` | FMC 9b: for each frame, register `linkageID + "_" + label.name` when `label.frame == i + 1` via `currentLabels`. Do not strip root ActionScript before the scan (stance only). Logs which labels registered and create/skip failures | `[hitbox] getOrCreate id=<linkage> … fall=0|1 got=…`; `[hitbox] create fail` / `skip … no-stance` |
 | `Character.CurrentAnimation` | Looks up `LinkageID + "_" + m_currentAnimationID` | `[hitbox] currNull key=… hasFall=` when id/label disagree |
 | `Character.playFrame` | V9B: set `m_currentAnimationID` only when `Utils.hasLabel(m_sprite, n)` (FMC). Missing `item_*` swing labels remap through `v9bItemFrameAlias` onto `a` / tilt / smash / special frames the timeline has. Beta chars without `heavyland` stay on `fall` id instead of a missing key | `[v09b] item frame from=<item_*> to=<alias>`; no `currNull key=…_heavyland` with `label=fall` |
-| `Character.v9bItemFrameAlias` | Maps `item_jab`→`a`, `item_tilt`→`a_forward_tilt`/`a_forward`, `item_smash`/`item_homerun`→`a_forwardsmash`, `item_dash`→`a_forward`, `item_raise`→`a_up`, `item_shoot`→`b`, `item_pickup`→`item` when the requested label is absent | Same log as `playFrame` |
+| `Character.v9bItemFrameAlias` | Maps `item_jab`→`a`, `item_tilt`→`a_forward_tilt`/`a_forward`, `item_smash`/`item_homerun`→`a_forwardsmash`, `item_dash`→`a_forward`, `item_raise`→`a_up`, `item_shoot`→`b`, `item_pickup`→`item` when the requested label is absent. Used by `playFrame`, `Attack`, and `forceAttack` | Same log as `playFrame` |
+| `V09bActor.forceAttack` | Declared 1–3 arg forward to the wrapper (item scripts call `forceAttack(name)` only). Without it, Proxy hit `Character.forceAttack` with `item_jab` and `getAttack` was null → `#1009` / `branch=err` | No `[v09b] call name=forceAttack … branch=err` on swing |
 | `Character.stancePlayFrame` | V9B: assign `stance.xframe` then `tryToGotoAndStop` (FMC) | — |
 | `itemPickupAnimationCheck` | After `setState(ITEM_PICKUP)`, call `pickupItem()` (FMC). Vanilla returned false and waited on `item_pickup` stance scripts | Item attaches on grab |
 | `m_controlFrames` ITEM_PICKUP | Prefer `item_pickup`, else `item`, else `land` (FMC land fallback). 0.9b usually has `item` only | No freeze stuck in ITEM_PICKUP |
@@ -294,13 +295,13 @@ Log: grab attaches the item; fighter keeps moving.
 
 ### Cannot swing swords / use Gust Jar on 0.9b
 
-Symptom: holding a beam sword, bat, or Gust Jar and pressing attack does nothing useful (no swing / no jar blast).
+Symptom: holding a beam sword, bat, or Gust Jar and pressing attack does nothing useful (no swing / no jar blast), or the swing pose plays but no hitboxes / Gust Jar blast.
 
-Cause: stage items’ `FrameInterrupt` calls `playFrame("item_jab")` / `item_tilt` / `item_smash` / `item_shoot` / …. Beta fighters ship those labels (see Ganon hitbox `got=`). 0.9b timelines only have `item` (and sometimes `toss`). V9B `playFrame` refuses to update `m_currentAnimationID` when the label is missing, so the interrupt never switches onto an attack animation with item boxes.
+Cause: stage items’ `FrameInterrupt` calls `playFrame("item_jab")` / `item_tilt` / `item_smash` / `item_shoot` / … and `forceAttack("item_jab")`. Beta fighters ship those labels and attack rows (see Ganon hitbox `got=`). 0.9b timelines only have `item` (and sometimes `toss`), and `aData` has no `item_*` attacks. V9B `playFrame` alone remapped the pose; `forceAttack` still looked up `item_jab`, hit null `atkObj.IsDisabled` (`#1009`), and V09bActor logged `forceAttack argc=1 need=3 branch=err`.
 
-Fix: `v9bItemFrameAlias` remaps missing `item_*` labels onto existing attacks (`a`, tilt, smash, `b`, …) before the hasLabel gate.
+Fix: `v9bItemFrameAlias` on `playFrame` / `Attack` / `forceAttack`. `V09bActor.forceAttack` declared so 1-arg item calls reach the wrapper cleanly.
 
-Log: `[v09b] item frame from=item_jab to=a` (and siblings); sword / jar respond to attack.
+Log: `[v09b] item frame from=item_jab to=a`; no `call name=forceAttack … branch=err`; sword / jar hit.
 
 ### Item throw always goes right on 0.9b
 
