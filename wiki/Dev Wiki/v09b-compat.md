@@ -56,8 +56,8 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `V09bLoad.characters` | Reads `getCharN(null)` and returns the beta character list; remaps `statsName` to the folder id only for `getChar1` | `[v09b] characters id=<id> n=<count>` |
-| `V09bStats.transform` | Sets `v9b`, `classAPI`, optional `statsName`, `groundToAirMultiplier` `0.9`, `climb_roll_delay`, default `finalSmashCutin` → `char_fs_cutin_template` when missing, projectile and item `classAPI`; scrubs unknown `iData` keys | `[v09b] item scrub id=<name> drop=<keys>` when a key is removed |
-| `Character.SpecialAttack` FS cutin | Engine shows `finalsmash_cutin` triangle when Stats exist; named cutin or `char_fs_cutin_template` | Triangle on FS for 0.9b without a custom cutin |
+| `V09bStats.transform` | Sets `v9b`, `classAPI`, optional `statsName`, `groundToAirMultiplier` `0.9`, `climb_roll_delay`, default `finalSmashCutin` → `<statsName>_charselect` (folder PA) when missing, projectile and item `classAPI`; scrubs unknown `iData` keys | `[v09b] item scrub id=<name> drop=<keys>` when a key is removed |
+| `Character.SpecialAttack` FS cutin | Engine shows `finalsmash_cutin` triangle; content is named cutin, else `<id>_charselect` PA, else template | Triangle with PA on FS for 0.9b |
 | `V09bApi` / `V09bApiHost` | `initAPI` gets a `V09bApiHost` instance (not the Class). Stubs call `m_api.addEventListener(owner,…)` with 4 args; a cross-SWF Class static never entered and threw `#1063`. Host null-splits like FMC’s Adapt update: null → stage bus, else `owner.addEventListener`. `getCharacter` / `getProjectile` / `getItem` / `getEnemy` return the engine sprite (`.owner`) | `[v09b] host listen owner= type=` |
 | `V09bActor` | Ext for 0.9b scripts. Boolean `inFreeState` → bitmask. FMC Extra helpers. Declares `extraHitTests` → `false` so the engine Ext hook does not Proxy-recurse into the wrapper | `[v09b] actor wrap=`; fixture `free bool` / `free multi` |
 | `HitBoxManager.getOrCreate` | FMC 9b: for each frame, register `linkageID + "_" + label.name` when `label.frame == i + 1` via `currentLabels`. Do not strip root ActionScript before the scan (stance only). Logs which labels registered and create/skip failures | `[hitbox] getOrCreate id=<linkage> … fall=0|1 got=…`; `[hitbox] create fail` / `skip … no-stance` |
@@ -126,13 +126,13 @@ From `SSF2 Shell Base`: compile the stub first (`python …/n2f.py asconfig --pr
 
 ## Fixed
 
-### No Final Smash triangle on 0.9b
+### No Final Smash triangle / PA on 0.9b
 
-Symptom: Activating Final Smash on a 0.9b fighter skipped the HUD triangle (`finalsmash_cutin`).
+Symptom: Activating Final Smash on a 0.9b fighter skipped the HUD triangle, or showed an empty template.
 
-Function: `SpecialAttack` only opened the triangle when `FinalSmashCutin` was set; most 0.9b SWFs leave it empty. `V09bStats.transform` defaults `finalSmashCutin` to `char_fs_cutin_template`. Engine also opens the triangle whenever character stats exist and falls back to that template when the named cutin MC is missing.
+Function: `SpecialAttack` only opened the triangle when `FinalSmashCutin` was set; most 0.9b SWFs leave it empty. `V09bStats.transform` defaults `finalSmashCutin` to `<statsName>_charselect` so `getLibraryMC` resolves folder `assets/charselect.png` (PA) into the triangle. Engine opens the triangle whenever character stats exist; falls back to PA then `char_fs_cutin_template`.
 
-Log / check: Fire FS on Knuckles / fox4 — triangle plays; custom cutin still wins when the SWF defines one.
+Log / check: Fire FS on Knuckles — triangle with PA. Custom cutin still wins when the SWF defines one.
 
 ### Marth #1069 on a 0.9b stage (`pushEffectBehind`)
 
