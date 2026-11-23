@@ -66,11 +66,13 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `V09bActor` | Ext for 0.9b scripts. Boolean `inFreeState` → bitmask. FMC Extra helpers. Declares `extraHitTests` → `false` so the engine Ext hook does not Proxy-recurse into the wrapper. `destroyTimer` accepts owner-first 3-arg calls | `[v09b] actor wrap=`; fixture `free bool` / `free multi` |
 | `HitBoxManager.getOrCreate` | FMC 9b: for each frame, register `linkageID + "_" + label.name` when `label.frame == i + 1` via `currentLabels`. Do not strip root ActionScript before the scan (stance only). Logs which labels registered and create/skip failures | `[hitbox] getOrCreate id=<linkage> … fall=0|1 got=…`; `[hitbox] create fail` / `skip … no-stance` |
 | `Character.CurrentAnimation` | Looks up `LinkageID + "_" + m_currentAnimationID` | `[hitbox] currNull key=… hasFall=` when id/label disagree |
-| `Character.playFrame` | V9B: set `m_currentAnimationID` only when `Utils.hasLabel(m_sprite, n)` (FMC). Beta chars without `heavyland` stay on `fall` id instead of a missing key | No `currNull key=…_heavyland` with `label=fall` |
+| `Character.playFrame` | V9B: set `m_currentAnimationID` only when `Utils.hasLabel(m_sprite, n)` (FMC). Missing `item_*` swing labels remap through `v9bItemFrameAlias` onto `a` / tilt / smash / special frames the timeline has. Beta chars without `heavyland` stay on `fall` id instead of a missing key | `[v09b] item frame from=<item_*> to=<alias>`; no `currNull key=…_heavyland` with `label=fall` |
+| `Character.v9bItemFrameAlias` | Maps `item_jab`→`a`, `item_tilt`→`a_forward_tilt`/`a_forward`, `item_smash`/`item_homerun`→`a_forwardsmash`, `item_dash`→`a_forward`, `item_raise`→`a_up`, `item_shoot`→`b`, `item_pickup`→`item` when the requested label is absent | Same log as `playFrame` |
 | `Character.stancePlayFrame` | V9B: assign `stance.xframe` then `tryToGotoAndStop` (FMC) | — |
 | `itemPickupAnimationCheck` | After `setState(ITEM_PICKUP)`, call `pickupItem()` (FMC). Vanilla returned false and waited on `item_pickup` stance scripts | Item attaches on grab |
 | `m_controlFrames` ITEM_PICKUP | Prefer `item_pickup`, else `item`, else `land` (FMC land fallback). 0.9b usually has `item` only | No freeze stuck in ITEM_PICKUP |
 | `m_controlFrames` ITEM_TOSS | Skip auto `toss` / `toss_air` when `V9B` (FMC). Old `toss` helper also skipped for V9B | — |
+| `Character.toToss` (V9B / no toss) | Facing-relative angle into `tossItem` (not `tossItemOld`). `tossItemOld` faces from absolute angle then mirrors again, so a left-facing throw always became right | Throw follows facing / stick |
 | `m_controlFrames` / fat land | `HEAVY_LAND` only `playFrame("heavyland")` when `Utils.hasLabel(…, "heavyland")`; else `land` (FMC). Upspecial → DISABLED → ground sets `HEAVY_LAND` | Land finishes without needing a hit |
 | `V09bActor.callProperty` | Forwards a wrapper method. On Error #1063, calls it again with the declared argument count | `[v09b] call name=<name> argc=<n> need=<m> branch=<argc or absent>` |
 | `V09bHooks.onHealthBoxPaint` | `BEFORE_HEALTHBOX_PAINT` scales 0.9b charHead | No log when not 0.9b |
@@ -289,6 +291,26 @@ Cause: (1) engine always `playFrame("item_pickup")` but 0.9b has `item` only. (2
 Fix: `itemPickupAnimationCheck` → `return pickupItem()` after setState (FMC). m_controlFrames: `item_pickup` else `item` else `land`. ITEM_TOSS / old toss helper skip when `V9B`.
 
 Log: grab attaches the item; fighter keeps moving.
+
+### Cannot swing swords / use Gust Jar on 0.9b
+
+Symptom: holding a beam sword, bat, or Gust Jar and pressing attack does nothing useful (no swing / no jar blast).
+
+Cause: stage items’ `FrameInterrupt` calls `playFrame("item_jab")` / `item_tilt` / `item_smash` / `item_shoot` / …. Beta fighters ship those labels (see Ganon hitbox `got=`). 0.9b timelines only have `item` (and sometimes `toss`). V9B `playFrame` refuses to update `m_currentAnimationID` when the label is missing, so the interrupt never switches onto an attack animation with item boxes.
+
+Fix: `v9bItemFrameAlias` remaps missing `item_*` labels onto existing attacks (`a`, tilt, smash, `b`, …) before the hasLabel gate.
+
+Log: `[v09b] item frame from=item_jab to=a` (and siblings); sword / jar respond to attack.
+
+### Item throw always goes right on 0.9b
+
+Symptom: tossing while facing left still sends the item to the right.
+
+Cause: V9B skips the `toss` stance path (FMC) and falls through to `tossItemOld` with an angle that already encodes facing (`20` vs `160`). `tossItemOld` then faces from that absolute angle and mirrors again when `!m_facingForward`, so left-facing throws collapse to ~20°.
+
+Fix: V9B / no-toss branch uses facing-relative angles and `tossItem` (single facing mirror).
+
+Log / check: face left, grab-toss — item travels left; stick opposite facing — back toss.
 
 ## Still open
 
