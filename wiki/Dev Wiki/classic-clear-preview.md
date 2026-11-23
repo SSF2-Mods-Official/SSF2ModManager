@@ -43,14 +43,14 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | Function | What it does | Log |
 | --- | --- | --- |
 | `ClassicClearPreviewMod` | Boots; JUMP opens preview. | `[classic_clear_preview] boot` |
-| `softStartClassicMap` | `loadRouteFromInfo` + `applyLiveClassicMode` then `ClassicMode(..., stub=true)`. | `map via=soft` |
+| `softStartClassicMap` | `loadRouteFromInfo` + `applyLiveClassicMode` then `ClassicMode(..., stub=true)`. HUD / Save / pool wait until settle. | `map via=soft` / `map editor ready=1` |
 | `armLiveMapPa` | Arm drag on live `{id}_classic`. | `map pa via=live` |
-| `addPoolPanel` / `refreshPoolRows` | Universe button + partner + stage rows. | `map pool ui=1` |
+| `paintMapAsPickedCharacter` | Fills sidebar `stage1`…`stage15` (`MAP_SLOT_COUNT=15`, Classic match count). | `map stocks pick id= n=` |
+| `addPoolPanel` / `refreshPoolRows` | Universe button + partner + stage rows (after soft settle). | `map pool ui=1` |
 | `applyPoolPick` / `createNamedUniverse` | Pick vanilla or named slug; **+ New…** name → slug → registry. | `map pick universe=` / `named=1` / `universes write ok=` |
 | `persistPools` | Writes character `classicMode` + `classic_universes.json` for custom. | `pool save via=` |
-| `showPoolDropdown` | Back; `*` only when `!isStockUniverseKey`; char/stage labels from mappings metadata; stock icons via `applyBaseCostume(..., false)`; stage text at `x=62`. | `map dropdown kind=` |
+| `showPoolDropdown` | Back; `*` only for named/pack customs (`STOCK_UNIVERSE` = `ClassicModeData.stagesList` keys, includes `smash`/`goldensun`/`onepiece`/`rayman`); char/stage labels from mappings; stock icons `applyBaseCostume(..., false)`; stage text `x=62`. | `map dropdown kind=` |
 | `pruneStockFromUniversesFile` | Strips stock keys wrongly written into `classic_universes.json`. | `universes prune stock=1` |
-| `paintMapAsPickedCharacter` | Sidebar stocks + stage-1 foe = JUMP’d character. | `map stocks pick id= n=` |
 | `buildAllstarStage` / `buildCongratulations` / `buildSelectChip` | Other JUMP modes. | `mode=1` / `2` / `3` |
 | `saveCurrent` | Writes `portraits`. | `save view=` |
 | `resetCurrent` | Classic map → `x=0` `y=-138` `scale=1`; other views → `0,0,1`. | `reset view=` |
@@ -139,6 +139,22 @@ JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=
 | Symptom | Every universe had `*`; partner stocks not base costume; stage preview text over thumbnail; partner labels used raw ids |
 | Function | `isStockUniverseKey` / `pruneStockFromUniversesFile` / `applyBaseCostume` / `characterDisplayName` / `showPoolDropdown` |
 | Log | `universes prune stock=1` |
+
+### Some vanilla universes still showed asterisk
+
+| Field | Value |
+| --- | --- |
+| Symptom | Stock keys like `smash` / `goldensun` / `onepiece` / `rayman` got `*` |
+| Function | `STOCK_UNIVERSE` / `universeDisplayName` |
+| Log | (label has no `*` for those keys) |
+
+### Map route only filled 13 of 15 / editor chrome before map ready
+
+| Field | Value |
+| --- | --- |
+| Symptom | Sidebar stopped at slot 13; Save/HUD appeared while Classic was still skipping in |
+| Function | `MAP_SLOT_COUNT` / `showMapEditorChrome` / `onSoftClassicPoll` |
+| Log | `map stocks pick id= n=15` / `map editor ready=1` |
 
 ## References
 
