@@ -55,7 +55,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `pruneStockFromUniversesFile` | Strips stock keys wrongly written into `classic_universes.json`. | `universes prune stock=1` |
 | `buildAllstarStage` / `buildCongratulations` / `buildSelectChip` | Other JUMP modes. | `mode=1` / `2` / `3` |
 | `saveCurrent` | Writes `portraits`. | `save view=` |
-| `resetCurrent` | Classic map → `x=0` `y=-138` `scale=1`; results → `x=0` `y=-28` `scale=1`; other views → `0,0,1`. | `reset view=` |
+| `resetCurrent` | Classic map → `x=0` `y=-138` `scale=1`; results → `x=0` `y=-38` `scale=1`; other views → `0,0,1`. | `reset view=` |
 
 ## Rebuild
 
