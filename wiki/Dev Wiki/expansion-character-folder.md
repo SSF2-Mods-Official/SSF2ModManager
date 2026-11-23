@@ -99,7 +99,8 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 | `ExpansionFolderUi` slot `trophy` | Loads `assets/trophy.png` into the folder PNG cache | — |
 | `ExpansionTrophyStand.pose` / `paintStand` / `rasterClip` | Live foe mid-taunt first; else `trophy.png`; else library/domain mid-taunt; else `charselect.png`. `fighterClip`: pack id / CapCase; Beta `get{id}` / `characters` or 0.9b `getChar1` linkage; domain `new` if needed. `trimOpaque` after draw. Paint: scale 1.35, Y 41. | `trophy stand id= via=` |
 | `ExpansionTrophyStand.recolorForCaptive` | Next tick after stock `setPaletteSwapData` / `stand.filters`: exact-RGB map from `foe.getPaletteSwapData()` (body), then bake `foe.getMC().filters` (hue/sat AdjustColor) into the Bitmap — same treatment stock gives vanilla poses ([Costume recolor](costume-recolor.md)). Does not rewrite `trophy.png`. | `trophy costume id= hits= filt=` |
-| `ExpansionTrophyStand.bakeAllMissing` | Boot: packs missing `trophy.png` → load SWF, mid-taunt via linkage clip; `charselect` only if taunt miss | `[real_expansions] trophy bake n=…` / `trophy taunt miss` |
+| `ExpansionTrophyStand.bakeIfMissing` | During CSS capture, before dispose: if `assets/trophy.png` is missing, mid-taunt (else charselect) while the fighter SWF is still loaded | `[real_expansions] trophy bake write id=` |
+| `ExpansionTrophyStand.bakeAllMissing` | After CSS hydrate: packs still missing `trophy.png` → load SWF, mid-taunt via linkage clip; `charselect` only if taunt miss | `[real_expansions] trophy bake n=…` / `trophy bake write id=` |
 
 A download that already includes `info.json` keeps its values. Install only fills blanks (creator / description from GameBanana or Archive, `download` URL, `hash`).
 
@@ -147,6 +148,12 @@ After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.png`
 - Symptom: Classic map foes showed `?` stock; log `stock.png decode failed … Error #1065: Variable flash is not defined`.
 - Function: Alpha copy used `new flash.geom.Point` inside the expansions SWF; runtime looks up package `flash` as a timeline variable. Use imported `Point`.
 - Log: `Loaded expansion stock.png for <id>` / `folder UI HIT <id>_stock via=` — no `Variable flash`.
+
+### Assets wipe recreates select but not trophy.png
+
+- Symptom: Delete `assets/`, boot recreates select/charselect/classic/allstar/series_icon; `trophy.png` stays missing.
+- Function: `captureAndDisposeExpansionCss` stamped select then disposed the SWF; boot `bakeAllMissing` re-ensure often never finished a write after that dispose. Bake trophy in capture via `bakeIfMissing` before dispose.
+- Log: `[real_expansions] trophy bake write id=<id> via=taunt|charselect` on the same hydrate as select stamp.
 
 ## References
 
