@@ -97,10 +97,11 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 | `Item.forceAttack` (trophystand `attack_*`) | After stock Trophy Stand plays a pose frame, door `expansions.trophyStandPose` paints pack art onto `stance.stand` | `[real_expansions] trophy stand id=<id> via=trophy.png\|taunt\|charselect` |
 | `ExpansionFolderUi` slot `trophy` | Loads `assets/trophy.png` into the folder PNG cache | — |
 | `ExpansionTrophyStand.pose` | Prefer `trophy.png`; else raster mid-taunt from the fighter MC, write `assets/trophy.png`, paint; else `charselect.png`. Clears stand filters next tick | same log |
+| `ExpansionTrophyStand.bakeAllMissing` | Boot: for each pack without `assets/trophy.png`, load the fighter SWF, mid-taunt bake (else copy `charselect.png`) | `[real_expansions] trophy bake n=<done> skip=<had> fail=<n>` |
 
 A download that already includes `info.json` keeps its values. Install only fills blanks (creator / description from GameBanana or Archive, `download` URL, `hash`).
 
-Stock Trophy Stand looks up `attack_<statsName>` on the item SWF; expansion ids miss and use `attack_default`. The door replaces that generic figure with the pack sprite. Packs without `trophy.png` get a one-shot bake from the middle of a taunt stance label (`taunt_neutral` / `taunt_side` / `taunt_updown` / `taunt`) on the fighter clip, then that PNG is reused. Classic/All-Star menu `classic_trophy` still uses `charselect.png` + `portraits.*` — different from this in-match item.
+Stock Trophy Stand looks up `attack_<statsName>` on the item SWF; expansion ids miss and use `attack_default`. The door replaces that generic figure with the pack sprite. Boot `bakeAllMissing` fills `trophy.png` for every existing pack that lacks one (mid-taunt from the loaded fighter clip; `charselect.png` if taunt raster fails). Capture still bakes on the fly if a pack was added after boot. Classic/All-Star menu `classic_trophy` still uses `charselect.png` + `portraits.*` — different from this in-match item.
 
 ## Not yet
 
@@ -111,7 +112,7 @@ Stock Trophy Stand looks up `attack_<statsName>` on the item SWF; expansion ids 
 
 ## Check
 
-After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.png`, plus kept `select_src.png` / optional `stock.png` / optional `trophy.png`. `info.json` has `name` / `selectFromHead` / optional `portraits`. Stock MCs log `via=stock.png` or `select_src.png (stock temp)`. Manage Mods shows the stamped chip. Capture an expansion with Trophy Stand → `[real_expansions] trophy stand id=<id> via=trophy.png` or `via=charselect`.
+After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.png`, plus kept `select_src.png` / optional `stock.png`. After Shell boot, packs should also have `trophy.png` (`trophy bake n=`). Capture → `[real_expansions] trophy stand id=<id> via=trophy.png`.
 
 ## Fixed
 
