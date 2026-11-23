@@ -1,0 +1,63 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using FluentAssertions;
+using SSF2ModManager.Services;
+using Xunit;
+
+namespace SSF2ModManager.Tests.Services
+{
+    public class CssSelectChipPngTests
+    {
+        [Fact]
+        public void WriteSelectChip_LittleMac_UsesDonorSizeAndPlateColor()
+        {
+            var donor = CssSelectChipPng.ResolveDonorSelectBase(
+                Path.Combine(
+                    @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\character\littlemac",
+                    "assets"));
+            if (donor == null || !File.Exists(donor))
+                return; // no Build tree on this machine
+
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-chip-" + Path.GetRandomFileName());
+            var packAssets = Path.Combine(root, "littlemac", "assets");
+            Directory.CreateDirectory(packAssets);
+            // ResolveDonorSelectBase uses Build data/ssf2mm/expansions/select.png when present.
+            try
+            {
+                using (var src = new Bitmap(40, 50, PixelFormat.Format32bppArgb))
+                {
+                    using var g = Graphics.FromImage(src);
+                    g.Clear(Color.FromArgb(255, 40, 180, 60));
+                    src.Save(Path.Combine(packAssets, CssSelectChipPng.SelectSrcFileName), ImageFormat.Png);
+                }
+                File.WriteAllText(Path.Combine(packAssets, CssSelectChipPng.NameFileName), "Little Mac");
+
+                var label = CssSelectChipPng.WriteSelectChip(packAssets);
+                label.Should().Be("LITTLE MAC");
+
+                var outPath = Path.Combine(packAssets, CssSelectChipPng.SelectFileName);
+                using (var chip = new Bitmap(outPath))
+                {
+                    chip.Width.Should().Be(74);
+                    chip.Height.Should().Be(62);
+                    // Plate blue somewhere in body (PA may cover corners).
+                    var blueHits = 0;
+                    for (var y = 20; y < chip.Height; y++)
+                    for (var x = 0; x < chip.Width; x++)
+                    {
+                        var c = chip.GetPixel(x, y);
+                        if (c.B > 180 && c.R < 160) blueHits++;
+                    }
+                    blueHits.Should().BeGreaterThan(20);
+                }
+
+                CssSelectChipPng.CountNameBarWhitePixels(outPath).Should().BeGreaterThan(30);
+            }
+            finally
+            {
+                try { Directory.Delete(root, recursive: true); } catch { }
+            }
+        }
+    }
+}

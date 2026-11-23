@@ -26,9 +26,10 @@ group: Characters
 | Output | `select.png` (bust from charselect + `portraits.bounds` / `portraits.select`) + **`charselect.png`**; stamp on `info.json` (`name`, `selectFromHead`, `portraits.bounds`). No `select_src.png` |
 | Select bust | Align masked `select_src` onto `charselect.png` to find the head; crop that rect from charselect (no hex corners) |
 | Player box | Loads unmasked `assets/charselect.png` — see [Character select portrait](character-select-portrait.md) |
+| Donor chrome | `data/ssf2mm/expansions/select.png` (not under `expansions/character/`) |
 | Related | [Character import](character-import.md), [Where things are](where-things-are.md), [Character select portrait](character-select-portrait.md) |
 
-First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-fits opaque PA into the light-blue plate (centered, fills sides), bakes the name into `select.png`. Stamped packs resolve from that folder PNG only (no live TextField, no `assets.swf`).
+First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-fits opaque PA into the light-blue plate (centered, fills sides), bakes the name into `select.png`. Stamped packs resolve from that folder PNG only (no live TextField, no `assets.swf`). Donor chip chrome lives at `data/ssf2mm/expansions/select.png` — there is no `_ui_tpl_donor` character folder.
 
 ## Contents
 
@@ -67,6 +68,7 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | What | Path |
 | --- | --- |
 | Ensure / stamp | `SSF2 Shell Base/shell/src/mods/expansions/src/com/mcleodgaming/ssf2/util/ExpansionSelectFromHead.as` |
+| Donor select PNG | `shell/data/ssf2mm/expansions/select.png` → Build `data/ssf2mm/expansions/select.png` |
 | Pack folder map | `RealExpansionsMod.packFolderPath` (`s_packFolders`) |
 | Capture hook | `ExpansionCssSidecars.captureAndDisposeExpansionCss` |
 | Prefer folder | `RealExpansionsMod.resolveLibraryMC` |

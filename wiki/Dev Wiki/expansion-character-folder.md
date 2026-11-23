@@ -60,9 +60,12 @@ Portrait slots (`cssp`, `classic`, `allstar`, trophy, …) all load `charselect.
 | --- | --- | --- |
 | `select.png` | CSS chip (`select` / `event`) — baked nameplate + PA in mask | yes |
 | `charselect.png` | Full player-box PA; source for map / All-Star / results / chip crop | yes |
+| `classic.png` | Classic win-screen stamp (PA on PA-sampled gradient) | stamp fills |
+| `allstar.png` | All-Star win-screen stamp (same layout, warmer bias) | stamp fills |
 | `series_icon.svg` | Manage Mods / meta series art | yes when known |
 | `select_src.png` | Natural PA source; also **stock temp** when `stock.png` is absent | keep |
 | `stock.png` | Real stock icon (rename from `stock_template.png`) | optional |
+| `cssp.png` | Legacy twin of charselect — same PA | no — delete |
 
 `info.json` `portraits` (placement; edited by [Classic clear preview](classic-clear-preview.md)):
 
@@ -76,13 +79,13 @@ Portrait slots (`cssp`, `classic`, `allstar`, trophy, …) all load `charselect.
 
 `info.json` `classicMode` (optional Classic route; edited by JUMP Classic route — see [Classic Mode XP](classic-mode-xp.md)). Omit for a name-based vanilla cast route.
 
-Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHead`. Do **not** keep `cssp.png`, `classic.png`, `allstar.png`, or `icon.png` under `assets/` once charselect+select exist. Keep `select_src.png` and optional `stock.png`.
+Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHead`. Keep `classic.png` / `allstar.png` as [win-screen PA stamps](win-screen-stamp.md). Do **not** keep `cssp.png` or `icon.png` once charselect+select exist — `cssp` is a leftover duplicate of the same PA. Keep `select_src.png` and optional `stock.png`.
 
 ## How it works
 
 | Function | What it does | Log |
 | --- | --- | --- |
-| `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art under `assets/`, fills missing PNGs, deletes litter (`css_meta`, `classic.json`, …), drops `assets.swf` when `assets/select.png` is usable. Keeps `select_src.png` / `stock.png`. | `[charfolder] normalize id=` |
+| `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art under `assets/`, fills missing PNGs, deletes litter (`css_meta`, `classic.json`, `cssp.png` when charselect+select exist, …), drops `assets.swf` when `assets/select.png` is usable. Keeps `select_src.png` / `stock.png` / win-stamp `classic.png` / `allstar.png`. | `[charfolder] normalize id=` |
 | `ExpansionFolderUi.tryFolderAssetMC` (`stock`) | `stock.png` wins; else `select_src.png` as stock temp (cached as `stock_temp`, never as `stock`). Never plated `select.png`. | `via=stock.png` / `via=select_src.png (stock temp)` |
 | `wrapStockBitmapData` / `bitmapDataToStockTempMC` | Target box is `FALLBACK_STOCK_SIZE` (60 ≈ 2.5× old 24). Do not take `random_stock` getBounds (~empty 80 or tiny 24). Real `stock.png` and stock temp copy into a transparent `BitmapData` (alpha stays clear, not black). Large `select_src` stock temp: opaque-trim, head square, cover-fit. | `stock temp via=select_src size=60x60` |
 | `ExpansionInfo.FillMissing` | Writes empty fields only — shipped `info.json` wins. Keys: `name`, `creator`, `description`, `download`, `hash`, `gamebanana`, `youtube`, `id`, `seriesIcon`, `credits`, `selectFromHead`. Never writes `displayName`. | `[expinfo] fill id=` |
@@ -95,8 +98,9 @@ A download that already includes `info.json` keeps its values. Install only fill
 
 ## Not yet
 
-- Normalize pass that deletes leftover cssp/classic/allstar/icon PNGs once charselect+select exist (keep `select_src` + `stock`)
 - Live `ExpansionPortraitLayout` on every map/rest/results path (previewer save lands first)
+
+`cssp.png` is a leftover twin of the player-box PA. Stock SSF2 had separate cssp vs charselect linkages; expansions bake the same PA into both. Once `charselect.png` exists, normalize deletes `cssp.png` — the game loads `charselect.png` for that slot.
 
 ## Check
 

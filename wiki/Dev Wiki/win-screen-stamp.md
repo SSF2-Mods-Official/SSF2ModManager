@@ -1,0 +1,57 @@
+---
+title: Win screen stamp
+summary: Soft extract writes 640×360 classic.png / allstar.png as a PA portrait on a gradient sampled from the PA colors.
+order: 42
+group: Characters
+---
+
+# Win screen stamp
+
+## Info
+
+| Win screen stamp |
+| --- |
+| When | Soft extract after CSS hydrate; normal boot via `stampFromBootFlag` |
+| Output | `assets/classic.png`, `assets/allstar.png` — **640×360** |
+| Function | `ExpansionWinStamp.stampAllPacks` / `stampFromBootFlag` |
+| Force | `expansions/state/win_stamp_force.flag` → overwrite all, then delete flag |
+| Related | [Expansion character folder](expansion-character-folder.md), [CSS select from head PA](css-select-from-head.md) |
+
+Live match Snap shots are **not** used — they looked bad. The win-screen slot is a placeholder: fighter PA (charselect / select_src / cssp) centered on a vertical gradient whose top/bottom colors are sampled from that PA. Classic and All-Star get the same art layout; only the sample bias differs slightly (cooler vs warmer picks from the same PA).
+
+## Contents
+
+1. [How it works](#how-it-works)
+2. [Check](#check)
+3. [Fixed](#fixed)
+4. [References](#references)
+
+## How it works
+
+`stampAllPacks` walks every `expansions/character/*` folder. Soft extract and normal boot both call it (soft extract only for job ids). Load PA → sample colors → 640×360 gradient + PA. Default skips existing files; `force=1` overwrites.
+
+| Function | What it does | Log |
+| --- | --- | --- |
+| `ExpansionWinStamp.startExtract` | Soft extract: stamp job chars then continue | `[win_stamp] done packs=` |
+| `ExpansionWinStamp.stampFromBootFlag` | Boot: force-overwrite when flag exists, else fill missing | `[win_stamp] done packs= force=` |
+| `ExpansionWinStamp.stampAllPacks` | All packs (or soft-extract filter); optional force | `[win_stamp] done packs= force=` |
+| `ExpansionWinStamp.stampFolder` | PA + PA-sampled gradient → classic/allstar | `[win_stamp] id= via=png\|clip classic=1 allstar=1 colors=` |
+| `ExpansionWinStamp.samplePaColors` | Average opaque PA pixels → top/bottom | — |
+
+## Check
+
+Touch `expansions/state/win_stamp_force.flag`, launch. Log `[win_stamp] done packs=<n> force=1` and per-id `colors=`. PNG is 640×360 with PA on a gradient that matches the portrait hues.
+
+## Fixed
+
+### Live Snap shots abandoned
+
+Symptom: In-match snaps were terrible (tags, lame crops).
+
+Function: Stop arming `ExpansionWinShotCapture`; soft extract PA gradient is the placeholder again, colors from PA.
+
+## References
+
+1. [Soft extract](soft-extract.md) — when stamp runs.
+2. [Expansion character folder](expansion-character-folder.md) — `assets/`.
+3. [CSS select from head PA](css-select-from-head.md) — PA source art.
