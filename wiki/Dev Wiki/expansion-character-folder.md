@@ -13,10 +13,10 @@ group: Characters
 | --- |
 | Normalize | `CharacterFolderNormalize.Apply` |
 | Info | `info.json` — display label is **`name` only** (no `displayName` key) |
-| UI art | `assets/` = `select.png` + `charselect.png` + `series_icon.png`; optional `select_src.png` (stock temp) / `stock.png` |
+| UI art | `assets/` = `select.png` + `charselect.png` + `series_icon.png`; optional `select_src.png` (stock temp) / `stock.png` / `trophy.png` |
 | Fighter | `<id>.swf` at folder root |
 | Template | `character-assets-template/` (shareable `assets/` pack) |
-| Related | [Manage Mods](manage-mods.md), [CSS select from head PA](css-select-from-head.md) |
+| Related | [Manage Mods](manage-mods.md), [CSS select from head PA](css-select-from-head.md), [0.9b characters and stages](v09b-compat.md) |
 
 A character pack folder keeps metadata in **one** `info.json`. CSS / icon sidecars live under `assets/`. Root `select.png`, `series_icon.svg` / `series_icon.png`, and `css_meta.json` are legacy.
 
@@ -65,6 +65,7 @@ Portrait slots (`cssp`, `classic`, `allstar`, trophy, …) all load `charselect.
 | `series_icon.png` | Series badge ([Series icon](series-icon.md)) — 8× raster of the fighter symbol | yes when known |
 | `select_src.png` | Natural PA source; also **stock temp** when `stock.png` is absent | keep |
 | `stock.png` | Real stock icon (rename from `stock_template.png`) | optional |
+| `trophy.png` | In-match [Trophy Stand](https://mcleodgaming.fandom.com/wiki/Trophy) figure when this fighter is captured | optional — if missing, first capture bakes a mid-taunt frame into this file |
 | `cssp.png` | Legacy twin of charselect — same PA | no — delete |
 
 `info.json` `portraits` (placement; edited by [Classic clear preview](classic-clear-preview.md)):
@@ -93,18 +94,24 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 | `ExpansionInfo.ContentHash` | SHA-256 of the primary fighter/stage SWF (hex). Used for online identity. | — |
 | `InstallExpansionFromTemplate` | Copies the template, drops template fighter SWFs, installs `<id>.swf`, writes `info.json`. Does **not** copy or create `assets.swf` / `assets_<id>.swf`. | — |
 | Game readers | Prefer `info.json` for name / `selectFromHead` / former css_meta keys. Folder PNGs under `assets/` win when stamped. | — |
+| `Item.forceAttack` (trophystand `attack_*`) | After stock Trophy Stand plays a pose frame, door `expansions.trophyStandPose` paints pack art onto `stance.stand` | `[real_expansions] trophy stand id=<id> via=trophy.png\|taunt\|charselect` |
+| `ExpansionFolderUi` slot `trophy` | Loads `assets/trophy.png` into the folder PNG cache | — |
+| `ExpansionTrophyStand.pose` | Prefer `trophy.png`; else raster mid-taunt from the fighter MC, write `assets/trophy.png`, paint; else `charselect.png`. Clears stand filters next tick | same log |
 
 A download that already includes `info.json` keeps its values. Install only fills blanks (creator / description from GameBanana or Archive, `download` URL, `hash`).
+
+Stock Trophy Stand looks up `attack_<statsName>` on the item SWF; expansion ids miss and use `attack_default`. The door replaces that generic figure with the pack sprite. Packs without `trophy.png` get a one-shot bake from the middle of a taunt stance label (`taunt_neutral` / `taunt_side` / `taunt_updown` / `taunt`) on the fighter clip, then that PNG is reused. Classic/All-Star menu `classic_trophy` still uses `charselect.png` + `portraits.*` — different from this in-match item.
 
 ## Not yet
 
 - Live `ExpansionPortraitLayout` on every map/rest/results path (previewer save lands first)
+- Character assets editor / template stub that authors `trophy.png`
 
 `cssp.png` is a leftover twin of the player-box PA. Stock SSF2 had separate cssp vs charselect linkages; expansions bake the same PA into both. Once `charselect.png` exists, normalize deletes `cssp.png` — the game loads `charselect.png` for that slot.
 
 ## Check
 
-After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.png`, plus kept `select_src.png` / optional `stock.png`. `info.json` has `name` / `selectFromHead` / optional `portraits`. Stock MCs log `via=stock.png` or `select_src.png (stock temp)`. Manage Mods shows the stamped chip.
+After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.png`, plus kept `select_src.png` / optional `stock.png` / optional `trophy.png`. `info.json` has `name` / `selectFromHead` / optional `portraits`. Stock MCs log `via=stock.png` or `select_src.png (stock temp)`. Manage Mods shows the stamped chip. Capture an expansion with Trophy Stand → `[real_expansions] trophy stand id=<id> via=trophy.png` or `via=charselect`.
 
 ## Fixed
 
@@ -146,3 +153,4 @@ After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.png`
 4. [Classic clear preview](classic-clear-preview.md) — JUMP edit/save of `portraits` / `classicMode`.
 5. [GameBanana installs](gamebanana-installs.md) — `gamebanana` on info.json.
 6. [CSS sprite preview](css-sprite-preview.md) — fighter sprite / TAUNT playground.
+7. [0.9b characters and stages](v09b-compat.md) — 0.9b Ext capture helpers for Trophy Stand.

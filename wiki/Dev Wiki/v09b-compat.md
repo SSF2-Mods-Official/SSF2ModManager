@@ -364,6 +364,16 @@ Fix: V9B `CurrentFrame` returns `m_currentAnimationID` for `item_*`. `V09bActor.
 
 Log / check: `[v09b] item activate frame=item_raise`; damage ticks down; assist appears; break monitor → shield on the 9b fighter.
 
+### Trophy Stand capture on 0.9b / expansions
+
+Symptom: stock Trophy Stand shows a generic `attack_default` figure for expansion / 0.9b fighters (no `attack_<statsName>` on the item SWF).
+
+Cause: poses are labels on `trophystand`, not pack art.
+
+Fix: pack ships `assets/trophy.png`. If missing, first capture bakes a mid-taunt frame into that file (else `charselect.png`). `Item.forceAttack` asks `expansions.trophyStandPose`. [Expansion character folder](expansion-character-folder.md). `V09bActor` declares barrel/release helpers so capture does not `absent`.
+
+Log / check: `[real_expansions] trophy stand id=<id> via=trophy.png|taunt|charselect`.
+
 ## Still open
 
 `generateItem` and similar Ext calls may still hit Error #1063 (`call name=… need=` vs argc) or other `#1009` after spawn; stream tolerates them and the match stays up. Grabs, final-smash cutscene flip/uid, and early `CHAR_HURT` still follow beta unless a hook can cover them — prefer a ModHost door over pasting FMC `Character.as` `V9B` blocks. Health-box head scale is on `BEFORE_HEALTHBOX_PAINT`. A folder whose id is a built-in stage id is still skipped by discovery. `V09bApi` forwards the calls the 0.9b stub makes during a match; a call it does not define throws when a file reaches it. Live check: import a Sandbox `(9b)*` fighter, match, expect `[v09b] characters`, `[v09b] actor wrap=`, `[v09b] spawn`, land from fall, and no `#1063`/`#1006` storm. Stock engine `StageHazard` drivers are **not** ported ([0.9b engine (no hazards)](v09b-engine.md)). Camera and backgrounds still use this page’s `V09bStage` path.
