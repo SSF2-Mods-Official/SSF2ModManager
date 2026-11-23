@@ -131,13 +131,7 @@ Log: `[real_expansions] css pa … x=` near 0 after the shift (bitmap `x` carrie
 
 Symptom: user still sees expansion CSS thumbnail in the wrong spot after `centerCssPaOpaqueX`.
 
-Do not guess another offset. Log which surface is off: grid `_select`, player-box `_charselect`, or series badge.
-
-| Log | Meaning |
-| --- | --- |
-| `css thumb … slot=select box=` | Grid chip local bounds (stock-like is about `-21,-21,42,42`) |
-| `css thumb … slot=charselect box=` / `css pa … x=` | Player-box PA |
-| `series thumb … blit= box=` | Series badge in the port (`blit=0,0` from disk PNG is top-left, not centered) |
+Logs: grid `select` was already `box=-21,-21,42,42`. The miss was the **series badge** — see [Series icon](series-icon.md) (`blit=0,0` → center).
 
 ## References
 
