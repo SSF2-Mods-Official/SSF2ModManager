@@ -1,0 +1,89 @@
+---
+title: Real expansion pack id
+summary: Folder and fighter SWF id must match the SWF register("id") string.
+order: 40
+group: Characters
+---
+
+# Real expansion pack id
+
+## Info
+
+| Real expansion pack id |
+| --- |
+| Scan | `RealExpansionsMod` folder walk under `expansions/character/` |
+| Register | `ensureCharacterEntry` → `registerMappedCharacter` |
+| Validate | `ResourceManager` `CHARACTER_EXPANSION` → `Stats.writeStatsPatch` (base form) |
+| Match API | `SSF2API.getCharacter` returns Ext (`.instance`) when present; wrapper-only return flooded Shadow `#1009` on Shell |
+| Log | `[ModHost] registerMappedCharacter: <id> ->` / `[ResourceManager] expansion stats id=<id> via=patch` / `[SSF2API] char spawn id=` / `getCharacter miss` / `getCharacter no-ext` / `UNCAUGHT ctx` |
+| Reserved | `metal` — Classic metal-match / announcer token. An expansion must not use this id |
+
+The mapped character id is the pack id. The fighter SWF’s `register("id", …)` must be that same string. A mismatch loads the SWF and then fails validation, so the fighter never builds (no `[v09b] characters` / hitbox lines for that id).
+
+## Contents
+
+1. [How it works](#how-it-works)
+2. [Reserved ids](#reserved-ids)
+3. [Fixed](#fixed)
+4. [Check](#check)
+5. [References](#references)
+
+## How it works
+
+| Function | What it does | Log line |
+| --- | --- | --- |
+| `RealExpansionsMod` scan | Pack id comes from `info.json` `id` when set (normalize keeps that equal to the game id of `name`), else fighter `.swf` basename, else folder name. Folder-casing alias still registered when it differs. Reserved ids are skipped | `[ModHost] registerMappedCharacter: <id> -> expansions/character/<folder>/<file>` / `[real_expansions] skip reserved id=` |
+| `CharacterFolderNormalize.AlignFromDisplayName` | Folder / `info.id` / `<id>.swf` all from chip `name` | `[charfolder] rename from= to=` / `[charfolder] align id=` |
+| `ResourceManager` expansion validate | Looks up `resource.getProp("id")` as a registered resource id | `ERROR, no matching ID for global <id>` when folder/register disagree |
+| `Stats.writeStatsPatch` | Sandbox workshop path: base form (`j === 0`) stores stats under `resource.ID` and sets `cData.statsName` / `power` to that id. Extra forms use plain `writeStats`. Shell matches that for `CHARACTER_EXPANSION` | `[ResourceManager] expansion stats id=<id> via=patch` |
+| `SSF2API.getCharacter` | Returns Ext when present (`gameObject.instance \|\| gameObject`). Wrapper-only return made Shadow `#1009` worse on Shell. Debug: miss / no-ext lines | `[SSF2API] getCharacter miss uid=` / `getCharacter no-ext uid=` |
+| `Character` ctor | After `new SSF2Character(ClassAPI, …)` | `[SSF2API] char spawn id=<statsName> classAPI=0\|1 ext=0\|1` |
+| `StreamCrash.onUncaughtError` | On `#1009`, dump each fighter `getStateInfo` (attack frame, stance, state) | `[ssf2_stream] UNCAUGHT ctx i=0 id=shadow {… attackingFrame:…}` |
+| `onAcceptCharacterGuid` | Requires `resource.getProp("id") == mapped.ID` before guid sync | `[real_expansions] synced guid for <id>` |
+
+Same Shadow bytes work in Sandbox. Spawn/`via=patch`/Ext are healthy; empty-stack `#1009` needs `UNCAUGHT ctx` to name the attack/stance frame.
+
+## Reserved ids
+
+| Id | Why |
+| --- | --- |
+| `metal` | Classic Mode metal match and CSS announcer treat this token as the metal fight / callout. A Metal Sonic pack with id `metal` replaces that and the announcer says “metal” |
+
+Import marks these as taken (`ShellCharacterCloneService.ReservedExpansionIds`) so `NextFreeLinkage` never keeps them. Boot skips registering a reserved pack id.
+
+## Fixed
+
+### Metal Sonic id `metal` stole Classic metal match
+
+Symptom: Classic metal battle showed Metal Sonic; CSS pick announcer said “metal”.
+
+Function: pack id `metal` matched Classic’s metal token. Pack renamed to `metalsonic`; `metal` is reserved.
+
+Log: `[real_expansions] skip reserved id=metal` (if an old folder remains) / `auto-register metalsonic`.
+
+### Shadow folder `Shadow` vs SWF id `shadow`
+
+GameBanana left the folder as `Shadow` while `Main.as` registers `id` `"shadow"` and `statsName` `"shadow"`. Boot registered `Shadow` → `…/Shadow.swf`. Match load never validated; no hitboxes for Shadow; empty-stack `#1009` showed up next to the other fighter. Pack id must be `shadow` (folder rename and/or `css_meta.json` `id`).
+
+### Shadow works in Sandbox, `#1009` on Shell dsmash
+
+Same fighter file (SHA match). Shell has `writeStatsPatch` (`via=patch`); spawn shows `classAPI=1 ext=1`; miss/no-ext absent next to `#1009`. Wrapper-only `getCharacter` made it worse — reverted. Open: empty-stack timeline null; next match logs `UNCAUGHT ctx` with `attackingFrame` / stance per fighter.
+
+### Metal Sonic missing in versus after CSS hydrate
+
+Symptom: CSS shows Metal Sonic; versus loads `Started loading Metal_Sonic` then queue flush with no `Loaded: Metal_Sonic` / no init (only the other fighter).
+
+Cause: `captureAndDisposeExpansionCss` → `unloadResource` → `Resource.unload`. Vanilla `Resource.unload` **skips** `CHARACTER_EXPANSION` / `STAGE_EXPANSION`, so the Loader and MC stay. Setting `Loaded = false` alone is not enough: match `load()` hits `loadBytes` on that dead Loader and never reaches `Loaded:`. Multimode then flushes the queue (SoftFail) with only the other fighter.
+
+Fix: `Resource.unload` releases expansions the same way as stock characters (`SwfRelease.release`, new `Loader`, clear MC / error). `unloadResource` still sets `Loaded = false` and keeps the pool entry. Log: `Disposed expansion fighter after CSS capture`.
+
+Log: match `Loaded: Metal_Sonic` then fighter init (not only the opponent).
+
+## Check
+
+Load: `via=patch`. Spawn: `char spawn id=shadow classAPI=1 ext=1`. On `#1009`: `[ssf2_stream] UNCAUGHT ctx i=… id=shadow … attackingFrame=` (or Amy). That frame names the Sandbox gap to copy.
+
+## References
+
+1. [Clone a character](clone-character.md) — `css_meta.json` `id` / `displayName` on a new pack.
+2. [0.9b characters and stages](v09b-compat.md) — match load and tolerate `#1009` for 0.9b frame scripts.
