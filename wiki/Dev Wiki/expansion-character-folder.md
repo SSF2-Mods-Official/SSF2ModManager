@@ -77,7 +77,7 @@ Portrait slots (`cssp`, `classic`, `allstar`, trophy, …) all load `charselect.
 | `select` | PA x/y/scale inside the select mask |
 | `classicMap` | Classic map countdown PA — default `{x:0,y:-138,scale:1}` when missing |
 | `allstar` | All-Star rest-area PA |
-| `results` | Shared Classic/All-Star results / trophy PA — default `{x:0,y:-73,scale:1.75}` when missing |
+| `results` | Shared Classic/All-Star results / trophy PA — default `{x:0,y:-83,scale:1.75}` when missing |
 
 `info.json` `classicMode` (optional Classic route; edited by JUMP Classic route — see [Classic Mode XP](classic-mode-xp.md)). Omit for a name-based vanilla cast route.
 
