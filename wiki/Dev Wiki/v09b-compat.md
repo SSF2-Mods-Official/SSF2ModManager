@@ -57,9 +57,9 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | --- | --- | --- |
 | `V09bLoad.characters` | Reads `getCharN(null)` and returns the beta character list; remaps `statsName` to the folder id only for `getChar1` | `[v09b] characters id=<id> n=<count>` |
 | `V09bStats.transform` | Sets `v9b`, `classAPI`, optional `statsName`, `groundToAirMultiplier` `0.9`, `climb_roll_delay`, default `finalSmashCutin` → `<statsName>_fs_cutin` (face bust from charselect, scale 1.0, x −80) when missing, projectile and item `classAPI`; scrubs unknown `iData` keys | `[v09b] item scrub id=<name> drop=<keys>` when a key is removed |
-| `ExpansionSelectFromHead.bustFromFolder` | Loads `assets/fs_bust.png` / memory cache, else matches `select_src` onto `charselect`, pads ~40%, writes `fs_bust.png` | `bust via=charselect …` / `fs bust via=disk\|write` |
-| `ExpansionSelectFromHead.scheduleWarmFsBust` | After CSS folder charselect paint: decode disk bust or match once off the paint tick so spawn is not a hitch | `fs bust via=disk` / `bust via=charselect` during CSS→SSS |
-| `ExpansionLibraryResources.makeFsCutinMC` | Resolves `<id>_fs_cutin` to that bust (else full charselect), scale **1.0**, x **−80** (left in the triangle) | `[real_expansions] fs cutin id=<id> via=bust scale=1 x=-80` |
+| `ExpansionSelectFromHead.bustFromFolder` | Memory / `assets/fs_bust.png` only — **no** runtime template match (that froze CSS) | Silent cache hit |
+| `ExpansionSelectFromHead.warmFsBust` | Stamp-time only: match + write `fs_bust.png` | `fs bust via=write` / `bust via=charselect` during select_from_head |
+| `ExpansionLibraryResources.makeFsCutinMC` | `fs_bust` → else **`select_src`** (face chip, no hitch) → charselect; scale **1.0**, x **−80** | `[real_expansions] fs cutin id=<id> via=bust\|select_src scale=1 x=-80` |
 | `Character.SpecialAttack` FS cutin | Engine shows `finalsmash_cutin` triangle; content is named cutin, else `<id>_fs_cutin` PA, else template | Triangle with PA on FS for 0.9b |
 | `V09bApi` / `V09bApiHost` | `initAPI` gets a `V09bApiHost` instance (not the Class). Stubs call `m_api.addEventListener(owner,…)` with 4 args; a cross-SWF Class static never entered and threw `#1063`. Host null-splits like FMC’s Adapt update: null → stage bus, else `owner.addEventListener`. `getCharacter` / `getProjectile` / `getItem` / `getEnemy` return the engine sprite (`.owner`) | `[v09b] host listen owner= type=` |
 | `V09bActor` | Ext for 0.9b scripts. Boolean `inFreeState` → bitmask. FMC Extra helpers. Declares `extraHitTests` → `false` so the engine Ext hook does not Proxy-recurse into the wrapper | `[v09b] actor wrap=`; fixture `free bool` / `free multi` |
@@ -133,9 +133,9 @@ From `SSF2 Shell Base`: compile the stub first (`python …/n2f.py asconfig --pr
 
 Symptom: Activating Final Smash on a 0.9b fighter skipped the HUD triangle, or showed an empty template.
 
-Function: `SpecialAttack` only opened the triangle when `FinalSmashCutin` was set; most 0.9b SWFs leave it empty. `V09bStats.transform` defaults `finalSmashCutin` to `<statsName>_fs_cutin`. `makeFsCutinMC` uses a **cached, padded** select_src→charselect bust (`bustFromFolder`), scale **1.0**, **x = −80**. Stamped packs never re-ran select_from_head, so the first spawn still template-matched (`bust via=charselect` at match start) — that was the hitch. CSS charselect now `scheduleWarmFsBust` (and writes `assets/fs_bust.png`) so spawn/FS hit `via=disk` / memory. Missing match falls back to full charselect.
+Function: `SpecialAttack` only opened the triangle when `FinalSmashCutin` was set; most 0.9b SWFs leave it empty. `V09bStats.transform` defaults `finalSmashCutin` to `<statsName>_fs_cutin`. `makeFsCutinMC` uses stamp-time `fs_bust.png` when present, else **`select_src`** (already a face chip — no template match), else charselect; scale **1.0**, **x = −80**. Matching only runs in `warmFsBust` during select_from_head. A CSS-path warm that rematched on every pick froze expansion CSS and blanked palette PAs — that path is removed.
 
-Log / check: After CSS pick, before match: `fs bust via=write` or `via=disk`. Fire FS — `fs cutin id=… via=bust scale=1 x=-80`, no hitch, face left in the wedge.
+Log / check: CSS pick stays snappy (no `bust via=charselect` on select). Fire FS — `fs cutin id=… via=bust|select_src scale=1 x=-80`, face left in the wedge.
 
 ### Marth #1069 on a 0.9b stage (`pushEffectBehind`)
 
