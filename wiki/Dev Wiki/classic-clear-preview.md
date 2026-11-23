@@ -33,7 +33,7 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 2. Character Select → pick a character → **JUMP**.
 3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**.
 4. Classic map: soft Classic start frozen on match 1. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`. **Reset** restores `{ x: 0, y: -138, scale: 1 }`.
-5. Pool panel: **Universe** lists vanilla + named custom universes (**`*`** marks custom). **+ New…** names one and writes `expansions/classic_universes.json`. **Partners** / **Stages** — **+** opens a picker with display names and stock/stage previews; **Back** closes it. Stages editable on custom only. Saves character `classicMode.series`.
+5. Pool panel: **Universe** lists vanilla + named custom universes (**`*`** marks custom). **+ New…** names one and writes `expansions/classic_universes.json`. **Remove** (customs only) deletes that registry entry and retargets packs using it to `misc`. **Partners** / **Stages** — **+** opens a picker with display names and stock/stage previews; **Back** closes it. Stages editable on custom only. Saves character `classicMode.series`. Pack `info.json` `classicMode` (partners / series / stages) is what live Classic uses after merge.
 6. Sidebar map stocks and stage-1 foe PA show the **picked character** (JUMP cosmetics; not live Classic rolls).
 7. Other modes: All-Star / Congrats / Select chip as before. **P** cycles Mario ref on portrait modes.
 8. Esc closes dropdowns / name prompt first, then the editor.
@@ -48,12 +48,14 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 | `paintMapAsPickedCharacter` | Fills sidebar `stage1`…`stage15` (`MAP_SLOT_COUNT=15`, Classic match count). | `map stocks pick id= n=` |
 | `addPoolPanel` / `refreshPoolRows` | Universe button + partner + stage rows (after soft settle). | `map pool ui=1` |
 | `applyPoolPick` / `createNamedUniverse` | Pick vanilla or named slug; **+ New…** name → slug → registry. | `map pick universe=` / `named=1` / `universes write ok=` |
+| `removeNamedUniverse` | Deletes custom slug from registry + live `stagesList`; packs on that series → `misc`. | `universes remove ok=1 slug=` |
 | `persistPools` | Writes character `classicMode` + `classic_universes.json` for custom. | `pool save via=` |
+| `logLivePoolCheck` | After soft settle: `ClassicMode.getNextStage` / `getRandomTeammate` for the JUMP’d id. | `pool live id= series= stage= partner=` |
 | `showPoolDropdown` | Back; `*` only for named/pack customs (`STOCK_UNIVERSE` = `ClassicModeData.stagesList` keys, includes `smash`/`goldensun`/`onepiece`/`rayman`); char/stage labels from mappings; stock icons `applyBaseCostume(..., false)`; stage text `x=62`. | `map dropdown kind=` |
 | `pruneStockFromUniversesFile` | Strips stock keys wrongly written into `classic_universes.json`. | `universes prune stock=1` |
 | `buildAllstarStage` / `buildCongratulations` / `buildSelectChip` | Other JUMP modes. | `mode=1` / `2` / `3` |
 | `saveCurrent` | Writes `portraits`. | `save view=` |
-| `resetCurrent` | Classic map → `x=0` `y=-138` `scale=1`; other views → `0,0,1`. | `reset view=` |
+| `resetCurrent` | Classic map → `x=0` `y=-138` `scale=1`; results → `x=0` `y=-28` `scale=1`; other views → `0,0,1`. | `reset view=` |
 
 ## Rebuild
 
@@ -155,6 +157,14 @@ JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=
 | Symptom | Sidebar stopped at slot 13; Save/HUD appeared while Classic was still skipping in |
 | Function | `MAP_SLOT_COUNT` / `showMapEditorChrome` / `onSoftClassicPoll` |
 | Log | `map stocks pick id= n=15` / `map editor ready=1` |
+
+### Remove custom universe
+
+| Field | Value |
+| --- | --- |
+| Symptom | No way to delete a named universe from JUMP |
+| Function | `removeNamedUniverse` / `deleteClassicUniverse` |
+| Log | `universes remove ok=1 slug=` |
 
 ## References
 
