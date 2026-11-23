@@ -96,12 +96,12 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 | Game readers | Prefer `info.json` for name / `selectFromHead` / former css_meta keys. Folder PNGs under `assets/` win when stamped. | — |
 | `Item.forceAttack` (trophystand `attack_*`) | After stock Trophy Stand plays a pose frame, door `expansions.trophyStandPose` paints pack art onto `stance.stand` | `[real_expansions] trophy stand id=<id> via=trophy.png\|taunt\|charselect` |
 | `ExpansionFolderUi` slot `trophy` | Loads `assets/trophy.png` into the folder PNG cache | — |
-| `ExpansionTrophyStand.pose` / `paintStand` | Prefer `trophy.png`; else mid-taunt bake → write PNG; else `charselect.png`. Paint: `STAND_SCALE` 1.35, feet at origin then `STAND_Y_DOWN` 41 px lower, centered on X. Clears stand filters next tick | same log |
-| `ExpansionTrophyStand.bakeAllMissing` | Boot: for each pack without `assets/trophy.png`, load the fighter SWF, mid-taunt bake (else copy `charselect.png`) | `[real_expansions] trophy bake n=<done> skip=<had> fail=<n>` |
+| `ExpansionTrophyStand.pose` / `paintStand` | Live foe mid-taunt first (overwrites a bad PA `trophy.png`); else existing `trophy.png`; else library mid-taunt; else `charselect.png`. `fighterClip` uses `getChar1` linkage (not the MainTimeline). Paint: `STAND_SCALE` 1.35, `STAND_Y_DOWN` 41. | `[real_expansions] trophy stand id=<id> via=…` / `trophy taunt miss id= why=` |
+| `ExpansionTrophyStand.bakeAllMissing` | Boot: packs missing `trophy.png` → load SWF, mid-taunt via linkage clip; `charselect` only if taunt miss | `[real_expansions] trophy bake n=…` / `trophy taunt miss` |
 
 A download that already includes `info.json` keeps its values. Install only fills blanks (creator / description from GameBanana or Archive, `download` URL, `hash`).
 
-Stock Trophy Stand looks up `attack_<statsName>` on the item SWF; expansion ids miss and use `attack_default`. The door replaces that generic figure with the pack sprite. Boot `bakeAllMissing` fills `trophy.png` for every existing pack that lacks one (mid-taunt from the loaded fighter clip; `charselect.png` if taunt raster fails). Capture still bakes on the fly if a pack was added after boot. Classic/All-Star menu `classic_trophy` still uses `charselect.png` + `portraits.*` — different from this in-match item.
+Stock Trophy Stand looks up `attack_<statsName>` on the item SWF; expansion ids miss and use `attack_default`. The door replaces that generic figure with the pack sprite. Boot `bakeAllMissing` fills `trophy.png` for every existing pack that lacks one (mid-taunt from the fighter linkage clip — `getLibraryMC(packId)` alone is often the 9b MainTimeline with no usable stance). A prior boot that fell back to `charselect.png` left a PA-sized `trophy.png`; capture now re-bakes from the live foe when possible. Classic/All-Star menu `classic_trophy` still uses `charselect.png` + `portraits.*` — different from this in-match item.
 
 ## Not yet
 
