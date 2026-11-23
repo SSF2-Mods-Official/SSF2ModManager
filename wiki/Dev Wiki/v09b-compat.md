@@ -56,8 +56,9 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `V09bLoad.characters` | Reads `getCharN(null)` and returns the beta character list; remaps `statsName` to the folder id only for `getChar1` | `[v09b] characters id=<id> n=<count>` |
-| `V09bStats.transform` | Sets `v9b`, `classAPI`, optional `statsName`, `groundToAirMultiplier` `0.9`, `climb_roll_delay`, default `finalSmashCutin` → `<statsName>_fs_cutin` (folder PA, scale 2.5, x −80) when missing, projectile and item `classAPI`; scrubs unknown `iData` keys | `[v09b] item scrub id=<name> drop=<keys>` when a key is removed |
-| `ExpansionLibraryResources.makeFsCutinMC` | Resolves `<id>_fs_cutin` to folder `charselect.png`, scale **2.5**, x **−80** (no CSS slide) | `[real_expansions] fs cutin id=<id> scale=2.5 x=-80` |
+| `V09bStats.transform` | Sets `v9b`, `classAPI`, optional `statsName`, `groundToAirMultiplier` `0.9`, `climb_roll_delay`, default `finalSmashCutin` → `<statsName>_fs_cutin` (face bust from charselect, scale 2.5, x −80) when missing, projectile and item `classAPI`; scrubs unknown `iData` keys | `[v09b] item scrub id=<name> drop=<keys>` when a key is removed |
+| `ExpansionSelectFromHead.bustFromFolder` | Matches `select_src.png` onto `charselect.png` and crops that face rect (same as CSS chip bust) | `bust via=charselect …` |
+| `ExpansionLibraryResources.makeFsCutinMC` | Resolves `<id>_fs_cutin` to that bust (else full charselect), scale **2.5**, x **−80** | `[real_expansions] fs cutin id=<id> via=bust scale=2.5 x=-80` |
 | `Character.SpecialAttack` FS cutin | Engine shows `finalsmash_cutin` triangle; content is named cutin, else `<id>_fs_cutin` PA, else template | Triangle with PA on FS for 0.9b |
 | `V09bApi` / `V09bApiHost` | `initAPI` gets a `V09bApiHost` instance (not the Class). Stubs call `m_api.addEventListener(owner,…)` with 4 args; a cross-SWF Class static never entered and threw `#1063`. Host null-splits like FMC’s Adapt update: null → stage bus, else `owner.addEventListener`. `getCharacter` / `getProjectile` / `getItem` / `getEnemy` return the engine sprite (`.owner`) | `[v09b] host listen owner= type=` |
 | `V09bActor` | Ext for 0.9b scripts. Boolean `inFreeState` → bitmask. FMC Extra helpers. Declares `extraHitTests` → `false` so the engine Ext hook does not Proxy-recurse into the wrapper | `[v09b] actor wrap=`; fixture `free bool` / `free multi` |
@@ -131,9 +132,9 @@ From `SSF2 Shell Base`: compile the stub first (`python …/n2f.py asconfig --pr
 
 Symptom: Activating Final Smash on a 0.9b fighter skipped the HUD triangle, or showed an empty template.
 
-Function: `SpecialAttack` only opened the triangle when `FinalSmashCutin` was set; most 0.9b SWFs leave it empty. `V09bStats.transform` defaults `finalSmashCutin` to `<statsName>_fs_cutin`. `ExpansionLibraryResources.makeFsCutinMC` loads folder `assets/charselect.png`, scales **2.5**, and sets **x = −80**. Engine opens the triangle whenever character stats exist; falls back to PA then `char_fs_cutin_template`.
+Function: `SpecialAttack` only opened the triangle when `FinalSmashCutin` was set; most 0.9b SWFs leave it empty. `V09bStats.transform` defaults `finalSmashCutin` to `<statsName>_fs_cutin`. `makeFsCutinMC` crops the **select_src** region out of **charselect** (`bustFromFolder`), scales **2.5**, and sets **x = −80**, so the face stays in the triangle. Missing match falls back to full charselect. Engine opens the triangle whenever character stats exist; then `char_fs_cutin_template`.
 
-Log / check: Fire FS on Knuckles — `[real_expansions] fs cutin id=… scale=2.5 x=-80` and triangle with PA. Custom cutin still wins when the SWF defines one.
+Log / check: Fire FS on Knuckles — `[real_expansions] fs cutin id=… via=bust scale=2.5 x=-80`. Custom cutin still wins when the SWF defines one.
 
 ### Marth #1069 on a 0.9b stage (`pushEffectBehind`)
 
@@ -266,3 +267,4 @@ Log: match has no `Variable SSF2Event is not defined` after eager merge; boot ma
 5. [Stage import](stage-import.md): stage SWF copy into an expansion folder.
 6. [Music player](music-player.md): `onPatchedPlayMusic` asks `v09b.stageMusic` when the engine passes an empty song name.
 7. [0.9b engine (no hazards)](v09b-engine.md): where `SSF2.swf` lives; Shell does not port StageHazard.
+8. [CSS select from head PA](css-select-from-head.md): `select_src` bust match used by the FS cutin.

@@ -50,6 +50,7 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `ExpansionSelectFromHead.packFolder` | `s_packFolders` path or scan sanitized folder name | — |
 | `ExpansionSelectFromHead.drawDisplayChip` | Masked head raster for `select_src` (hex crop). clipDepth → `rasterWithoutClipDepth`. | `via=chip` / `via=chip-noclip` |
 | `ExpansionSelectFromHead.cropBustFromCharselect` | Template-match `select_src` onto `charselect` to locate the head bust; crop that rect from charselect for `select.png`. | `bust via=charselect …` |
+| `ExpansionSelectFromHead.bustFromFolder` | Same match from disk PNGs; [0.9b FS cutin](v09b-compat.md) frames that bust in the triangle | `bust via=charselect …` / `fs cutin … via=bust` |
 | `ExpansionSelectFromHead.paintChipExactMap` | Clone natural bust → exact-RGB `paletteSwapPA` → `Utils.setColorFilter` hue/sat bake → composite. | `pa_recolor … via=map-hs` / `via=chip-map-hs` |
 | `ExpansionSelectFromHead.drawDisplayCharselect` | Try layer-delete raster first (usual winner). Only if that fails the size/art check, run masked + flat fallbacks. Same pixels when layer wins; fewer 8× draws when it does. | `layer-delete …` / `via=charselect-unmask-layer` / `via=charselect-unmask-flat` / `via=charselect-fast-layer` |
 | `ExpansionSelectFromHead.trimSparseEdges` | Shrink low-density edge strips (weapon tips) | — |
@@ -205,3 +206,4 @@ Log line: `pa_draw layer-delete … masks=1+3`; `via=charselect-unmask-layer`; r
 1. [Character assets editor](character-assets-editor.md) — donor select chrome and folder UI sizes.
 2. [Character import](character-import.md) — install skips Mod Manager assets bootstrap.
 3. [Where things are](where-things-are.md) — `build-mod.ps1 expansions`.
+4. [0.9b characters and stages](v09b-compat.md) — FS cutin uses `bustFromFolder` for face framing.
