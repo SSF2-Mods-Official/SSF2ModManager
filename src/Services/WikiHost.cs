@@ -165,10 +165,7 @@ namespace SSF2ModManager.Services
             return "";
         }
 
-        public string DownloadTutorial(string idRaw)
-        {
-            return Task.Run(() => DownloadCore(idRaw)).GetAwaiter().GetResult();
-        }
+        public Task<string> DownloadTutorial(string idRaw) => DownloadCoreAsync(idRaw);
 
         public string CreateTutorial(string titleRaw, string bodyRaw)
         {
@@ -217,15 +214,15 @@ namespace SSF2ModManager.Services
             return name;
         }
 
-        private string DownloadCore(string idRaw)
+        private async Task<string> DownloadCoreAsync(string idRaw)
         {
             var id = Regex.Match(idRaw ?? "", @"\d+");
             if (!id.Success)
                 throw new InvalidOperationException("Enter a GameBanana mod id.");
             using var http = new HttpClient();
             http.DefaultRequestHeaders.UserAgent.ParseAdd("SSF2ModManager-Wiki");
-            var profile = http.GetStringAsync("https://gamebanana.com/apiv11/Mod/" + id.Value + "?_csvProperties=_aFiles,_sName")
-                .GetAwaiter().GetResult();
+            var profile = await http.GetStringAsync(
+                "https://gamebanana.com/apiv11/Mod/" + id.Value + "?_csvProperties=_aFiles,_sName");
             var mod = JObject.Parse(profile);
             var files = mod["_aFiles"] as JArray ?? new JArray();
             string? url = null;
@@ -240,7 +237,7 @@ namespace SSF2ModManager.Services
             }
             if (string.IsNullOrEmpty(url))
                 throw new InvalidOperationException("That mod has no zip file.");
-            var bytes = http.GetByteArrayAsync(url).GetAwaiter().GetResult();
+            var bytes = await http.GetByteArrayAsync(url);
             if (bytes.Length > 400L * 1024 * 1024)
                 throw new InvalidOperationException("That archive is over 400 MB.");
             var tmp = Path.Combine(Path.GetTempPath(), "ssf2-dl-" + Guid.NewGuid().ToString("N"));
