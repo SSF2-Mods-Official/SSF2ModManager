@@ -53,9 +53,10 @@ Live Stage Select uses `stage_editor_grid`, not mappings `stage_select_screen` r
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `placeMissingExpansionStages` | Places each new expansion once, then persists `stage_editor_seen_expansions` | `auto-placed expansion <id>` |
+| `placeMissingExpansionStages` | Places each expansion that is not already on the grid (page 2+), then persists `stage_editor_seen_expansions` | `auto-placed expansion <id>` / `auto-place full id=` |
 | `syncMissingExpansions` | Same place pass without reloading the save; Stage Select show in edit mode calls this after expansions have registered | `auto-placed expansion <id>` |
 | `GridRows.placeOnFirstOpenPage` | Puts the id on the first page with room from `startPage` (expansions use `1` = page 2). Full pages open a new page up to `MAX_PAGES` | — |
+| `ExpansionStageResources.uniqueExpansionId` | Skips stock ids and ids already claimed by another expansion folder; bumps `emeraldcave2` → `emeraldcave3` | `[ResourceManager] Stage folder id bump from=… to=…` |
 
 Expansions skip page 1 so they do not fill holes among stock stages. Boot may run before expansion discovery; Stage Select show runs the place pass again. The check is `[stage_editor] auto-placed expansion <id>`.
 
@@ -85,6 +86,10 @@ Boot shows `[stage_editor] boot` then `applySaved …`. Opening Stage Select sho
 ### Stage editor lines never reached game.log
 
 Symptom: `[css_editor] boot` appeared but no `[stage_editor]` lines. Function: `StageEditorMod.log`. Cause: it called `EngineRefs.GameLog.write`, which does not append to `game.log`. Fix: same path as CSS — `m_host.appendGameLog` then `EngineRefs.gameLog`. Log after fix: `[stage_editor] boot`.
+
+### Pack stage never on Stage Select / skipped at discover
+
+Symptom: after a multi-stage pack, some folders never appear on SSS; log `Skipped stage folder (id already claimed)` (e.g. Luigi's Mansion with `info.json` id `emeraldcave2` while soft-install already owns that id). Function: `uniqueExpansionId` / `placeMissingExpansionStages`. Cause: a second expansion folder kept the colliding id and was dropped; `seen` also blocked re-place when the id was not on the grid. Fix: bump to the next free id (`id bump from=… to=…`); auto-place any expansion missing from the grid.
 
 ## References
 
