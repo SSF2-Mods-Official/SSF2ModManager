@@ -10,9 +10,25 @@ namespace SSF2ModManager.Tests.Services
         [InlineData("https://www.mediafire.com/file/mitika2fdqty1cw/GotenBD3.rar/file", "mediafire")]
         [InlineData("https://drive.google.com/file/d/abc123/view", "gdrive")]
         [InlineData("https://www.dropbox.com/s/x/file.zip?dl=0", "dropbox")]
+        [InlineData("https://archive.org/download/ssf2-mod-collection/matz-sandbox.zip", "archiveorg")]
         [InlineData("https://example.com/mod.zip", "direct")]
         public void HostName_detects(string url, string host) =>
             HostUrlResolver.HostName(url).Should().Be(host);
+
+        [Theory]
+        [InlineData("https://archive.org/download/ssf2-mod-collection/matz-sandbox.zip", true)]
+        [InlineData(
+            "https://archive.org/download/ssf2-mod-collection/matz-sandbox.zip/data%2FSBXBGM_targetpalace.swf",
+            true)]
+        [InlineData("https://www.mediafire.com/file/x/y.rar/file", true)]
+        [InlineData("https://gamebanana.com/mods/1", false)]
+        public void IsPasteDownloadUrl(string url, bool ok) =>
+            HostUrlResolver.IsPasteDownloadUrl(url).Should().Be(ok);
+
+        [Fact]
+        public void NormalizeArchiveOrg_details_to_download() =>
+            HostUrlResolver.NormalizeArchiveOrg("https://archive.org/details/ssf2-mod-collection")
+                .Should().Be("https://archive.org/download/ssf2-mod-collection");
 
         [Fact]
         public void ExtractDriveId_from_path() =>

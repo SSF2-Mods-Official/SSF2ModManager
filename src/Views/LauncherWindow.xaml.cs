@@ -820,6 +820,93 @@ namespace SSF2ModManager.Views
         public void ReceiveOneClick(string url, string? modName = null, string? archiveId = null) =>
             _ = ReceiveOneClickAsync(url, modName, archiveId);
 
+        /// <summary>Scans <c>expansions/install</c>, shows the 1-Click confirm, installs, soft-extracts.</summary>
+        public async System.Threading.Tasks.Task CheckInstallFolderAsync()
+        {
+            var shell = ResolveShellRoot();
+            if (string.IsNullOrWhiteSpace(shell) || !Directory.Exists(shell))
+            {
+                MessageBox.Show("SSF2 Shell build folder was not found.", "Check install folder",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            DebugLogger.Log("[install_folder] check");
+            var folder = InstallFolderService.Ensure(shell);
+            OneClickReceipt receipt;
+            try
+            {
+                LockForWork(true, "Scanning install folder…");
+                receipt = await System.Threading.Tasks.Task.Run(() => InstallFolderService.Scan(shell));
+            }
+            finally
+            {
+                LockForWork(false, "");
+            }
+
+            if (receipt.Items.Count == 0)
+            {
+                var nothing = OneClickReceive.NothingToInstallMessage(receipt)
+                    ?? $"Nothing installable in:\n{folder}\n\nDrop .swf / .ssf / zip / rar files there, then check again.";
+                MessageBox.Show(nothing, "Check install folder", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var dlg = new OneClickReceiveWindow(receipt, shell, "Install folder") { Owner = this };
+            if (dlg.ShowDialog() != true)
+            {
+                receipt.Cleanup();
+                SetStatus("Install folder", "Canceled");
+                return;
+            }
+
+            try
+            {
+                LockForWork(true, "Importing…");
+                var progress = new Progress<string>(message => TxtBusy.Text = message);
+                var installed = new List<(OneClickKind Kind, string Id)>();
+                var sources = new List<string>();
+                foreach (var choice in dlg.CollectChoices())
+                {
+                    var selected = choice.Chosen.Where(c => c.Selected).ToList();
+                    if (selected.Count == 0)
+                        continue;
+                    foreach (var item in selected)
+                    {
+                        if (!string.IsNullOrWhiteSpace(item.FullPath)
+                            && item.FullPath.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+                            sources.Add(item.FullPath);
+                    }
+                    var placed = await OneClickReceive.InstallAsync(
+                        shell, choice.Job.Receipt, selected, progress, modName: "Install folder");
+                    installed.AddRange(placed);
+                }
+                await SoftExtractService.RunAsync(shell, installed, progress);
+                InstallFolderService.MoveProcessed(shell, sources);
+                LockForWork(false, "");
+                SetStatus("Install folder", "Import finished");
+                _manageMods?.Dispatcher.Invoke(() =>
+                {
+                    /* hosted manage mods refreshes on next open */
+                });
+                MessageBox.Show(
+                    $"Imported {installed.Count} item(s) from the install folder.",
+                    "Check install folder",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                LockForWork(false, "");
+                DebugLogger.Error("Install folder check failed", ex);
+                MessageBox.Show(ex.Message, "Check install folder", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                receipt.Cleanup();
+            }
+        }
+
         public sealed class OneClickQueueItem
         {
             public string Url { get; init; } = "";

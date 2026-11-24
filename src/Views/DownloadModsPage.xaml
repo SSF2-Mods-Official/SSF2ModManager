@@ -3,36 +3,23 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <DockPanel Margin="12">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <DockPanel Margin="0,0,0,8">
-                <ComboBox x:Name="CmbSource" Width="160" Margin="0,0,8,0"
-                          Style="{StaticResource DarkComboBox}" SelectionChanged="Source_Changed">
-                    <ComboBoxItem Content="GameBanana" Tag="gamebanana" IsSelected="True"/>
-                    <ComboBoxItem Content="YouTube Archive" Tag="archive"/>
-                </ComboBox>
-                <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
-                           Text="Source"/>
-            </DockPanel>
             <DockPanel>
-                <ComboBox x:Name="CmbCategory" Width="180" Margin="0,0,8,0"
-                          Style="{StaticResource DarkComboBox}" SelectionChanged="Filter_Changed"/>
+                <ComboBox x:Name="CmbCategory" Width="100" Margin="0,0,8,0"
+                          Style="{StaticResource DarkComboBox}" SelectionChanged="Filter_Changed"
+                          ToolTip="All / Characters / Stages / …"/>
+                <ComboBox x:Name="CmbSort" Width="130" Margin="0,0,8,0"
+                          Style="{StaticResource DarkComboBox}" SelectionChanged="Filter_Changed"
+                          ToolTip="Sort by"/>
+                <Button x:Name="BtnViewQueue" DockPanel.Dock="Right" Content="View queue"
+                        Style="{StaticResource ModernButton}" Padding="12,4" Margin="8,0,0,0"
+                        Click="BtnViewQueue_Click"/>
                 <TextBox x:Name="TxtSearch" Style="{StaticResource ModernTextBox}"
+                         ToolTip="Search: text, from:A,B, after:, before:, date range; paste GameBanana / YouTube / Drive / MediaFire / archive.org link"
                          TextChanged="Filter_Changed"/>
             </DockPanel>
-            <CheckBox x:Name="ChkSemi" Margin="0,8,0,0"
-                      Content="Show semi-supported mods (not .ssfe)"
-                      IsChecked="True"
-                      Foreground="{DynamicResource TextPrimaryBrush}"
-                      Checked="Filter_Changed" Unchecked="Filter_Changed"/>
-            <CheckBox x:Name="ChkNineB" Margin="0,4,0,0"
-                      Content="Show unsupported mods"
-                      Foreground="{DynamicResource TextPrimaryBrush}"
-                      Checked="Filter_Changed" Unchecked="Filter_Changed"/>
             <TextBlock x:Name="TxtStatus" Margin="0,8,0,0"
                        Foreground="{DynamicResource TextSecondaryBrush}"/>
         </StackPanel>
-        <Button x:Name="BtnMore" DockPanel.Dock="Bottom" Content="Load more"
-                HorizontalAlignment="Left" Margin="0,8,0,0"
-                Style="{StaticResource ModernButton}" Padding="12,6" Click="BtnMore_Click"/>
         <Grid>
             <ListBox x:Name="LstMods" BorderThickness="0" Background="Transparent"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -49,8 +36,16 @@
                         <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
                             <Button Content="Download" Style="{StaticResource AccentButton}" Padding="12,6"
                                     Click="BtnDownload_Click" Tag="{Binding}" Visibility="{Binding DownloadVisibility}"/>
+                            <Button Content="Queue" Style="{StaticResource ModernButton}" Padding="12,4" Margin="0,6,0,0"
+                                    Click="BtnQueue_Click" Tag="{Binding}" Visibility="{Binding QueueVisibility}"/>
+                            <Button Content="Remove from queue" Style="{StaticResource ModernButton}" Padding="12,4" Margin="0,6,0,0"
+                                    Click="BtnDequeue_Click" Tag="{Binding}" Visibility="{Binding DequeueVisibility}"/>
+                            <Button Content="Uninstall" Style="{StaticResource ModernButton}" Padding="12,4" Margin="0,6,0,0"
+                                    Click="BtnUninstall_Click" Tag="{Binding}" Visibility="{Binding UninstallVisibility}"/>
                             <Button Content="Page" Style="{StaticResource ModernButton}" Padding="12,4" Margin="0,6,0,0"
                                     Click="BtnPage_Click" Tag="{Binding}"/>
+                            <Button Content="Share" Style="{StaticResource ModernButton}" Padding="12,4" Margin="0,6,0,0"
+                                    Click="BtnShare_Click" Tag="{Binding}" Visibility="{Binding ShareVisibility}"/>
                         </StackPanel>
                         <StackPanel>
                             <DockPanel>
@@ -62,8 +57,16 @@
                                 <TextBlock Text="{Binding Name}" FontSize="15" TextTrimming="CharacterEllipsis"
                                            Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </DockPanel>
-                            <TextBlock Text="{Binding Byline}" FontSize="12" TextTrimming="CharacterEllipsis"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock FontSize="12" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextSecondaryBrush}">
+                                <Run Text="{Binding CategoryLabel, Mode=OneWay}"/>
+                                <Run Text=" · by "/>
+                                <Hyperlink Click="Author_Click" Tag="{Binding}"
+                                           Foreground="{DynamicResource AccentBrush}">
+                                    <Run Text="{Binding AuthorName, Mode=OneWay}"/>
+                                </Hyperlink>
+                                <Run Text="{Binding BylineRest, Mode=OneWay}"/>
+                            </TextBlock>
                             <TextBlock Text="{Binding Stats}" FontSize="12" Margin="0,2,0,0"
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                             <TextBlock Text="{Binding Snippet}" FontSize="12" Margin="0,4,0,0"

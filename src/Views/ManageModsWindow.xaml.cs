@@ -96,12 +96,13 @@ namespace SSF2ModManager.Views
 
             if (string.IsNullOrEmpty(_section) || sections.All(s => s.Section != _section))
             {
-                var actions = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 4) };
+                var actions = new UniformGrid { Columns = 5, Margin = new Thickness(0, 0, 0, 4) };
                 AddLaunchTile(actions, "Open character select editor", ShellDirectLaunchService.ScreenCssEdit);
                 AddLaunchTile(actions, "Open stage select editor", ShellDirectLaunchService.ScreenSssEdit);
                 AddLaunchTile(actions, "Costume gallery", ShellDirectLaunchService.ScreenVaultCostumes,
                     new Dictionary<string, object?> { ["vaultAction"] = "manage" });
                 AddLaunchTile(actions, "Open my jukebox", ShellDirectLaunchService.ScreenJukebox);
+                AddInstallFolderTile(actions);
                 SectionsHost.Children.Add(actions);
                 var tiles = new UniformGrid { Columns = 4 };
                 foreach (var (section, mods) in sections)
@@ -292,33 +293,93 @@ namespace SSF2ModManager.Views
             host.Children.Add(button);
         }
 
+        private void AddInstallFolderTile(UniformGrid host)
+        {
+            var button = new Button
+            {
+                Margin = new Thickness(2),
+                MinHeight = 40,
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2D, 0x6B, 0x8B)),
+                Foreground = System.Windows.Media.Brushes.White,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                Content = new TextBlock
+                {
+                    Text = "Check install folder",
+                    TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = TextAlignment.Center,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+                }
+            };
+            var fill = new FrameworkElementFactory(typeof(Border));
+            fill.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            fill.SetValue(Border.PaddingProperty, new Thickness(4, 2, 4, 2));
+            fill.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background")
+            {
+                RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent)
+            });
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+            presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            fill.AppendChild(presenter);
+            button.Template = new ControlTemplate(typeof(Button)) { VisualTree = fill };
+            button.Click += async (_, _) =>
+            {
+                try
+                {
+                    DebugLogger.Log("[install_folder] check");
+                    InstallFolderService.Ensure(_shellRoot);
+                    var launcher = Window.GetWindow(this) as LauncherWindow
+                        ?? System.Windows.Application.Current?.Windows.OfType<LauncherWindow>().FirstOrDefault();
+                    if (launcher != null)
+                        await launcher.CheckInstallFolderAsync();
+                    else
+                        MessageBox.Show(
+                            "Open Manage Mods from the launcher to install from expansions/install.",
+                            "Check install folder",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "Check install folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+            host.Children.Add(button);
+        }
+
         private Border BuildCard(ExpansionModEntry mod)
         {
             var essentials = mod.Section.Equals("essentials", StringComparison.OrdinalIgnoreCase);
-            var grid = new Grid { Margin = new Thickness(8, 4, 8, 4) };
+            var isCharacter = mod.Section.Equals("character", StringComparison.OrdinalIgnoreCase);
+            var isStage = mod.Section.Equals("stages", StringComparison.OrdinalIgnoreCase);
+            var grid = new Grid { Margin = new Thickness(10, 6, 10, 6) };
             var col = 0;
             if (!essentials)
             {
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
+                var chipW = isStage ? 72 : (isCharacter ? 44 : 32);
+                var chipH = isStage ? 46 : chipW;
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(chipW + 8) });
                 var img = new Image
                 {
-                    Width = 28,
-                    Height = 28,
-                    Stretch = Stretch.Uniform,
+                    Width = chipW,
+                    Height = chipH,
+                    Stretch = Stretch.UniformToFill,
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 var previewHost = new Border
                 {
-                    Width = 28,
-                    Height = 28,
+                    Width = chipW,
+                    Height = chipH,
                     ClipToBounds = true,
                     Child = img,
-                    VerticalAlignment = VerticalAlignment.Center
+                    VerticalAlignment = VerticalAlignment.Center,
+                    CornerRadius = new CornerRadius(4)
                 };
+                previewHost.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
                 Grid.SetColumn(previewHost, 0);
                 grid.Children.Add(previewHost);
-                if (mod.Section.Equals("character", StringComparison.OrdinalIgnoreCase))
+                if (isCharacter)
                     _previewSlots[mod.FolderPath] = img;
                 if (!string.IsNullOrWhiteSpace(mod.PreviewPath) && File.Exists(mod.PreviewPath))
                 {
@@ -327,7 +388,9 @@ namespace SSF2ModManager.Views
                         var bmp = new BitmapImage();
                         bmp.BeginInit();
                         bmp.CacheOption = BitmapCacheOption.OnLoad;
+                        bmp.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
                         bmp.UriSource = new Uri(mod.PreviewPath);
+                        bmp.DecodePixelWidth = chipW * 2;
                         bmp.EndInit();
                         bmp.Freeze();
                         img.Source = bmp;
@@ -336,27 +399,25 @@ namespace SSF2ModManager.Views
                 }
                 col = 1;
             }
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            var nameBlock = new TextBlock
+            var textCol = new StackPanel
             {
-                Text = mod.Name,
-                FontSize = 13,
+                Orientation = Orientation.Vertical,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0)
             };
-            nameBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
-            Grid.SetColumn(nameBlock, col);
-            grid.Children.Add(nameBlock);
-
-            var body = new StackPanel
+            Grid.SetColumn(textCol, col);
+            var nameBlock = new TextBlock
             {
-                Orientation = Orientation.Horizontal,
-                VerticalAlignment = VerticalAlignment.Center
+                Text = ExpansionModsService.FormatNameByAuthor(mod.Name, mod.Creator),
+                FontSize = 14,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
             };
-            Grid.SetColumn(body, col + 1);
+            nameBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            textCol.Children.Add(nameBlock);
             var blurb = mod.Description ?? "";
             if (mod.FolderName.Equals("music_player", StringComparison.OrdinalIgnoreCase))
                 blurb = blurb.Replace("PS3-style ", "", StringComparison.OrdinalIgnoreCase);
@@ -367,29 +428,75 @@ namespace SSF2ModManager.Views
                     Text = blurb,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     FontSize = 11,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 8, 0)
+                    Margin = new Thickness(0, 2, 0, 0),
+                    MaxHeight = 32,
+                    TextWrapping = TextWrapping.Wrap
                 };
                 description.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-                body.Children.Add(description);
+                textCol.Children.Add(description);
             }
-            foreach (var setting in mod.Settings)
-                body.Children.Add(BuildSetting(mod, setting));
-            grid.Children.Add(body);
+            if (mod.Settings.Count > 0)
+            {
+                var settingsRow = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Margin = new Thickness(0, 4, 0, 0)
+                };
+                foreach (var setting in mod.Settings)
+                    settingsRow.Children.Add(BuildSetting(mod, setting));
+                textCol.Children.Add(settingsRow);
+            }
+            grid.Children.Add(textCol);
 
             var buttons = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(buttons, col + 2);
+            Grid.SetColumn(buttons, col + 1);
+            if (!string.IsNullOrWhiteSpace(mod.PageUrl))
+            {
+                var page = new Button
+                {
+                    Content = "Page",
+                    Padding = new Thickness(10, 4, 10, 4),
+                    Margin = new Thickness(4, 0, 0, 0),
+                    Style = (Style)FindResource("ModernButton"),
+                    ToolTip = mod.PageUrl
+                };
+                page.Click += (_, _) => OpenPage(mod.PageUrl!);
+                buttons.Children.Add(page);
+                var share = new Button
+                {
+                    Content = "Share",
+                    Padding = new Thickness(10, 4, 10, 4),
+                    Margin = new Thickness(4, 0, 0, 0),
+                    Style = (Style)FindResource("ModernButton")
+                };
+                share.Click += (_, _) => SharePage(mod);
+                buttons.Children.Add(share);
+            }
+            if (mod.HasCredits)
+            {
+                var credits = new Button
+                {
+                    Content = "Credits",
+                    Padding = new Thickness(10, 4, 10, 4),
+                    Margin = new Thickness(4, 0, 0, 0),
+                    Style = (Style)FindResource("ModernButton"),
+                    ToolTip = "Copy credits for GameBanana / YouTube"
+                };
+                credits.Click += (_, _) => ShowCredits(mod);
+                buttons.Children.Add(credits);
+            }
             if (mod.CanToggleEnabled)
             {
                 var enabled = new CheckBox
                 {
                     Content = "Enabled",
                     IsChecked = mod.Enabled,
-                    Margin = new Thickness(8, 0, 0, 0)
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center
                 };
                 enabled.Checked += (_, _) => SetEnabled(mod, true);
                 enabled.Unchecked += (_, _) => SetEnabled(mod, false);
@@ -413,6 +520,7 @@ namespace SSF2ModManager.Views
                 {
                     Content = "Remove",
                     Padding = new Thickness(10, 4, 10, 4),
+                    Margin = new Thickness(4, 0, 0, 0),
                     Style = (Style)FindResource("ModernButton")
                 };
                 remove.Click += (_, _) => RemoveMod(mod);
@@ -431,6 +539,74 @@ namespace SSF2ModManager.Views
             card.SetResourceReference(Border.BackgroundProperty, "CardBrush");
             card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
             return card;
+        }
+
+        private static void OpenPage(string url)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Page", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void SharePage(ExpansionModEntry mod)
+        {
+            var url = mod.PageUrl;
+            if (string.IsNullOrWhiteSpace(url))
+                return;
+            try
+            {
+                System.Windows.Clipboard.SetText(url);
+                SetStatus("Copied link for " + mod.Name);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Share", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void ShowCredits(ExpansionModEntry mod)
+        {
+            try
+            {
+                var text = ExpansionPackCredits.FormatPasteFromFolder(mod.FolderPath);
+                var copy = MessageBox.Show(
+                    text + "\n\nCopy this to the clipboard?",
+                    "Credits — " + mod.Name,
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information);
+                if (copy == MessageBoxResult.Yes)
+                {
+                    System.Windows.Clipboard.SetText(text);
+                    SetStatus("Copied credits for " + mod.Name);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Credits", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void SetStatus(string message)
+        {
+            if (IsHosted)
+            {
+                for (System.Windows.DependencyObject? d = this; d != null; d = VisualTreeHelper.GetParent(d))
+                {
+                    if (d is LauncherWindow launcher)
+                    {
+                        launcher.SetStatus("Manage Mods", message);
+                        TxtStatus.Visibility = Visibility.Collapsed;
+                        return;
+                    }
+                }
+            }
+            TxtStatus.Text = message;
+            TxtStatus.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private static bool IsMenuBackground(ExpansionModEntry mod) =>

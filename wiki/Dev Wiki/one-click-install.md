@@ -56,7 +56,8 @@ A song is a beta file whose id starts with `bgm_`. `PlanSongIds` keeps that id w
 | `DecodeDisplayLabel` / `DefaultDisplayName` | Turns URL-encoded labels (`Captain%20Chris`) into spaces for the confirm name box. | — |
 | `ClassifyAlts` | After `ClassifyArchive`, the launcher passes the build's character ids (`TakenCharacterIdsAsync`). Files for a character the build already has become one **Alt** item per folder; `Vanilla` and `Announcer` folders are left out. See [Character alts](character-alts.md). | `[oneclick] alts groups=<n> vanilla=<n> announcer=<n>` |
 | `ClassifyDirectory` | Pack, stage, character, or song. Leaves out a 9b folder and prefers sandbox. | `[oneclick] kind=stage id=triplebaka selected=1` |
-| `ClassifyArchive` | Zip/rar/7z extract, or a bare Flash file (`FWS`/`CWS`/`ZWS`) copied as `mod.swf` then classified | `[oneclick] classify bare-swf name=mod.swf` |
+| `ClassifyArchive` | Zip/rar/7z extract, nested archives unwrapped, or a bare Flash file (`FWS`/`CWS`/`ZWS`) copied as `mod.swf` then classified | `[oneclick] classify bare-swf name=mod.swf` / `[oneclick] nested archive=` |
+| `AttachCostumeSidecars` / Costume install | `register("misc")` or nearby `costume.as` / `costumes.json` / `misc.swf` → `costumes.json` on the character pack | `[oneclick] kind=costume` / `costume place id=` |
 | `IsSwfOrSsfFile` / `ExtensionFromMagic` | Detects SWF magic so Drive lone-stage downloads are not opened as SharpCompress archives | — |
 | `SaveYoutubeThumbAsync` | For YouTube Archive stage installs, downloads `hqdefault.jpg` into `_youtube/` so the confirm list can show a listing shot (reference only) | `[oneclick] youtube thumb id=<id> bytes=<n>` |
 | `PreviewCandidates` | PNGs/JPGs in the extract: pack files, then `_youtube`, then `_gamebanana` — shown as reference next to a stage row; never written as `stagepreview.png` | — |
@@ -112,3 +113,5 @@ dotnet test src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj --filter 
 8. [Manager temp](manager-temp.md) — one AppData folder for downloads; **Temp folder** on Download Mods.
 9. [One-click identity](one-click-identity.md) — how each mod type is identified (9b/beta character, stage, music, event).
 10. [Soft extract](soft-extract.md) — quiet bake of CSS select and stage previews after import.
+11. [One-click identity](one-click-identity.md) — register() kinds including costumes.
+12. [Expansions install folder](expansions-install.md) — drop-folder scan.

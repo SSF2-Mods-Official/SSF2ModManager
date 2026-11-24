@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
@@ -36,7 +37,67 @@ namespace SSF2ModManager.Services
                 || url.Contains("drive.usercontent.google.com", StringComparison.OrdinalIgnoreCase))
                 return "gdrive";
             if (url.Contains("dropbox.com", StringComparison.OrdinalIgnoreCase)) return "dropbox";
+            if (url.Contains("archive.org/", StringComparison.OrdinalIgnoreCase)) return "archiveorg";
             return "direct";
+        }
+
+        /// <summary>
+        /// True when Download Mods search can 1-Click a pasted URL (Drive / MediaFire / Dropbox / archive.org).
+        /// Requires a complete-looking URL so mid-typing does not start a download.
+        /// </summary>
+        public static bool IsPasteDownloadUrl(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+            var t = text.Trim();
+            // Reject multi-word search; a paste is one token.
+            if (t.Contains(' ') || t.Contains('\n') || t.Contains('\t'))
+                return false;
+            if (!t.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                && !t.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var host = HostName(t);
+            if (host == "archiveorg")
+                return LooksLikeArchiveOrgDownload(t);
+            if (host is "mediafire" or "gdrive" or "dropbox")
+                return true;
+            return LooksLikeDirectFileUrl(t);
+        }
+
+        private static bool LooksLikeArchiveOrgDownload(string url)
+        {
+            try
+            {
+                var path = new Uri(url).AbsolutePath;
+                // /download/<item>/<file> or deep member under a file
+                if (!path.StartsWith("/download/", StringComparison.OrdinalIgnoreCase))
+                    return false;
+                var rest = path["/download/".Length..].Trim('/');
+                return rest.Contains('/') || LooksLikeDirectFileUrl(url);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool LooksLikeDirectFileUrl(string url)
+        {
+            try
+            {
+                var path = new Uri(url).AbsolutePath;
+                var ext = Path.GetExtension(path);
+                return ext.Equals(".zip", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".rar", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".7z", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".swf", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".ssf", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".ssfe", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public static async Task<string> ResolveAsync(string url, CancellationToken cancellationToken = default)
@@ -58,6 +119,7 @@ namespace SSF2ModManager.Services
                 "mediafire" => await ResolveMediaFireAsync(http, url, cancellationToken),
                 "gdrive" => await ResolveDriveAsync(http, url, cancellationToken),
                 "dropbox" => NormalizeDropbox(url),
+                "archiveorg" => NormalizeArchiveOrg(url),
                 _ => url
             };
             DebugLogger.Log($"[archive] resolve host={host} ok=1");
@@ -84,21 +146,48 @@ namespace SSF2ModManager.Services
             http.Timeout = TimeSpan.FromMinutes(10);
             try
             {
+                // MediaFire /download/ pages and Drive confirm flows need cookies + a browser Referer.
+                if (host == "mediafire" && archiveUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                    archiveUrl = "https://" + archiveUrl[7..];
+
                 string url = archiveUrl;
-                if (host is "mediafire" or "gdrive" or "dropbox")
+                if (host is "mediafire" or "gdrive" or "dropbox" or "archiveorg")
                     url = await ResolveWithClientAsync(http, archiveUrl, host, cancellationToken);
 
-                var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                // Drive sometimes still serves HTML on the first uc URL; retry usercontent once.
-                if (host == "gdrive" && IsHtml(response))
+                HttpResponseMessage? response = null;
+                for (var attempt = 0; attempt < 2; attempt++)
                 {
-                    response.Dispose();
-                    var id = ExtractDriveId(archiveUrl)
-                        ?? throw new InvalidOperationException("Could not read a Google Drive file id from the URL.");
-                    var direct = UserContentDownloadUrl(id, "t");
-                    response = await http.GetAsync(direct, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    response?.Dispose();
+                    using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                    try
+                    {
+                        // CDN links often 403/HTML without a MediaFire/Drive referer.
+                        req.Headers.Referrer = new Uri(
+                            host == "gdrive" ? "https://drive.google.com/" : archiveUrl);
+                    }
+                    catch { /* bad archiveUrl for Uri */ }
+                    response = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+                    if (host == "gdrive" && IsHtml(response))
+                    {
+                        response.Dispose();
+                        var id = ExtractDriveId(archiveUrl)
+                            ?? throw new InvalidOperationException("Could not read a Google Drive file id from the URL.");
+                        url = UserContentDownloadUrl(id, "t");
+                        continue;
+                    }
+
+                    if (host == "mediafire" && IsHtml(response))
+                    {
+                        // Stale CDN / landing HTML — re-parse the share page once.
+                        response.Dispose();
+                        url = await ResolveMediaFireAsync(http, archiveUrl, cancellationToken);
+                        continue;
+                    }
+                    break;
                 }
-                response.EnsureSuccessStatusCode();
+
+                response!.EnsureSuccessStatusCode();
                 if (IsHtml(response))
                 {
                     response.Dispose();
@@ -106,7 +195,9 @@ namespace SSF2ModManager.Services
                     throw new InvalidOperationException(
                         host == "gdrive"
                             ? "Google Drive returned a web page instead of the file (not public, or confirm failed)."
-                            : "Download host returned a web page instead of the file.");
+                            : host == "mediafire"
+                                ? "MediaFire returned a web page instead of the file (passworded, removed, or blocked)."
+                                : "Download host returned a web page instead of the file.");
                 }
                 return (http, response);
             }
@@ -130,6 +221,7 @@ namespace SSF2ModManager.Services
                 "mediafire" => await ResolveMediaFireAsync(http, url, ct),
                 "gdrive" => await ResolveDriveAsync(http, url, ct),
                 "dropbox" => NormalizeDropbox(url),
+                "archiveorg" => NormalizeArchiveOrg(url),
                 _ => url
             };
 
@@ -229,6 +321,32 @@ namespace SSF2ModManager.Services
             if (url.Contains("dl=1", StringComparison.OrdinalIgnoreCase))
                 return url;
             return url + (url.Contains('?') ? "&" : "?") + "dl=1";
+        }
+
+        /// <summary>
+        /// archive.org <c>/download/item/file</c> and deep member URLs are already direct.
+        /// Details pages (<c>/details/</c>) become the matching download URL when possible.
+        /// </summary>
+        public static string NormalizeArchiveOrg(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+                return url;
+            try
+            {
+                var uri = new Uri(url);
+                var path = uri.AbsolutePath;
+                if (path.StartsWith("/details/", StringComparison.OrdinalIgnoreCase))
+                {
+                    var rest = path["/details/".Length..].Trim('/');
+                    if (!string.IsNullOrWhiteSpace(rest))
+                        return "https://archive.org/download/" + rest + uri.Query;
+                }
+                return url;
+            }
+            catch
+            {
+                return url;
+            }
         }
     }
 }
