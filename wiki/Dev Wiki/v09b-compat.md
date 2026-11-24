@@ -70,7 +70,7 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `Character.v9bItemFrameAlias` | `playFrame` only: missing `item_*` labels prefer `item` (hold boxes). Visual goto uses the alias; `m_currentAnimationID` stays the requested `item_*` so item scripts still see `item_shoot` / `item_smash` | `[v09b] item frame from=<item_*> to=<alias>` once |
 | `Character.CurrentAnimation` (V9B) | If `item_*` hitbox anim is missing, fall back to `item` then `a` | Hold boxes while id stays `item_shoot` |
 | `V09bStats.ensureItemAttacks` | Fills missing `item_*` `aData` with Mario-shaped templates (`item_smash` gets `chargetime_max` / `chargeClick`; not a clone of `a_forwardsmash` / `b`) | `[v09b] item atk id=<stats> add=<names>` |
-| `Character.Attack` (V9B `item_*`) | Skip `checkItemInterrupt`; skip stance reset to 1 (hold `item` `done` was ending the attack every tick) | Attack stays up for charge / shoot |
+| `Character.Attack` (V9B `item_*`) | Skip `checkItemInterrupt`; skip `stancePlayFrame(1)` when `m_previousAnimation === m_currentAnimationID` (hold `item` `done` was ending the attack every tick) | `forceAttack … same=1`; `[v09b] item charge n=` climbs |
 | `Character.v9bTickHeldItemAttack` | Called each tick from `m_charAttack` while V9B is holding and `ATTACKING`. 0.9b has no `item_*` timelines, so frame scripts never call `activateItem`. Charges `item_smash` / `item_homerun` without a `charging` stance; on release or for shoot/jab/raise calls `getItemAPI().activateItem()` | `[v09b] item activate frame=`; `[v09b] item charge n=` |
 | `Character.forceAttack` (V9B) | If already `ATTACKING` with the same `m_attack.Frame`, return true without restarting | `[v09b] forceAttack value= same=1` |
 | `Character.flipX` / `getGrabbedOpponent` | FMC helpers on sealed `Character` so `getCharacter` timelines do not `#1069` | no `#1069` for `flipX` / `getGrabbedOpponent` on `Character` |
@@ -363,9 +363,9 @@ Symptom: jab works; hold-smash only plays the charge click; ray gun / Gust Jar l
 
 Cause: (1) `ensureItemAttacks` cloned `a_forwardsmash` / `b`, so every restart played `chargeClick`. (2) Alias to hold `item` reset stance to frame 1; that hold pose’s `done` ended `ATTACKING` the same tick, so `same=1` never fired and `forceAttack` restarted every frame. (3) Beta characters call `item.activateItem()` from `item_*` timeline scripts (laser / bat swing / jar). 0.9b has no those labels, so activate never ran.
 
-Fix: Mario-shaped `item_*` templates; skip stance-1 reset on V9B `item_*`; `v9bTickHeldItemAttack` charges smash/homerun without a `charging` stance and calls `activateItem` on release or on shoot/jab start; `playFrame` always keeps the `item_*` anim id; `forceAttack` `same=1` once the attack stays up.
+Fix: Mario-shaped `item_*` templates; skip `Attack`’s `stancePlayFrame(1)` on V9B `item_*`; `v9bTickHeldItemAttack` charges smash/homerun without a `charging` stance and calls `activateItem` on release or on shoot/jab start; `playFrame` always keeps the `item_*` anim id; `forceAttack` `same=1` once the attack stays up.
 
-Log: `forceAttack value=item_smash same=1`; `item charge n=`; `item activate frame=item_shoot` / `item_smash`; lasers and charged swings land.
+Log: `forceAttack value=item_smash same=1`; `item charge n=` climbs past 1; `item activate frame=item_shoot` / `item_smash`; lasers and charged swings land.
 
 ### Item swing freezes / crashes the match on 0.9b
 
