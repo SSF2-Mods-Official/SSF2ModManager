@@ -14,9 +14,10 @@ group: Characters
 | Pack | `data/ssf2mm/classic_clear_preview` |
 | Source | `SSF2 Shell Base/shell/src/mods/classic_clear_preview` |
 | Entry | `ClassicClearPreviewMod` |
-| Related | [Expansion character folder](expansion-character-folder.md), [Classic Mode XP](classic-mode-xp.md), [CSS select from head PA](css-select-from-head.md) |
+| Open / cycle | **JUMP2** only (`anyJump2Down`); JUMP1 stays free for costume alts |
+| Related | [Expansion character folder](expansion-character-folder.md), [Classic Mode XP](classic-mode-xp.md), [CSS select from head PA](css-select-from-head.md), [CSS sprite preview](css-sprite-preview.md) |
 
-Essential pack. JUMP opens a live editor for the selected character. Classic map soft-starts real Classic Mode and freezes on match 1 for PA placement. A **pool panel** edits partners and the stage pool — pick a vanilla universe, or **+ New…** to name a shared custom universe (see [Classic Mode XP](classic-mode-xp.md) **Shared named universes**).
+Essential pack. **JUMP2** opens a live editor for the selected character (JUMP1 is left for alts). Classic map soft-starts real Classic Mode and freezes on match 1 for PA placement. A **pool panel** edits partners and the stage pool — pick a vanilla universe, or **+ New…** to name a shared custom universe (see [Classic Mode XP](classic-mode-xp.md) **Shared named universes**). [CSS sprite preview](css-sprite-preview.md) is disabled by default so it does not share this input.
 
 ## Contents
 
@@ -30,8 +31,8 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 ## How to use it
 
 1. Full quit so the essential SWF loads.
-2. Character Select → pick a character → **JUMP**.
-3. Cycle modes with JUMP / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**.
+2. Character Select → pick a character → **JUMP2** (not JUMP1).
+3. Cycle modes with JUMP2 / Tab: **Classic map → All-Star → Congratulations → Select chip**. Keys **1–4**.
 4. Classic map: soft Classic start frozen on match 1. Drag P1 PA (arrows / wheel / `+/-`). **Save** / **Reset** (S / R) write `portraits.classicMap`. **Reset** restores `{ x: 0, y: -138, scale: 1 }`.
 5. Pool panel: **Universe** lists vanilla + named custom universes (**`*`** marks custom). **+ New…** names one and writes `expansions/classic_universes.json`. **Remove** (customs only) deletes that registry entry and retargets packs using it to `misc`. **Partners** / **Stages** — **+** opens a picker with display names and stock/stage previews; **Back** closes it. Stages editable on custom only. Saves character `classicMode.series`. Pack `info.json` `classicMode` (partners / series / stages) is what live Classic uses after merge.
 6. Sidebar map stocks and stage-1 foe PA show the **picked character** (JUMP cosmetics; not live Classic rolls).
@@ -42,7 +43,8 @@ Essential pack. JUMP opens a live editor for the selected character. Classic map
 
 | Function | What it does | Log |
 | --- | --- | --- |
-| `ClassicClearPreviewMod` | Boots; JUMP opens preview. | `[classic_clear_preview] boot` |
+| `ClassicClearPreviewMod` | Boots; JUMP2 opens / cycles preview. | `[classic_clear_preview] boot` |
+| `anyJump2Down` | True when any controller holds `_JUMP2` only (not `_JUMP`). | — |
 | `softStartClassicMap` | `loadRouteFromInfo` + `applyLiveClassicMode` then `ClassicMode(..., stub=true)`. HUD / Save / pool wait until settle. | `map via=soft` / `map editor ready=1` |
 | `armLiveMapPa` | Arm drag on live `{id}_classic`. | `map pa via=live` |
 | `paintMapAsPickedCharacter` | Fills sidebar `stage1`…`stage15` (`MAP_SLOT_COUNT=15`, Classic match count). | `map stocks pick id= n=` |
@@ -66,9 +68,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build
 
 ## Check
 
-JUMP → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=1`. Universe **+ New…** → type a name → `map pick universe=<slug> named=1`; stage row shows **+**.
+JUMP2 → Classic map: `map via=soft`, `map stocks pick id=<char>`, `map pool ui=1`. Universe **+ New…** → type a name → `map pick universe=<slug> named=1`; stage row shows **+**. JUMP1 must not open the editor.
 
 ## Fixed
+
+### JUMP1 opened the clear editor (blocked alts)
+
+Symptom: pressing JUMP1 on CSS opened Classic clear preview instead of cycling alts.
+
+Function: `anyJump2Down` (was `anyJumpDown` checking `_JUMP` or `_JUMP2`).
+
+Log line: `[classic_clear_preview] boot` then open only on JUMP2.
+
+
 
 ### Expansion foe blank on slots after stage 1
 
