@@ -57,6 +57,8 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ControllerProfilesMod.onFrame` | Every frame | Attached only while Character Select or Controls is shown. |
 | `StreamCmdChannel.onCmdTimer` (`manager_bridge`) | Every 500 ms | The song id is compared before any label or JSON is built. |
 | `ResourceManager.getCostume` | Each projectile spawn and color filter update | Builds the merged costume list twice per call. Not cached yet. |
+| `Character` / `HitBoxManager` V9B diag | Was every charge tick / label bake | `[v09b] item charge` / `forceAttack` / per-label `[hitbox] skip|create|seek` are `if(false)` gated. Keep one `[hitbox] getOrCreate … frames=` summary. |
+| `ClassicClearPreviewMod` soft poll | ENTER_FRAME while map soft | Removed per-poll `map soft wait paint` log. |
 
 ## Check
 
