@@ -56,7 +56,7 @@ A song is a beta file whose id starts with `bgm` (`bgm_…` or compact `bgm…`)
 | `DocumentClass` | SymbolClass character id 0. | — |
 | `SwfPackage.RegisterCalls` | Reads the DoABC constant pool and returns each `register("<key>", "<value>")` the document class makes (value null when it is not a string). A stage has `register("stage", …)`, a song `register("music", "bgm_…")`, and `register("id", …)` is the real id. Fountain of Dreams' `DAT212.ssf` is `MenuStages` with `register("id","menu_stages")` and a `stage_txt` clip. | — |
 | `ClassifyFile` | A beta file with a non-`Main` document class (`MenuStages`, `Misc2`, `Mappings`) replaces a game file and is not listed. Otherwise `register("stage")` is a stage, `register("music")` a song, `register("characters")` a character, and the id is `register("id")`; the old string heuristics run only when a file has no `register` calls. See [One-click identity](one-click-identity.md). | `[oneclick] kind=stage id=draculascastle selected=1` |
-| `DecodeDisplayLabel` / `DefaultDisplayName` | Turns URL-encoded labels (`Captain%20Chris`) into spaces for the confirm name box. | — |
+| `DecodeDisplayLabel` / `DefaultDisplayName` | Turns URL-encoded labels (`Captain%20Chris`) into spaces for the confirm name box. A lone character/stage still prefers a short GameBanana name; a YouTube Archive listing title (`[SSF2 Mods v0.9b]: … Mod Release!`) is cleaned or replaced by the SWF `OriginalName`. | — |
 | `ClassifyAlts` | After `ClassifyArchive`, the launcher passes the build's character ids (`TakenCharacterIdsAsync`). Files for a character the build already has become one **Alt** item per folder; `Vanilla` and `Announcer` folders are left out. See [Character alts](character-alts.md). | `[oneclick] alts groups=<n> vanilla=<n> announcer=<n>` |
 | Alt install | `IsFullCharacterAlt` → full `Install` (unshrunk). Else voice `InstallVoicePackAsync`. Owner id file only. | `[oneclick] alt kind=full\|voice` |
 | `ClassifyDirectory` | Pack, stage, character, or song. Leaves out a 9b folder and prefers sandbox. | `[oneclick] kind=stage id=triplebaka selected=1` |
@@ -101,6 +101,9 @@ Symptom: Beta stage packs ship companion songs under stock linkages; install rep
 
 ### YouTube redirect paste failed MediaFire resolve
 Symptom: paste `youtube.com/redirect?…&q=https%3A%2F%2Fwww.mediafire.com%2F…` logged `host=mediafire` then `MediaFire page has no download button`. Cause: `HostName` matched `mediafire` inside the query and fetched the YouTube HTML. Fix: `UnwrapRedirectTarget` reads `q=`; `HostName` uses URI host only. Check: `UnwrapRedirectTarget_youtube_q_to_mediafire`.
+
+### Name in game used YouTube Archive title
+Symptom: Super Janemba (and other Archive rows) filled **Name in game** with `[SSF2 Mods v0.9b]: Super Janemba Mod Release!` and baked that into `select.png`. Function: `DefaultDisplayName` took the lone-item `modName` (Archive `name` = video title). Fix: treat listing titles as bad; prefer SWF `OriginalName`, else `CleanListingTitle` (strip `[…]` / `Mod Release`). Check: `DefaultDisplayName_YoutubeListingTitle_UsesCleanName`.
 
 ## Check
 

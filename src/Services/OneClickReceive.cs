@@ -1550,8 +1550,9 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// The name box's start value. One stage or one character in the download takes the GameBanana mod name;
-        /// otherwise the name the file stores; a song prefers id3 <c>songName</c>.
+        /// The name box's start value. One stage or one character in the download takes a short GameBanana
+        /// mod name; a YouTube Archive listing title is cleaned or replaced by the SWF label.
+        /// Otherwise the name the file stores; a song prefers id3 <c>songName</c>.
         /// </summary>
         public static string DefaultDisplayName(OneClickReceipt receipt, OneClickItem item, string? modName)
         {
@@ -1572,15 +1573,94 @@ namespace SSF2ModManager.Services
                     return DecodeDisplayLabel(fromFolder);
                 var onlyAltOfCharacter = receipt.Items.Count(i => i.Kind == OneClickKind.Alt && i.Id == item.Id) == 1;
                 return onlyAltOfCharacter && !string.IsNullOrWhiteSpace(modName)
-                    ? DecodeDisplayLabel(modName)
+                    ? PreferListingOrStored(DecodeDisplayLabel(modName), item)
                     : "";
             }
             var alone = receipt.Items.Count(i => i.Kind == item.Kind && i.Selected) == 1 && item.Selected;
             if (alone && !string.IsNullOrWhiteSpace(modName))
-                return DecodeDisplayLabel(modName);
+                return PreferListingOrStored(DecodeDisplayLabel(modName), item);
             if (!string.IsNullOrWhiteSpace(item.OriginalName))
                 return DecodeDisplayLabel(item.OriginalName);
             return item.Id ?? Path.GetFileNameWithoutExtension(item.RelativePath);
+        }
+
+        /// <summary>
+        /// True when <paramref name="name"/> looks like a YouTube / Archive video title, not a chip label.
+        /// </summary>
+        public static bool IsListingTitle(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return false;
+            var t = name.Trim();
+            if (t.Length >= 48)
+                return true;
+            if (t.StartsWith('[') && t.Contains("]:", StringComparison.Ordinal))
+                return true;
+            if (t.Contains("Mod Release", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (t.Contains("[SSF2", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Strips <c>[tag]</c> prefixes and trailing <c>Mod Release</c> fluff from an Archive listing title.
+        /// </summary>
+        public static string CleanListingTitle(string? name)
+        {
+            var t = DecodeDisplayLabel(name);
+            if (string.IsNullOrWhiteSpace(t))
+                return "";
+            while (true)
+            {
+                t = t.Trim();
+                if (t.Length == 0 || t[0] != '[')
+                    break;
+                var close = t.IndexOf(']');
+                if (close < 0)
+                    break;
+                t = t[(close + 1)..].TrimStart(':', ' ', '-', '–');
+            }
+            foreach (var suffix in new[] { " Mod Release!", " Mod Release", " Release!", " Release" })
+            {
+                if (t.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    t = t[..^suffix.Length].Trim();
+                    break;
+                }
+            }
+            return t.Trim();
+        }
+
+        private static string PreferListingOrStored(string modName, OneClickItem item)
+        {
+            var stored = DecodeDisplayLabel(item.OriginalName);
+            if (!IsListingTitle(modName))
+                return modName;
+            if (IsUsefulDisplayName(stored, item.Id))
+                return stored;
+            var cleaned = CleanListingTitle(modName);
+            if (IsUsefulDisplayName(cleaned, item.Id))
+                return cleaned;
+            if (!string.IsNullOrWhiteSpace(stored))
+                return stored;
+            return cleaned.Length > 0 ? cleaned : (item.Id ?? modName);
+        }
+
+        private static bool IsUsefulDisplayName(string? name, string? id)
+        {
+            if (string.IsNullOrWhiteSpace(name) || IsListingTitle(name))
+                return false;
+            if (string.IsNullOrWhiteSpace(id))
+                return true;
+            static string Alnum(string s) =>
+                new string(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+            var a = Alnum(name);
+            var b = Alnum(id);
+            if (a.Length == 0 || a != b)
+                return true;
+            // Same letters as id — keep only when the label has a space or hyphen (Spider-Man).
+            return name.IndexOfAny(new[] { ' ', '-' }) >= 0;
         }
 
         /// <summary>
