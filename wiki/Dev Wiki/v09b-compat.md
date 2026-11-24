@@ -73,6 +73,7 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `Character.Attack` (V9B `item_*`) | Skip `checkItemInterrupt`; skip stance reset to 1 (hold `item` `done` was ending the attack every tick) | Attack stays up for charge / shoot |
 | `Character.v9bTickHeldItemAttack` | 0.9b has no `item_*` timelines, so frame scripts never call `activateItem`. While `ATTACKING` on `item_*`: charge `item_smash` / `item_homerun` without a `charging` stance; on release or for shoot/jab call `getItemAPI().activateItem()` | `[v09b] item activate frame=`; `[v09b] item charge n=` |
 | `Character.forceAttack` (V9B) | If already `ATTACKING` with the same `m_attack.Frame`, return true without restarting | `[v09b] forceAttack value= same=1` |
+| `Character.flipX` / `getGrabbedOpponent` | FMC helpers on sealed `Character` so `getCharacter` timelines do not `#1069` | no `#1069` for `flipX` / `getGrabbedOpponent` on `Character` |
 | `Character.playFrame` (V9B `item_*`) | Always keep `m_currentAnimationID` as the requested `item_*` even when the visual is already `item` | Item scripts see `item_shoot` / `item_smash` |
 | `Character.CurrentFrame` (V9B `item_*`) | Prefer `m_currentAnimationID` over hold `xframe` (`item`). `getCurrentAnimation` reads this | Energy tank / shoot scripts see `item_raise` / `item_shoot` |
 | `V09bActor.$ext` | `{ getAPI → SSF2Character wrapper }` so `setOwner` / `spawnAssist` resolve `.owner` | Monitor aura / assist spawn on 9b |
@@ -248,6 +249,16 @@ After the SWF loaded, `Stats.createCharacterDataFrom` → `addItems` threw Error
 
 The same SWF works in FMC Beta. `HitBoxManager.getOrCreate` builds a `knuxbomb` clip; `frame1` does `self = SSF2API.getProjectile(this)` then `self.setYSpeed(12)` even when `self` is null (no live projectile during hitbox scan). Flash reports that as uncaught `#1009` without aborting `Character` construction. Shell’s stream treated it as fatal because `GameController.stageData` is still null inside the `StageData` constructor (`stageData = new StageData(...)` assigns only after). `isLiveMatchContext` now also trusts `GameController.isStarted`, so match-load `#1009` from 9b frame scripts is logged and the match stays up like FMC. Check: `[v09b] characters id=knux_sora n=2`, `[v09b] spawn`, `uncaught tolerate — stay in match`, no `fatal-now` / title bounce.
 
+### Metal Sonic (and other 9b) smash `frame1` #1009 spam at match load
+
+Symptom: Starting a match with Metal Sonic (and similar 0.9b packs) floods `[ssf2_stream] UNCAUGHT … #1009` with stack `metal_forwardsmash_…/frame1` → `MovieClip/gotoAndStop` → `HitBoxManager$/getOrCreate`. Match still loads (`tolerate — stay in match`).
+
+Cause: Same bake path as knuxbomb. `getOrCreate` seeks every label; nested attack clips run timeline `frame1` that touches null API/owner. AS3 does not catch those in the `try/catch` around `gotoAndStop`.
+
+Function: `StreamCrash.noteHitboxBake1009` — when stack is `HitBoxManager`/`getOrCreate`, one summary line instead of a full dump per frame. Editing the pack SWF is the only way to remove the throw itself.
+
+Log: `uncaught tolerate — hitbox bake #1009 (0.9b frame script @…)` then occasional `n=`.
+
 ### Push-apart `#1009` every tick (`InteractiveSprite.hitTest`)
 
 `Character.m_pushAwayOpponents` calls `hitTest` with optimized true. A 0.9b fighter with no `CurrentAnimation` hit `mySprite.CurrentAnimation.getHitBoxes` and threw Error #1009 every frame. [Match frame](match-frame.md) null-guards `my` the same way as `their`, and skips the `Missing hitboxes` print on the optimized path so a null `fall` anim does not spam the log. Check: no `#1009` at `InteractiveSprite$/hitTest` from `m_pushAwayOpponents`; no storm of `Missing hitboxes for animation … fall`.
@@ -284,15 +295,15 @@ Fix: `V09bApi` / `V09bApiHost.getCamera` forward to beta `SSF2API.getCamera`. `V
 
 Log: `[v09b] rebind id=Spider_Man` on match load (after `Loaded: Spider_Man`); no `#1006: getCamera is not a function` on land / HitBox.
 
-### Timeline `#1069` setLandingLag / getItem on Character
+### Timeline `#1069` setLandingLag / getItem / flipX / getGrabbedOpponent on Character
 
-Symptom: 0.9b frame scripts throw `ReferenceError #1069: Property setLandingLag not found on com.mcleodgaming.ssf2.engine.Character` (and the same for `getItem`, e.g. Toon Link `link_new_dspec`).
+Symptom: 0.9b frame scripts throw `ReferenceError #1069: Property setLandingLag not found on com.mcleodgaming.ssf2.engine.Character` (and the same for `getItem`, `flipX`, `getGrabbedOpponent`).
 
 Cause: `V09bApi.getCharacter` returns the engine sprite (`.owner`), so timelines call Ext helpers on sealed `Character`. FMC duplicates those helpers on `Character.as`. Shell already had them on `V09bActor` only.
 
-Fix: `Character.getItem` → `getItemAPI` (same as `SSF2Character.getItem`). `Character.setLandingLag` forwards to `APIInstance.instance` when present. `V09bActor.getItem` also forwards to `getItemAPI`.
+Fix: `Character.getItem` → `getItemAPI` (same as `SSF2Character.getItem`). `Character.setLandingLag` forwards to `APIInstance.instance` when present. `Character.flipX` mirrors when `!isFacingRight()` (FMC). `Character.getGrabbedOpponent` returns `m_grabbed[0]` or null (FMC pure Character). `V09bActor.getItem` also forwards to `getItemAPI`.
 
-Log: no `#1069` for `setLandingLag` / `getItem` on `Character` during 0.9b specials.
+Log: no `#1069` for `setLandingLag` / `getItem` / `flipX` / `getGrabbedOpponent` on `Character` during 0.9b specials.
 
 ### Item pickup freezes / never attaches on 0.9b
 
