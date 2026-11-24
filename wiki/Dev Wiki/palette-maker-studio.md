@@ -56,6 +56,7 @@ Change music opens the jukebox through `openMatchJukebox`. `applyCharacterStudio
 | `anchorPortraitOnce` | The portrait stays hidden until `portraitHoldReady`. That is idle, vertical speed within 2, and the same height for 8 frames. It then sits 12 pixels right of that spot, 32 for Dedede, and 6 left for Ichigo. Bowser moves 56 left, Dedede 32 left, Ichigo 91 left, and Ganondorf, Chibi-Robo, Captain Falcon, and Tails 16 left. Samus is held 8 forward and 40 up | `[Palette Maker] studio portrait` |
 | `homeStageFor` | One stage per vanilla character. Sandbag is `restarea`. Mario is `kingdom1`. Yoshi is `yoshisstory`. Peach is `galaxytours`. Waluigi is `emeraldcave`. Samus is `phase8`. Zero Suit Samus is `crateria`. Bowser is `finaldestination` with `bgm_bowserscastle`. Naruto is `konohavillage`. Ganondorf is `palaceoftwilight`. Zelda is `hylianskies`. Sora is `theworldthatneverwas` | None |
 | `applyCharacterStudio` | Loads the character's saved stage and song, or the series home stage | `[Palette Maker] studio home` |
+| `showStudio` | Closes `vaultMenu` before the studio UI mounts so the character grid cannot sit on the match; vault grid mounts only when the player opens the locker, not at Palette Maker boot | `[Palette Maker] vault closed` |
 | `saveCharacterStudio` | Stores the stage and song the player chose for that character | None |
 | `matchRestAreaZoom` | Sets the closest zoom to `300`, or `560` for Giga Bowser | `[Palette Maker] studio zoom min=` |
 | `nudgeStudioCamera` | Moves the camera 24 pixels right on any stage other than `restarea`, and keeps the character 40 pixels inside the view | None |
@@ -145,6 +146,10 @@ Double-click `rebuild.bat` in the palette_maker source folder, or run `tools/bui
 `powershell -NoProfile -ExecutionPolicy Bypass -File shell\src\mods\palette_maker\fixture\run-studio-costume-switch-fixture.ps1` from Shell Base prints `fixture OK`.
 
 ## Fixed
+
+### Vault character grid stayed interactive in the studio
+
+Opening a character called `paletteMakerMenu.show()` without `vaultMenu.removeSelf()`. The vault grid stayed on `Main.Root` and took clicks over the stage. `showStudio` closes vault first and logs `[Palette Maker] vault closed`. Exit still calls `vaultMenu.show()` + `showManageCostumesGrid()`.
 
 ### Locker pick deleted hair group and left no-recolor
 

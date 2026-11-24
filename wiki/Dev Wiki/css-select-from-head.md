@@ -49,26 +49,28 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `hydrateAndExtractExpansionCss` | Queue packs missing the stamp; under [Soft extract](soft-extract.md) only the job character ids | `[real_expansions] select_from_head queue id=<id>` / `via=extract` |
 | `ExpansionSelectFromHead.packFolder` | `s_packFolders` path or scan sanitized folder name | — |
 | `ExpansionSelectFromHead.drawDisplayChip` | Masked head raster for `select_src` (hex crop). clipDepth → `rasterWithoutClipDepth`. | `via=chip` / `via=chip-noclip` |
-| `ExpansionSelectFromHead.cropBustFromCharselect` | Template-match `select_src` onto `charselect` to locate the head bust; crop that rect from charselect for `select.png`. | `bust via=charselect …` |
+| `ExpansionSelectFromHead.cropBustFromCharselect` | Template-match `select_src` onto `charselect` and crop that unmasked rect for `select.png`. Reject `scale < 0.5` or crop area &lt; 35% of chip (false local hit → huge pixels) → fall back to chip PA | `bust via=charselect …` / `bust via=fail …` |
 | `ExpansionSelectFromHead.bustFromFolder` | Same match from disk PNGs; [0.9b FS cutin](v09b-compat.md) frames that bust in the triangle | `bust via=charselect …` / `fs cutin … via=bust` |
-| `ExpansionSelectFromHead.paintChipExactMap` | Clone natural bust → exact-RGB `paletteSwapPA` → `Utils.setColorFilter` hue/sat bake → composite. | `pa_recolor … via=map-hs` / `via=chip-map-hs` |
+| `ExpansionSelectBake.paintChipExactMap` | Clone natural bust → exact-RGB `paletteSwapPA` → `Utils.setColorFilter` hue/sat bake → composite (called from `ExpansionSelectFromHead`). | `pa_recolor … via=map-hs` / `via=chip-map-hs` |
 | `ExpansionSelectFromHead.drawDisplayCharselect` | Try layer-delete raster first (usual winner). Only if that fails the size/art check, run masked + flat fallbacks. Same pixels when layer wins; fewer 8× draws when it does. | `layer-delete …` / `via=charselect-unmask-layer` / `via=charselect-unmask-flat` / `via=charselect-fast-layer` |
 | `ExpansionSelectFromHead.trimSparseEdges` | Shrink low-density edge strips (weapon tips) | — |
-| `ExpansionSelectFromHead.resolveDisplayName` | Label for chip + `Stats.DisplayName`: `info.json` `name` when it is not just the pack id; else SWF `cData.displayName` (URL-decoded); else Stats; else id. Upgrades placeholder `info.json` `name` and `Stats.writeStats`. | `select_from_head mc … label=` |
-| `ExpansionSelectFromHead.paintNameplate` | Bake label; wrap long two-word names; max size 9×scale | — |
+| `ExpansionSelectFromHead.resolveDisplayName` | Label for chip + `Stats.DisplayName`: `info.json` `name` when it is not just the pack id; else SWF `cData.displayName` (URL-decoded); else Stats; else id. Upgrades placeholder `info.json` `name` and `Stats.writeStats`. | `select_from_head … label=` |
+| `ExpansionSelectFromHead.isPlaceholderDisplayName` | Alnum-equal to pack id is a placeholder **unless** the label has a space or hyphen (`Spider-Man` keeps; `Spider_Man` drops) | — |
+| `ExpansionSelectFromHead.paintNameplate` | Uppercase; `_` → space; wrap long two-word names | — |
 | `ExpansionSelectFromHead.compositeChip` | Cover opaque PA bounds in plate, centered (fills sides; no `PA_ZOOM`) | `frame cover plate=… art=…` |
 | `ExpansionPortraitResources.bitmapDataToFittedMC` | Fit PNG to target; thin PA ×1.25 | — |
 | `ExpansionSelectFromHead.readThumbnailLinkage` | Beta: `Main` / Resource `getProp("characters")`; 0.9b: `getChar1()` | `[real_expansions] select_from_head thumbnail … via=getProp\|getChar1\|main` |
 | `ExpansionSelectFromHead.resolvePortraitClip` | Prefer that thumbnail linkage, then `_head` fallbacks; skip names already empty | `[real_expansions] select_from_head pa_src … via=thumbnail` |
 | `ExpansionSelectFromHead.ensureHueCostumesBackfill` | 0.9b packs missing `costumes.json` (including already-stamped) | `[real_expansions] select_from_head costumes id=… n=10 via=adjust` |
 | `queueHueCostumeMissingFromDisk` | Hydrate queues those packs even when select stamp exists | `[real_expansions] select_from_head queue id=… via=hue` |
+| `ExpansionSelectFromHead.hasStamp` | True only when `info.json` `selectFromHead` (or legacy `assets/select_from_head.ok`) **and** `assets/select.png` exist. Missing PNG → rebake even if the stamp string remains | — |
 | `ExpansionSelectFromHead.ensureFromResource` | Draw each candidate until non-empty PA; chip + name + stamp | `[real_expansions] select_from_head id=<id> pa=…` / `empty-pa try` |
 
 ## Files
 
 | What | Path |
 | --- | --- |
-| Ensure / stamp | `SSF2 Shell Base/shell/src/mods/expansions/src/com/mcleodgaming/ssf2/util/ExpansionSelectFromHead.as` |
+| Ensure / stamp | `ExpansionSelectFromHead.as`, bake helpers `ExpansionSelectBake.as` |
 | Donor select PNG | `shell/data/ssf2mm/expansions/select.png` → Build `data/ssf2mm/expansions/select.png` |
 | Pack folder map | `RealExpansionsMod.packFolderPath` (`s_packFolders`) |
 | Capture hook | `ExpansionCssSidecars.captureAndDisposeExpansionCss` |
@@ -81,7 +83,7 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build-mod.ps1" expansions
 ```
 
-Full quit the game so `Build/data/ssf2mm/expansions/mod.swf` reloads. Clear `selectFromHead` on the pack `info.json` (or delete a legacy `assets/select_from_head.ok`) to rebake.
+Full quit the game so `Build/data/ssf2mm/expansions/mod.swf` reloads. Delete `assets/select.png` (or clear `selectFromHead` / legacy `assets/select_from_head.ok`) to rebake. Deleting the whole `assets/` folder alone used to leave only `series_icon.png` because the stamp string stayed in `info.json`.
 
 ## Check
 
@@ -200,6 +202,26 @@ Symptom: `hero` timeline masks are layers **1 and 3**; one-at-a-time delete left
 Function: `rasterHideTopmostLayer` — detect mask layers by `getBounds` growth when removed (alone or together), then strip every detected layer in one pass.
 
 Log line: `pa_draw layer-delete … masks=1+3`; `via=charselect-unmask-layer`; rebake after deleting `assets/select_from_head.ok`.
+
+### Delete assets/ → only series_icon.png comes back
+
+Symptom: Wipe a pack’s `assets/` and boot. Hydrate writes `series_icon.png` (`via=scan-series` / `series_png`) but `select.png` / `charselect.png` never return.
+
+Cause: `hasStamp` treated `info.json` `selectFromHead` as enough. Series capture still runs when the PNG is missing; `ensureFromResource` returned early with no log.
+
+Fix: `hasStamp` also requires `assets/select.png`.
+
+Log: `[real_expansions] select_from_head id=<id> pa=… files=select+…` after a wipe; not only `series_icon capture` / `Wrote …/series_icon.png`.
+
+### Spider-Man select.png / fs_bust zoomed into torso webbing
+
+Symptom: After rebake, `select_src` is a fine head bust but `select.png` / `fs_bust.png` show a blurry red/blue torso patch. Nameplate said `SPIDER_MAN` not `SPIDER-MAN` / `SPIDER MAN`.
+
+Cause: (1) Webbing / local hits at low scale or tiny crop (`Metal Sonic` `size=82x82` from `307x308` chip → chunky select.png). (2) `Spider-Man` name treated as pack id.
+
+Fix: Align `select_src` → `charselect` (unmasked crop). Reject `bestScale < 0.5` **or** crop area &lt; 35% of chip area → use chip PA on the plate. Placeholder keeps hyphen/space names.
+
+Log: `bust via=fail …` then chip-based select when crop is tiny; good packs keep `bust via=charselect`.
 
 ## References
 

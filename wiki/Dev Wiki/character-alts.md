@@ -54,7 +54,8 @@ Never `UrlOverride` a shrunk sound-only SWF — that blanks the character (`hitb
 | --- | --- | --- |
 | `CharacterAltsService.InstallSounds` | Local voice alt: folder + `mode:sounds`, no `files` map / no character SWF copy. | `[alts] install … mode=sounds` |
 | `CharacterAlts.apply` | `mode:sounds`: clear `UrlOverride`, register disk sounds. Legacy `files` map still sets `UrlOverride` (avoid for voice packs). | `[alts] apply mode=sounds character=<id>`, `[alts] apply resource=…` |
-| `CharacterAlts.tryGetAltSound` | Active sound-only alt: disk `Sound` for linkages in `replacements.json` (one-click marks all; Make Mods marks edits). Lazy-load. | `[alts] sounds replaced=<n>`, `[alts] sound load path=` |
+| `CharacterAlts.tryGetAltSound` | Active sound-only alt: disk `Sound` for linkages in `replacements.json` (one-click marks all; Make Mods marks edits). Lazy-load after apply. | `[alts] sounds replaced=<n>`, `[alts] sound load path=` |
+| `CharacterAlts.registerSoundFolder` | Only entries in `replacements.json` are registered; eager `ensureDiskSound` on apply caps at **16** clips (remaining load on first play). | `[alts] sounds preload cap=16` |
 | `AltSoundPackService.IsFullCharacterAlt` | DoABC (72/82) and `SwfPackage.IsCharacter` → full; else voice | — |
 | `OneClickReceive` alt install | Full → `Install` unshrunk owner SWF. Voice → `InstallVoicePackAsync`. Never shrink + `UrlOverride` | `[oneclick] alt kind=full\|voice` |
 | `CharacterAlts.ensureDiskSound` | Return the loading `Sound`; do not fall back to stock while buffering | `[alts] sound load path=` |

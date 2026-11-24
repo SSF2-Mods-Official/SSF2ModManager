@@ -47,6 +47,8 @@ A game that is already running receives the same `sssedit` screen on `applyLaunc
 | `tryOpenMenuSoft` | Opens the menu for `menuKey`, so `sssedit` opens stage select. | `opened menu vsStageMenu` |
 | `notifyStageEdit` | Emits `stage_editor.open` after the menu opens. | `sssedit menu ready` |
 | `onStageEditOpen` | Calls `enterLiveEdit` on the host event. A late menu waits on `m_host.stage`. | `sssedit open tries=` |
+| `ExpansionStageResources.applyBigStagePreview` | Hides stock `mc` until disk `stagepreview.png` decodes; expansion stage add tiles avoid `getLibraryMC` sync-decode (text fallback). | — |
+| `ExpansionStagePreviewCapture.queueFromList` | Skips stages that already have `stagepreview.png`; bulk boot queues only missing previews. | `[real_expansions] stagepreview …` |
 
 ## Files
 

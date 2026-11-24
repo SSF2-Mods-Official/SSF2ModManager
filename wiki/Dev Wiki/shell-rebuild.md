@@ -38,6 +38,8 @@ A Shell update never patches the old Shell again. It decompiles the vanilla game
 
 SSF2 Beta 1.4.0.1 ships in more than one installer/portable layout. Each known `SSF2.swf` sha has its own patch set under `patches/vanilla/<sha>`, plus the capture set in `patches/engine2`. The 32-bit Program Files install is `0f13237a…`.
 
+After editing `patches/engine2/patches` or `patches/engine2/added`, copy deltas into every vanilla tree with `tools/sync-vanilla-patches.ps1` (dry-run by default; `-Apply` writes; `-Files ResourceManager.as.patch` limits scope).
+
 ## Fixed
 
 ### `build.ps1` wiped `Build/expansions`

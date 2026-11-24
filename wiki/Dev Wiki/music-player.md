@@ -38,12 +38,15 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 | `MusicPlaylistStore.removeSongFromPlaylist` | Removes a Menu Music song even when it is the only one. An empty list writes `enabled` false and clears `id` in `expansions/user/menu-music.json` | `[music_player] menu playlist default` |
 | `MusicPlayerMod.applyBgmVolume` | Writes `SaveData.BGVolumeLevel` and the live music channel. The jukebox slider calls this | `[music_player] volume=` |
 | `MusicModLocalPlayback.playLocalTrack` | Opens the file, transcodes non-Flash MP3 first, and loads it into a `Sound` | `[music_player] local load failed (<id>): <err>`, `[music_player] local play failed: <err>` |
-| `MusicModMatchMusic.onModeStart` | Resets playback, `chooseMatchTrackId` (replay stamp, claim, override, playlist). `MusicOverrideCodec.decode` supplies the track. An empty track leaves the stage song. A write uses `withTrack`, so `|bg=` stays. | `[music_player] replay music missing — using stage default (<id>)`, `[music_player] MODE_START ensure failed <id>` |
+| `MusicModMatchMusic.onModeStart` | Resets playback, `chooseMatchTrackId` (replay stamp, claim, override, playlist). `resolvePlayableMatchTrack` drops a frozen `bgm_v09b_*` with no mp3 (or a broken `v09s_*`) and picks another stage song. An adopted SWF class uses `playStageSound`. `MusicOverrideCodec.decode` supplies the track. An empty track leaves the stage song. A write uses `withTrack`, so `|bg=` stays. | `[music_player] match track id=`, `[music_player] match track skip id=`, `[music_player] replay music missing — using stage default (<id>)`, `[music_player] MODE_START ensure failed <id>` |
 | `MusicPlaylistStore.save` | Writes the playlist JSON to disk and to `saveExtSet` | `[music_player] playlist save serialize failed`, `... write failed`, `... saveExtSet failed` |
 | `MusicUiOnline.installOnlineMod` | Downloads a GameBanana pack, then `MusicPacks.sync` | `[music_player] online install start failed (<modId>)`, `[music_player] online install sync failed` |
 | `MusicSongCache.mergeStockList` | Reads the stock `data/ssf2mm/music_player/list.json` (vanilla only: 185 `tracks`, the per-stage `stages` lists, and `other`). Pack songs come from `expansions/songs/packs/<id>/list.json` through `MusicPacks`, never from the stock list | — |
+| `MusicPacks.rewriteLegacyIds` / `MusicPlaylistStore.migrateLegacy` | `bgm_legacy_*` ids still rewrite to pack-owned `bgm_*` after PSM moves; keep until all user playlists migrated off frozen legacy rows. | `[music_player] legacy rewrite` |
 | `MusicSongCache.mergeDiskCache` | Merges `expansions/user/songcache.json` after the stock list. `MusicCacheFilter.keep(meta, stock)` keeps a cached track when it is stock or its pack `swf` / upload `file` exists. `MusicCacheFilter.listed` is false when that track has no sound file, no library sound, and no pack audio, and `MusicUiSongs.appendUnique` skips it, so a removed song does not stay in the list as `…` | `[music_player] songcache merge dropped=<n> (no stock entry, audio missing)` |
 | `MusicModMatchMusic.onSongPicked` | Starts `playTrack` (async load) and claims the pick for the next match. The toast takes its title from `matchPickTitle(trackId)`, because `m_currentTitle` still names the previous song until the load finishes | `Match music: <title>` (MultiplayerManager notify) |
+| `MusicModMatchMusic.onCameraBgLocked` | [Camera background](camera-background.md) SHIELD lock: `pickWeightedTrack` (or `bgm_v09b_<stage>`), claim, and `playTrack` | `[music_player] camera bg song stage=` |
+| `MusicModMatchMusic.onCameraBgCleared` | Clears the match-music claim when the camera BG lock is cleared | `[music_player] camera bg song clear` |
 | `MusicPlayerMod.onBootEnd` | Stops playback, detaches buttons, disarms the pause-Taunt and Taunt+Grab frames, and removes every hook | — |
 | `MusicModInput.onKeyEvent` | F3 opens My Jukebox. Ctrl+Shift+M calls `toggleBgmMute` | `[music_player] mute`, `[music_player] unmute vol=` |
 | `MusicModTransport.managerPlay` | Manager sync plays `trackId` through `playTrack`. A `positionMs` above 0 is applied with `seekRatio` after the track loads. When the jukebox view is closed, the song HUD shows | `[music_player] managerPlay id= pos=` |
@@ -58,12 +61,17 @@ My Jukebox is the built-in music mod: Options > Sounds, the Stage Select button,
 | `MusicStageVisuals.extractSelectLogo` | Fallback peel from `{id}_stage_select` | — |
 | `MusicSeriesResolver.attachIcon` | `icon:…` from the library. `stage:…` via `extractLiveLogo` then `extractSelectLogo`. Smash ball last — never tint full `_stage_select` | — |
 | `MusicUiGrid.buildExpansionStageCells` | Other Stages and Expansion Stages are the first tiles on By Stage. Expansion Stages lists `ResourceManager.m_stageExpansions` plus uncovered folders. The main By Stage grid skips those expansion ids so a 0.9b stage is not also a top-level tile | `[music_player] expansion stages n=` |
-| `MusicCatalog.adoptStageFileSongs` | When an expansion stage has no beta music list, prefer one `bgm_v09b_<id>` upload titled with the stage display name. Otherwise take the SWF Sound classes, each titled with the stage name when there is only one | `[music_player] stage sounds id=<id> n=<n> via=upload\|swf` |
+| `MusicCatalog.adoptStageFileSongs` | When an expansion stage has no beta music list, prefer one `bgm_v09b_<id>` upload titled with the stage display name. Otherwise take the SWF Sound classes. `MusicStageSounds.frameSongTitles` pairs export leaves with frame-script `songName` strings when present | `[music_player] stage sounds id=<id> n=<n> via=upload\|swf` |
 | `MusicUiSongs.songsForStageCell` | Stage song list is `songsForStage` only. Loose series tracks stay on By Series albums, not on a stage cell | — |
 | `MusicModNowPlaying.announceSongHud` | Tries `hud.displayMusicInfo` (`via=hud`). On #1069, never reads `hud["music_info"]` (sealed HudMenu). `mountLibraryMusicInfo` parents a library `menu_hud.music_info` clone onto the hud (`via=hud-mount`) or `Main.Root` (`via=root`). Uses `GameLog`, not `trace` | `[music_player] song hud title=`, `[music_player] song hud via=hud\|hud-err\|hud-mount\|root\|mount-err` |
 | `MusicModNowPlaying.restoreSongTitle` | Writes the full title on the clip's text field. Does not set dynamic props on sealed `TextField` | — |
+| `MusicUiInput.padDown` | Polls every `SaveData.Controllers` entry with `IsDown(action, true)`. Keyboard Controllers and pads both work. Nav does not use raw `KeyboardEvent` codes. Search still uses Escape only on the text field | — |
 
 ## Fixed
+
+### Jukebox nav ignored keyboard Controllers
+
+`padDown` required `GamepadInstance`, so only physical pads worked. Keyboard Controllers also use `IsDown` (bound keys). The gate is gone; `onKey` stays search-Escape only.
 
 ### Opening the jukebox loads every pack song SWF
 
@@ -88,6 +96,10 @@ Expansion discovery injects into `mappings.stage`, and those ids could also beco
 ### A 0.9b stage shows 0 songs
 
 Those stages have no beta `music` array, so the jukebox list stayed empty. `adoptStageFileSongs` prefers `bgm_v09b_<id>.mp3` when that file exists, else the stage SWF's exported Sound classes. A name containing `MainTimeline_`, `bgm`, `music`, `medley`, `theme`, or `song` is kept. A file with none of those keeps every Sound. `playStageSound` plays the chosen class. The log line is `[music_player] stage sounds id=<id> n=<n> via=`.
+
+### Match silence on a multi-song 0.9b stage (`v09s_*` / missing extract)
+
+`chaosshrine2` picks one of three frame-script songs (`chaosshrine2`, `herosfanfare`, `roadtohero`). AIR never runs that script, so the jukebox adopts the three SWF Sound classes as `v09s_<id>_N`. `MODE_START` stamped that id into `musicOverride` and called `ensureResourcesLoaded`, which cannot load a synthetic id — log `unknown id v09s_chaosshrine2_2`, then `playMusic empty door=0`. A frozen playlist row `bgm_v09b_<id>` with no mp3 on disk did the same for `mushroomkingdom32`. `onModeStart` now plays `v09bClass` through `playStageSound`, skips missing extracts, and picks another playable stage song. Check: `[music_player] match track id=v09s_…` then `[music_player] stage sound id=` (or a real `bgm_` resource), not `ensureResourcesLoaded: unknown id`.
 
 ### A 0.9b stage lists the same song twice and extra series songs
 
@@ -129,7 +141,7 @@ Default ffdec sprite export is ~38×38 / ~49×28. Upscaling into icon slots look
 | `MusicPlayerUi.as` | Jukebox open/close, chrome, tabs, paint |
 | `MusicUiGrid.as`, `MusicUiSongs.as`, `MusicUiSongList.as` | Album grid, song context, song list rows |
 | `MusicUiPlaylistEdit.as` | Add/remove songs, rename/delete/save as pack, uploads |
-| `MusicUiInput.as` | Per-frame **gamepad-only** poll (`GamepadInstance` required). Keyboard hotkeys removed; search Escape only |
+| `MusicUiInput.as` | Per-frame Controller poll (`IsDown` on every entry). Keyboard + pad. Search Escape only on the field |
 | `MusicUiTransport.as` | Now-playing bar wiring and backgrounds |
 | `MusicUiDialogs.as`, `MusicFilterListPicker.as`, `MusicTilePicker.as` | Modal overlays and pickers |
 | `MusicUiTrackSettings.as`, `MusicUiTheme.as`, `MusicUiSearch.as`, `MusicUiScroll.as`, `MusicUiOnline.as` | Settings menus, theme colors, search, scrollbar, online tab |

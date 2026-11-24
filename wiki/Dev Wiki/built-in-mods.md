@@ -122,6 +122,12 @@ Each mod uses one log line per failed critical step, through the mod's own log: 
 
 - `DiscordCostumePresence` uploads a costume preview PNG to `litterbox.catbox.moe` for the Discord status. It is not opt-in.
 
+## Decisions (god-split / Wave 4)
+
+- `expansions` — `ExpansionSelectBake` owns select-chip palette bake; `ExpansionSelectFromHead` keeps ensure / raster / stamp.
+- `palette_maker` — `PaletteMakerMenu*` partials (studio, groups, sprites, …) remain the split surface; main menu still coordinates hooks only.
+- `css_sprite_preview` stays essential + off-by-default; [CSS sprite preview](css-sprite-preview.md). `classic_clear_preview` stays a separate pack for map/folder soft preview (JUMP2).
+
 ## References
 
 1. Shell Base: how `Build/` is made and where `shell/data/ssf2mm` comes from.

@@ -45,6 +45,8 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `Character.updatePaletteSwap` | `BEFORE_STANCE_PAINT` and `AFTER_STANCE_PAINT` objects are only built when a mod listens; `PALETTE_SHOULD_COMBINE_FORM_PALETTE` only runs when patched. | none |
 | `Character.jumpIsPressed`, `jumpIsHeld` | `RESERVE_JUMP2_AS_SWITCH` only runs when patched. | none |
 | `StageData.nextFrameAllEffects` | Calls `Utils.advanceEffectFrame` directly unless `advanceEffectFrame` is patched. | none |
+| `ResourceManager.getMergedCostumeList` | Costume lookup from projectiles, filters, and Palette Maker | In-memory cache keyed by resolved stats name; one log line per character: `[ResourceManager] costumeCache hit=0\|1 char=<name>`. |
+| `LinkedFormPaint` / `PaletteMakerMod` stance audit (2026-11) | `updatePaletteSwap` hooks | No per-frame `Dictionary` walks found beyond static portrait caches; `paintStockPortrait` already skips unchanged corner pixels. |
 | `Vcam` update, `AI` decide, `Platform.PERFORMALL`, `Enemy.PERFORMALL`, `HitBoxSprite` constructor | `CAMERA_UPDATE`, `AI_DECIDE`, `PLATFORM_STEP`, `ENEMY_AI_STEP`, `HITBOX_CREATE` only build their object when a mod listens. | none |
 
 ## Hot paths
@@ -57,7 +59,7 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ProfileCssHooks.onStagePencil` (`controller_profiles`) | Every click | `MOUSE_DOWN` only, so the name list opens once per click. |
 | `ControllerProfilesMod.onFrame` | Every frame | Attached only while Character Select or Controls is shown. |
 | `StreamCmdChannel.onCmdTimer` (`manager_bridge`) | Every 500 ms | The song id is compared before any label or JSON is built. |
-| `ResourceManager.getCostume` | Each projectile spawn and color filter update | `ExpansionCostumeResources.getMergedCostumeList` caches by stats name. `getCostume` + `getCostumeCount` share one merge. Clear via `clearMergedCostumeCache` on load/append/custom save. |
+| `ResourceManager.getCostume` | Each projectile spawn and color filter update | `getMergedCostumeList` caches by resolved stats name; second lookup in the same call is a cache hit. `invalidateMergedCostumeListCache` on `appendExpansionCostumes`, `registerExpansionCostumeData`, and Palette Maker `invalidateCharacterCaches`. |
 | `Character` / `HitBoxManager` V9B diag | Was every charge tick / label bake | `[v09b] item charge` / `forceAttack` / per-label `[hitbox] skip|create|seek` are `if(false)` gated. Keep one `[hitbox] getOrCreate … frames=` summary. |
 | `ClassicClearPreviewMod` soft poll | ENTER_FRAME while map soft | Removed per-poll `map soft wait paint` log. |
 

@@ -19,6 +19,8 @@ group: Characters
 
 Essential ModHost pack (not `expansions/mods`), but **off by default**. Expansion mods fail the security check for `FileStream` / `loadBytes`. When enabled (Manage Mods), Character Select shows an animated fighter in the player box. Hold **TAUNT** ~2s for the moveset playground. Clear-screen / folder PNG positioning is [Classic clear preview](classic-clear-preview.md) on **JUMP2**.
 
+**Decision:** Keep `css_sprite_preview` quarantined (essential, disabled by default, separate from `classic_clear_preview`). Do not merge the two preview mods; folder/map soft path stays on classic clear only.
+
 ## Contents
 
 1. [How to use it](#how-to-use-it)
