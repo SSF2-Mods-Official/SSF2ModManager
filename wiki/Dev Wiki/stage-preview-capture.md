@@ -36,8 +36,9 @@ After stage expansion discovery, an idle queue walks `getStageExpansions()`. Sto
 | `ExpansionStagePreviewCapture.start` | Queue expansion ids missing `stagepreview.png` | `[stage_preview] queue n=` |
 | `ExpansionStagePreviewCapture.startExtract` | Queue only [Soft extract](soft-extract.md) job stage ids | `[stage_preview] queue n= via=extract` |
 | `ExpansionStagePreviewCapture.captureOne` | Silent match → screenshot → teardown; keep sandbag when more ids remain | `[stage_preview] capture id= via=match reuse=0\|1` / `unload id=` |
-| `ExpansionStageResources.makeStageSelectClip` | Slot icon uses the PNG when present | — |
-| `ExpansionStageResources.applyBigStagePreview` | Hover preview uses the same PNG | — |
+| `ExpansionStageResources.makeStageSelectClip` | Slot icon uses the PNG when present; `ensurePreviewBorder` draws a black 2px frame on top | — |
+| `ExpansionStageResources.applyBigStagePreview` | Hover preview uses the same PNG and the same black border | — |
+| `ExpansionStageResources.ensurePreviewBorder` | Child `previewBorder` Shape so the stroke stays above the loaded bitmap | — |
 
 ## Files
 
@@ -132,6 +133,14 @@ Symptom: `bg=N` in the log but PNG still a flat void behind platforms.
 Function: `injectStageBgClips` — `v09b.backgroundClips` onto `GameController.background` with `recursiveMovieClipPlay`.
 
 Log line: `inject bgclips n= via=gc.background`
+
+### Expansion SSS thumbs had no black border
+
+Symptom: expansion slot icons and big hover preview looked edge-to-edge with no frame (stock SWF icons keep a black border in art).
+
+Function: `ensurePreviewBorder` — 2px black `previewBorder` Shape added after the PNG bitmap (or on the empty fill).
+
+Log line: —
 
 ## References
 
