@@ -77,7 +77,7 @@ When an expansion has no SWF `costume_data`, no `costumes.json`, and no `costume
 
 ## Preview log
 
-`applyCostumePreview` logs the frame and the art counts. It does not call `PaletteDeep.paintSample`. `paintSample` calls `countRgbHits`, which copies the portrait with `getVector` and walks every pixel for a `hits=` string. The recolor is `replacePaletteDeep`.
+`applyCostumePreview` logs the frame and the art counts. It does not call `PaletteDeep.paintSample`. `paintSample` calls `countRgbHits`, which copies the portrait with `getVector` and walks every pixel for a `hits=` string. The live recolor is `PaletteDeep.replacePaletteDeep` (via ModHost). Engine `Utils.replacePaletteDeep`, `combinePaletteBlocks`, `restoreDeepPaletteOriginals`, and `safeGotoAndStop` are empty stubs so ModHost can own those doors — do not implement them in the engine patch.
 
 ## Leftover colors
 

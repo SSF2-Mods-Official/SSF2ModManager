@@ -12,11 +12,11 @@ group: Build
 | Built-in mods |
 | --- |
 | Source | `GitHub/SSF2 Shell Base/shell/src/mods/<id>` (source of truth) |
-| Copies | `SSF2 Shell/src/mods`, mirrored by `work/mods_sync.ps1`. `Build/` gets only the compiled `mod.swf` files. |
-| Output | `data/ssf2mm/<id>/mod.swf` |
-| Build | `runtime/shell-dev/tools/build_mods.ps1 -Release` |
+| Output | `shell/data/ssf2mm/<id>/mod.swf` and `Build/data/ssf2mm/<id>/mod.swf` |
+| Build | `work/mods_sync.ps1` or `tools/build-mod.ps1` in Shell Base |
 | Shared code | `shell/src/mods/_shared` (skipped by `build_mods.ps1`, on each mod's `source-path`) |
 | Related | Shell Base, [Launcher and shell](launcher-shell.md), [Costume recolor](costume-recolor.md) |
+| Note | Edit only `SSF2 Shell Base`. The sibling `SSF2-Shell-Base` clone and retired `SSF2 Shell` tree are not sources of truth. |
 
 Every mod is one `mod.swf` that `ModHost` loads at boot and that the Mod Menu can disable and enable live.
 
@@ -34,7 +34,7 @@ Every mod is one `mod.swf` that `ModHost` loads at boot and that the Mod Menu ca
 
 ## How to use it
 
-Edit the mod under `SSF2 Shell Base/shell/src/mods/<id>`. Run `work/mods_sync.ps1` in the Shell Base repo. It mirrors the source to the dev tree, compiles every mod in release, and copies each `mod.swf` into `shell/data/ssf2mm` and `Build/data/ssf2mm`. Then boot the Shell, toggle the mod in the Mod Menu, and play a match.
+Edit the mod under `SSF2 Shell Base/shell/src/mods/<id>`. Run `work/mods_sync.ps1` (or `tools/build-mod.ps1` for one id) in the Shell Base repo. It compiles each mod and copies `mod.swf` into `shell/data/ssf2mm` and `Build/data/ssf2mm`. Then boot the Shell, toggle the mod in the Mod Menu, and play a match.
 
 ## How it works
 
@@ -71,6 +71,7 @@ These names are read by the engine, by other mods, or by the Mod Manager. A clea
 | Kind | Names |
 | --- | --- |
 | Patches | `applyBackgroundStage`, `combinePaletteBlocks`, `applyCostumeMcName`, `advanceEffectFrame`, `isFragileTimelineClip`, `mergeCostumeList`, `palette.*` (48 doors), `playMusic`, pitch-shift patches, `api.spawnCharacter`, `applyMenuBackground`, `acceptCharacterGuid`, `getLibraryMC`, `loadRealExpansionUi`, `expansion_loader.rm`, `expansion_loader.vectorIcon`, `event_expansions.*`, `debug_hitbox.menu`, `v09b.characters`, `v09b.prepareStage`, `v09b.clankDamage` |
+| Engine Utils stubs | `Utils.replacePaletteDeep`, `combinePaletteBlocks`, `restoreDeepPaletteOriginals`, `safeGotoAndStop` — empty bodies so ModHost / `PaletteDeep` own the doors. See [Costume recolor](costume-recolor.md). |
 | Class replacements | `EventMenu` to `ExpansionEventMenu`, `DebugConsole` to `ShellDebugConsole` |
 | Called by name | `PaletteMakerMenu.warmUniqueSpriteCache*`, `DiscordCostumePresence.rememberLastActivity`, `HitBoxTestMenu`, `ExpansionEventOrchestrator.getSummary`, the getters on `MenuBgStageStub` and `MenuBgPlatformStub` |
 | Mod events | `mod_menu.register`, `mod_menu.unregister`, `mod_menu.open`, `mod_menu.ready`, `css_editor.open`, `stage_editor.open`, `menu_background.preview`, `menu_background.clearPreview`, `camera_background.beginPick`, `camera_background.cancelPick` |
