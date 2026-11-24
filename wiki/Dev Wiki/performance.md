@@ -38,6 +38,7 @@ The engine calls into the mod host from code that runs every frame for every fig
 
 | Function | What it does | Log line |
 | --- | --- | --- |
+| `ExpansionCostumeResources.getMergedCostumeList` | Returns cached merged costume array per stats name; builds once until `clearMergedCostumeCache`. | none |
 | `ModHost.hasHook` | `HookGate.listening` on the listener list: true when one or more mods listen. | none |
 | `ModHost.door` | Returns the default straight away when no patch is set, so no closure is made. | none |
 | `ModHost.runHook` | One dictionary lookup when nobody listens. The caller's object literal is the cost, which is why call sites check `hasHook` first. | `[ModHost] hook <id> #<i> error: ...` |
@@ -56,7 +57,7 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ProfileCssHooks.onStagePencil` (`controller_profiles`) | Every click | `MOUSE_DOWN` only, so the name list opens once per click. |
 | `ControllerProfilesMod.onFrame` | Every frame | Attached only while Character Select or Controls is shown. |
 | `StreamCmdChannel.onCmdTimer` (`manager_bridge`) | Every 500 ms | The song id is compared before any label or JSON is built. |
-| `ResourceManager.getCostume` | Each projectile spawn and color filter update | Builds the merged costume list twice per call. Not cached yet. |
+| `ResourceManager.getCostume` | Each projectile spawn and color filter update | `ExpansionCostumeResources.getMergedCostumeList` caches by stats name. `getCostume` + `getCostumeCount` share one merge. Clear via `clearMergedCostumeCache` on load/append/custom save. |
 | `Character` / `HitBoxManager` V9B diag | Was every charge tick / label bake | `[v09b] item charge` / `forceAttack` / per-label `[hitbox] skip|create|seek` are `if(false)` gated. Keep one `[hitbox] getOrCreate … frames=` summary. |
 | `ClassicClearPreviewMod` soft poll | ENTER_FRAME while map soft | Removed per-poll `map soft wait paint` log. |
 
