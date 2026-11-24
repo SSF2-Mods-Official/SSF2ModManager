@@ -39,6 +39,8 @@ The engine calls into the mod host from code that runs every frame for every fig
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `ExpansionCostumeResources.getMergedCostumeList` | Returns cached merged costume array per stats name; builds once until `clearMergedCostumeCache`. | none |
+| `ModHost.folderInfoEnabled` | Reads `info.json` once per folder path into `s_folderInfoEnabledCache`; `clearFolderInfoEnabledCache` resets. | none |
+| `RealExpansionsMod.loadRealExpansionUi` | Loads only SWF UI ids; does not `preloadPack` every folder pack. | `real_expansions ui … preload=0` |
 | `ModHost.hasHook` | `HookGate.listening` on the listener list: true when one or more mods listen. | none |
 | `ModHost.door` | Returns the default straight away when no patch is set, so no closure is made. | none |
 | `ModHost.runHook` | One dictionary lookup when nobody listens. The caller's object literal is the cost, which is why call sites check `hasHook` first. | `[ModHost] hook <id> #<i> error: ...` |
@@ -62,6 +64,9 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ResourceManager.getCostume` | Each projectile spawn and color filter update | `getMergedCostumeList` caches by resolved stats name; second lookup in the same call is a cache hit. `invalidateMergedCostumeListCache` on `appendExpansionCostumes`, `registerExpansionCostumeData`, and Palette Maker `invalidateCharacterCaches`. |
 | `Character` / `HitBoxManager` V9B diag | Was every charge tick / label bake | `[v09b] item charge` / `forceAttack` / per-label `[hitbox] skip|create|seek` are `if(false)` gated. Keep one `[hitbox] getOrCreate … frames=` summary. |
 | `ClassicClearPreviewMod` soft poll | ENTER_FRAME while map soft | Removed per-poll `map soft wait paint` log. |
+| Boot discovery (~1000 packs) | Once at boot | `folderInfoEnabled` caches `info.json` per folder. `UI_LINK_DEBUG` is false. Per-resource Added/Queued/Loaded GameLog is gated. |
+| `hydrateAndExtractExpansionCss` | Boot / CSS UI load | Stamped packs with `series_icon.png` never force-load the fighter SWF. Only missing stamps or missing series icons enter `needSwf`. Log: `select_from_head ensure n=` |
+| CSS enter/exit | Each CSS open | `loadRealExpansionUi` does not `preloadPack` every folder (log `preload=0`). Folder PNG chips load on demand. Stamped roster skips fighter SWF. Flush on leave stays in [Resource cache](resource-cache.md). |
 
 ## Check
 
