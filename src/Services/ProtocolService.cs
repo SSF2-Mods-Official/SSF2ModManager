@@ -28,6 +28,20 @@ namespace SSF2ModManager.Services
             if (string.IsNullOrWhiteSpace(url)) return false;
 
             var trimmed = url.Trim();
+
+            // Plain Drive / MediaFire / Dropbox / archive.org / direct zip-swf paste (Download Mods search).
+            if (HostUrlResolver.IsPasteDownloadUrl(trimmed))
+            {
+                request = new ProtocolInstallRequest
+                {
+                    RawUrl = trimmed,
+                    ArchiveUrl = trimmed,
+                    ModType = HostUrlResolver.HostName(trimmed),
+                    ModId = null
+                };
+                return true;
+            }
+
             if (!trimmed.StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase)) return false;
 
             // ssf2mm:https://...  or  ssf2mm://https//...  (GameBanana 1-click variants)

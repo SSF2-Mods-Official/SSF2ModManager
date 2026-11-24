@@ -42,6 +42,7 @@ A song is a beta file whose id starts with `bgm_`. `PlanSongIds` keeps that id w
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `IsOneClickLaunch` | A `ssf2mm:` argument is a 1-click launch. | — |
+| `ProtocolService.TryParse` | `ssf2mm:` GameBanana links, or a pasted Drive / MediaFire / Dropbox / archive.org / direct zip-swf URL | — |
 | `DirectDownloadUrl` | `/mmdl/{fileId}` becomes `https://gamebanana.com/dl/{fileId}`. | — |
 | `DownloadAsync` | Reads that file and reports bytes received. | `[oneclick] download total=9211095` |
 | `FormatDownload` | The overlay text for those bytes. | — |

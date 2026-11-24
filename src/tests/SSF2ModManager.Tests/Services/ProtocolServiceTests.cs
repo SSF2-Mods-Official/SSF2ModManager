@@ -48,7 +48,25 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void TryParse_InvalidScheme_ShouldReturnFalse()
         {
-            ProtocolService.TryParse("https://example.com/mod.zip", out _).Should().BeFalse();
+            ProtocolService.TryParse("ftp://example.com/mod.zip", out _).Should().BeFalse();
+        }
+
+        [Fact]
+        public void TryParse_ArchiveOrgDeepSwf_ShouldAccept()
+        {
+            const string url =
+                "https://archive.org/download/ssf2-mod-collection/matz-sandbox.zip/data%2FSBXCellGames.swf";
+            ProtocolService.TryParse(url, out var req).Should().BeTrue();
+            req.ArchiveUrl.Should().Be(url);
+            req.ModId.Should().BeNull();
+            req.ModType.Should().Be("archiveorg");
+        }
+
+        [Fact]
+        public void TryParse_DirectZip_ShouldAccept()
+        {
+            ProtocolService.TryParse("https://example.com/mod.zip", out var req).Should().BeTrue();
+            req.ArchiveUrl.Should().Be("https://example.com/mod.zip");
         }
 
         [Fact]
