@@ -73,8 +73,8 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `Character.Attack` (V9B `item_*`) | Skip `checkItemInterrupt`; skip `stancePlayFrame(1)` when `m_previousAnimation === m_currentAnimationID` (hold `item` `done` was ending the attack every tick) | `forceAttack … same=1`; `[v09b] item charge n=` climbs |
 | `Character.v9bTickHeldItemAttack` | Called each tick from `m_charAttack` while V9B is holding and `ATTACKING`. 0.9b has no `item_*` timelines, so frame scripts never call `activateItem`. Charges `item_smash` / `item_homerun` without a `charging` stance; on release or for shoot/jab/raise calls `getItemAPI().activateItem()` | `[v09b] item activate frame=`; `[v09b] item charge n=` |
 | `Character.forceAttack` (V9B) | If already `ATTACKING` with the same `m_attack.Frame`, return true without restarting | `[v09b] forceAttack value= same=1` |
-| `Character.toIdle` (V9B `item_*`) | Hold `item` `done` calls `toIdle`; skip while `ATTACKING` on `item_*` so charge/shoot/raise stay up for `v9bTickHeldItemAttack` | `[v09b] item toIdle skipped frame=` |
-| `Character.forceEndAttack` (V9B `item_*`) | Ignore script/`done` `endAttack` unless `m_v9bItemAllowEnd` (set only from `v9bTickHeldItemAttack`) | `[v09b] item endAttack skipped`; then `same=1` + climbing `item charge n=` |
+| `Character.toIdle` (V9B charge `item_*`) | Hold `item` `done` calls `toIdle`; skip only while `ATTACKING` on `item_smash` / `item_homerun` so charge stays up. Jab/tilt/raise end normally | `[v09b] item toIdle skipped frame=item_smash` |
+| `Character.forceEndAttack` (V9B charge `item_*`) | Ignore script/`done` `endAttack` only for `item_smash` / `item_homerun` unless `m_v9bItemAllowEnd`. Jab pummel is not gated | `[v09b] item endAttack skipped frame=item_smash`; jab logs `item endAttack frame=item_jab` without skipped |
 | `Character` stand/fall / airborne auto-end | Skip those `forceEndAttack` paths when V9B `m_attack.Frame` is `item_*` | — |
 | `Character.flipX` / `getGrabbedOpponent` | FMC helpers on sealed `Character` so `getCharacter` timelines do not `#1069` | no `#1069` for `flipX` / `getGrabbedOpponent` on `Character` |
 | `Character.playFrame` (V9B `item_*`) | Always keep `m_currentAnimationID` as the requested `item_*` even when the visual is already `item` | Item scripts see `item_shoot` / `item_smash` |
@@ -366,9 +366,9 @@ Symptom: jab works; hold-smash only plays the charge click; ray gun / Gust Jar l
 
 Cause: (1) `ensureItemAttacks` cloned `a_forwardsmash` / `b`, so every restart played `chargeClick`. (2) Hold `item` timeline `done` calls `endAttack`/`toIdle` → `forceEndAttack` at `exec=2` (also stand/fall and `CancelWhenAirborne`). So `same=1` never fired and charge reset every tick. (3) Beta characters call `item.activateItem()` from `item_*` timeline scripts; 0.9b has no those labels.
 
-Fix: Mario-shaped `item_*` templates; skip `Attack`’s `stancePlayFrame(1)` on V9B `item_*`; `forceEndAttack` ignores V9B `item_*` unless `m_v9bItemAllowEnd` (only `v9bTickHeldItemAttack` sets it); `toIdle` no-op on those frames; skip stand/fall and airborne auto-ends; `v9bTickHeldItemAttack` charges and activates; `playFrame` keeps the `item_*` anim id; `forceAttack` `same=1` once the attack stays up.
+Fix: Mario-shaped `item_*` templates; skip `Attack`’s `stancePlayFrame(1)` on V9B `item_*`; `forceEndAttack` / `toIdle` ignore only charge frames (`item_smash` / `item_homerun`) unless `m_v9bItemAllowEnd`; jab/tilt/raise end on script `done` so pummel works; skip stand/fall and airborne auto-ends for all `item_*`; `v9bTickHeldItemAttack` charges smash and activates non-charge; `playFrame` keeps the `item_*` anim id.
 
-Log: `item endAttack skipped`; `forceAttack value=item_smash same=1`; `item charge n=` climbs with `hold=1`; `item activate frame=item_smash` on release.
+Log: `item endAttack skipped frame=item_smash`; `item charge n=` climbs; `item activate frame=item_smash` on release; jab shows `item endAttack frame=item_jab` (no skipped).
 
 ### Item swing freezes / crashes the match on 0.9b
 
