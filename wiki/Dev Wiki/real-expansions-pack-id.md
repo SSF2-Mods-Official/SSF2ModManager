@@ -71,13 +71,13 @@ Same fighter file (SHA match). Shell has `writeStatsPatch` (`via=patch`); spawn 
 
 ### First NSpecial freezes — getCharacter miss uid=1 live=1
 
-Symptom: Eggman (and similar 0.9b) neutral special freezes or no-ops the first time; later uses work. Log: `[v09b] actor wrap=object` then `[SSF2API] getCharacter miss uid=1 live=1`.
+Symptom: Eggman / Janemba (Marth-based) neutral special freezes or #1009-spams. Log: `[SSF2API] getCharacter miss uid=1 live=1` then `marth_fla::marth_b3_*/followmarth()`.
 
-Cause: Attack / projectile timeline clips often define a `uid` property that is not the fighter’s `Character.UID`. `getCharacter` took that value, skipped the MC parent walk, and `getCharacterByUID` missed — frame scripts then hit null and hitch.
+Cause: Projectile / attack clips carry a timeline `uid` (often the player slot) that is not `Character.UID`, and they are not parented under the fighter MC — so ByUID and MC walk both miss. `followmarth` then null-derefs every timer tick.
 
-Fix: When UID lookup fails, fall back to `getCharacterByMC` / `getPlayerByMC` parent walk (same as the no-uid path).
+Fix: After ByUID fails, resolve via `getGameObjectByUID` → projectile `getOwner()`, else `getProjectileByMC` → owner, else `getPlayerByID(uid)` when uid is 1–8 (player slot).
 
-Log after fix: first NSpecial should not log `getCharacter miss` for a live fighter (or only rare misses); move completes.
+Log: `[SSF2API] getCharacter via=proj-owner|player-id uid=` on the recovery path; no `followmarth` #1009 storm.
 
 ### Metal Sonic missing in versus after CSS hydrate
 
