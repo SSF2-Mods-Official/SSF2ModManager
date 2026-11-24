@@ -84,6 +84,8 @@ namespace SSF2ModManager.Services
         private readonly DatMappingService _datMapping;
         private readonly PressorService _pressor;
 
+        internal static PrepareFileCache? ActivePrepareFileCache { get; private set; }
+
         public GamePrepareService(
             JpexsCliService? jpexs = null,
             DatMappingService? datMapping = null,
@@ -129,6 +131,7 @@ namespace SSF2ModManager.Services
 
             var work = Path.Combine(Path.GetTempPath(), "ssf2mm-prepare-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
+            ActivePrepareFileCache = new PrepareFileCache();
             try
             {
                 // One shared FFDec export for mappings + engine patches (avoids a second full SSF2 dump).
@@ -360,10 +363,21 @@ namespace SSF2ModManager.Services
                     ? $"Prepared {result.FilesConverted} file(s). Engine patched for decompressed .swf paths."
                     : $"Prepared with {result.FilesFailed} failure(s); {result.FilesConverted} ok.";
                 progress?.Report(result.Message);
+
+                try
+                {
+                    LegacyExpansionMigrators.RunForInstall(installRoot);
+                }
+                catch (Exception ex)
+                {
+                    progress?.Report($"Warning: legacy expansion migrate: {ex.Message}");
+                }
+
                 return result;
             }
             finally
             {
+                ActivePrepareFileCache = null;
                 try { Directory.Delete(work, true); } catch { /* ignore */ }
             }
         }
@@ -2210,9 +2224,34 @@ namespace SSF2ModManager.Services
             return File.ReadAllText(stageSelectMenuAsPath).Contains(ContentPacksMarker, StringComparison.Ordinal);
         }
 
-        public static string? FindScriptFile(string scriptsRoot, string fileName, string? preferParentName = null)
+        public sealed class PrepareFileCache
         {
-            var matches = Directory.GetFiles(scriptsRoot, fileName, SearchOption.AllDirectories);
+            private readonly Dictionary<string, string[]> _index = new(StringComparer.OrdinalIgnoreCase);
+
+            public IReadOnlyList<string> GetFiles(string root, string pattern)
+            {
+                var key = root + "|" + pattern;
+                if (!_index.TryGetValue(key, out var files))
+                {
+                    files = Directory.Exists(root)
+                        ? Directory.GetFiles(root, pattern, SearchOption.AllDirectories)
+                        : Array.Empty<string>();
+                    _index[key] = files;
+                }
+                return files;
+            }
+        }
+
+        public static string? FindScriptFile(
+            string scriptsRoot,
+            string fileName,
+            string? preferParentName = null,
+            PrepareFileCache? fileCache = null)
+        {
+            var cache = fileCache ?? ActivePrepareFileCache;
+            var matches = cache != null
+                ? cache.GetFiles(scriptsRoot, fileName).ToArray()
+                : Directory.GetFiles(scriptsRoot, fileName, SearchOption.AllDirectories);
             if (matches.Length == 0) return null;
             if (!string.IsNullOrEmpty(preferParentName))
             {

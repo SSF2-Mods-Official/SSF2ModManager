@@ -12,7 +12,8 @@ namespace SSF2ModManager.Services
         private static readonly string[] RootArtNames =
         {
             "select.png", "select_src.png", "charselect.png", "cssp.png",
-            "icon.png", "classic.png", "allstar.png", "stock.png", "series_icon.svg",
+            "icon.png", "classic.png", "allstar.png", "stock.png",
+            "series_icon.png", "series_icon.svg",
             "name.txt", "select_from_head.ok"
         };
 
@@ -29,8 +30,8 @@ namespace SSF2ModManager.Services
 
         /// <summary>
         /// Merges css_meta into info.json, parks root art under assets/, fills missing PNGs from assets.swf,
-        /// drops litter and assets.swf when folder PNGs exist.
-        /// Log: <c>[charfolder] normalize id=</c>
+        /// drops litter and assets.swf when folder PNGs exist, then aligns folder / id / fighter SWF to <c>name</c>.
+        /// Log: <c>[charfolder] normalize id=</c> / <c>[charfolder] align id=</c> / <c>[charfolder] rename from= to=</c>
         /// </summary>
         public static bool Apply(string characterFolder)
         {
@@ -40,8 +41,8 @@ namespace SSF2ModManager.Services
             var changed = false;
             try
             {
-                changed |= MergeCssMeta(characterFolder);
-                changed |= CollapseDisplayName(characterFolder);
+                changed |= MigrateCssMetaOnly(characterFolder);
+                changed |= MigrateDisplayNameOnly(characterFolder);
                 changed |= ParkRootArt(characterFolder);
                 changed |= FillMissingFromAssetsSwf(characterFolder);
                 changed |= EnsureCharselectFromLegacy(characterFolder);
@@ -51,6 +52,7 @@ namespace SSF2ModManager.Services
                 changed |= DropExtraAssetPngs(characterFolder);
                 changed |= DropAssetsSwf(characterFolder);
                 changed |= ExpansionInfo.FillMissing(characterFolder);
+                changed |= AlignFromDisplayName(characterFolder, out _);
                 if (changed)
                     DebugLogger.Log($"[charfolder] normalize id={folderName}");
             }
@@ -67,16 +69,144 @@ namespace SSF2ModManager.Services
             if (!Directory.Exists(root))
                 return 0;
             var n = 0;
+            // Snapshot first — AlignFromDisplayName may Directory.Move packs mid-pass.
             foreach (var folder in Directory.GetDirectories(root))
             {
                 var name = Path.GetFileName(folder);
                 if (name.StartsWith('.') || name.StartsWith('_'))
+                    continue;
+                if (!Directory.Exists(folder))
                     continue;
                 if (Apply(folder))
                     n++;
             }
             return n;
         }
+
+        /// <summary>
+        /// Folder + <c>info.id</c> + fighter <c>&lt;id&gt;.swf</c> from chip <c>name</c>.
+        /// Skips folder rename on collision or reserved <c>metal</c>.
+        /// </summary>
+        public static bool AlignFromDisplayName(string characterFolder, out string alignedFolder)
+        {
+            alignedFolder = characterFolder;
+            if (string.IsNullOrWhiteSpace(characterFolder) || !Directory.Exists(characterFolder))
+                return false;
+            var info = LoadInfo(characterFolder);
+            var display = info["name"]?.ToString()?.Trim();
+            if (string.IsNullOrWhiteSpace(display))
+                return false;
+
+            string wantFolder;
+            string wantId;
+            try
+            {
+                wantFolder = ShellCharacterCloneService.ExpansionFolderName(display, display);
+                wantId = ShellCharacterCloneService.ExpansionGameId(wantFolder);
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log($"[charfolder] align skip id={Path.GetFileName(characterFolder)} {ex.Message}");
+                return false;
+            }
+
+            if (ShellCharacterCloneService.IsReservedExpansionId(wantId))
+            {
+                DebugLogger.Log($"[charfolder] align skip reserved id={wantId}");
+                return false;
+            }
+
+            var dirty = false;
+            var curId = info["id"]?.ToString()?.Trim() ?? "";
+            if (!curId.Equals(wantId, StringComparison.Ordinal))
+            {
+                info["id"] = wantId;
+                SaveInfo(characterFolder, info);
+                dirty = true;
+                DebugLogger.Log($"[charfolder] align id={wantId} name={display}");
+            }
+
+            var swf = FindPrimarySwfOnDisk(characterFolder);
+            if (!string.IsNullOrEmpty(swf))
+            {
+                var baseName = Path.GetFileNameWithoutExtension(swf)!;
+                if (!baseName.Equals(wantId, StringComparison.Ordinal))
+                {
+                    var dest = Path.Combine(characterFolder, wantId + ".swf");
+                    var samePathIgnoreCase = string.Equals(swf, dest, StringComparison.OrdinalIgnoreCase);
+                    if (File.Exists(dest) && !samePathIgnoreCase)
+                    {
+                        DebugLogger.Log($"[charfolder] align swf skip id={wantId} dest exists");
+                    }
+                    else
+                    {
+                        try
+                        {
+                            // Windows: knuckles.swf → Knuckles.swf — rewrite so NTFS stores the new casing.
+                            if (samePathIgnoreCase)
+                            {
+                                var bytes = File.ReadAllBytes(swf);
+                                File.Delete(swf);
+                                File.WriteAllBytes(dest, bytes);
+                            }
+                            else
+                            {
+                                File.Move(swf, dest);
+                            }
+                            dirty = true;
+                            DebugLogger.Log($"[charfolder] align swf {baseName}.swf -> {wantId}.swf");
+                        }
+                        catch (Exception ex)
+                        {
+                            DebugLogger.Log($"[charfolder] align swf fail id={wantId} {ex.Message}");
+                        }
+                    }
+                }
+            }
+
+            var curFolder = Path.GetFileName(characterFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (!curFolder.Equals(wantFolder, StringComparison.Ordinal))
+            {
+                var parent = Path.GetDirectoryName(characterFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (string.IsNullOrEmpty(parent))
+                    return dirty;
+                var destFolder = Path.Combine(parent, wantFolder);
+                var sameFolderIgnoreCase = curFolder.Equals(wantFolder, StringComparison.OrdinalIgnoreCase);
+                if (Directory.Exists(destFolder) && !sameFolderIgnoreCase)
+                {
+                    DebugLogger.Log($"[charfolder] rename skip from={curFolder} to={wantFolder} (exists)");
+                    return dirty;
+                }
+                try
+                {
+                    if (sameFolderIgnoreCase)
+                    {
+                        var tmp = Path.Combine(parent, wantFolder + ".__align__");
+                        if (Directory.Exists(tmp))
+                            Directory.Delete(tmp, true);
+                        Directory.Move(characterFolder, tmp);
+                        Directory.Move(tmp, destFolder);
+                    }
+                    else
+                    {
+                        Directory.Move(characterFolder, destFolder);
+                    }
+                    alignedFolder = destFolder;
+                    dirty = true;
+                    DebugLogger.Log($"[charfolder] rename from={curFolder} to={wantFolder}");
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log($"[charfolder] rename fail from={curFolder} to={wantFolder} {ex.Message}");
+                }
+            }
+
+            return dirty;
+        }
+
+        public static bool MigrateCssMetaOnly(string characterFolder) => MergeCssMeta(characterFolder);
+
+        public static bool MigrateDisplayNameOnly(string characterFolder) => CollapseDisplayName(characterFolder);
 
         private static bool MergeCssMeta(string characterFolder)
         {
@@ -254,6 +384,7 @@ namespace SSF2ModManager.Services
             var removed = false;
             // Keep select_src / stock. Keep classic.png / allstar.png (win-screen PA stamps).
             // cssp.png is a duplicate of charselect for expansions — drop it.
+            // series_icon.svg is legacy once series_icon.png exists.
             foreach (var name in new[]
             {
                 "cssp.png",
@@ -270,7 +401,26 @@ namespace SSF2ModManager.Services
                 }
                 catch { /* locked */ }
             }
+            var seriesPng = Path.Combine(assetsDir, "series_icon.png");
+            var seriesSvg = Path.Combine(assetsDir, "series_icon.svg");
+            if (Usable(seriesPng) && LooksLikePng(seriesPng) && File.Exists(seriesSvg))
+            {
+                try { File.Delete(seriesSvg); removed = true; } catch { /* locked */ }
+            }
             return removed;
+        }
+
+        private static bool LooksLikePng(string path)
+        {
+            try
+            {
+                using var fs = File.OpenRead(path);
+                if (fs.Length < 8) return false;
+                var b = new byte[8];
+                if (fs.Read(b, 0, 8) < 8) return false;
+                return b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47;
+            }
+            catch { return false; }
         }
 
         private static bool Usable(string path) =>
@@ -445,6 +595,25 @@ namespace SSF2ModManager.Services
                 try { File.Delete(bak); removed = true; } catch { /* locked */ }
             }
             return removed;
+        }
+
+        /// <summary>Primary fighter SWF with the casing NTFS actually stores (not a constructed path).</summary>
+        private static string? FindPrimarySwfOnDisk(string characterFolder)
+        {
+            if (!Directory.Exists(characterFolder))
+                return null;
+            foreach (var file in Directory.GetFiles(characterFolder, "*.swf"))
+            {
+                var name = Path.GetFileName(file);
+                if (name.Equals("assets.swf", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (name.StartsWith("assets_", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (name.EndsWith(".ssf2mm.bak", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                return file;
+            }
+            return null;
         }
 
         private static JObject LoadInfo(string characterFolder)
