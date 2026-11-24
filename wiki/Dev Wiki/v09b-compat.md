@@ -71,7 +71,7 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `Character.CurrentAnimation` (V9B) | If `item_*` hitbox anim is missing, fall back to `item` then `a` | Hold boxes while id stays `item_shoot` |
 | `V09bStats.ensureItemAttacks` | Fills missing `item_*` `aData` with Mario-shaped templates (`item_smash` gets `chargetime_max` / `chargeClick`; not a clone of `a_forwardsmash` / `b`) | `[v09b] item atk id=<stats> add=<names>` |
 | `Character.Attack` (V9B `item_*`) | Skip `checkItemInterrupt`; skip stance reset to 1 (hold `item` `done` was ending the attack every tick) | Attack stays up for charge / shoot |
-| `Character.v9bTickHeldItemAttack` | 0.9b has no `item_*` timelines, so frame scripts never call `activateItem`. While `ATTACKING` on `item_*`: charge `item_smash` / `item_homerun` without a `charging` stance; on release or for shoot/jab call `getItemAPI().activateItem()` | `[v09b] item activate frame=`; `[v09b] item charge n=` |
+| `Character.v9bTickHeldItemAttack` | Called each tick from `m_charAttack` while V9B is holding and `ATTACKING`. 0.9b has no `item_*` timelines, so frame scripts never call `activateItem`. Charges `item_smash` / `item_homerun` without a `charging` stance; on release or for shoot/jab/raise calls `getItemAPI().activateItem()` | `[v09b] item activate frame=`; `[v09b] item charge n=` |
 | `Character.forceAttack` (V9B) | If already `ATTACKING` with the same `m_attack.Frame`, return true without restarting | `[v09b] forceAttack value= same=1` |
 | `Character.flipX` / `getGrabbedOpponent` | FMC helpers on sealed `Character` so `getCharacter` timelines do not `#1069` | no `#1069` for `flipX` / `getGrabbedOpponent` on `Character` |
 | `Character.playFrame` (V9B `item_*`) | Always keep `m_currentAnimationID` as the requested `item_*` even when the visual is already `item` | Item scripts see `item_shoot` / `item_smash` |
@@ -391,9 +391,9 @@ Log / check: face left, grab-toss — item travels left; stick opposite facing �
 
 Symptom: raise / assist pose loops; damage never drops; assist never spawns.
 
-Cause: hold `item` sets `xframe=item`, so `getCurrentAnimation` → `CurrentFrame` returns `item` while `m_currentAnimationID` is `item_raise`. EnergyTank only recovers when the anim is `item_raise`. Assist `spawnAssist(owner)` / monitor `setOwner(opponent)` need `owner.$ext.getAPI().owner`; `V09bActor` had no `$ext`, so the engine owner was null.
+Cause: (1) hold `item` sets `xframe=item`, so `CurrentFrame` was `item` while `m_currentAnimationID` is `item_raise` — EnergyTank only recovers on `item_raise`. (2) `v9bTickHeldItemAttack` (calls `activateItem`) was defined but never invoked from the attack tick. (3) Assist `spawnAssist` / monitor `setOwner` need `owner.$ext.getAPI().owner`.
 
-Fix: V9B `CurrentFrame` returns `m_currentAnimationID` for `item_*`. `V09bActor.$ext` matches author Ext (`getAPI` → wrapper).
+Fix: V9B `CurrentFrame` returns `m_currentAnimationID` for `item_*`. `m_charAttack` calls `v9bTickHeldItemAttack` each tick. `V09bActor.$ext` matches author Ext (`getAPI` → wrapper).
 
 Log / check: `[v09b] item activate frame=item_raise`; damage ticks down; assist appears; break monitor → shield on the 9b fighter.
 
