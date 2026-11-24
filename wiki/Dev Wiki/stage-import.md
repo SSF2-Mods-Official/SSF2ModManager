@@ -57,8 +57,9 @@ Live Stage Select uses `stage_editor_grid`, not mappings `stage_select_screen` r
 | `syncMissingExpansions` | Same place pass without reloading the save; Stage Select show in edit mode calls this after expansions have registered | `auto-placed expansion <id>` |
 | `GridRows.placeOnFirstOpenPage` | Puts the id on the first page with room from `startPage` (expansions use `1` = page 2). Full pages open a new page up to `MAX_PAGES` | — |
 | `ExpansionStageResources.uniqueExpansionId` | Skips stock ids and ids already claimed by another expansion folder; bumps `emeraldcave2` → `emeraldcave3` | `[ResourceManager] Stage folder id bump from=… to=…` |
+| `StageAddPopup.rebuildAddPopup` | Lists unused stages; does not call `getLibraryMC` for every candidate (that would sync-decode expansion `stagepreview.png`) | `add popup unused=… shown=… ms=…` |
 
-Expansions skip page 1 so they do not fill holes among stock stages. Boot may run before expansion discovery; Stage Select show runs the place pass again. The check is `[stage_editor] auto-placed expansion <id>`.
+Expansions skip page 1 so they do not fill holes among stock stages. Boot may run before expansion discovery; Stage Select show runs the place pass again. The check is `[stage_editor] auto-placed expansion <id>`. Add popup check: `[stage_editor] add popup unused=… ms=…`.
 
 ## Files
 
@@ -90,6 +91,10 @@ Symptom: `[css_editor] boot` appeared but no `[stage_editor]` lines. Function: `
 ### Pack stage never on Stage Select / skipped at discover
 
 Symptom: after a multi-stage pack, some folders never appear on SSS; log `Skipped stage folder (id already claimed)` (e.g. Luigi's Mansion with `info.json` id `emeraldcave2` while soft-install already owns that id). Function: `uniqueExpansionId` / `placeMissingExpansionStages`. Cause: a second expansion folder kept the colliding id and was dropped; `seen` also blocked re-place when the id was not on the grid. Fix: bump to the next free id (`id bump from=… to=…`); auto-place any expansion missing from the grid.
+
+### Stage Select Add button freezes the UI
+
+Symptom: clicking Add on Stage Select stalls the whole menu for a long time. Function: `isAllowedStageId` / `makeAddHold`. Cause: building the unused list called `getLibraryMC(id_stage_select)` for every mapped stage, and expansion ids sync-read `stagepreview.png` through `makeStageSelectClip`. Fix: trust mappings/registry/file for allow; Add tiles only call `getLibraryMC` for stock registry stages (expansions use a text label). Log: `add popup unused=… ms=…`.
 
 ## References
 
