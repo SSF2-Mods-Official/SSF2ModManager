@@ -76,7 +76,7 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `Character.toIdle` (V9B charge `item_*`) | Hold `item` `done` calls `toIdle`; skip only while `ATTACKING` on `item_smash` / `item_homerun` so charge stays up. Jab/tilt/raise end normally | `[v09b] item toIdle skipped frame=item_smash` |
 | `Character.forceEndAttack` (V9B charge `item_*`) | Ignore script/`done` `endAttack` only for `item_smash` / `item_homerun` unless `m_v9bItemAllowEnd`. Jab pummel is not gated | `[v09b] item endAttack skipped frame=item_smash`; jab logs `item endAttack frame=item_jab` without skipped |
 | `Character` stand/fall / airborne auto-end | Skip those `forceEndAttack` paths when V9B `m_attack.Frame` is `item_*` | — |
-| `Character.flipX` / `getGrabbedOpponent` | FMC helpers on sealed `Character` so `getCharacter` timelines do not `#1069` | no `#1069` for `flipX` / `getGrabbedOpponent` on `Character` |
+| `Character.flipX` / `getGrabbedOpponent` / `isStandBy` | FMC helpers on sealed `Character` so `getCharacter` timelines do not `#1069`. `isStandBy` aliases `isStandby` | no `#1069` for `flipX` / `getGrabbedOpponent` / `isStandBy` on `Character` |
 | `Character.playFrame` (V9B `item_*`) | Always keep `m_currentAnimationID` as the requested `item_*` even when the visual is already `item` | Item scripts see `item_shoot` / `item_smash` |
 | `Character.CurrentFrame` (V9B `item_*`) | Prefer `m_currentAnimationID` over hold `xframe` (`item`). `getCurrentAnimation` reads this | Energy tank / shoot scripts see `item_raise` / `item_shoot` |
 | `V09bActor.$ext` | `{ getAPI → SSF2Character wrapper }` so `setOwner` / `spawnAssist` resolve `.owner` | Monitor aura / assist spawn on 9b |
@@ -319,6 +319,16 @@ Cause: `V09bApi.getCharacter` returns the engine sprite (`.owner`), so timelines
 Fix: `Character.getItem` → `getItemAPI` (same as `SSF2Character.getItem`). `Character.setLandingLag` forwards to `APIInstance.instance` when present. `Character.flipX` mirrors when `!isFacingRight()` (FMC). `Character.getGrabbedOpponent` returns `m_grabbed[0]` or null (FMC pure Character). `V09bActor.getItem` also forwards to `getItemAPI`.
 
 Log: no `#1069` for `setLandingLag` / `getItem` / `flipX` / `getGrabbedOpponent` on `Character` during 0.9b specials.
+
+### Pikachu_C match start `#1069` isStandBy
+
+Symptom: Training with `Pikachu_C` (often CPU) floods `Error #1069: Property isStandBy not found on Character` from `pika_frozen_80/moveTelly` on every timer tick.
+
+Cause: `getCharacter` returns the engine sprite. FMC timelines call `isStandBy`; Shell only had `isStandby` and the alias on `V09bActor`.
+
+Fix: `Character.isStandBy()` → `isStandby()`.
+
+Check: match with Pikachu_C has no `isStandBy` `#1069` storm.
 
 ### Item pickup freezes / never attaches on 0.9b
 
