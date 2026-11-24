@@ -47,6 +47,7 @@ namespace SSF2ModManager.Views
         private bool _loading;
         private bool _ready;
         private bool _archiveLoaded;
+        private bool _gbIndexComplete;
 
         private readonly string _shell;
 
@@ -114,7 +115,7 @@ namespace SSF2ModManager.Views
             if (TryStartPasteDownload())
                 return;
             ApplyFilter();
-            if (HasMoreForFilter())
+            if (!_gbIndexComplete && HasMoreForFilter())
                 await LoadAllAsync();
         }
 
@@ -421,6 +422,7 @@ namespace SSF2ModManager.Views
                     // Snapshot skips LoadDetailsAsync — rebuild Archive suppress from cached GB text/media.
                     var suppressed = SuppressArchiveDupes(_gbRows);
                     ApplyFilter();
+                    _gbIndexComplete = true;
                     DebugLogger.Log(
                         $"[browse] load pages=0 shown={VisibleCount()} cache=hit suppressNew={suppressed}");
                     return;
@@ -443,6 +445,7 @@ namespace SSF2ModManager.Views
                     ApplyFilter();
                 }
                 BrowseModsCache.SaveSnapshot(_gbRows.Select(r => r.Mod));
+                _gbIndexComplete = !HasMoreForFilter();
                 DebugLogger.Log($"[browse] load pages={pages} shown={VisibleCount()} cache=miss");
             }
             catch (Exception ex)
@@ -946,14 +949,7 @@ namespace SSF2ModManager.Views
                         return null;
                     try
                     {
-                        var bmp = new BitmapImage();
-                        bmp.BeginInit();
-                        bmp.UriSource = new Uri(url, UriKind.Absolute);
-                        bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-                        bmp.CacheOption = BitmapCacheOption.OnDemand;
-                        bmp.DecodePixelWidth = 176;
-                        bmp.EndInit();
-                        _previewImage = bmp;
+                        _previewImage = BitmapImageCache.GetUri(url, 176);
                         return _previewImage;
                     }
                     catch

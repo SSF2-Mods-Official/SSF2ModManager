@@ -48,6 +48,8 @@ namespace SSF2ModManager.Views
         private readonly List<Crumb> _crumbs = new();
         private MakeModsWindow? _makeMods;
         private ManageModsWindow? _manageMods;
+        private DownloadModsPage? _downloadMods;
+        private string? _downloadModsShell;
         private string? _installFolderPath;
         private readonly AppMusicPlayerService _miniPlayer = new();
         private readonly MusicLibraryCacheService _musicCacheSvc = new();
@@ -2124,7 +2126,12 @@ namespace SSF2ModManager.Views
                     "Download Mods", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            ShowPage("Download Mods", new DownloadModsPage(shell));
+            if (_downloadMods == null || !string.Equals(_downloadModsShell, shell, StringComparison.OrdinalIgnoreCase))
+            {
+                _downloadModsShell = shell;
+                _downloadMods = new DownloadModsPage(shell);
+            }
+            ShowPage("Download Mods", _downloadMods);
         }
 
         private void BtnSettings_Click(object sender, RoutedEventArgs e)

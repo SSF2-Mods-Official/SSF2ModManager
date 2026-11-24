@@ -297,25 +297,7 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private static BitmapImage? Load(string? path)
-        {
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-                return null;
-            try
-            {
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.DecodePixelWidth = 320;
-                image.UriSource = new Uri(path);
-                image.EndInit();
-                return image;
-            }
-            catch
-            {
-                return null;
-            }
-        }
+        private static BitmapImage? Load(string? path) => BitmapImageCache.GetFile(path, 320);
 
         public IReadOnlyList<OneClickItem> Chosen =>
             CollectChoices().SelectMany(c => c.Chosen).ToList();
