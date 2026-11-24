@@ -14,7 +14,7 @@ group: Characters
 | Scan | `RealExpansionsMod` folder walk under `expansions/character/` |
 | Register | `ensureCharacterEntry` → `registerMappedCharacter` |
 | Validate | `ResourceManager` `CHARACTER_EXPANSION` → `Stats.writeStatsPatch` (base form) |
-| Match API | `SSF2API.getCharacter` returns Ext (`.instance`) when present; wrapper-only return flooded Shadow `#1009` on Shell |
+| Match API | `SSF2API.getCharacter` / `getItem` return Ext (`.instance`) when present; wrapper-only return flooded Shadow `#1009` on Shell |
 | Log | `[ModHost] registerMappedCharacter: <id> ->` / `[ResourceManager] expansion stats id=<id> via=patch` / `[SSF2API] char spawn id=` / `getCharacter miss` / `getCharacter no-ext` / `UNCAUGHT ctx` |
 | Reserved | `metal` — Classic metal-match / announcer token. An expansion must not use this id |
 
@@ -36,7 +36,8 @@ The mapped character id is the pack id. The fighter SWF’s `register("id", …)
 | `CharacterFolderNormalize.AlignFromDisplayName` | Folder / `info.id` / `<id>.swf` all from chip `name` | `[charfolder] rename from= to=` / `[charfolder] align id=` |
 | `ResourceManager` expansion validate | Looks up `resource.getProp("id")` as a registered resource id | `ERROR, no matching ID for global <id>` when folder/register disagree |
 | `Stats.writeStatsPatch` | Sandbox workshop path: base form (`j === 0`) stores stats under `resource.ID` and sets `cData.statsName` / `power` to that id. Extra forms use plain `writeStats`. Shell matches that for `CHARACTER_EXPANSION` | `[ResourceManager] expansion stats id=<id> via=patch` |
-| `SSF2API.getCharacter` | Returns Ext when present (`gameObject.instance \|\| gameObject`). If a timeline `uid` does not match `getCharacterByUID`, fall back to `getCharacterByMC` / parent walk (0.9b attack clips often carry a stale `uid`). | `[SSF2API] getCharacter miss uid=` / `getCharacter no-ext uid=` |
+| `SSF2API.getCharacter` | Returns Ext when present (`gameObject.instance \|\| gameObject`). Parent walk skips `uid <= 0`. If a timeline `uid` does not match `getCharacterByUID`, fall back to projectile owner / player slot 1–8 / `getCharacterByMC`. | `[SSF2API] getCharacter miss uid=` / `via=proj-owner\|player-id` |
+| `SSF2API.getItem` | Parent walk for `uid > 0` (failed ByUID clears id). `getItemByMC` / parent walk, then ItemsInUse `MC`/`Stance`.contains(clip). Ignores `uid <= 0`. | `[SSF2API] getItem via=mc-contains\|parent-mc\|uid` / `getItem miss parent= depth= uidTry= inUse=` |
 | `Character` ctor | After `new SSF2Character(ClassAPI, …)` | `[SSF2API] char spawn id=<statsName> classAPI=0\|1 ext=0\|1` |
 | `StreamCrash.onUncaughtError` | On `#1009`, dump each fighter `getStateInfo` (attack frame, stance, state) | `[ssf2_stream] UNCAUGHT ctx i=0 id=shadow {… attackingFrame:…}` |
 | `onAcceptCharacterGuid` | Requires `resource.getProp("id") == mapped.ID` before guid sync | `[real_expansions] synced guid for <id>` |
@@ -78,6 +79,16 @@ Cause: Projectile / attack clips carry a timeline `uid` (often the player slot) 
 Fix: After ByUID fails, resolve via `getGameObjectByUID` → projectile `getOwner()`, else `getProjectileByMC` → owner, else `getPlayerByID(uid)` when uid is 1–8 (player slot).
 
 Log: `[SSF2API] getCharacter via=proj-owner|player-id uid=` on the recovery path; no `followmarth` #1009 storm.
+
+### Toon Link down-B bomb `#1009` in `bomb_held` frame1
+
+Symptom: Toon Link down-B spams `#1009` from `link_new_bomb_held_*/frame1` (`getItem(this)` null, then unguarded `updateAttackBoxStats`). Bomb never held / explodes immediately.
+
+Cause: Item ctor runs `Attack(ATTACK_IDLE)` while nested `bomb_held` has `uid == 0`. Vanilla stops at that uid and never ByMC. Parent-walk alone still missed: `getItemByMC` only matched MC/Stance **equality**, not nested clips.
+
+Fix: Ignore `uid <= 0`; clear id when ByUID misses; `getItemByMC` and a final ItemsInUse scan use `MC`/`Stance`.contains(clip). Log `via=mc-contains` or `getItem miss parent=…`.
+
+Log / check: `[SSF2API] getItem via=mc-contains` (or `parent-mc`) on down-B; no `bomb_held` `#1009` storm.
 
 ### Metal Sonic missing in versus after CSS hydrate
 
