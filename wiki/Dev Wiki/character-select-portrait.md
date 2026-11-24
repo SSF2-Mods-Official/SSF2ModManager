@@ -55,7 +55,9 @@ A tile click logs `[palette_maker] costume confirm idx=`. When `m_cssPick` is se
 | --- | --- | --- |
 | `CharacterSelectMenu.removePic` | Removes `mc_pa` and `mc` when a port is cleared. | None |
 | `CharacterSelectMenu.changePic` | Loads `_charselect` into `pic` as `mc`. | None |
-| `ExpansionFolderUi.tryFolderAssetMC(…, "charselect")` | Loads `assets/charselect.png` first; `select_src.png` only if that file is absent. | `[real_expansions] folder UI HIT …_charselect via=assets/charselect.png` |
+| `ExpansionFolderUi.tryFolderAssetMC(…, "charselect")` | Loads `assets/charselect.png` first; `select_src.png` only if that file is absent. First pick may miss while `loadBytes` runs. | `[real_expansions] folder UI HIT …_charselect via=assets/charselect.png` |
+| `ExpansionFolderUi.loadSlot` COMPLETE | After `charselect` (or `select_src` filling it) lands in cache, calls `refreshCssPortraitIfSelected`. | `[real_expansions] css pa refresh id=` |
+| `ExpansionPortraitResources.refreshCssPortraitIfSelected` | Re-`changePic` for each CSS port whose `character` matches the pack. | `[real_expansions] css pa refresh id=` |
 | `ExpansionPortraitResources.placeCssPa` | Centers opaque X, folder Y nudge, snaps top to −88, arms the slide. | `[real_expansions] css pa y=<y> top=<top> x=<x> id=` |
 | `ExpansionPortraitResources.centerCssPaOpaqueX` | Bitmap / bounds mid-X → local 0 so uneven PNG padding does not sit off-center. | Same `css pa` line (`x=`) |
 | `ExpansionPortraitResources.clampCssPaTop` | Snaps the PA top to −88 (up or down). | Same `css pa y=` line (`top=` ≈ −88) |
@@ -132,6 +134,14 @@ Log: `[real_expansions] css pa … x=` near 0 after the shift (bitmap `x` carrie
 Symptom: user still sees expansion CSS thumbnail in the wrong spot after `centerCssPaOpaqueX`.
 
 Logs: grid `select` was already `box=-21,-21,42,42`. The miss was the **series badge** — see [Series icon](series-icon.md) (`blit=0,0` → center).
+
+### Expansion PA empty until second pick
+
+Symptom: first CSS click on an expansion left the player box blank or wrong; second click showed `charselect.png`.
+
+Function: `loadBytes` is async; without boot `preloadPack`, the first `tryFolderAssetMC` misses cache. `loadSlot` COMPLETE now calls `refreshCssPortraitIfSelected` so `changePic` runs again when the PNG is ready.
+
+Log: `[real_expansions] css pa refresh id=<pack>` after the first pick (then `folder UI HIT …_charselect`).
 
 ## References
 
