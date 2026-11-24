@@ -365,7 +365,7 @@ Cause: (1) `ensureItemAttacks` cloned `a_forwardsmash` / `b`, so every restart p
 
 Fix: Mario-shaped `item_*` templates; skip `Attack`’s `stancePlayFrame(1)` on V9B `item_*`; `v9bTickHeldItemAttack` charges smash/homerun without a `charging` stance and calls `activateItem` on release or on shoot/jab start; `playFrame` always keeps the `item_*` anim id; `forceAttack` `same=1` once the attack stays up.
 
-Log: `forceAttack value=item_smash same=1`; `item charge n=` climbs past 1; `item activate frame=item_shoot` / `item_smash`; lasers and charged swings land.
+Log: `forceAttack value=item_smash same=1`; `item charge n=` climbs past 1 with `hold=1`; `item activate frame=item_shoot` / `item_smash`. If charge still resets, diag lines are `forceAttack … same=0 st= frame=`, `item endAttack frame= exec=`, `item charge release hold=0 type=`.
 
 ### Item swing freezes / crashes the match on 0.9b
 
