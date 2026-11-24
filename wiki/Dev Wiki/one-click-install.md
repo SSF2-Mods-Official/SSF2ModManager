@@ -37,7 +37,7 @@ Any other archive is loose files. `SwfPackage.DocumentClass` is the SymbolClass 
 
 A path folder `9b`, `0.9b`, or `v.9b` is left off the list. When the archive has a `sandbox` folder, only files under that folder are listed. `Own Slot` starts checked. A folder whose name starts with `Over` is the same mod written over a stock stage, and it starts unchecked.
 
-A song is a beta file whose id starts with `bgm_`. `PlanSongIds` keeps that id when `data/sound` does not already have it. When the id is taken, the song is the next free id, and `CharacterCloneService.RewritePairsAsync` writes that id into the stage that names the old one. `PlaceSongAsync` writes the song file's `guid` into mappings. `bgm_mygetaway` keeps `tboz-rugrats-my-getaway`.
+A song is a beta file whose id starts with `bgm` (`bgm_…` or compact `bgm…`). `PlanSongIds` keeps that id when neither `data/sound` nor mappings `music` already has it. When the id is taken, the assigned id prefers a free `bgm_*` from the file's id3 `songName` (`PreferredSongLinkage`); without a usable `songName` it becomes that id plus the next free number, starting at 2. `CharacterCloneService.RewritePairsAsync` writes the new id into the stage playlist and into the song SWF itself. `PlaceSongAsync` refuses to overwrite an existing sound file and writes the song file's `guid` into mappings under the assigned id. Keep labels a song with `songName` when present. Companion songs stay selected with their stage.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
@@ -62,7 +62,9 @@ A song is a beta file whose id starts with `bgm_`. `PlanSongIds` keeps that id w
 | `IsSwfOrSsfFile` / `ExtensionFromMagic` | Detects SWF magic so Drive lone-stage downloads are not opened as SharpCompress archives | — |
 | `SaveYoutubeThumbAsync` | For YouTube Archive stage installs, downloads `hqdefault.jpg` into `_youtube/` so the confirm list can show a listing shot (reference only) | `[oneclick] youtube thumb id=<id> bytes=<n>` |
 | `PreviewCandidates` | PNGs/JPGs in the extract: pack files, then `_youtube`, then `_gamebanana` — shown as reference next to a stage row; never written as `stagepreview.png` | — |
-| `PlanSongIds` | A taken `bgm_` id becomes that id plus the next free number, starting at 2. | — |
+| `PreferredSongLinkage` | From id3 `songName` → sanitized `bgm_*`; empty name falls back to the file id. | — |
+| `PlanSongIds` | Taken = sound file or mappings music key. Free id stays. Taken id → `PreferredSongLinkage` then `NextFreeLinkage`. | `[oneclick] song map from=bgm_x to=bgm_y via=songName\|suffix` |
+| `PlaceSongAsync` | Rewrites the song SWF when the assigned id differs, then writes `data/sound/{id}.swf`. Does not overwrite an existing file. | — |
 | `InstallAsync` | A pack calls `ModPackageService.DeployExtracted` ([Pack file allowlist](pack-file-allowlist.md) gates what lands). A stage calls [Stage import](stage-import.md) `ImportIntoShellAsync` with `skipFla`. A character calls [Character import](character-import.md) `ImportIntoShellAsync` with `skipFla` and `skipAssets` so art bootstrap does not gate the download. A song is copied to `data/sound`. Returns the placed character and stage ids for [Soft extract](soft-extract.md). | `[oneclick] installed stages=1 characters=0 songs=2` |
 | Classic pickers | Character rows without `classicMode.series` / `teammates` show Universe + Partners. Stage rows without `classicUniverse` show Universe (+ New…). Fields already in the pack’s `info.json` are hidden. Writes [Classic Mode XP](classic-mode-xp.md) shapes on Import. | `[oneclick] classic char=` / `classic stage=` |
 | `SoftExtractService.RunAsync` | Quiet boot that stamps CSS select and captures `stagepreview.png` for those ids, then quits | `[soft_extract] start` / `done` |
@@ -91,13 +93,16 @@ Symptom: Halloween Pack (and other multi-file GameBanana mods) showed a separate
 ### Display name showed `Captain%20Chris`
 Symptom: Download Mods / 1-Click name box kept URL encoding from the SWF or mod title. Function: `DecodeDisplayLabel` / `DefaultDisplayName`. Fix: `Uri.UnescapeDataString` before showing or storing `OriginalName`. Check: `DefaultDisplayName_DecodesUrlEncodedSpaces`.
 
+### Pack song reused a vanilla `bgm_` id
+Symptom: Beta stage packs ship companion songs under stock linkages; install replaced `data/sound/bgm_*.swf` and Keep showed `Song: bgm_…`. Function: `PlanSongIds` / `PreferredSongLinkage` / `PlaceSongAsync`. Fix: taken ids remap from id3 `songName`, rewrite song + stage SWFs, Keep label uses `songName`. Log: `[oneclick] song map from=… to=… via=songName`.
+
 ## Check
 
 ```
 dotnet test src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj --filter OneClickReceive
 ```
 
-`IsOneClickLaunch` is true for `ssf2mm://https//gamebanana.com/mmdl/1768124,Mod,698679`. `DirectDownloadUrl` for that file is `https://gamebanana.com/dl/1768124`. `FormatDownload` at half of 9 MB says `Downloading… 50% (4.3 MB / 8.6 MB)`. `DocumentClass` says `Main` and `MainTimeline`. `ClassifyDirectory` checks Own Slot and leaves Over unchecked, and it lists the sandbox file when a `v.9b` folder is also present. `PlanSongIds` says `bgm_joggingcountdown2` when `bgm_joggingcountdown` is taken. `NothingToInstallMessage` is null when an item is listed and names the 0.9b count when only 0.9b files were found.
+`IsOneClickLaunch` is true for `ssf2mm://https//gamebanana.com/mmdl/1768124,Mod,698679`. `DirectDownloadUrl` for that file is `https://gamebanana.com/dl/1768124`. `FormatDownload` at half of 9 MB says `Downloading… 50% (4.3 MB / 8.6 MB)`. `DocumentClass` says `Main` and `MainTimeline`. `ClassifyDirectory` checks Own Slot and leaves Over unchecked, and it lists the sandbox file when a `v.9b` folder is also present. `PlanSongIds` says `bgm_joggingcountdown2` when `bgm_joggingcountdown` is taken and there is no `songName`. With `songName` `Bomberman Theme` and a taken stock id it assigns a free `bgm_bombermantheme`. `NothingToInstallMessage` is null when an item is listed and names the 0.9b count when only 0.9b files were found.
 
 `OneClickRealArchiveTests.FountainOfDreams_149685` classifies `%TEMP%\gbprobe\149685\fod.rar` (GameBanana file 387381) when it is present. The items are exactly `Song bgm_bloodytears` and `Stage draculascastle`.
 

@@ -161,6 +161,49 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void PlanSongIds_Uses_SongName_When_Stock_Id_Is_Taken()
+        {
+            var map = OneClickReceive.PlanSongIds(
+                new[] { ("bgm_bombermanstheme", "Bomberman Theme"), ("bgm_custompack", (string?)null) },
+                new[] { "bgm_bombermanstheme", "bgm_alcatraz" });
+            map.Should().ContainKey("bgm_bombermanstheme");
+            map["bgm_bombermanstheme"].Should().Be("bgm_bombermantheme");
+            map.ContainsKey("bgm_custompack").Should().BeFalse();
+        }
+
+        [Fact]
+        public void PlanSongIds_Accepts_Compact_Bgm_Ids()
+        {
+            var map = OneClickReceive.PlanSongIds(
+                new[] { ("bgmbombermanstheme", "Bomberman Theme") },
+                new[] { "bgmbombermanstheme" });
+            map.Should().ContainKey("bgmbombermanstheme");
+            map["bgmbombermanstheme"].Should().Be("bgm_bombermantheme");
+        }
+
+        [Fact]
+        public void PreferredSongLinkage_Prefixes_Bgm()
+        {
+            OneClickReceive.PreferredSongLinkage("Bomberman Theme", "bgmbombermanstheme")
+                .Should().Be("bgm_bombermantheme");
+            OneClickReceive.PreferredSongLinkage(null, "bgm_alcatraz")
+                .Should().Be("bgm_alcatraz");
+        }
+
+        [Fact]
+        public void PreferCompanionSongs_Selects_Songs_When_A_Stage_Is_On()
+        {
+            var items = new List<OneClickItem>
+            {
+                new() { Kind = OneClickKind.Stage, Id = "bombfactory", Selected = true },
+                new() { Kind = OneClickKind.Song, Id = "bgmbombermanstheme", Selected = false },
+                new() { Kind = OneClickKind.Song, Id = "bgmalcatraz", Selected = false },
+            };
+            OneClickReceive.PreferCompanionSongs(items);
+            items.Where(i => i.Kind == OneClickKind.Song).Should().OnlyContain(s => s.Selected);
+        }
+
+        [Fact]
         public void Classify_Real_GameBanana_Archives_When_Cached()
         {
             var root = Path.Combine(Path.GetTempPath(), "ssf2mm-oneclick");

@@ -49,6 +49,14 @@ namespace SSF2ModManager.Services
             {
                 if (Kind == OneClickKind.Alt)
                     return $"Alt of {Id}: {Path.GetFileName(RelativePath)} ({Files.Count} file(s))";
+                if (Kind == OneClickKind.Song)
+                {
+                    var song = !string.IsNullOrWhiteSpace(DisplayName) ? DisplayName!.Trim()
+                        : !string.IsNullOrWhiteSpace(Id) ? Id!
+                        : Path.GetFileName(RelativePath);
+                    var songNote = string.IsNullOrWhiteSpace(Note) ? "" : " — " + Note;
+                    return "Song: " + song + songNote;
+                }
                 var name = string.IsNullOrWhiteSpace(Id) ? Path.GetFileName(RelativePath) : Id;
                 var note = string.IsNullOrWhiteSpace(Note) ? "" : " — " + Note;
                 return Kind + ": " + name + note;
@@ -272,6 +280,7 @@ namespace SSF2ModManager.Services
 
             AttachCostumeSidecars(receipt);
             PreferOwnSlot(receipt.Items);
+            PreferCompanionSongs(receipt.Items);
             return receipt;
         }
 
@@ -673,10 +682,19 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// A taken song id becomes that id plus the next free number, starting at 2.
-        /// Ids that are free are omitted from the map.
+        /// Free song ids stay. A taken id remaps via <see cref="PreferredSongLinkage"/> then
+        /// <see cref="ShellCharacterCloneService.NextFreeLinkage"/> (songName when present, else …2).
         /// </summary>
-        public static Dictionary<string, string> PlanSongIds(IEnumerable<string> bundled, IEnumerable<string> taken)
+        public static Dictionary<string, string> PlanSongIds(IEnumerable<string> bundled, IEnumerable<string> taken) =>
+            PlanSongIds((bundled ?? Array.Empty<string>()).Select(id => (id, (string?)null)), taken);
+
+        /// <summary>
+        /// Same as <see cref="PlanSongIds(IEnumerable{string}, IEnumerable{string})"/> but prefers
+        /// each song's id3 <c>songName</c> when the stock id is taken.
+        /// </summary>
+        public static Dictionary<string, string> PlanSongIds(
+            IEnumerable<(string Id, string? SongName)> bundled,
+            IEnumerable<string> taken)
         {
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var id in taken ?? Array.Empty<string>())
@@ -685,17 +703,58 @@ namespace SSF2ModManager.Services
                     used.Add(id.Trim());
             }
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var raw in bundled ?? Array.Empty<string>())
+            foreach (var (raw, songName) in bundled ?? Array.Empty<(string, string?)>())
             {
                 var id = (raw ?? "").Trim();
-                if (!id.StartsWith("bgm_", StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(id) || !IsSongLinkage(id))
                     continue;
-                var assigned = ShellCharacterCloneService.NextFreeLinkage(used, id);
+                if (!used.Contains(id))
+                {
+                    used.Add(id);
+                    continue;
+                }
+                var via = string.IsNullOrWhiteSpace(songName) ? "suffix" : "songName";
+                var preferred = PreferredSongLinkage(songName, id);
+                var assigned = ShellCharacterCloneService.NextFreeLinkage(used, preferred);
                 used.Add(assigned);
-                if (!assigned.Equals(id, StringComparison.OrdinalIgnoreCase))
-                    map[id] = assigned;
+                map[id] = assigned;
+                DebugLogger.Log($"[oneclick] song map from={id} to={assigned} via={via}");
             }
             return map;
+        }
+
+        /// <summary>Beta music ids are <c>bgm_…</c> or the compact <c>bgm…</c> form some packs use.</summary>
+        public static bool IsSongLinkage(string? id) =>
+            !string.IsNullOrWhiteSpace(id)
+            && id.StartsWith("bgm", StringComparison.OrdinalIgnoreCase)
+            && id.Length > 3;
+
+        /// <summary>
+        /// Linkage preferred for a remapped pack song: sanitized id3 <c>songName</c> as <c>bgm_*</c>,
+        /// or the file's own id when the name is empty.
+        /// </summary>
+        public static string PreferredSongLinkage(string? songName, string fallbackId)
+        {
+            fallbackId = (fallbackId ?? "").Trim();
+            if (!string.IsNullOrWhiteSpace(songName))
+            {
+                try
+                {
+                    var sanitized = MenuSlotService.SanitizeId(songName);
+                    if (!sanitized.StartsWith("bgm_", StringComparison.OrdinalIgnoreCase))
+                        sanitized = "bgm_" + sanitized;
+                    return sanitized;
+                }
+                catch
+                {
+                    /* fall through */
+                }
+            }
+            if (string.IsNullOrWhiteSpace(fallbackId))
+                throw new ArgumentException("Song id is required.", nameof(fallbackId));
+            if (!fallbackId.StartsWith("bgm_", StringComparison.OrdinalIgnoreCase))
+                return "bgm_" + MenuSlotService.SanitizeId(fallbackId);
+            return fallbackId;
         }
 
         public static async Task<IReadOnlyList<(OneClickKind Kind, string Id)>> InstallAsync(
@@ -766,8 +825,21 @@ namespace SSF2ModManager.Services
                 installed.Add((OneClickKind.Alt, folder));
             }
 
-            var taken = TakenSongIds(shellRoot);
-            var map = PlanSongIds(songs.Select(s => s.Id ?? ""), taken);
+            var mappingsEdit = new MappingsEditService();
+            JObject? mappings = null;
+            try
+            {
+                mappings = await mappingsEdit.LoadDocumentAsync(shellRoot, exportIfMissing: false, cancellationToken: cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[oneclick] mappings skip " + ex.Message);
+            }
+
+            var taken = TakenSongIds(shellRoot, mappings);
+            var map = PlanSongIds(
+                songs.Select(s => (s.Id ?? "", s.DisplayName ?? s.OriginalName)),
+                taken);
             var rewritten = new Dictionary<OneClickItem, string>();
             var clone = new CharacterCloneService();
             foreach (var item in stages.Concat(characters))
@@ -801,24 +873,14 @@ namespace SSF2ModManager.Services
                 DebugLogger.Log($"[oneclick] rewrite {item.Kind} id={item.Id} pairs={pairs.Count} rename={(rename != null ? 1 : 0)}");
             }
 
-            var mappingsEdit = new MappingsEditService();
-            JObject? mappings = null;
-            try
-            {
-                mappings = await mappingsEdit.LoadDocumentAsync(shellRoot, exportIfMissing: false, cancellationToken: cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.Log("[oneclick] mappings skip " + ex.Message);
-            }
-
             foreach (var song in songs)
             {
-                var id = song.Id ?? "";
-                if (map.TryGetValue(id, out var assigned))
+                var sourceId = song.Id ?? "";
+                var id = sourceId;
+                if (map.TryGetValue(sourceId, out var assigned))
                     id = assigned;
                 progress?.Report("Importing song " + id + "…");
-                await PlaceSongAsync(shellRoot, song.FullPath, id, mappings, cancellationToken);
+                await PlaceSongAsync(shellRoot, song.FullPath, id, sourceId, mappings, clone, cancellationToken);
                 song.InstalledId = id;
                 installed.Add((OneClickKind.Song, id));
             }
@@ -1191,18 +1253,46 @@ namespace SSF2ModManager.Services
         }
 
         private static async Task PlaceSongAsync(
-            string shellRoot, string sourcePath, string trackId, JObject? mappings, CancellationToken cancellationToken)
+            string shellRoot,
+            string sourcePath,
+            string trackId,
+            string sourceId,
+            JObject? mappings,
+            CharacterCloneService clone,
+            CancellationToken cancellationToken)
         {
             var sound = Path.Combine(shellRoot, "data", "sound");
             Directory.CreateDirectory(sound);
             var dest = Path.Combine(sound, trackId + ".swf");
-            var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(sourcePath, cancellationToken));
+            if (File.Exists(dest)
+                && !dest.Equals(Path.GetFullPath(sourcePath), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"Song id '{trackId}' already exists under data/sound. Remap before placing.");
+            }
+
+            var placePath = sourcePath;
+            if (!string.IsNullOrWhiteSpace(sourceId)
+                && !sourceId.Equals(trackId, StringComparison.OrdinalIgnoreCase))
+            {
+                var work = ManagerTemp.NewJob("songrewrite");
+                placePath = await clone.RewritePairsAsync(
+                    sourcePath, work, new[] { (sourceId, trackId) }, cancellationToken);
+                DebugLogger.Log($"[oneclick] rewrite Song id={sourceId} to={trackId}");
+            }
+
+            var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(placePath, cancellationToken));
             await File.WriteAllBytesAsync(dest, bytes, cancellationToken);
+
+            var display = trackId;
+            if (SwfQuickScan.TryReadMusicMeta(placePath, out var songName, out _, out _)
+                && !string.IsNullOrWhiteSpace(songName))
+                display = songName.Trim();
 
             if (mappings != null)
             {
                 var guid = ReadSongGuid(bytes) ?? MappingsEditService.AllocateUniqueGuid(mappings);
-                MappingsEditService.UpsertEntry(mappings, "music", trackId, trackId + ".swf", name: trackId, guid: guid);
+                MappingsEditService.UpsertEntry(mappings, "music", trackId, trackId + ".swf", name: display, guid: guid);
             }
 
             try
@@ -1215,7 +1305,7 @@ namespace SSF2ModManager.Services
                 {
                     PackId = trackId,
                     Type = ContentPackType.Music,
-                    Name = trackId,
+                    Name = display,
                     Guid = mappings?["music"]?[trackId]?["guid"]?.ToString() ?? Guid.NewGuid().ToString(),
                     Slot = -1,
                     PlayableId = trackId,
@@ -1228,17 +1318,27 @@ namespace SSF2ModManager.Services
             }
         }
 
-        private static HashSet<string> TakenSongIds(string shellRoot)
+        private static HashSet<string> TakenSongIds(string shellRoot, JObject? mappings = null)
         {
             var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var sound = Path.Combine(shellRoot, "data", "sound");
-            if (!Directory.Exists(sound))
-                return taken;
-            foreach (var file in Directory.GetFiles(sound))
+            if (Directory.Exists(sound))
             {
-                var name = Path.GetFileNameWithoutExtension(file);
-                if (name.StartsWith("bgm_", StringComparison.OrdinalIgnoreCase))
-                    taken.Add(name);
+                foreach (var file in Directory.GetFiles(sound))
+                {
+                    var name = Path.GetFileNameWithoutExtension(file);
+                    if (IsSongLinkage(name))
+                        taken.Add(name);
+                }
+            }
+            if (mappings?["music"] is JObject music)
+            {
+                foreach (var prop in music.Properties())
+                {
+                    var id = prop.Name?.Trim() ?? "";
+                    if (IsSongLinkage(id))
+                        taken.Add(id);
+                }
             }
             return taken;
         }
@@ -1257,6 +1357,18 @@ namespace SSF2ModManager.Services
             }
             foreach (var item in own)
                 item.Note = string.IsNullOrWhiteSpace(item.Note) ? "Adds a new stage" : item.Note;
+        }
+
+        /// <summary>When any stage is selected, companion songs stay selected with it.</summary>
+        public static void PreferCompanionSongs(IReadOnlyList<OneClickItem> items)
+        {
+            if (items == null || items.Count == 0)
+                return;
+            var stageOn = items.Any(i => i.Kind == OneClickKind.Stage && i.Selected);
+            if (!stageOn)
+                return;
+            foreach (var song in items.Where(i => i.Kind == OneClickKind.Song))
+                song.Selected = true;
         }
 
         private static OneClickItem? ClassifyFile(string path, string relative)
@@ -1363,13 +1475,19 @@ namespace SSF2ModManager.Services
                 var songId = SongId(path, swf);
                 if (songId != null)
                 {
+                    string? songName = null;
+                    if (SwfQuickScan.TryReadMusicMeta(path, out var metaName, out _, out _)
+                        && !string.IsNullOrWhiteSpace(metaName))
+                        songName = DecodeStoredDisplayName(metaName);
                     return new OneClickItem
                     {
                         Kind = OneClickKind.Song,
                         RelativePath = relative,
                         FullPath = path,
                         Id = songId,
-                        Selected = true
+                        Selected = true,
+                        OriginalName = songName,
+                        DisplayName = songName
                     };
                 }
             }
@@ -1422,12 +1540,18 @@ namespace SSF2ModManager.Services
 
         /// <summary>
         /// The name box's start value. One stage or one character in the download takes the GameBanana mod name;
-        /// otherwise the name the file stores; a song keeps its id.
+        /// otherwise the name the file stores; a song prefers id3 <c>songName</c>.
         /// </summary>
         public static string DefaultDisplayName(OneClickReceipt receipt, OneClickItem item, string? modName)
         {
             if (item.Kind == OneClickKind.Song)
+            {
+                if (!string.IsNullOrWhiteSpace(item.DisplayName))
+                    return item.DisplayName!.Trim();
+                if (!string.IsNullOrWhiteSpace(item.OriginalName))
+                    return item.OriginalName!.Trim();
                 return item.Id ?? Path.GetFileNameWithoutExtension(item.RelativePath);
+            }
             if (item.Kind == OneClickKind.Costume)
                 return "Costumes for " + (item.Id ?? Path.GetFileNameWithoutExtension(item.RelativePath));
             if (item.Kind == OneClickKind.Alt)

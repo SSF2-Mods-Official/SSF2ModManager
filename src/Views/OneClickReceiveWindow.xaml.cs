@@ -86,6 +86,7 @@ namespace SSF2ModManager.Views
             var text = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush");
             foreach (var job in packages)
             {
+                OneClickReceive.PreferCompanionSongs(job.Receipt.Items);
                 if (packages.Count > 1)
                 {
                     ListHost.Children.Add(new TextBlock
@@ -118,6 +119,10 @@ namespace SSF2ModManager.Views
                 var row = new Row { Item = item, Receipt = receipt, Job = job };
                 var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
                 row.Box = new CheckBox { Content = item.Label, IsChecked = item.Selected, Foreground = text };
+                if (item.Kind == OneClickKind.Stage)
+                    row.Box.Checked += (_, _) => SyncCompanionSongs(receipt, selected: true);
+                if (item.Kind == OneClickKind.Stage)
+                    row.Box.Unchecked += (_, _) => SyncCompanionSongs(receipt, selected: false);
                 panel.Children.Add(row.Box);
 
                 if (item.Kind is OneClickKind.Stage or OneClickKind.Character or OneClickKind.Alt)
@@ -356,6 +361,22 @@ namespace SSF2ModManager.Views
                 Job = j,
                 Chosen = byJob.TryGetValue(j, out var items) ? items : Array.Empty<OneClickItem>()
             }).ToList();
+        }
+
+        private void SyncCompanionSongs(OneClickReceipt receipt, bool selected)
+        {
+            if (selected)
+            {
+                foreach (var row in _rows.Where(r => r.Receipt == receipt && r.Item.Kind == OneClickKind.Song))
+                    row.Box.IsChecked = true;
+                return;
+            }
+            var anyStage = _rows.Any(r =>
+                r.Receipt == receipt && r.Item.Kind == OneClickKind.Stage && r.Box.IsChecked == true);
+            if (anyStage)
+                return;
+            foreach (var row in _rows.Where(r => r.Receipt == receipt && r.Item.Kind == OneClickKind.Song))
+                row.Box.IsChecked = false;
         }
 
         private void BtnImport_Click(object sender, RoutedEventArgs e)
