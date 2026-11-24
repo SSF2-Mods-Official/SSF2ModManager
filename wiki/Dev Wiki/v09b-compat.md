@@ -285,6 +285,16 @@ Fix: [Character import](character-import.md) `SwfNineBSsf2Event` merges the stub
 
 Log: `[v09b] SSF2Event char id=<id> bare=1 via=have` or `bare=0 via=need` then `inject ok=1 via=char:<id>`; no `Variable SSF2Event is not defined` on CSS idle or match.
 
+### Timeline `#1065` Variable SSF2API is not defined
+
+Symptom: Sailor Moon (and similar) `jump_midair` / other frames throw `ReferenceError #1065: Variable SSF2API is not defined` during `Character.playFrame` → `gotoAndStop`.
+
+Cause: same Multiname rule as `SSF2Event` — bare `SSF2API` must exist in the **character** domain. Packs that only ship `com.mcleodgaming.ssf2api.core.SSF2API` (or none in that domain) fail the bare lookup even when `initAPI` wired the packaged stub.
+
+Fix: stub SWF also exports default-package `SSF2API` (forwards to engine `com.mcleodgaming.ssf2.api.SSF2API` via `getDefinitionByName`). `ensureInDomain` re-injects when `api=0` even if `SSF2Event` is already present.
+
+Log: `SSF2Event char id=<id> bare=… api=0 via=need` then `inject ok=1 via=char:<id>`; midair jump must not log `Variable SSF2API is not defined`.
+
 ### Timeline `#1006` getCamera is not a function
 
 Symptom: Falcon-based 0.9b (Spider-Man) `Land_43/frame1` and HitBox seeks throw `TypeError #1006: getCamera is not a function`.
