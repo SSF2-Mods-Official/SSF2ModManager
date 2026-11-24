@@ -95,8 +95,8 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `V09bActor.callProperty` | Forwards a wrapper method. On Error #1063, calls it again with the declared argument count | `[v09b] call name=<name> argc=<n> need=<m> branch=<argc or absent>` |
 | `V09bHooks.onHealthBoxPaint` | `BEFORE_HEALTHBOX_PAINT` scales 0.9b charHead | No log when not 0.9b |
 | `V09bHooks.onCharacterSpawn` | `AFTER_CHARACTER_SPAWN` notes a 0.9b fighter | `[v09b] spawn id=<stats> player=<n>` |
-| `V09bSsf2EventInject.install` | Deferred `loadBytes` of stub SWF into engine domain; default-package `SSF2Event` + `SSF2API` | `[v09b] SSF2Event inject ok=1 via=engine` / `via=already` |
-| `V09bSsf2EventInject.ensureInDomain` | From `V09bLoad.characters` (and spawn when event or api bare=0): `loadBytes` stub into that character domain | `[v09b] SSF2Event char id=<id> bare=… api=… via=need\|have`; inject `ok=1 via=char:<id>` |
+| `V09bSsf2EventInject.install` | Deferred `loadBytes` of stub SWF into engine domain; default-package `SSF2Event` + `SSF2API` + `InteractiveSprite` | `[v09b] SSF2Event inject ok=1 via=engine` / `via=already` |
+| `V09bSsf2EventInject.ensureInDomain` | From `V09bLoad.characters` (and spawn when event, api, or sprite bare=0): `loadBytes` stub into that character domain | `[v09b] SSF2Event char id=<id> bare=… api=… sprite=… via=need\|have`; inject `ok=1 via=char:<id>` |
 | `SwfNineBSsf2Event.MergeStubIntoFile` | Merges stub DoABC2 into the fighter SWF with lazy flag cleared so default-package `SSF2Event` registers in the character domain | Match: no `#1065 Variable SSF2Event` |
 | `V09bClank.damage` | `8 + 5 * priority` for priority 0 through 7 | No log. The fixture checks the number |
 | `V09bLoad.prepareStage` | Installs `getProp` and calls `captureSong`. `stage` is `V09bStageScript` | `[v09b] stage props id=<id>` |
@@ -124,7 +124,7 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | --- | --- |
 | `shell/src/mods/v09b/src/V09bMod.as` | Registers `v09b.*` doors plus `AFTER_CHARACTER_SPAWN` / `BEFORE_HEALTHBOX_PAINT` hooks; calls `V09bSsf2EventInject.install` |
 | `shell/src/mods/v09b/src/V09bSsf2EventInject.as` | Embeds `assets/ssf2event_stub.swf` and injects into engine domain |
-| `shell/src/mods/v09b/stub/` | Sources for the stub SWF (`SSF2Event` default + `ssf2api.core`) |
+| `shell/src/mods/v09b/stub/` | Sources for the stub SWF (`SSF2Event`, `SSF2API`, `InteractiveSprite` default-package) |
 | `src/Services/SwfNineBSsf2Event.cs` | Merges stub DoABC2 into the fighter SWF with lazy flag cleared |
 | `src/Services/SwfBitmapSmoothing.cs` | Rewrites smoothed bitmap fills in expansion SWFs |
 | `shell/src/mods/v09b/src/V09bLoad.as` | Character list and stage `getProp` |
@@ -299,6 +299,16 @@ Cause: same Multiname rule as `SSF2Event` — bare `SSF2API` must exist in the *
 Fix: stub SWF also exports default-package `SSF2API` (forwards to engine `com.mcleodgaming.ssf2.api.SSF2API` via `getDefinitionByName`). `ensureInDomain` re-injects when `api=0` even if `SSF2Event` is already present.
 
 Log: `SSF2Event char id=<id> bare=… api=0 via=need` then `inject ok=1 via=char:<id>`; midair jump must not log `Variable SSF2API is not defined`.
+
+### Timeline `#1065` Variable InteractiveSprite is not defined
+
+Symptom: Toon Link (and similar) `link_new_fsmash_34/frame15` throws `ReferenceError #1065: Variable InteractiveSprite is not defined` during `stancePlayFrame` → `gotoAndStop`.
+
+Cause: same Multiname rule as `SSF2Event` / `SSF2API` — bare `InteractiveSprite` must exist in the **character** domain. Engine class is `com.mcleodgaming.ssf2.engine.InteractiveSprite`; timeline coerce / `InteractiveSprite()` looks up the default package.
+
+Fix: stub SWF also exports default-package `InteractiveSprite`. `ensureInDomain` re-injects when `sprite=0` even if event and api are already present.
+
+Log: `SSF2Event char id=<id> … sprite=0 via=need` then `inject ok=1 via=char:<id>`; fsmash must not log `Variable InteractiveSprite is not defined`.
 
 ### Timeline `#1006` getCamera is not a function
 
