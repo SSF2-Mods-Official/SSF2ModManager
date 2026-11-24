@@ -37,7 +37,7 @@ The mapped character id is the pack id. The fighter SWF’s `register("id", …)
 | `ResourceManager` expansion validate | Looks up `resource.getProp("id")` as a registered resource id | `ERROR, no matching ID for global <id>` when folder/register disagree |
 | `Stats.writeStatsPatch` | Sandbox workshop path: base form (`j === 0`) stores stats under `resource.ID` and sets `cData.statsName` / `power` to that id. Extra forms use plain `writeStats`. Shell matches that for `CHARACTER_EXPANSION` | `[ResourceManager] expansion stats id=<id> via=patch` |
 | `SSF2API.getCharacter` | Returns Ext when present (`gameObject.instance \|\| gameObject`). Parent walk skips `uid <= 0`. If a timeline `uid` does not match `getCharacterByUID`, fall back to projectile owner / player slot 1–8 / `getCharacterByMC`. | `[SSF2API] getCharacter miss uid=` / `via=proj-owner\|player-id` |
-| `SSF2API.getItem` | Parent walk for `uid > 0` (failed ByUID clears id). `getItemByMC` / parent walk, then ItemsInUse `MC`/`Stance`.contains(clip). Ignores `uid <= 0`. | `[SSF2API] getItem via=mc-contains\|parent-mc\|uid` / `getItem miss parent= depth= uidTry= inUse=` |
+| `SSF2API.getItem` | Parent walk / ByMC / `MC.contains`. When nested `bomb_held` runs in `Item.Attack` with `parent=null`, use `Item.s_playFrameOwner`. | `[SSF2API] getItem via=attack-ctor\|mc-contains\|uid` / `getItem miss parent=` |
 | `Character` ctor | After `new SSF2Character(ClassAPI, …)` | `[SSF2API] char spawn id=<statsName> classAPI=0\|1 ext=0\|1` |
 | `StreamCrash.onUncaughtError` | On `#1009`, dump each fighter `getStateInfo` (attack frame, stance, state) | `[ssf2_stream] UNCAUGHT ctx i=0 id=shadow {… attackingFrame:…}` |
 | `onAcceptCharacterGuid` | Requires `resource.getProp("id") == mapped.ID` before guid sync | `[real_expansions] synced guid for <id>` |
@@ -84,11 +84,11 @@ Log: `[SSF2API] getCharacter via=proj-owner|player-id uid=` on the recovery path
 
 Symptom: Toon Link down-B spams `#1009` from `link_new_bomb_held_*/frame1` (`getItem(this)` null, then unguarded `updateAttackBoxStats`). Bomb never held / explodes immediately.
 
-Cause: Item ctor runs `Attack(ATTACK_IDLE)` while nested `bomb_held` has `uid == 0`. Vanilla stops at that uid and never ByMC. Parent-walk alone still missed: `getItemByMC` only matched MC/Stance **equality**, not nested clips.
+Cause: `Item.Attack`→`playFrame` runs nested `bomb_held` frame1 while that clip still has `parent=null`, so ByMC / `contains` cannot see it. Log: `getItem miss parent=0 depth=1 uidTry=-1 inUse=30`.
 
-Fix: Ignore `uid <= 0`; clear id when ByUID misses; `getItemByMC` and a final ItemsInUse scan use `MC`/`Stance`.contains(clip). Log `via=mc-contains` or `getItem miss parent=…`.
+Fix: `Item.s_playFrameOwner` around `Attack`’s `playFrame`; `getItem` falls back to that (`via=attack-ctor`). Keep contains / uid paths for later frames.
 
-Log / check: `[SSF2API] getItem via=mc-contains` (or `parent-mc`) on down-B; no `bomb_held` `#1009` storm.
+Log / check: `[SSF2API] getItem via=attack-ctor` on first down-B spawn; no `bomb_held` `#1009`; bomb held / throwable.
 
 ### Metal Sonic missing in versus after CSS hydrate
 
