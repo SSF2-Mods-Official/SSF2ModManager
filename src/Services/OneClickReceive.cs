@@ -40,6 +40,8 @@ namespace SSF2ModManager.Services
         public string? ClassicUniverseNewName { get; set; }
         /// <summary>Partner ids when classicMode.teammates was missing.</summary>
         public List<string>? ClassicPartners { get; set; }
+        /// <summary>Folder / song id written by soft-install (Keep dialog uses this for thumbs and remove).</summary>
+        public string? InstalledId { get; set; }
 
         public string Label
         {
@@ -333,7 +335,7 @@ namespace SSF2ModManager.Services
             ? $"The download was held in {ManagerTemp.Root} and has been deleted."
             : $"The download is held under {ManagerTemp.Root}. Anything you leave unchecked, and the download itself, is deleted when you install or cancel.";
 
-        /// <summary>The text above the confirm list.</summary>
+        /// <summary>The text above the confirm list (legacy pre-install wording).</summary>
         public static string ReceiptIntro(OneClickReceipt receipt)
         {
             var lines = new List<string> { "Choose what to install into SSF2 Shell." };
@@ -351,6 +353,169 @@ namespace SSF2ModManager.Services
                 lines.Add($"{receipt.LeftOutAnnouncer} announcer/sound file(s) were skipped.");
             lines.Add(TempNote(false));
             return string.Join("\n\n", lines);
+        }
+
+        /// <summary>Text above the Keep dialog after soft-install + soft extract.</summary>
+        public static string KeepIntro(OneClickReceipt receipt)
+        {
+            var lines = new List<string>
+            {
+                "Imported into SSF2 Shell. Uncheck anything you do not want to keep.",
+                "Previews are the real CSS select chip and stage camera shot. Names come from the pack."
+            };
+            if (receipt.LeftOutNineB > 0)
+                lines.Add($"{receipt.LeftOutNineB} 0.9b file(s) were skipped.");
+            if (receipt.LeftOutOtherVersions > 0)
+                lines.Add($"{receipt.LeftOutOtherVersions} other-version file(s) were skipped.");
+            return string.Join("\n\n", lines);
+        }
+
+        /// <summary>Fills <see cref="OneClickItem.DisplayName"/> from the file / mod title before soft-install.</summary>
+        public static void FillDefaultDisplayNames(OneClickReceipt receipt, string? modName)
+        {
+            foreach (var item in receipt.Items)
+            {
+                if (!item.Selected)
+                    continue;
+                if (string.IsNullOrWhiteSpace(item.DisplayName))
+                    item.DisplayName = DefaultDisplayName(receipt, item, modName);
+            }
+        }
+
+        /// <summary>
+        /// After soft extract, refresh display names from pack <c>info.json</c> and resolve preview PNG paths.
+        /// </summary>
+        public static void RefreshKeepPresentation(string shellRoot, IEnumerable<OneClickItem> items)
+        {
+            foreach (var item in items)
+            {
+                if (string.IsNullOrWhiteSpace(item.InstalledId))
+                    continue;
+                if (item.Kind == OneClickKind.Character)
+                {
+                    var folder = Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), item.InstalledId);
+                    TryApplyPackName(item, folder);
+                    item.PreviewPath = CharacterSelectPreviewService.TryGetCachedPreview(folder)
+                        ?? Path.Combine(folder, "assets", "select.png");
+                }
+                else if (item.Kind == OneClickKind.Stage)
+                {
+                    var folder = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(shellRoot), item.InstalledId);
+                    TryApplyPackName(item, folder);
+                    var preview = Path.Combine(folder, "stagepreview.png");
+                    if (!File.Exists(preview) && Directory.Exists(folder))
+                    {
+                        var swf = Directory.GetFiles(folder, "*.swf").FirstOrDefault()
+                            ?? Directory.GetFiles(folder, "*.ssf").FirstOrDefault();
+                        preview = ShellStageCloneService.PreviewBesideSwf(swf) ?? preview;
+                    }
+                    item.PreviewPath = File.Exists(preview) ? preview : null;
+                }
+                else if (item.Kind == OneClickKind.Alt)
+                {
+                    item.PreviewPath = null;
+                }
+            }
+        }
+
+        private static void TryApplyPackName(OneClickItem item, string folder)
+        {
+            if (!Directory.Exists(folder))
+                return;
+            try
+            {
+                var name = ExpansionInfo.Load(folder)["name"]?.ToString()
+                    ?? ExpansionInfo.Load(folder)["displayName"]?.ToString();
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    item.OriginalName = DecodeStoredDisplayName(name) ?? name.Trim();
+                    item.DisplayName = item.OriginalName;
+                }
+            }
+            catch { /* ignore */ }
+        }
+
+        /// <summary>Removes soft-installed rows the user unchecked (or Cancel undo).</summary>
+        public static int RemoveInstalled(string shellRoot, IEnumerable<OneClickItem> items)
+        {
+            var n = 0;
+            foreach (var item in items)
+            {
+                if (string.IsNullOrWhiteSpace(item.InstalledId))
+                    continue;
+                try
+                {
+                    if (UninstallItems.DeleteInstalled(shellRoot, item.Kind, item.InstalledId!))
+                    {
+                        n++;
+                        DebugLogger.Log($"[oneclick] keep remove kind={item.Kind} id={item.InstalledId}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log($"[oneclick] keep remove fail id={item.InstalledId} {ex.Message}");
+                }
+            }
+            return n;
+        }
+
+        /// <summary>Applies Keep-dialog name / classic picks onto already soft-installed packs.</summary>
+        public static async Task ApplyKeepEditsAsync(
+            string shellRoot,
+            IEnumerable<OneClickItem> kept,
+            IProgress<string>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            JObject? mappings = null;
+            MappingsEditService? mappingsEdit = null;
+            foreach (var item in kept)
+            {
+                if (string.IsNullOrWhiteSpace(item.InstalledId))
+                    continue;
+                if (item.Kind == OneClickKind.Character)
+                {
+                    var folder = Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), item.InstalledId);
+                    if (!Directory.Exists(folder))
+                        continue;
+                    if (!string.IsNullOrWhiteSpace(item.DisplayName))
+                    {
+                        var info = ExpansionInfo.Load(folder);
+                        info["name"] = item.DisplayName;
+                        ExpansionInfo.Save(folder, info);
+                        CharacterFolderNormalize.AlignFromDisplayName(folder, out folder);
+                        item.InstalledId = Path.GetFileName(folder);
+                    }
+                    ApplyCharacterClassicMode(shellRoot, folder, item);
+                }
+                else if (item.Kind == OneClickKind.Stage)
+                {
+                    var folder = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(shellRoot), item.InstalledId);
+                    if (!Directory.Exists(folder))
+                        continue;
+                    if (!string.IsNullOrWhiteSpace(item.DisplayName))
+                    {
+                        var info = ExpansionInfo.Load(folder);
+                        info["name"] = item.DisplayName;
+                        ExpansionInfo.Save(folder, info);
+                        mappingsEdit ??= new MappingsEditService();
+                        mappings ??= await mappingsEdit.LoadDocumentAsync(shellRoot, exportIfMissing: false, cancellationToken: cancellationToken);
+                        if (mappings != null)
+                        {
+                            var linkageId = ExpansionInfo.Load(folder)["id"]?.ToString()
+                                ?? ShellCharacterCloneService.ExpansionGameId(item.InstalledId!);
+                            NameStage(mappings, item.InstalledId!, linkageId!, item.DisplayName!, null);
+                        }
+                    }
+                    var linkage = ExpansionInfo.Load(folder)["id"]?.ToString()
+                        ?? ShellCharacterCloneService.ExpansionGameId(item.InstalledId!);
+                    ApplyStageClassicUniverse(shellRoot, folder, linkage, item);
+                }
+            }
+            if (mappings != null && mappingsEdit != null)
+            {
+                try { await mappingsEdit.CommitAsync(shellRoot, mappings, null, progress, cancellationToken); }
+                catch { await mappingsEdit.SaveDocumentAsync(shellRoot, mappings, cancellationToken); }
+            }
         }
 
         /// <summary>The error shown instead of an empty confirm list, or null when something can be installed.</summary>
@@ -564,7 +729,10 @@ namespace SSF2ModManager.Services
                 foreach (var pack in placed)
                 {
                     StampInfo(pack.Dest, stamp);
-                    installed.Add((OneClickKind.Pack, Path.GetRelativePath(ShellWorkspaceService.ExpansionsRoot(shellRoot), pack.Dest)));
+                    var packId = Path.GetRelativePath(ShellWorkspaceService.ExpansionsRoot(shellRoot), pack.Dest);
+                    foreach (var packItem in selected.Where(i => i.Kind == OneClickKind.Pack))
+                        packItem.InstalledId = packId;
+                    installed.Add((OneClickKind.Pack, packId));
                 }
                 GameBananaInstalls.Record(shellRoot, gameBananaModId, gameBananaFileId, modName, installed);
                 ArchiveInstalls.Record(shellRoot, archiveId ?? "", modName, installed);
@@ -594,6 +762,7 @@ namespace SSF2ModManager.Services
                     packed.Add((rid, AltSoundPackService.ShrinkToSounds(path, dest, rid)));
                 }
                 var folder = CharacterAltsService.Install(shellRoot, gameBananaModId, alt.Id!, name, packed, alt.OriginalName);
+                alt.InstalledId = folder;
                 installed.Add((OneClickKind.Alt, folder));
             }
 
@@ -650,6 +819,7 @@ namespace SSF2ModManager.Services
                     id = assigned;
                 progress?.Report("Importing song " + id + "…");
                 await PlaceSongAsync(shellRoot, song.FullPath, id, mappings, cancellationToken);
+                song.InstalledId = id;
                 installed.Add((OneClickKind.Song, id));
             }
 
@@ -679,6 +849,7 @@ namespace SSF2ModManager.Services
                     named++;
                 }
                 ApplyStageClassicUniverse(shellRoot, dest, linkageId!, stage);
+                stage.InstalledId = folderName;
                 installed.Add((OneClickKind.Stage, folderName));
             }
 
@@ -711,7 +882,8 @@ namespace SSF2ModManager.Services
                 // Folder / info.id / <id>.swf from chip name (ImportFolderName already preferred display).
                 CharacterFolderNormalize.AlignFromDisplayName(charFolder, out charFolder);
                 ApplyCharacterClassicMode(shellRoot, charFolder, character);
-                installed.Add((OneClickKind.Character, Path.GetFileName(charFolder)));
+                character.InstalledId = Path.GetFileName(charFolder);
+                installed.Add((OneClickKind.Character, character.InstalledId));
             }
 
             foreach (var costume in costumes)
@@ -724,6 +896,7 @@ namespace SSF2ModManager.Services
                     continue;
                 }
                 await PlaceCostumeAsync(pack, costume.FullPath, costume.Id!, progress, cancellationToken);
+                costume.InstalledId = costume.Id;
                 installed.Add((OneClickKind.Costume, costume.Id!));
             }
 

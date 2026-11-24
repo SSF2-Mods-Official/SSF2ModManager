@@ -852,45 +852,52 @@ namespace SSF2ModManager.Views
                 return;
             }
 
-            var dlg = new OneClickReceiveWindow(receipt, shell, "Install folder") { Owner = this };
-            if (dlg.ShowDialog() != true)
-            {
-                receipt.Cleanup();
-                SetStatus("Install folder", "Canceled");
-                return;
-            }
-
             try
             {
+                OneClickReceive.FillDefaultDisplayNames(receipt, "Install folder");
+                var softItems = receipt.Items.Where(i => i.Selected).ToList();
+                if (softItems.Count == 0)
+                {
+                    MessageBox.Show("Nothing was selected to import.", "Check install folder",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
                 LockForWork(true, "Importing…");
                 var progress = new Progress<string>(message => TxtBusy.Text = message);
-                var installed = new List<(OneClickKind Kind, string Id)>();
-                var sources = new List<string>();
-                foreach (var choice in dlg.CollectChoices())
+                DebugLogger.Log($"[install_folder] soft-install items={softItems.Count}");
+                var placed = await OneClickReceive.InstallAsync(
+                    shell, receipt, softItems, progress, modName: "Install folder");
+                await SoftExtractService.RunAsync(shell, placed, progress);
+                OneClickReceive.RefreshKeepPresentation(shell, softItems);
+                LockForWork(false, "");
+
+                var dlg = new OneClickReceiveWindow(receipt, shell, "Install folder", keepMode: true) { Owner = this };
+                if (dlg.ShowDialog() != true)
                 {
-                    var selected = choice.Chosen.Where(c => c.Selected).ToList();
-                    if (selected.Count == 0)
-                        continue;
-                    foreach (var item in selected)
-                    {
-                        if (!string.IsNullOrWhiteSpace(item.FullPath)
-                            && item.FullPath.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
-                            sources.Add(item.FullPath);
-                    }
-                    var placed = await OneClickReceive.InstallAsync(
-                        shell, choice.Job.Receipt, selected, progress, modName: "Install folder");
-                    installed.AddRange(placed);
+                    LockForWork(true, "Undoing import…");
+                    OneClickReceive.RemoveInstalled(shell, softItems);
+                    LockForWork(false, "");
+                    SetStatus("Install folder", "Canceled — import undone.");
+                    return;
                 }
-                await SoftExtractService.RunAsync(shell, installed, progress);
+
+                LockForWork(true, "Applying choices…");
+                var choices = dlg.Chosen;
+                var drop = choices.Where(c => !c.Selected).ToList();
+                var keep = choices.Where(c => c.Selected).ToList();
+                OneClickReceive.RemoveInstalled(shell, drop);
+                await OneClickReceive.ApplyKeepEditsAsync(shell, keep, progress);
+                var sources = softItems
+                    .Where(i => !string.IsNullOrWhiteSpace(i.FullPath)
+                        && i.FullPath.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+                    .Select(i => i.FullPath)
+                    .ToList();
                 InstallFolderService.MoveProcessed(shell, sources);
                 LockForWork(false, "");
                 SetStatus("Install folder", "Import finished");
-                _manageMods?.Dispatcher.Invoke(() =>
-                {
-                    /* hosted manage mods refreshes on next open */
-                });
                 MessageBox.Show(
-                    $"Imported {installed.Count} item(s) from the install folder.",
+                    keep.Count == 0 ? "Nothing kept — imports were removed." : $"Kept {keep.Count} item(s) from the install folder.",
                     "Check install folder",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -1082,40 +1089,66 @@ namespace SSF2ModManager.Views
                     return;
                 }
 
-                var dlg = new OneClickReceiveWindow(packages, shell) { Owner = this };
-                if (dlg.ShowDialog() != true)
+                LockForWork(true, "Importing…");
+                var progress = new Progress<string>(message => TxtBusy.Text = message);
+                var softAll = new List<OneClickItem>();
+                var installed = new List<(OneClickKind Kind, string Id)>();
+                foreach (var job in packages)
                 {
+                    OneClickReceive.FillDefaultDisplayNames(job.Receipt, job.ModName);
+                    var softItems = job.Receipt.Items.Where(i => i.Selected).ToList();
+                    if (softItems.Count == 0)
+                        continue;
+                    DebugLogger.Log($"[oneclick] soft-install queue name={job.ModName} items={softItems.Count}");
+                    var placed = await OneClickReceive.InstallAsync(
+                        shell, job.Receipt, softItems, progress,
+                        gameBananaModId: job.GameBananaModId,
+                        gameBananaFileId: job.GameBananaFileId,
+                        modName: job.ModName,
+                        archiveId: job.ArchiveId,
+                        creator: job.Creator,
+                        description: job.Description,
+                        downloadUrl: job.DownloadUrl,
+                        youtubeId: job.YoutubeId);
+                    installed.AddRange(placed);
+                    softAll.AddRange(softItems);
+                }
+                await SoftExtractService.RunAsync(shell, installed, progress);
+                foreach (var job in packages)
+                    OneClickReceive.RefreshKeepPresentation(shell, job.Receipt.Items);
+                LockForWork(false, "");
+
+                if (softAll.Count == 0)
+                {
+                    SetStatus("Queue", "Nothing to keep");
                     foreach (var p in packages)
                         p.Receipt.Cleanup();
-                    SetStatus("Queue", "Canceled");
                     return;
                 }
 
-                LockForWork(true, "Importing…");
-                var progress = new Progress<string>(message => TxtBusy.Text = message);
-                var installed = new List<(OneClickKind Kind, string Id)>();
-                foreach (var choice in dlg.CollectChoices())
+                var dlg = new OneClickReceiveWindow(packages, shell, keepMode: true) { Owner = this };
+                if (dlg.ShowDialog() != true)
                 {
-                    var selected = choice.Chosen.Where(c => c.Selected).ToList();
-                    if (selected.Count == 0)
-                        continue;
-                    var placed = await OneClickReceive.InstallAsync(
-                        shell, choice.Job.Receipt, selected, progress,
-                        gameBananaModId: choice.Job.GameBananaModId,
-                        gameBananaFileId: choice.Job.GameBananaFileId,
-                        modName: choice.Job.ModName,
-                        archiveId: choice.Job.ArchiveId,
-                        creator: choice.Job.Creator,
-                        description: choice.Job.Description,
-                        downloadUrl: choice.Job.DownloadUrl,
-                        youtubeId: choice.Job.YoutubeId);
-                    installed.AddRange(placed);
+                    LockForWork(true, "Undoing import…");
+                    OneClickReceive.RemoveInstalled(shell, softAll);
+                    LockForWork(false, "");
+                    foreach (var p in packages)
+                        p.Receipt.Cleanup();
+                    SetStatus("Queue", "Canceled — import undone.");
+                    return;
                 }
-                await SoftExtractService.RunAsync(shell, installed, progress);
+
+                LockForWork(true, "Applying choices…");
+                var choices = dlg.Chosen;
+                var drop = choices.Where(c => !c.Selected).ToList();
+                var keep = choices.Where(c => c.Selected).ToList();
+                DebugLogger.Log($"[oneclick] keep queue keep={keep.Count} drop={drop.Count}");
+                OneClickReceive.RemoveInstalled(shell, drop);
+                await OneClickReceive.ApplyKeepEditsAsync(shell, keep, progress);
                 LockForWork(false, "");
                 (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                 SetStatus("Queue", "Import finished" + (errors.Count > 0 ? $" ({errors.Count} failed)" : ""));
-                var done = "Import finished for " + packages.Count + " mod(s).";
+                var done = $"Kept {keep.Count} item(s) from {packages.Count} mod(s).";
                 if (errors.Count > 0)
                     done += "\n\nSome downloads failed:\n" + string.Join("\n", errors.Take(6));
                 MessageBox.Show(done, "Download queue", MessageBoxButton.OK,
@@ -1421,27 +1454,20 @@ namespace SSF2ModManager.Views
                     MessageBox.Show(nothing, "Can't install this mod", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                if (receipt.Items.Any(i => i.Kind == OneClickKind.Stage) && receipt.DeleteExtractOnCleanup)
+
+                // Soft-install first → soft extract → Keep dialog with real thumbs.
+                OneClickReceive.FillDefaultDisplayNames(receipt, modName);
+                var softItems = receipt.Items.Where(i => i.Selected).ToList();
+                if (softItems.Count == 0)
                 {
-                    if (!string.IsNullOrWhiteSpace(archiveId))
-                    {
-                        LockForWork(true, "Getting YouTube thumbnail…");
-                        await OneClickReceive.SaveYoutubeThumbAsync(archiveId, receipt);
-                    }
-                    else
-                    {
-                        LockForWork(true, "Getting GameBanana screenshots…");
-                        await SaveGameBananaShotsAsync(details, receipt);
-                    }
-                }
-                LockForWork(false, "");
-                var dlg = new OneClickReceiveWindow(receipt, shell, modName) { Owner = this };
-                if (dlg.ShowDialog() != true)
+                    SetStatus("Not installed", "Nothing was selected to import.");
                     return;
+                }
                 LockForWork(true, "Importing…");
                 var progress = new Progress<string>(message => TxtBusy.Text = message);
                 var meta = ResolveInstallMeta(details, archiveId, req.ModId ?? 0, req.ArchiveUrl);
-                var placed = await OneClickReceive.InstallAsync(shell, receipt, dlg.Chosen, progress,
+                DebugLogger.Log($"[oneclick] soft-install items={softItems.Count}");
+                var placed = await OneClickReceive.InstallAsync(shell, receipt, softItems, progress,
                     gameBananaModId: req.ModId ?? 0, gameBananaFileId: fileId, modName: modName,
                     archiveId: archiveId,
                     creator: meta.Creator,
@@ -1449,12 +1475,34 @@ namespace SSF2ModManager.Views
                     downloadUrl: meta.DownloadUrl,
                     youtubeId: meta.YoutubeId);
                 await SoftExtractService.RunAsync(shell, placed, progress);
+                OneClickReceive.RefreshKeepPresentation(shell, softItems);
+                LockForWork(false, "");
+
+                var dlg = new OneClickReceiveWindow(receipt, shell, modName, keepMode: true) { Owner = this };
+                if (dlg.ShowDialog() != true)
+                {
+                    LockForWork(true, "Undoing import…");
+                    OneClickReceive.RemoveInstalled(shell, softItems);
+                    LockForWork(false, "");
+                    SetStatus("1-Click", "Canceled — import undone.");
+                    return;
+                }
+
+                LockForWork(true, "Applying choices…");
+                var choices = dlg.Chosen;
+                var drop = choices.Where(c => !c.Selected).ToList();
+                var keep = choices.Where(c => c.Selected).ToList();
+                DebugLogger.Log($"[oneclick] keep keep={keep.Count} drop={drop.Count}");
+                OneClickReceive.RemoveInstalled(shell, drop);
+                await OneClickReceive.ApplyKeepEditsAsync(shell, keep, progress);
                 LockForWork(false, "");
                 (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                 SetStatus("1-Click", "Import finished.");
                 if (!quietFinish)
                 {
-                    MessageBox.Show("Import finished.", "1-Click Install",
+                    MessageBox.Show(
+                        keep.Count == 0 ? "Nothing kept — imports were removed." : $"Kept {keep.Count} item(s).",
+                        "Keep imported mods",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }

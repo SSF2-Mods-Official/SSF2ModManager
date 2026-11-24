@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using Newtonsoft.Json.Linq;
 using SSF2ModManager.Services;
 using CheckBox = System.Windows.Controls.CheckBox;
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -50,26 +51,37 @@ namespace SSF2ModManager.Views
         private readonly List<Row> _rows = new();
         private readonly List<PackageJob> _jobs = new();
         private readonly string _shellRoot;
+        private readonly bool _keepMode;
 
-        public OneClickReceiveWindow(OneClickReceipt receipt, string shellRoot, string? modName = null)
+        /// <summary>True when soft-install already ran; dialog decides what to keep.</summary>
+        public bool KeepMode => _keepMode;
+
+        public OneClickReceiveWindow(OneClickReceipt receipt, string shellRoot, string? modName = null, bool keepMode = false)
             : this(new[]
             {
                 new PackageJob { Receipt = receipt, ModName = modName }
-            }, shellRoot)
+            }, shellRoot, keepMode)
         {
         }
 
-        public OneClickReceiveWindow(IReadOnlyList<PackageJob> packages, string shellRoot)
+        public OneClickReceiveWindow(IReadOnlyList<PackageJob> packages, string shellRoot, bool keepMode = false)
         {
             InitializeComponent();
             if (packages == null || packages.Count == 0)
                 throw new ArgumentException("No packages.", nameof(packages));
             _shellRoot = shellRoot ?? throw new ArgumentNullException(nameof(shellRoot));
+            _keepMode = keepMode;
             _jobs.AddRange(packages);
 
-            IntroText.Text = packages.Count == 1
-                ? OneClickReceive.ReceiptIntro(packages[0].Receipt)
-                : $"Downloaded {packages.Count} mods. Check what to import from each.";
+            Title = keepMode ? "Keep imported mods" : "1-Click Install";
+            BtnImport.Content = keepMode ? "Keep selected" : "Import";
+            IntroText.Text = keepMode
+                ? (packages.Count == 1
+                    ? OneClickReceive.KeepIntro(packages[0].Receipt)
+                    : $"Imported {packages.Count} mods. Uncheck anything you do not want to keep.")
+                : (packages.Count == 1
+                    ? OneClickReceive.ReceiptIntro(packages[0].Receipt)
+                    : $"Downloaded {packages.Count} mods. Check what to import from each.");
 
             var text = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush");
             foreach (var job in packages)
@@ -100,6 +112,9 @@ namespace SSF2ModManager.Views
 
             foreach (var item in receipt.Items)
             {
+                // Keep mode only lists what soft-install actually placed.
+                if (_keepMode && string.IsNullOrWhiteSpace(item.InstalledId))
+                    continue;
                 var row = new Row { Item = item, Receipt = receipt, Job = job };
                 var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
                 row.Box = new CheckBox { Content = item.Label, IsChecked = item.Selected, Foreground = text };
@@ -112,10 +127,13 @@ namespace SSF2ModManager.Views
                     {
                         Text = "Name in game:", Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Center
                     });
-                    row.Name = new TextBox { Text = OneClickReceive.DefaultDisplayName(receipt, item, modName), MinWidth = 240 };
+                    var nameText = !string.IsNullOrWhiteSpace(item.DisplayName)
+                        ? item.DisplayName
+                        : OneClickReceive.DefaultDisplayName(receipt, item, modName);
+                    row.Name = new TextBox { Text = nameText, MinWidth = 240 };
                     line.Children.Add(row.Name);
                     panel.Children.Add(line);
-                    if (!string.IsNullOrWhiteSpace(item.OriginalName))
+                    if (!_keepMode && !string.IsNullOrWhiteSpace(item.OriginalName))
                     {
                         panel.Children.Add(new TextBlock
                         {
@@ -129,7 +147,30 @@ namespace SSF2ModManager.Views
                     }
                 }
 
-                if (item.Kind == OneClickKind.Stage && previews.Count > 0)
+                // Soft-install Keep: real select.png / stagepreview.png. Legacy: listing shots only.
+                if (_keepMode && item.Kind is OneClickKind.Character or OneClickKind.Stage)
+                {
+                    var shot = Load(item.PreviewPath);
+                    if (shot != null)
+                    {
+                        var line = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
+                        line.Children.Add(new TextBlock
+                        {
+                            Text = item.Kind == OneClickKind.Character ? "Select:" : "Preview:",
+                            Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Top
+                        });
+                        line.Children.Add(new Image
+                        {
+                            Source = shot,
+                            Width = item.Kind == OneClickKind.Character ? 88 : 160,
+                            Height = item.Kind == OneClickKind.Character ? 88 : 90,
+                            Stretch = System.Windows.Media.Stretch.Uniform,
+                            Opacity = 0.95
+                        });
+                        panel.Children.Add(line);
+                    }
+                }
+                else if (!_keepMode && item.Kind == OneClickKind.Stage && previews.Count > 0)
                 {
                     var prefer = previews.FindIndex(p => OneClickReceive.IsYoutubeShot(receipt, p));
                     if (prefer < 0) prefer = 0;
@@ -150,13 +191,6 @@ namespace SSF2ModManager.Views
                             Opacity = 0.9
                         });
                         panel.Children.Add(line);
-                        panel.Children.Add(new TextBlock
-                        {
-                            Text = "Stage Select preview is captured in-game after import.",
-                            Margin = new Thickness(134, 2, 0, 0),
-                            Opacity = 0.7,
-                            Foreground = text
-                        });
                     }
                 }
 
@@ -178,7 +212,16 @@ namespace SSF2ModManager.Views
             if (item.Kind is not (OneClickKind.Character or OneClickKind.Stage))
                 return;
 
-            var info = ClassicUniverses.PeekInfoBeside(item.FullPath);
+            JObject? info = null;
+            if (_keepMode && !string.IsNullOrWhiteSpace(item.InstalledId))
+            {
+                var folder = item.Kind == OneClickKind.Character
+                    ? Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(_shellRoot), item.InstalledId)
+                    : Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(_shellRoot), item.InstalledId);
+                if (Directory.Exists(folder))
+                    info = ExpansionInfo.Load(folder);
+            }
+            info ??= ClassicUniverses.PeekInfoBeside(item.FullPath);
             var needUniverse = item.Kind == OneClickKind.Character
                 ? !ClassicUniverses.HasSeries(info)
                 : !ClassicUniverses.HasClassicUniverse(info);
@@ -317,17 +360,18 @@ namespace SSF2ModManager.Views
 
         private void BtnImport_Click(object sender, RoutedEventArgs e)
         {
-            if (!_rows.Any(r => r.Box.IsChecked == true))
+            if (!_keepMode && !_rows.Any(r => r.Box.IsChecked == true))
             {
-                MessageBox.Show("Check at least one file.", "1-Click Install", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("Check at least one file.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+            // Keep mode: zero checked = remove everything soft-installed.
             foreach (var row in _rows.Where(r => r.Box.IsChecked == true && r.ShowUniverse))
             {
                 var key = (row.Universe?.SelectedItem as ComboBoxItem)?.Tag as string;
                 if (key == ClassicUniverses.NewKey && string.IsNullOrWhiteSpace(row.UniverseName?.Text))
                 {
-                    MessageBox.Show("Name the new universe, or pick an existing one.", "1-Click Install",
+                    MessageBox.Show("Name the new universe, or pick an existing one.", Title,
                         MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }

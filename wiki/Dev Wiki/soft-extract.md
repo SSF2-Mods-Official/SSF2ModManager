@@ -11,7 +11,7 @@ group: Mods
 
 | Soft extract |
 | --- |
-| Trigger | [One-click install](one-click-install.md), Download Mods paste URL, and [Expansions install folder](expansions-install.md) after `InstallAsync` when characters or stages were placed |
+| Trigger | [One-click install](one-click-install.md) runs soft extract **before** the Keep dialog so rows show real `select.png` / `stagepreview.png`. Same for paste URL and [Expansions install folder](expansions-install.md). |
 | Job file | `expansions/state/extract.json` |
 | Done file | `expansions/state/extract.done` |
 | Skip | Game already running (next cold boot still hydrates missing stamps / previews) |
@@ -30,7 +30,7 @@ Listing thumbs from GameBanana or YouTube are reference only. Soft extract write
 
 ## How it works
 
-This runs **after** download/import (`InstallAsync`), not during the download. The manager writes `extract.json` with the new character and stage ids, sets `boot.json` to `bootIntro=skip` and `attractMode=false`, then starts `SSF2.exe`. The expansions mod reads that job: `hydrateAndExtractExpansionCss` only stamps the listed characters (charselect tries layer-delete first), then [Win screen stamp](win-screen-stamp.md) **fallback** fills missing `classic.png` / `allstar.png` (live Snap shots during Classic/All-Star replace these later), then `ExpansionStagePreviewCapture` captures listed stages missing `stagepreview.png`. When both finish, the game writes `extract.done` and exits.
+Soft extract runs right after soft-install (`InstallAsync`) and **before** the Keep dialog. The manager writes `extract.json` with the new character and stage ids, sets `boot.json` to `bootIntro=skip` and `attractMode=false`, then starts `SSF2.exe`. The expansions mod reads that job: `hydrateAndExtractExpansionCss` only stamps the listed characters (charselect tries layer-delete first), then [Win screen stamp](win-screen-stamp.md) **fallback** fills missing `classic.png` / `allstar.png` (live Snap shots during Classic/All-Star replace these later), then `ExpansionStagePreviewCapture` captures listed stages missing `stagepreview.png`. When both finish, the game writes `extract.done` and exits. The Keep dialog then shows those PNGs and pack names.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
