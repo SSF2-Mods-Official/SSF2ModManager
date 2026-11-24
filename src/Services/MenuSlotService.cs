@@ -578,12 +578,7 @@ namespace SSF2ModManager.Services
                         xmlPath, sizeXml, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
                     var mutatedSwf = Path.Combine(workRoot, "mutated.swf");
                     await _jpexs.XmlToSwfAsync(jpexsPath ?? "", xmlPath, mutatedSwf, cancellationToken);
-                    if (!File.Exists(mutatedSwf))
-                        throw new InvalidOperationException("Failed to rebuild SWF after art XML mutations.");
-                    var bakMut = swfPath + ".ssf2mm.bak";
-                    if (!File.Exists(bakMut))
-                        File.Copy(swfPath, bakMut, overwrite: false);
-                    File.Copy(mutatedSwf, swfPath, overwrite: true);
+                    CommitReplacedSwf(swfPath, mutatedSwf, "XML art mutations");
                 }
 
                 var fitDir = Path.Combine(workRoot, "fit");
@@ -622,13 +617,7 @@ namespace SSF2ModManager.Services
                 var outSwf = Path.Combine(workRoot, "replaced.swf");
                 progress?.Report($"Replacing {replacePairs.Count} image(s) in {Path.GetFileName(swfPath)}…");
                 await _jpexs.ReplaceManyAsync(jpexsPath ?? "", swfPath, outSwf, replacePairs, cancellationToken);
-                if (!File.Exists(outSwf))
-                    throw new InvalidOperationException("FFDec -replace failed for " + Path.GetFileName(swfPath));
-
-                var bak = swfPath + ".ssf2mm.bak";
-                if (!File.Exists(bak))
-                    File.Copy(swfPath, bak, overwrite: false);
-                File.Copy(outSwf, swfPath, overwrite: true);
+                CommitReplacedSwf(swfPath, outSwf, "FFDec -replace");
                 progress?.Report($"Replaced art for {resolved.Count} linkage(s) in {Path.GetFileName(swfPath)}.");
                 return swfPath;
             }
@@ -636,6 +625,38 @@ namespace SSF2ModManager.Services
             {
                 try { Directory.Delete(workRoot, true); } catch { /* ignore */ }
             }
+        }
+
+        /// <summary>
+        /// Copy a rebuilt SWF over the live file only when it still looks like a real SWF
+        /// and is not drastically smaller than the original (Amy import once wrote a 31-byte CWS).
+        /// </summary>
+        public static void CommitReplacedSwf(string destSwfPath, string candidateSwfPath, string stepLabel)
+        {
+            if (string.IsNullOrWhiteSpace(destSwfPath) || !File.Exists(destSwfPath))
+                throw new FileNotFoundException("Destination SWF missing.", destSwfPath);
+            if (string.IsNullOrWhiteSpace(candidateSwfPath) || !File.Exists(candidateSwfPath))
+                throw new InvalidOperationException(stepLabel + " produced no output for " + Path.GetFileName(destSwfPath));
+
+            var beforeLen = new FileInfo(destSwfPath).Length;
+            var candidate = File.ReadAllBytes(candidateSwfPath);
+            if (!PressorService.LooksLikeSwf(candidate))
+                throw new InvalidOperationException(
+                    stepLabel + " wrote a non-SWF for " + Path.GetFileName(destSwfPath) + ".");
+            // Tiny / truncated outputs (e.g. 31-byte CWS) hang boot on ui_tpl_*.
+            if (candidate.Length < 1024)
+                throw new InvalidOperationException(
+                    stepLabel + " wrote a truncated SWF (" + candidate.Length + " bytes) for "
+                    + Path.GetFileName(destSwfPath) + ".");
+            if (beforeLen >= 4096 && candidate.Length < beforeLen / 4)
+                throw new InvalidOperationException(
+                    stepLabel + " shrunk " + Path.GetFileName(destSwfPath) + " from "
+                    + beforeLen + " to " + candidate.Length + " bytes.");
+
+            var bak = destSwfPath + ".ssf2mm.bak";
+            if (!File.Exists(bak))
+                File.Copy(destSwfPath, bak, overwrite: false);
+            File.Copy(candidateSwfPath, destSwfPath, overwrite: true);
         }
 
         /// <summary>
@@ -1219,6 +1240,18 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
+        /// CSS name-bar scale/recenter applies to stock <c>*_select</c> and expansion donor
+        /// linkages <c>select</c> / <c>event</c> (Buu ui_tpl).
+        /// </summary>
+        public static bool NeedsSelectChipTextLayout(string? linkage)
+        {
+            if (IsCssSelectLinkage(linkage)) return true;
+            if (string.IsNullOrWhiteSpace(linkage)) return false;
+            return linkage.Equals("select", StringComparison.OrdinalIgnoreCase)
+                   || linkage.Equals("event", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
         /// Scale <paramref name="srcPng"/> into <paramref name="targetW"/>×<paramref name="targetH"/>.
         /// <paramref name="cover"/> true = fill (crop); false = contain (letterbox with transparency).
         /// </summary>
@@ -1415,7 +1448,7 @@ namespace SSF2ModManager.Services
             }
         }
 
-        private static bool IsDefineBitsInXml(string xml, int characterId) =>
+        public static bool IsDefineBitsInXml(string xml, int characterId) =>
             IndexOfDefineBitsTagOpen(xml, characterId) >= 0;
 
         private static bool IsDefineTextInXml(string xml, int characterId) =>
@@ -1635,28 +1668,44 @@ namespace SSF2ModManager.Services
                     throw new InvalidOperationException("FFDec importText failed for fast label rewrite.");
 
                 // Fit long labels (PREDATOR) into the name bar — one XML pass for all chips.
+                // xml2swf NPE on some expansion templates (Buu assets) writes a 31-byte SWF;
+                // keep the importText result when the rebuild is truncated.
                 progress?.Report("Scaling chip name bars…");
                 var alignXmlPath = Path.Combine(work, "align.xml");
-                await _jpexs.SwfToXmlAsync(jpexsPath ?? "", outSwf, alignXmlPath, cancellationToken);
-                var alignXml = await File.ReadAllTextAsync(alignXmlPath, cancellationToken);
-                var alignMap = ParseSymbolClassMapFromXml(alignXml);
-                var alignTouches = BulkScaleSelectChipLabels(
-                    ref alignXml, alignMap, linkageToLabel, linkageTextIds);
-                if (alignTouches > 0)
+                try
                 {
-                    await File.WriteAllTextAsync(
-                        alignXmlPath, alignXml,
-                        new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
-                    var aligned = Path.Combine(work, "aligned.swf");
-                    await _jpexs.XmlToSwfAsync(jpexsPath ?? "", alignXmlPath, aligned, cancellationToken);
-                    if (File.Exists(aligned)) outSwf = aligned;
-                    progress?.Report($"Scaled {alignTouches} name-bar matrix(es).");
+                    await _jpexs.SwfToXmlAsync(jpexsPath ?? "", outSwf, alignXmlPath, cancellationToken);
+                    var alignXml = await File.ReadAllTextAsync(alignXmlPath, cancellationToken);
+                    var alignMap = ParseSymbolClassMapFromXml(alignXml);
+                    var alignTouches = BulkScaleSelectChipLabels(
+                        ref alignXml, alignMap, linkageToLabel, linkageTextIds);
+                    if (alignTouches > 0)
+                    {
+                        await File.WriteAllTextAsync(
+                            alignXmlPath, alignXml,
+                            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
+                        var aligned = Path.Combine(work, "aligned.swf");
+                        await _jpexs.XmlToSwfAsync(jpexsPath ?? "", alignXmlPath, aligned, cancellationToken);
+                        if (File.Exists(aligned)
+                            && new FileInfo(aligned).Length >= 1024
+                            && PressorService.LooksLikeSwf(File.ReadAllBytes(aligned)))
+                        {
+                            outSwf = aligned;
+                            progress?.Report($"Scaled {alignTouches} name-bar matrix(es).");
+                        }
+                        else
+                        {
+                            progress?.Report(
+                                "Label scale rebuild truncated — keeping importText labels without matrix fit.");
+                        }
+                    }
+                }
+                catch (Exception scaleEx)
+                {
+                    progress?.Report("Label scale skipped — " + scaleEx.Message);
                 }
 
-                var bak = swfPath + ".ssf2mm.bak";
-                if (!File.Exists(bak))
-                    File.Copy(swfPath, bak, overwrite: false);
-                File.Copy(outSwf, swfPath, overwrite: true);
+                CommitReplacedSwf(swfPath, outSwf, "FFDec importText labels");
                 progress?.Report($"Fast labels done ({written} text(s)).");
             }
             finally
@@ -1841,6 +1890,8 @@ namespace SSF2ModManager.Services
                 {
                     foreach (var (linkage, textIds) in linkageTextFiles)
                     {
+                        // Stock *_select only before importText. Expansion donor "select"/"event"
+                        // scales after importText (pre-scale xml2swf NPEs on Buu ui_tpl XML).
                         if (!IsCssSelectLinkage(linkage)) continue;
                         if (!map.TryGetValue(linkage, out var spriteId)) continue;
 
@@ -1886,7 +1937,8 @@ namespace SSF2ModManager.Services
                         .ToList();
                     if (txtFiles.Count == 0) continue;
 
-                    var body = BuildSingleLineChipLabel(displayName!) + "\r\n";
+                    var chipLabel = BuildSingleLineChipLabel(displayName!);
+                    var body = chipLabel + "\r\n";
                     for (var i = 0; i < txtFiles.Count; i++)
                     {
                         var name = Path.GetFileName(txtFiles[i]);
@@ -1908,36 +1960,111 @@ namespace SSF2ModManager.Services
                 if (!File.Exists(outSwf))
                     throw new InvalidOperationException("FFDec importText failed for linkage labels.");
 
-                // Re-center after importText (can reset translateX).
+                // Re-center after importText (can reset translateX). Stock *_select only —
+                // Buu expansion donor XML does not round-trip xml2swf (FFDec NPE).
                 var selectJobs = linkageTextFiles
                     .Where(j => IsCssSelectLinkage(j.Linkage))
                     .ToList();
                 if (scaleSelectLayout && selectJobs.Count > 0)
                 {
-                    var alignXmlPath = Path.Combine(work, "align.xml");
-                    await _jpexs.SwfToXmlAsync(jpexsPath ?? "", outSwf, alignXmlPath, cancellationToken);
-                    var alignXml = await File.ReadAllTextAsync(alignXmlPath, cancellationToken);
-                    var alignMap = ParseSymbolClassMapFromXml(alignXml);
+                    try
+                    {
+                        var alignXmlPath = Path.Combine(work, "align.xml");
+                        await _jpexs.SwfToXmlAsync(jpexsPath ?? "", outSwf, alignXmlPath, cancellationToken);
+                        var alignXml = await File.ReadAllTextAsync(alignXmlPath, cancellationToken);
+                        var alignMap = ParseSymbolClassMapFromXml(alignXml);
+                        var label = BuildSingleLineChipLabel(displayName!);
+                        var alignTouches = 0;
+                        foreach (var (linkage, textIds) in selectJobs)
+                        {
+                            if (!alignMap.TryGetValue(linkage, out var spriteId)) continue;
+                            var ids = FindTextCharacterIdsInSprite(alignXml, spriteId);
+                            if (ids.Count == 0) ids = textIds;
+                            var (next, n) = ScaleSelectChipTextPlaceObjects(alignXml, spriteId, ids, label);
+                            if (n > 0) { alignXml = next; alignTouches += n; }
+                        }
+                        if (alignTouches > 0)
+                        {
+                            await File.WriteAllTextAsync(
+                                alignXmlPath, alignXml,
+                                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
+                            var aligned = Path.Combine(work, "aligned.swf");
+                            await _jpexs.XmlToSwfAsync(jpexsPath ?? "", alignXmlPath, aligned, cancellationToken);
+                            if (File.Exists(aligned))
+                                outSwf = aligned;
+                            progress?.Report(
+                                "Assets: select name bar scaled (" + alignTouches + " touch(es)).");
+                        }
+                    }
+                    catch (Exception alignErr)
+                    {
+                        progress?.Report("Assets: select name bar scale skipped — " + alignErr.Message);
+                    }
+                }
+
+                // Expansion Buu donor: binary DefineText bounds + PlaceObject scale (xml2swf NPEs).
+                var expansionSelect = linkageTextFiles
+                    .Where(j => NeedsSelectChipTextLayout(j.Linkage) && !IsCssSelectLinkage(j.Linkage))
+                    .ToList();
+                if (expansionSelect.Count > 0)
+                {
                     var label = BuildSingleLineChipLabel(displayName!);
-                    var alignTouches = 0;
-                    foreach (var (linkage, textIds) in selectJobs)
+                    var estimateAdvance = Math.Max(1, label.Length) * (int)SelectChipTwipsPerGlyphEstimate;
+                    var advances = new Dictionary<int, int>();
+                    try
                     {
-                        if (!alignMap.TryGetValue(linkage, out var spriteId)) continue;
-                        var ids = FindTextCharacterIdsInSprite(alignXml, spriteId);
-                        if (ids.Count == 0) ids = textIds;
-                        var (next, n) = ScaleSelectChipTextPlaceObjects(alignXml, spriteId, ids, label);
-                        if (n > 0) { alignXml = next; alignTouches += n; }
+                        var boundsXmlPath = Path.Combine(work, "bounds.xml");
+                        await _jpexs.SwfToXmlAsync(jpexsPath ?? "", outSwf, boundsXmlPath, cancellationToken);
+                        if (File.Exists(boundsXmlPath))
+                        {
+                            var boundsXml = await File.ReadAllTextAsync(boundsXmlPath, cancellationToken);
+                            foreach (var (_, textIds) in expansionSelect)
+                            {
+                                foreach (var tid in textIds)
+                                {
+                                    var open = FindCharacterTagOpen(boundsXml, tid, "DefineText");
+                                    if (open == null)
+                                        open = FindCharacterTagOpen(boundsXml, tid, "DefineText2");
+                                    if (open == null) continue;
+                                    var close = FindMatchingItemClose(boundsXml, open.Index);
+                                    if (close <= open.Index) continue;
+                                    var sum = SumGlyphAdvancesInDefineText(
+                                        boundsXml.Substring(open.Index, close - open.Index));
+                                    if (sum > 0) advances[tid] = sum;
+                                }
+                            }
+                        }
                     }
-                    if (alignTouches > 0)
+                    catch (Exception boundsErr)
                     {
-                        await File.WriteAllTextAsync(
-                            alignXmlPath, alignXml,
-                            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
-                        var aligned = Path.Combine(work, "aligned.swf");
-                        await _jpexs.XmlToSwfAsync(jpexsPath ?? "", alignXmlPath, aligned, cancellationToken);
-                        if (File.Exists(aligned))
-                            outSwf = aligned;
+                        progress?.Report(
+                            "Assets: select DefineText advance read skipped — " + boundsErr.Message);
                     }
+
+                    var bytes = File.ReadAllBytes(outSwf);
+                    foreach (var (_, textIds) in expansionSelect)
+                    {
+                        foreach (var tid in textIds)
+                        {
+                            var advance = advances.TryGetValue(tid, out var a) ? a : estimateAdvance;
+                            bytes = StageAssetSwap.RecenterDefineText(bytes, tid, advance);
+                            progress?.Report(
+                                "Assets: select DefineText bounds advance=" + advance + ".");
+                            var scaleX = ComputeSelectChipTextScaleX(label, advance);
+                            var scaleY = ComputeSelectChipTextScaleY();
+                            var tx = (int)Math.Round(ComputeSelectChipTextTranslateX(label, scaleX));
+                            var ty = -408;
+                            bytes = StageAssetSwap.SetPlaceMatrixForCharacter(
+                                bytes, tid, scaleX, scaleY, tx, ty);
+                            progress?.Report(
+                                "Assets: select name bar binary scaleX="
+                                + scaleX.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                                + " label=\"" + label + "\".");
+                        }
+                    }
+                    var binOut = Path.Combine(work, "bin-scaled.swf");
+                    File.WriteAllBytes(binOut, bytes);
+                    outSwf = binOut;
                 }
 
                 var bak = swfPath + ".ssf2mm.bak";
@@ -1997,6 +2124,13 @@ namespace SSF2ModManager.Services
             if (spaced.Length <= 10) return spaced;
             return lines[0] + "-" + lines[1];
         }
+
+        /// <summary>
+        /// Expansion select chips use the same full single-line label as stock; binary PlaceObject
+        /// scale fits long names (do not abbreviate to "L.MAC").
+        /// </summary>
+        public static string BuildExpansionChipLabel(string displayName) =>
+            BuildSingleLineChipLabel(displayName);
 
         // Stock CSS name-bar calibration (samus_select / ganondorf_select):
         // both center glyphs at local ≈407; PlaceObject TX ≈ -407*scaleX; scaleY stays ~0.8
@@ -2858,6 +2992,22 @@ namespace SSF2ModManager.Services
         /// <summary>Finds a DefineBits characterId referenced inside a DefineSprite.</summary>
         private static int? FindNestedBitsIdInXml(string xml, int spriteId) =>
             FindLargestNestedBitsIdInXml(xml, spriteId);
+
+        /// <summary>
+        /// DefineBits character id placed at <paramref name="depth"/> under a sprite
+        /// (expansion template: select portrait depth 4; fighter head PA often depth 7).
+        /// </summary>
+        public static int? FindPlacedBitsIdAtDepth(string xml, int spriteId, int depth)
+        {
+            var hit = CollectPlacedBitsWithDepth(xml, spriteId)
+                .FirstOrDefault(p => p.Depth == depth);
+            return hit.Id == 0 ? null : hit.Id;
+        }
+
+        /// <summary>All DefineBits PlaceObjects under a sprite with depth and pixel area.</summary>
+        public static IReadOnlyList<(int Id, int Depth, int Pixels)> ListPlacedBitsWithDepth(
+            string xml, int spriteId) =>
+            CollectPlacedBitsWithDepth(xml, spriteId);
 
         /// <summary>
         /// Primary PA bitmap under a sprite. Prefers highest-depth PlaceObject DefineBits
@@ -4281,6 +4431,8 @@ namespace SSF2ModManager.Services
             string? jpexsPath,
             CancellationToken cancellationToken)
         {
+            if (JpexsLinkageMapCache.TryGet(swfPath, out var cached))
+                return cached;
             var work = Path.Combine(Path.GetTempPath(), "ssf2mm-symmap-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
             try
@@ -4302,6 +4454,7 @@ namespace SSF2ModManager.Services
                                  RegexOptions.Multiline))
                         map[m.Groups["n"].Value] = int.Parse(m.Groups["id"].Value);
                 }
+                JpexsLinkageMapCache.Put(swfPath, map);
                 return map;
             }
             finally

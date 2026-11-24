@@ -86,7 +86,6 @@ namespace SSF2ModManager.Services
         private readonly JpexsCliService _jpexs;
         private readonly MenuSlotService _menuSlots;
         private readonly ConcurrentDictionary<string, CachedExport> _exportCache = new(StringComparer.OrdinalIgnoreCase);
-        private readonly ConcurrentDictionary<string, CachedLinkageMap> _linkageCache = new(StringComparer.OrdinalIgnoreCase);
 
         private sealed class CachedExport
         {
@@ -95,12 +94,6 @@ namespace SSF2ModManager.Services
             public DateTime MtimeUtc { get; init; }
         }
 
-        private sealed class CachedLinkageMap
-        {
-            public required Dictionary<string, int> Map { get; init; }
-            public long Length { get; init; }
-            public DateTime MtimeUtc { get; init; }
-        }
 
         public CharacterAssetService(JpexsCliService? jpexs = null, MenuSlotService? menuSlots = null)
         {
@@ -204,10 +197,10 @@ namespace SSF2ModManager.Services
             var allstarTask = SafeLinkageMap(FindModesFile(installRoot, "allstar_mode.swf"), jpexsPath, cancellationToken);
             await Task.WhenAll(menuTask, misc2Task, classicTask, allstarTask);
 
-            var menuMap = menuTask.Result;
-            var misc2Map = misc2Task.Result;
-            var classicMap = classicTask.Result;
-            var allstarMap = allstarTask.Result;
+            var menuMap = await menuTask;
+            var misc2Map = await misc2Task;
+            var classicMap = await classicTask;
+            var allstarMap = await allstarTask;
 
             result.HasCostumeBlock = await HasCostumeBlockAsync(installRoot, id, jpexsPath, cancellationToken);
 
@@ -1251,20 +1244,10 @@ namespace SSF2ModManager.Services
         private async Task<Dictionary<string, int>> GetLinkageMapCachedAsync(
             string swfPath, string? jpexsPath, CancellationToken cancellationToken)
         {
-            var fi = new FileInfo(swfPath);
-            if (_linkageCache.TryGetValue(swfPath, out var cached) &&
-                cached.Length == fi.Length &&
-                cached.MtimeUtc == fi.LastWriteTimeUtc)
-            {
-                return cached.Map;
-            }
+            if (JpexsLinkageMapCache.TryGet(swfPath, out var cached))
+                return cached;
             var map = await _menuSlots.ExportLinkageMapAsync(swfPath, jpexsPath, cancellationToken);
-            _linkageCache[swfPath] = new CachedLinkageMap
-            {
-                Map = map,
-                Length = fi.Length,
-                MtimeUtc = fi.LastWriteTimeUtc
-            };
+            JpexsLinkageMapCache.Put(swfPath, map);
             return map;
         }
 
@@ -1273,7 +1256,7 @@ namespace SSF2ModManager.Services
             foreach (var key in _exportCache.Keys.Where(k =>
                          k.StartsWith(swfPath, StringComparison.OrdinalIgnoreCase)).ToList())
                 _exportCache.TryRemove(key, out _);
-            _linkageCache.TryRemove(swfPath, out _);
+            JpexsLinkageMapCache.Invalidate(swfPath);
         }
 
         private async Task<Dictionary<string, int>> SafeLinkageMap(

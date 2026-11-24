@@ -446,7 +446,7 @@ namespace SSF2ModManager.Services
             var stdoutTask = process.StandardOutput.ReadToEndAsync();
             var stderrTask = process.StandardError.ReadToEndAsync();
             await Task.WhenAll(stdoutTask, stderrTask, process.WaitForExitAsync());
-            var combined = stdoutTask.Result + "\n" + stderrTask.Result;
+            var combined = (await stdoutTask) + "\n" + (await stderrTask);
             foreach (var line in combined.Split('\n'))
             {
                 var trimmed = line.Trim();
