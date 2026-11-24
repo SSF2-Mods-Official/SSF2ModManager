@@ -36,7 +36,7 @@ The mapped character id is the pack id. The fighter SWF’s `register("id", …)
 | `CharacterFolderNormalize.AlignFromDisplayName` | Folder / `info.id` / `<id>.swf` all from chip `name` | `[charfolder] rename from= to=` / `[charfolder] align id=` |
 | `ResourceManager` expansion validate | Looks up `resource.getProp("id")` as a registered resource id | `ERROR, no matching ID for global <id>` when folder/register disagree |
 | `Stats.writeStatsPatch` | Sandbox workshop path: base form (`j === 0`) stores stats under `resource.ID` and sets `cData.statsName` / `power` to that id. Extra forms use plain `writeStats`. Shell matches that for `CHARACTER_EXPANSION` | `[ResourceManager] expansion stats id=<id> via=patch` |
-| `SSF2API.getCharacter` | Returns Ext when present (`gameObject.instance \|\| gameObject`). Wrapper-only return made Shadow `#1009` worse on Shell. Debug: miss / no-ext lines | `[SSF2API] getCharacter miss uid=` / `getCharacter no-ext uid=` |
+| `SSF2API.getCharacter` | Returns Ext when present (`gameObject.instance \|\| gameObject`). If a timeline `uid` does not match `getCharacterByUID`, fall back to `getCharacterByMC` / parent walk (0.9b attack clips often carry a stale `uid`). | `[SSF2API] getCharacter miss uid=` / `getCharacter no-ext uid=` |
 | `Character` ctor | After `new SSF2Character(ClassAPI, …)` | `[SSF2API] char spawn id=<statsName> classAPI=0\|1 ext=0\|1` |
 | `StreamCrash.onUncaughtError` | On `#1009`, dump each fighter `getStateInfo` (attack frame, stance, state) | `[ssf2_stream] UNCAUGHT ctx i=0 id=shadow {… attackingFrame:…}` |
 | `onAcceptCharacterGuid` | Requires `resource.getProp("id") == mapped.ID` before guid sync | `[real_expansions] synced guid for <id>` |
@@ -68,6 +68,16 @@ GameBanana left the folder as `Shadow` while `Main.as` registers `id` `"shadow"`
 ### Shadow works in Sandbox, `#1009` on Shell dsmash
 
 Same fighter file (SHA match). Shell has `writeStatsPatch` (`via=patch`); spawn shows `classAPI=1 ext=1`; miss/no-ext absent next to `#1009`. Wrapper-only `getCharacter` made it worse — reverted. Open: empty-stack timeline null; next match logs `UNCAUGHT ctx` with `attackingFrame` / stance per fighter.
+
+### First NSpecial freezes — getCharacter miss uid=1 live=1
+
+Symptom: Eggman (and similar 0.9b) neutral special freezes or no-ops the first time; later uses work. Log: `[v09b] actor wrap=object` then `[SSF2API] getCharacter miss uid=1 live=1`.
+
+Cause: Attack / projectile timeline clips often define a `uid` property that is not the fighter’s `Character.UID`. `getCharacter` took that value, skipped the MC parent walk, and `getCharacterByUID` missed — frame scripts then hit null and hitch.
+
+Fix: When UID lookup fails, fall back to `getCharacterByMC` / `getPlayerByMC` parent walk (same as the no-uid path).
+
+Log after fix: first NSpecial should not log `getCharacter miss` for a live fighter (or only rare misses); move completes.
 
 ### Metal Sonic missing in versus after CSS hydrate
 
