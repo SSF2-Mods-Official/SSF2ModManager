@@ -1,5 +1,7 @@
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -65,6 +67,100 @@ namespace SSF2ModManager.Services
             Directory.CreateDirectory(dest);
             Directory.CreateDirectory(Path.Combine(dest, "sounds"));
             return WriteIndexEntry(shellRoot, characterId, dest, 0, name, costume, files: null, mode: "sounds");
+        }
+
+        /// <summary>
+        /// One-click / GameBanana voice pack: export sounds from the alt SWF into <c>mode:sounds</c>
+        /// (stock character stays loaded). Marks every exported clip replaced so they play in-game.
+        /// </summary>
+        public static async Task<string> InstallVoicePackAsync(
+            string shellRoot,
+            string characterId,
+            string sourceSwf,
+            string? name,
+            string? sourceFolderName = null,
+            int gameBananaId = 0,
+            int? costume = null,
+            CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(characterId))
+                throw new ArgumentException("An alt needs a character id.", nameof(characterId));
+            if (string.IsNullOrWhiteSpace(sourceSwf) || !File.Exists(sourceSwf))
+                throw new FileNotFoundException("Alt SWF not found.", sourceSwf);
+
+            var folderName = SafeFolder(!string.IsNullOrWhiteSpace(sourceFolderName) ? sourceFolderName!
+                : !string.IsNullOrWhiteSpace(name) ? name! : characterId + " alt");
+            var group = gameBananaId > 0 ? gameBananaId.ToString(System.Globalization.CultureInfo.InvariantCulture) : "local";
+            var dest = Path.Combine(AltsRoot(shellRoot), group, SafeFolder(characterId), folderName);
+            Directory.CreateDirectory(dest);
+            var sounds = Path.Combine(dest, "sounds");
+            if (Directory.Exists(sounds))
+                Directory.Delete(sounds, recursive: true);
+            Directory.CreateDirectory(sounds);
+
+            var work = ManagerTemp.NewJob("altvoice");
+            Directory.CreateDirectory(work);
+            try
+            {
+                var plain = SwfPackage.EnsurePlainSwf(sourceSwf, work);
+                var jpexs = new JpexsCliService();
+                await jpexs.ExportAsync("", plain, sounds, "sound", ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                try { Directory.Delete(work, recursive: true); } catch { /* ignore */ }
+            }
+
+            await AltSoundEditService.ConvertNonAirSoundsToWavAsync(sounds, ct).ConfigureAwait(false);
+            var links = AltSoundEditService.WriteLinkagesJson(sounds);
+            var marked = AltSoundEditService.MarkAllExportedAsReplaced(dest);
+            if (marked == 0)
+                throw new InvalidOperationException("No sounds were exported from " + Path.GetFileName(sourceSwf) + ".");
+
+            foreach (var leftover in Directory.GetFiles(dest, "*.swf"))
+                try { File.Delete(leftover); } catch { /* ignore */ }
+
+            var rel = WriteIndexEntry(shellRoot, characterId, dest, gameBananaId, name, costume, files: null, mode: "sounds");
+            DebugLogger.Log($"[alts] voicepack character={characterId} sounds={marked} linkages={links} folder={rel}");
+            return rel;
+        }
+
+        /// <summary>
+        /// Convert a legacy <c>files</c> / UrlOverride voice alt into <c>mode:sounds</c> using the owner character SWF.
+        /// </summary>
+        public static async Task MigrateUrlOverrideToSoundsAsync(
+            string shellRoot, string characterId, string altFolder, CancellationToken ct = default)
+        {
+            var swf = AltSoundEditService.FindCharacterSwf(altFolder, characterId)
+                ?? Directory.GetFiles(altFolder, "*.swf").FirstOrDefault();
+            if (swf == null || !File.Exists(swf))
+                throw new FileNotFoundException("No SWF in alt folder to export sounds from.", altFolder);
+
+            var sounds = Path.Combine(altFolder, "sounds");
+            if (Directory.Exists(sounds))
+                Directory.Delete(sounds, recursive: true);
+            Directory.CreateDirectory(sounds);
+
+            var work = ManagerTemp.NewJob("altmigrate");
+            Directory.CreateDirectory(work);
+            try
+            {
+                var plain = SwfPackage.EnsurePlainSwf(swf, work);
+                await new JpexsCliService().ExportAsync("", plain, sounds, "sound", ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                try { Directory.Delete(work, recursive: true); } catch { /* ignore */ }
+            }
+
+            await AltSoundEditService.ConvertNonAirSoundsToWavAsync(sounds, ct).ConfigureAwait(false);
+            AltSoundEditService.WriteLinkagesJson(sounds);
+            var marked = AltSoundEditService.MarkAllExportedAsReplaced(altFolder);
+            if (marked == 0)
+                throw new InvalidOperationException("No sounds exported while migrating " + altFolder);
+
+            MigrateToSoundsMode(shellRoot, altFolder);
+            DebugLogger.Log($"[alts] migrate-voice character={characterId} sounds={marked} folder={RelativeToExpansions(shellRoot, altFolder)}");
         }
 
         /// <summary>

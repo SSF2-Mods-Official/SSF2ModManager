@@ -106,6 +106,37 @@ namespace SSF2ModManager.Services
 
         public static int ReplacedCount(string altFolder) => LoadReplacements(altFolder).Count;
 
+        /// <summary>
+        /// Marks every wav/mp3 under <c>sounds/</c> as replaced so a voice-pack alt plays all exported clips.
+        /// </summary>
+        public static int MarkAllExportedAsReplaced(string altFolder)
+        {
+            var sounds = SoundsDir(altFolder);
+            if (!Directory.Exists(sounds))
+                return 0;
+            var map = LoadReplacements(altFolder);
+            var n = 0;
+            var at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            foreach (var file in Directory.GetFiles(sounds))
+            {
+                var name = Path.GetFileName(file);
+                if (name.Equals(ReplacementsFileName, StringComparison.OrdinalIgnoreCase)
+                    || name.Equals(LinkagesFileName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var ext = Path.GetExtension(name).ToLowerInvariant();
+                if (ext is not (".wav" or ".mp3"))
+                    continue;
+                map[name] = new JObject
+                {
+                    ["replaced"] = true,
+                    ["at"] = at
+                };
+                n++;
+            }
+            SaveReplacements(altFolder, map);
+            return n;
+        }
+
         public static string? ParseSoundId(string fileName)
         {
             var m = Regex.Match(Path.GetFileName(fileName), @"^(-?\d+)");

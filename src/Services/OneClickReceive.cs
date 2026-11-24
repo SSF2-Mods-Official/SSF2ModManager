@@ -812,15 +812,15 @@ namespace SSF2ModManager.Services
                     ? CharacterAltsService.NameFromFolder(alt.OriginalName ?? "", alt.Id)
                     : string.IsNullOrWhiteSpace(alt.DisplayName) ? null : alt.DisplayName.Trim();
                 progress?.Report($"Adding alt {name ?? alt.Id}…");
-                var packed = new List<(string ResourceId, string Path)>();
-                foreach (var (rid, path) in alt.Files)
-                {
-                    var work = ManagerTemp.NewJob("altsound");
-                    Directory.CreateDirectory(work);
-                    var dest = Path.Combine(work, Path.GetFileNameWithoutExtension(path) + ".swf");
-                    packed.Add((rid, AltSoundPackService.ShrinkToSounds(path, dest, rid)));
-                }
-                var folder = CharacterAltsService.Install(shellRoot, gameBananaModId, alt.Id!, name, packed, alt.OriginalName);
+                // Owner character SWF only — multi-DAT folders must not UrlOverride other fighters.
+                var source = alt.Files.FirstOrDefault(f =>
+                    string.Equals(f.ResourceId, alt.Id, StringComparison.OrdinalIgnoreCase)).Path
+                    ?? alt.Files.FirstOrDefault().Path;
+                if (string.IsNullOrWhiteSpace(source) || !File.Exists(source))
+                    throw new FileNotFoundException("Alt SWF missing for " + alt.Id);
+                var folder = await CharacterAltsService.InstallVoicePackAsync(
+                    shellRoot, alt.Id!, source, name, alt.OriginalName, gameBananaModId, costume: null, cancellationToken);
+                DebugLogger.Log($"[oneclick] alt sounds=1 id={alt.Id} folder={folder}");
                 alt.InstalledId = folder;
                 installed.Add((OneClickKind.Alt, folder));
             }

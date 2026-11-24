@@ -66,6 +66,31 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void MarkAllExportedAsReplaced_WritesEveryWav()
+        {
+            var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-altmark-" + Path.GetRandomFileName());
+            var folder = Path.Combine(shell, "expansions", "alts", "local", "mario", "Ice");
+            var sounds = Path.Combine(folder, "sounds");
+            Directory.CreateDirectory(sounds);
+            try
+            {
+                File.WriteAllBytes(Path.Combine(sounds, "1_mario_coin.wav"), new byte[] { 1, 2, 3 });
+                File.WriteAllBytes(Path.Combine(sounds, "2_mario_jump.mp3"), new byte[] { 4, 5 });
+                File.WriteAllText(Path.Combine(sounds, "linkages.json"), "{}");
+                var n = AltSoundEditService.MarkAllExportedAsReplaced(folder);
+                Assert.Equal(2, n);
+                Assert.Equal(2, AltSoundEditService.ReplacedCount(folder));
+                var json = File.ReadAllText(Path.Combine(sounds, "replacements.json"));
+                Assert.Contains("1_mario_coin.wav", json);
+                Assert.Contains("2_mario_jump.mp3", json);
+            }
+            finally
+            {
+                Directory.Delete(shell, true);
+            }
+        }
+
+        [Fact]
         public void Load_AlwaysIncludesCharactersSection()
         {
             var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-chars-" + Path.GetRandomFileName());
