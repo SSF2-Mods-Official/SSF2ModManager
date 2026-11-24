@@ -30,7 +30,7 @@ A Shell update never patches the old Shell again. It decompiles the vanilla game
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `engine_for` | Picks `patches/engine2` or `patches/vanilla/<sha>` for this `SSF2.swf` hash | `vanilla sha=` |
-| `stash_expansions` / `restore_expansions` | Moves `Build/expansions` aside before `reset_out`, merges it back after the overlay | `kept expansions aside` / `restored expansions entries=` |
+| `stash_expansions` / `restore_expansions` | **Copies** `Build/expansions` aside before `reset_out`, merges it back after the overlay. Refuses if SSF2 / Mod Manager still has the folder open. Never `shutil.move` (Windows move→rmtree can empty packs on lock). | `kept expansions aside … via=` / `restored expansions entries=` / `refusing to stash` |
 | `cmd_build` | Decompile → apply patches → match `target` hashes → compile `engine2.swf` | `engine2 source classes=… mismatched=` |
 | `N2f.commit` | Short git HEAD when the Next2Flash folder is a checkout; empty for a release zip | Hint text uses `release zip (no git)` when empty |
 
@@ -47,6 +47,14 @@ Symptom: After `python tools/shellbase.py build` (or `build.ps1`), imported char
 Cause: `reset_out` deleted the whole `Build` tree, including packs that only lived there.
 
 Function: `stash_expansions` before `reset_out`, `restore_expansions` in `finally`. Log: `kept expansions aside` then `restored expansions entries=`.
+
+### Character folders emptied mid-rebuild (locked move)
+
+Symptom: After a failed `shellbase.py build`, `Build/expansions/character/*` folders exist but have no `.swf` (and stages look the same). Temp `shellbase-keep-expansions-*` may hold a good copy.
+
+Cause: `stash_expansions` used `shutil.move`. On Windows, when rename fails (SSF2 or Mod Manager locking a pack folder), move copies then `rmtree`s the source and leaves empty shells behind.
+
+Function: `stash_expansions` — copytree first, verify entry count, refuse when SSF2/Mod Manager is open, only then clear the live tree. Log: `refusing to stash` / `kept expansions aside … via=`.
 
 ### Update failed with “Next2Flash release decompiles differently”
 
