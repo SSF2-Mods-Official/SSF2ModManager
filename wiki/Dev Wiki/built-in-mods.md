@@ -17,6 +17,7 @@ group: Build
 | Shared code | `shell/src/mods/_shared` (skipped by `build_mods.ps1`, on each mod's `source-path`) |
 | Related | Shell Base, [Launcher and shell](launcher-shell.md), [Costume recolor](costume-recolor.md) |
 | Note | Edit only `SSF2 Shell Base`. The sibling `SSF2-Shell-Base` clone and retired `SSF2 Shell` tree are not sources of truth. |
+| Link report | `shell/src/engine/resources/engine2-link-report.xml` is required by expansions `asconfig` `-link-report`. Paths inside may be stale; do not delete the file. |
 
 Every mod is one `mod.swf` that `ModHost` loads at boot and that the Mod Menu can disable and enable live.
 
