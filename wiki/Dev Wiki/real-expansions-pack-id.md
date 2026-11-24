@@ -100,6 +100,16 @@ Fix: `Character.generateItem` sets `Item.s_spawnOwnerChar` around `generateItemO
 
 Log / check: `[SSF2API] getCharacter via=item-spawn` (or `item-holder`) on down-B; bomb held / throwable.
 
+### Toon Link bomb — first down-B no spawn, second wrong
+
+Symptom: First down-B does nothing; second spawns but hold/throw is wrong. `via=attack-ctor` / `via=item-spawn` already appear on a later attempt.
+
+Cause: Unknown until the first press is logged. Not another blind `getCharacter` shim.
+
+Diag: `Character.generateItem` logs `[SSF2API] char generateItem id= hold= ok= pid= held= data=`. `getCharacter` miss adds `spawn=` / `play=` (whether `Item.s_spawnOwnerChar` / `s_playFrameOwner` were set).
+
+Check: First down-B only — was `generateItem` called (`ok=` / `data=`)? Did miss show `spawn=0`? Then one fix from that line.
+
 ### Metal Sonic missing in versus after CSS hydrate
 
 Symptom: CSS shows Metal Sonic; versus loads `Started loading Metal_Sonic` then queue flush with no `Loaded: Metal_Sonic` / no init (only the other fighter).
