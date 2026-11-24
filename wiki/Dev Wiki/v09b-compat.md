@@ -82,6 +82,8 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `V09bActor` owner helpers | Declares `getStanceMC` / `stancePlayFrame` / `getDamage` / `recover` / `getCurrentAnimation` / `dropItem` / `inState` so item scripts (energy tank) do not #1069 on Ext getOwner | `[v09b] item activate frame=item_raise` |
 | `Character.stancePlayFrame` | V9B: assign `stance.xframe` then `tryToGotoAndStop` (FMC) | — |
 | `itemPickupAnimationCheck` | After `setState(ITEM_PICKUP)`, call `pickupItem()` (FMC). Vanilla returned false and waited on `item_pickup` stance scripts | Item attaches on grab |
+| `Character` / `InteractiveSprite.setYSpeed` | FMC `(amount, absolute = true)` so sealed engine sprite accepts 2-arg timeline calls | no `#1063` on `setYSpeed` |
+| `V09bActor.setYSpeed` | Same optional second arg when Ext is the receiver | — |
 | `Character.Attack` (V9B + `m_itemJustPickedUp`) | Pickup uses `BUTTON2` (A). Same press would `Attack("a")` → item interrupt → `item_jab`. Skip A-attacks that frame | Pickup attaches with no jab |
 | `m_controlFrames` ITEM_PICKUP | Prefer `item_pickup`, else `item`, else `land` (FMC land fallback). 0.9b usually has `item` only | No freeze stuck in ITEM_PICKUP |
 | `m_controlFrames` ITEM_TOSS | Skip auto `toss` / `toss_air` when `V9B` (FMC). Old `toss` helper also skipped for V9B | — |
@@ -90,8 +92,8 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `V09bActor.callProperty` | Forwards a wrapper method. On Error #1063, calls it again with the declared argument count | `[v09b] call name=<name> argc=<n> need=<m> branch=<argc or absent>` |
 | `V09bHooks.onHealthBoxPaint` | `BEFORE_HEALTHBOX_PAINT` scales 0.9b charHead | No log when not 0.9b |
 | `V09bHooks.onCharacterSpawn` | `AFTER_CHARACTER_SPAWN` notes a 0.9b fighter | `[v09b] spawn id=<stats> player=<n>` |
-| `V09bSsf2EventInject.install` | Deferred `loadBytes` of stub SWF into engine domain; default-package `SSF2Event` only | `[v09b] SSF2Event inject ok=1 via=engine` / `via=already` |
-| `V09bSsf2EventInject.ensureInDomain` | From `V09bLoad.characters` (and spawn when bare=0): if the character `ApplicationDomain` lacks default-package `SSF2Event`, `loadBytes` the stub into that domain | `[v09b] SSF2Event char id=<id> bare=0\|1 … via=need\|have`; inject `ok=1 via=char:<id>` |
+| `V09bSsf2EventInject.install` | Deferred `loadBytes` of stub SWF into engine domain; default-package `SSF2Event` + `SSF2API` | `[v09b] SSF2Event inject ok=1 via=engine` / `via=already` |
+| `V09bSsf2EventInject.ensureInDomain` | From `V09bLoad.characters` (and spawn when event or api bare=0): `loadBytes` stub into that character domain | `[v09b] SSF2Event char id=<id> bare=… api=… via=need\|have`; inject `ok=1 via=char:<id>` |
 | `SwfNineBSsf2Event.MergeStubIntoFile` | Merges stub DoABC2 into the fighter SWF with lazy flag cleared so default-package `SSF2Event` registers in the character domain | Match: no `#1065 Variable SSF2Event` |
 | `V09bClank.damage` | `8 + 5 * priority` for priority 0 through 7 | No log. The fixture checks the number |
 | `V09bLoad.prepareStage` | Installs `getProp` and calls `captureSong`. `stage` is `V09bStageScript` | `[v09b] stage props id=<id>` |
@@ -319,11 +321,21 @@ Log: no `#1069` for `setLandingLag` / `getItem` / `flipX` / `getGrabbedOpponent`
 
 Symptom: picking up a stage item freezes the 0.9b fighter until hit, or the grab anim plays and the item stays on the ground.
 
-Cause: (1) engine always `playFrame("item_pickup")` but 0.9b has `item` only. (2) vanilla `itemPickupAnimationCheck` sets `ITEM_PICKUP` and returns false, relying on `item_pickup` stance scripts to call `pickupItem` — those scripts never run on 0.9b. FMC calls `pickupItem()` right after `setState(ITEM_PICKUP)`.
+Cause: (1) engine always `playFrame("item_pickup")` but 0.9b has `item` only. (2) vanilla `itemPickupAnimationCheck` sets `ITEM_PICKUP` and returns false, relying on `item_pickup` stance scripts to call `pickupItem` — those scripts never run on 0.9b. FMC calls `pickupItem()` right after `setState(ITEM_PICKUP)`. Regression: `Character.as.patch` hunk body counts were short after item-helper inserts (`@@ 570` / `@@ 14689` / `@@ 14709`), so `apply_patch` failed early and the pickup hunks never reached the built engine.
 
-Fix: `itemPickupAnimationCheck` → `return pickupItem()` after setState (FMC). m_controlFrames: `item_pickup` else `item` else `land`. ITEM_TOSS / old toss helper skip when `V9B`.
+Fix: `itemPickupAnimationCheck` → `return pickupItem()` after setState (FMC). m_controlFrames: `item_pickup` else `item` else `land`. ITEM_TOSS / old toss helper skip when `V9B`. Keep patch `@@` added counts equal to the following `+`/`=` body lines.
 
 Log: grab attaches the item; fighter keeps moving.
+
+### Mordecai uspec `#1063` setYSpeed Expected 1 got 2
+
+Symptom: `ArgumentError #1063` on `Character/setYSpeed(). Expected 1, got 2` from `Mordecai___Rigby_uspec_air_*/frame4` (and other 0.9b timelines).
+
+Cause: `V09bApi.getCharacter` returns the engine sprite. FMC `setYSpeed` takes optional `absolute`; Shell `Character` / `InteractiveSprite` only declared one argument.
+
+Fix: `setYSpeed(amount, absolute = true)` on `InteractiveSprite`, `Character`, and `V09bActor`.
+
+Log: no `#1063` on `setYSpeed` during uspecial.
 
 ### Pickup also jabs on 0.9b
 
