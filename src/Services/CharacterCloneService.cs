@@ -108,6 +108,11 @@ namespace SSF2ModManager.Services
                     || (sourceBytes[0] != (byte)'F' && sourceBytes[0] != (byte)'C' && sourceBytes[0] != (byte)'Z'))
                     sourceBytes = SwfPackage.ToSwf(sourceBytes);
                 File.WriteAllBytes(workSwf, sourceBytes);
+                // Before IdentRewrite merges Sound + document onto newName, give the Sound its
+                // own export ({old}_snd) so the rewrite can map it to {new}_snd instead of #2136.
+                var preSound = SwfPackage.DisambiguateDuplicateDocumentSoundsInFile(workSwf);
+                if (preSound > 0)
+                    progress?.Report($"Pre-split {preSound} Sound export(s) sharing the document class name.");
 
                 var xmlPath = Path.Combine(workRoot, "work.xml");
                 var rebuiltSwf = Path.Combine(workRoot, "rebuilt.swf");
@@ -181,9 +186,6 @@ namespace SSF2ModManager.Services
                     guidHits = string.IsNullOrWhiteSpace(oldGuid) ? 0 : 1;
                     usedInMemory = true;
                     progress?.Report($"In-memory rewrite done ({phase.Elapsed.TotalSeconds:0.0}s)…");
-                    // #region agent log
-                    DebugAgentLog.Write("B", "CharacterCloneService.cs:ident-rewrite", "SWF after in-memory ident rewrite", DebugAgentLog.ScanSwf(rebuiltSwf));
-                    // #endregion
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException and not TimeoutException and not OutOfMemoryException)
                 {
@@ -257,15 +259,18 @@ namespace SSF2ModManager.Services
                     await _jpexs.XmlToSwfAsync(jpexsPath, rewrittenPath, rebuiltSwf, ct);
                     if (!File.Exists(rebuiltSwf) || new FileInfo(rebuiltSwf).Length == 0)
                         throw new InvalidOperationException("FFDec did not produce a rebuilt SWF.");
-                    // #region agent log
-                    DebugAgentLog.Write("B", "CharacterCloneService.cs:xml-rebuild", "SWF after XML round-trip", DebugAgentLog.ScanSwf(rebuiltSwf));
-                    // #endregion
                 }
 
-                await UntypeFlaInstanceSlotsOnCloneAsync(jpexsPath, rebuiltSwf, workRoot, progress, ct);
-                // #region agent log
-                DebugAgentLog.Write("C", "CharacterCloneService.cs:after-untype", "SWF after untype stance slots", DebugAgentLog.ScanSwf(rebuiltSwf));
-                // #endregion
+                // Character stance hosts only — stages have no *_fla typed slots and this FFDec
+                // pass was hanging Download Mods stage imports for a long time on large SWFs.
+                if (!request.IsStageClone)
+                {
+                    await UntypeFlaInstanceSlotsOnCloneAsync(jpexsPath, rebuiltSwf, workRoot, progress, ct);
+                }
+                else
+                {
+                    progress?.Report("Skipping *_fla untype (stage clone)…");
+                }
 
                 var rewrittenSymbols = ParseSymbolClassNamesFromXml(
                         File.Exists(xmlPath) ? File.ReadAllText(xmlPath) : "")
@@ -278,6 +283,9 @@ namespace SSF2ModManager.Services
                 var outExt = string.IsNullOrWhiteSpace(sourceExt) ? ".swf" : sourceExt;
                 var outputPath = Path.Combine(request.OutputDirectory, newName + outExt);
                 File.Copy(rebuiltSwf, outputPath, overwrite: true);
+                var soundRename = SwfPackage.DisambiguateDuplicateDocumentSoundsInFile(outputPath);
+                if (soundRename > 0)
+                    progress?.Report($"Renamed {soundRename} Sound export(s) that shared the document class name.");
 
                 progress?.Report("Done.");
 
@@ -296,6 +304,8 @@ namespace SSF2ModManager.Services
                 {
                     result.Notes.Add("Also renamed identity roots: " + string.Join(", ", extras));
                 }
+                if (soundRename > 0)
+                    result.Notes.Add($"Disambiguated {soundRename} Sound export(s) sharing the document class name.");
 
                 if (!string.IsNullOrWhiteSpace(request.DisplayName))
                 {
@@ -311,7 +321,10 @@ namespace SSF2ModManager.Services
                 result.Notes.Add(usedInMemory
                     ? "Cloned via FFDec in-memory identifier rewrite (SymbolClass + ABC strings)."
                     : "Cloned via FFDec SWF XML round-trip (SymbolClass + ABC identifiers).");
-                result.Notes.Add("Untyped *_fla host instance slots (stance) to MovieClip.");
+                if (!request.IsStageClone)
+                    result.Notes.Add("Untyped *_fla host instance slots (stance) to MovieClip.");
+                else
+                    result.Notes.Add("Skipped *_fla untype (stage clone).");
                 return result;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -432,28 +445,29 @@ namespace SSF2ModManager.Services
             if (usable.Count == 0)
                 return content;
 
-            // Sequential longest-first (same as the old regex pass): later shorter roots
-            // can still rewrite leftovers from earlier longer replacements.
-            var result = content;
-            foreach (var (from, to) in usable)
-                result = ReplaceIdentifierTokenFast(result, from, to);
-            return result;
-        }
-
-        private static string ReplaceIdentifierTokenFast(string content, string from, string to)
-        {
-            if (string.IsNullOrEmpty(content) || string.IsNullOrEmpty(from))
-                return content;
-
-            var sb = new StringBuilder(content.Length + 8);
+            // One pass, longest match at each index. Sequential per-pair rewrite would
+            // rematch cristiano inside an already-written Captain_cristiano_*.
+            var span = content.AsSpan();
+            var sb = new StringBuilder(content.Length + 16);
             var pos = 0;
             var changed = false;
             while (pos < content.Length)
             {
-                if (IdentifierMatchesAt(content.AsSpan(), pos, from, null))
+                string? hitTo = null;
+                var hitLen = 0;
+                foreach (var (from, to) in usable)
                 {
-                    sb.Append(to);
-                    pos += from.Length;
+                    if (from.Length <= hitLen)
+                        break;
+                    if (!IdentifierMatchesAt(span, pos, from, null))
+                        continue;
+                    hitTo = to;
+                    hitLen = from.Length;
+                }
+                if (hitLen > 0 && hitTo != null)
+                {
+                    sb.Append(hitTo);
+                    pos += hitLen;
                     changed = true;
                 }
                 else
@@ -462,7 +476,6 @@ namespace SSF2ModManager.Services
                     pos++;
                 }
             }
-
             return changed ? sb.ToString() : content;
         }
 
@@ -573,9 +586,12 @@ namespace SSF2ModManager.Services
             string? linkageId = null;
             string? statsName = null;
             var flaRoots = new List<string>();
+            var hasGetChar1 = false;
             for (var n = 0; n < strings.Count; n++)
             {
                 var text = strings[n];
+                if (text.Equals("getChar1", StringComparison.Ordinal))
+                    hasGetChar1 = true;
                 if (text.EndsWith("_fla", StringComparison.Ordinal) && text.Length > 4)
                 {
                     var root = text[..^4];
@@ -597,8 +613,24 @@ namespace SSF2ModManager.Services
                     statsName = next;
             }
 
+            // Adjacent ABC keys (linkage_id → linkage_id2) are not values — reject them.
+            if (linkageId != null && ExpansionArtIdentityResolver.IsIdentityOrStatsKey(linkageId))
+                linkageId = null;
+            if (statsName != null && ExpansionArtIdentityResolver.IsIdentityOrStatsKey(statsName))
+                statsName = null;
+            if (display != null && ExpansionArtIdentityResolver.IsIdentityOrStatsKey(display))
+                display = null;
+
+            // 0.9b getChar1 pools cluster keys (displayName → Mario leftover). Prefer the fla root.
+            var fighterFla = flaRoots
+                .Where(r => !SwfPackage.IsIgnoredTimelineRoot(r))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             string? linkage = null;
-            if (IsPlainLinkage(linkageId))
+            if (hasGetChar1 && fighterFla.Count == 1)
+                linkage = fighterFla[0];
+            else if (IsPlainLinkage(linkageId))
                 linkage = linkageId;
             else if (IsPlainLinkage(statsName))
                 linkage = statsName;
@@ -614,8 +646,91 @@ namespace SSF2ModManager.Services
                 }
             }
 
+            // SymbolClass R + R_head beats a wrong adjacency / FLA root (Amy: rosy not sonic).
+            var art = ExpansionArtIdentityResolver.Resolve(swf, preferRoot: linkage);
+            if (!string.IsNullOrWhiteSpace(art.LinkageId)
+                && (string.IsNullOrWhiteSpace(linkage)
+                    || !linkage.Equals(art.LinkageId, StringComparison.OrdinalIgnoreCase)))
+            {
+                // Prefer art root when current linkage has no matching _head but art does.
+                var names = new HashSet<string>(
+                    SwfPackage.SymbolClassNames(swf).Where(n => n.IndexOf('.') < 0),
+                    StringComparer.OrdinalIgnoreCase);
+                var currentHasHead = !string.IsNullOrWhiteSpace(linkage) && names.Contains(linkage + "_head");
+                var artHasHead = names.Contains(art.LinkageId + "_head");
+                if (!currentHasHead && artHasHead)
+                    linkage = art.LinkageId;
+                else if (string.IsNullOrWhiteSpace(linkage))
+                    linkage = art.LinkageId;
+            }
+
+            if (hasGetChar1 && !string.IsNullOrWhiteSpace(linkage))
+            {
+                var matched = DisplayNameMatchingLinkage(strings, linkage);
+                if (matched != null)
+                    display = matched;
+                else if (display == null
+                    || !CompactId(display).Equals(CompactId(linkage), StringComparison.OrdinalIgnoreCase))
+                    display = TitleCaseLinkage(linkage);
+            }
+            else if (string.IsNullOrWhiteSpace(display) && !string.IsNullOrWhiteSpace(art.DisplayName))
+                display = art.DisplayName;
+
             var shown = string.IsNullOrWhiteSpace(display) ? linkage : display.Trim();
             return (linkage, shown);
+        }
+
+        private static string CompactId(string value) =>
+            Regex.Replace(value ?? "", @"[^A-Za-z0-9]", "");
+
+        /// <summary>
+        /// Finds a pool string whose letters match <paramref name="linkage"/> (e.g. Knuckles for knuckles).
+        /// Skips the clustered key neighbor (Mario next to displayName) when it does not match.
+        /// </summary>
+        private static string? DisplayNameMatchingLinkage(IReadOnlyList<string> strings, string linkage)
+        {
+            var want = CompactId(linkage);
+            if (string.IsNullOrEmpty(want))
+                return null;
+            string? best = null;
+            for (var n = 0; n + 1 < strings.Count; n++)
+            {
+                if (strings[n] != "displayName")
+                    continue;
+                var next = strings[n + 1];
+                if (string.IsNullOrWhiteSpace(next)
+                    || next.Equals("null", StringComparison.OrdinalIgnoreCase)
+                    || DisplayNameGuardKeys.Contains(next)
+                    || ExpansionArtIdentityResolver.IsIdentityOrStatsKey(next))
+                    continue;
+                if (CompactId(next).Equals(want, StringComparison.OrdinalIgnoreCase))
+                    return next.Trim();
+            }
+            foreach (var s in strings)
+            {
+                if (s.Length < 2 || s.Length > 40)
+                    continue;
+                if (!CompactId(s).Equals(want, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (s.Equals(linkage, StringComparison.OrdinalIgnoreCase) && !s.Any(char.IsUpper))
+                {
+                    best ??= s;
+                    continue;
+                }
+                if (s.Any(char.IsUpper) || s.Contains(' '))
+                    return s.Trim();
+                best ??= s;
+            }
+            return best;
+        }
+
+        private static string TitleCaseLinkage(string linkage)
+        {
+            if (string.IsNullOrEmpty(linkage))
+                return linkage;
+            if (linkage.Length == 1)
+                return linkage.ToUpperInvariant();
+            return char.ToUpperInvariant(linkage[0]) + linkage[1..];
         }
 
         public static bool IsPlainLinkage(string? id) =>
@@ -1360,6 +1475,10 @@ namespace SSF2ModManager.Services
             var compact = CompactIdent(root);
             if (compact.Length == 0)
                 return false;
+            // cristiano_ compact-equals cristiano, but it is a Sound export — keep the suffix.
+            if (root.StartsWith(primaryOld, StringComparison.OrdinalIgnoreCase)
+                && root.Length > primaryOld.Length)
+                return false;
             if (compact.Equals(CompactIdent(primaryOld), StringComparison.OrdinalIgnoreCase))
                 return true;
             if (!string.IsNullOrWhiteSpace(identity.StatsName) &&
@@ -1603,13 +1722,21 @@ namespace SSF2ModManager.Services
 
             char? left = index > 0 ? text[index - 1] : previousChar;
             if (left is char lc && IsAsciiAlnum(lc))
-                return false;
+            {
+                // FFDec can glue a numeric suffix onto the next package
+                // (…REPLACEME157cristiano_fla). Allow a letter-starting token after a digit.
+                if (!(lc >= '0' && lc <= '9' && token.Length > 0 && IsAsciiLetter(token[0])))
+                    return false;
+            }
 
             var after = index + token.Length;
             if (after >= text.Length)
                 return true;
             return IsIdentifierRightBoundaryOk(token, text[after]);
         }
+
+        private static bool IsAsciiLetter(char c) =>
+            (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 
         public static bool IsDisplayNameGuardKey(string? value) =>
             !string.IsNullOrEmpty(value) && DisplayNameGuardKeys.Contains(value);
@@ -1670,6 +1797,9 @@ namespace SSF2ModManager.Services
                 }
             }
 
+            // '_' continues the identifier (cristiano_ must not match token cristiano).
+            if (next == '_')
+                return false;
             if (letters == 0 || upper == letters || lower == letters || upper == 0)
                 return !IsAsciiAlnum(next);
             if (upper > 0 && lower > 0)
@@ -1950,6 +2080,14 @@ namespace SSF2ModManager.Services
         public static string SanitizeExpansionFolderName(string name)
         {
             if (string.IsNullOrWhiteSpace(name)) return "expansion";
+            // GameBanana / web names sometimes arrive URL-encoded (Captain%20Eleven).
+            try
+            {
+                name = Uri.UnescapeDataString(name.Trim());
+            }
+            catch (UriFormatException)
+            {
+            }
             foreach (var c in Path.GetInvalidFileNameChars())
                 name = name.Replace(c.ToString(), "");
             name = name.Trim().TrimEnd('.');

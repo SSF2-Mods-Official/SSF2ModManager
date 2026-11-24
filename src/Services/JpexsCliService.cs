@@ -23,7 +23,7 @@ namespace SSF2ModManager.Services
     public class JpexsCliService
     {
         private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(10);
-        private const int WorkerCount = 2;
+        private const int WorkerCount = 4;
         private static readonly object WorkerPoolLock = new();
         private static readonly WorkerSlot[] Workers = CreateWorkerSlots();
         private static string? _poolFfdecDir;
@@ -194,6 +194,28 @@ namespace SSF2ModManager.Services
                 ffdecPath,
                 $"{(string.IsNullOrWhiteSpace(config) ? "" : $"{FormatConfigArgument(config)} ")}-export {itemTypes} \"{exportDir}\" \"{swfPath}\"",
                 cancellationToken);
+
+        /// <summary>
+        /// Export one AS3 class (FFDec <c>-selectclass</c>) instead of the whole script tree.
+        /// Uses a one-shot JVM (not the warm worker) so a huge fighter cannot stall a shared worker.
+        /// </summary>
+        public Task ExportScriptClassAsync(
+            string ffdecPath,
+            string swfPath,
+            string exportDir,
+            string className,
+            CancellationToken cancellationToken = default,
+            TimeSpan? timeout = null)
+        {
+            if (string.IsNullOrWhiteSpace(className))
+                throw new ArgumentException("Class name is required.", nameof(className));
+            return RunFfdecAsync(
+                ffdecPath,
+                $"-selectclass {className} -export script \"{exportDir}\" \"{swfPath}\"",
+                cancellationToken,
+                timeout: timeout ?? TimeSpan.FromSeconds(15),
+                preferOneShot: true);
+        }
 
         /// <summary>
         /// Convert a data-folder SWF to CS6 FLA the same way stage/character export does.
@@ -1285,15 +1307,6 @@ namespace SSF2ModManager.Services
             var n = ApplyFlaLibraryXmlFixes(entries, name);
             if (injected > 0 || n > 0)
                 ReplaceFlaZipXmlEntries(flaPath, entries);
-            DebugAgentLog.Write("D", "JpexsCliService.ApplyFlaVanillaExportPatches",
-                "leftover extra methods inject",
-                new
-                {
-                    flaPath,
-                    ident = name,
-                    leftoverInjected = injected,
-                    xmlFixes = n
-                });
         }
 
         private static int ApplyFlaLibraryXmlFixes(Dictionary<string, byte[]> entries, string ident)
@@ -6559,10 +6572,6 @@ namespace SSF2ModManager.Services
             return proc.ExitCode == 0;
         }
 
-        /// <summary>Obsolete name � use <see cref="ApplyAnimateCompilerSettings"/>.</summary>
-        public static string ApplyAs3AutoDeclareOff(string publishXml) =>
-            ApplyAnimateCompilerSettings(publishXml);
-
         private static bool TryPatchFlaZipEntry(string flaPath, string fileName, Func<string, string> transform)
         {
             string? entryName = null;
@@ -6775,11 +6784,15 @@ namespace SSF2ModManager.Services
             string outfile,
             string characterIdOrScriptName,
             string importDataFile,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            TimeSpan? timeout = null,
+            bool preferOneShot = false) =>
             RunFfdecAsync(
                 ffdecPath,
                 $"-replace \"{infile}\" \"{outfile}\" \"{characterIdOrScriptName}\" \"{importDataFile}\"",
-                cancellationToken);
+                cancellationToken,
+                timeout: timeout,
+                preferOneShot: preferOneShot);
 
         /// <summary>
         /// Replaces multiple character images/scripts in one FFDec invocation when possible:
@@ -7232,7 +7245,8 @@ namespace SSF2ModManager.Services
             string ffdecPath,
             string arguments,
             CancellationToken cancellationToken = default,
-            TimeSpan? timeout = null)
+            TimeSpan? timeout = null,
+            bool preferOneShot = false)
         {
             await Next2FlashSetup.EnsureAsync(cancellationToken);
             var exe = ResolveExecutableOrBundled(ffdecPath)
@@ -7246,8 +7260,7 @@ namespace SSF2ModManager.Services
             if (!File.Exists(ffdecJar) && exe.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
                 ffdecJar = exe;
 
-            // Prefer warm worker when available.
-            if (File.Exists(workerJar) && File.Exists(ffdecJar))
+            if (!preferOneShot && File.Exists(workerJar) && File.Exists(ffdecJar))
             {
                 try
                 {

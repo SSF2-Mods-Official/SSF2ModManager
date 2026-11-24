@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -49,6 +50,14 @@ namespace SSF2ModManager.Services
         private readonly CharacterCloneService _clone;
         private readonly JpexsCliService _jpexs;
         private readonly MappingsEditService _mappings;
+
+        /// <summary>
+        /// Linkages reserved by in-flight parallel imports (folder may not exist yet).
+        /// </summary>
+        private static readonly ConcurrentDictionary<string, byte> ClaimedLinkages =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly object ImportClaimLock = new();
 
         public ShellCharacterCloneService(
             CharacterCloneService? clone = null,
@@ -143,6 +152,16 @@ namespace SSF2ModManager.Services
             return CharacterCloneService.SanitizeExpansionFolderName(raw);
         }
 
+        /// <summary>
+        /// Game ids expansions must not claim. Classic metal-match / announcer use <c>metal</c>.
+        /// </summary>
+        public static readonly string[] ReservedExpansionIds = { "metal" };
+
+        /// <summary>True when <paramref name="id"/> is reserved for engine/Classic tokens.</summary>
+        public static bool IsReservedExpansionId(string? id) =>
+            !string.IsNullOrWhiteSpace(id)
+            && ReservedExpansionIds.Any(r => r.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase));
+
         /// <summary>Real Expansions game id from an expansion folder name.</summary>
         public static string ExpansionGameId(string folderName)
         {
@@ -217,7 +236,7 @@ namespace SSF2ModManager.Services
             IProgress<string>? progress = null,
             CancellationToken cancellationToken = default,
             string? folderOverride = null,
-            bool skipFla = false,
+            bool skipFla = true,
             bool keepOldAssets = false)
         {
             if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
@@ -272,10 +291,39 @@ namespace SSF2ModManager.Services
                     clone.OutputSwfPath,
                     keepOldAssets ? sourceId : null);
                 var fighter = Path.Combine(folder, newId + ".swf");
-                // #region agent log
-                DebugAgentLog.Write("B", "ShellCharacterCloneService.cs:before-fla", "Fighter SWF before FLA export", DebugAgentLog.ScanSwf(fighter));
-                var fighterWriteBeforeFla = File.Exists(fighter) ? File.GetLastWriteTimeUtc(fighter) : DateTime.MinValue;
-                // #endregion
+
+                var smoothed = SwfBitmapSmoothing.DisableInFile(fighter);
+                if (smoothed > 0)
+                    progress?.Report("Turned off bitmap smoothing on " + smoothed + " fill(s).");
+                var stubPatched = false;
+                try
+                {
+                    stubPatched = await SwfNineBApiStub.ApplyInFileAsync(
+                        _jpexs, fighter, cancellationToken, progress);
+                }
+                catch (Exception stubEx)
+                {
+                    progress?.Report("SSF2API stub skipped: " + stubEx.Message);
+                }
+                try
+                {
+                    if (await SwfNineBSsf2Event.ApplyInFileAsync(fighter, cancellationToken: cancellationToken))
+                        progress?.Report("Merged default-package SSF2Event for 0.9b timelines.");
+                }
+                catch (Exception ssf2Ex)
+                {
+                    progress?.Report("SSF2Event merge skipped: " + ssf2Ex.Message);
+                }
+                var siteLockStripped = false;
+                try
+                {
+                    siteLockStripped = await SwfSiteLockStrip.ApplyInFileAsync(
+                        _jpexs, fighter, cancellationToken, progress);
+                }
+                catch (Exception lockEx)
+                {
+                    progress?.Report("Site-lock strip skipped: " + lockEx.Message);
+                }
 
                 var result = new ShellCharacterCloneResult
                 {
@@ -285,6 +333,12 @@ namespace SSF2ModManager.Services
                 };
                 result.Notes.AddRange(clone.Notes);
                 result.Notes.Add($"Expansion folder: {folder}");
+                if (smoothed > 0)
+                    result.Notes.Add("Turned off bitmap smoothing on " + smoothed + " fill(s).");
+                if (stubPatched)
+                    result.Notes.Add("Updated embedded SSF2API stub for 0.9b (listeners/timers).");
+                if (siteLockStripped)
+                    result.Notes.Add("Removed site-lock overlay from initAPI.");
                 if (keepOldAssets)
                     result.Notes.Add($"Keeping {sourceId}'s stock, costumes, and Classic / All-Star art.");
 
@@ -311,12 +365,6 @@ namespace SSF2ModManager.Services
                     }
                     result.FlaPath = fla;
                     result.Notes.Add($"FLA: {fla} ({flaSw.Elapsed.TotalSeconds:0.0}s)");
-                    DebugAgentLog.Write("A", "ShellCharacterCloneService.cs:after-fla", "Fighter SWF after FLA export", new
-                    {
-                        swf = DebugAgentLog.ScanSwf(fighter),
-                        swfWriteChanged = File.Exists(fighter) && File.GetLastWriteTimeUtc(fighter) != fighterWriteBeforeFla,
-                        fla = DebugAgentLog.ScanFlaAndLeftovers(fla, flaDir)
-                    });
                     progress?.Report($"FLA export done ({flaSw.Elapsed.TotalSeconds:0.0}s)…");
                 }
 
@@ -384,6 +432,64 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
+        /// Game id preferred for import: from the display name, not the file's embedded linkage.
+        /// Display <c>Amy</c> → <c>Amy</c> even when the file still says <c>sonic</c>.
+        /// </summary>
+        public static string PreferredLinkage(string? displayName, string? sourceLinkageFallback = null)
+        {
+            var folder = ExpansionFolderName(displayName, sourceLinkageFallback ?? "character");
+            return ExpansionGameId(folder);
+        }
+
+        /// <summary>
+        /// Linkage to install as. Keeps the file's own id when it is free so a fancy display
+        /// name (Captain Cristiano) does not force a rename that can collide Sound vs document.
+        /// When the file id is taken (stock <c>sonic</c>), falls back to <see cref="PreferredLinkage"/>.
+        /// </summary>
+        public static string ChooseImportLinkage(
+            string? fileLinkage,
+            string? displayName,
+            IEnumerable<string>? taken,
+            string? linkageOverride = null)
+        {
+            if (!string.IsNullOrWhiteSpace(linkageOverride)
+                && CharacterCloneService.IsPlainLinkage(linkageOverride.Trim()))
+                return linkageOverride.Trim();
+
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var id in taken ?? Array.Empty<string>())
+            {
+                if (!string.IsNullOrWhiteSpace(id))
+                    used.Add(id.Trim());
+            }
+
+            var file = (fileLinkage ?? "").Trim();
+            if (CharacterCloneService.IsPlainLinkage(file) && !used.Contains(file))
+                return file;
+
+            var preferred = PreferredLinkage(displayName, file);
+            if (!CharacterCloneService.IsPlainLinkage(preferred))
+                preferred = PreferredLinkage(displayName, file);
+            return preferred;
+        }
+
+        /// <summary>
+        /// Expansion folder on disk. Matches the display name when the assigned id is that
+        /// name's game id; a numbered id (<c>Amy2</c>) uses the id as the folder.
+        /// </summary>
+        public static string ImportFolderName(string? displayName, string assignedLinkage)
+        {
+            assignedLinkage = (assignedLinkage ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(assignedLinkage))
+                throw new ArgumentException("Assigned linkage is required.", nameof(assignedLinkage));
+            var baseFolder = ExpansionFolderName(displayName, assignedLinkage);
+            var baseId = ExpansionGameId(baseFolder);
+            if (baseId.Equals(assignedLinkage, StringComparison.OrdinalIgnoreCase))
+                return baseFolder;
+            return CharacterCloneService.SanitizeExpansionFolderName(assignedLinkage);
+        }
+
+        /// <summary>
         /// The playable id whose art a file is a clone of. A free linkage that is not
         /// a numbered copy of a playable id is not a clone.
         /// </summary>
@@ -448,6 +554,8 @@ namespace SSF2ModManager.Services
         public static List<string> TakenLinkageIds(string installRoot, JObject mappings)
         {
             var ids = new List<string>();
+            foreach (var r in ReservedExpansionIds)
+                ids.Add(r);
             foreach (var fighter in ListPlayableCharacters(installRoot, mappings))
             {
                 if (!string.IsNullOrWhiteSpace(fighter.Id))
@@ -532,33 +640,80 @@ namespace SSF2ModManager.Services
             string sourceSwf,
             IProgress<string>? progress = null,
             CancellationToken cancellationToken = default,
-            bool skipFla = false,
-            bool keepOldAssets = false)
+            bool skipFla = true,
+            bool keepOldAssets = false,
+            string? displayNameOverride = null,
+            string? linkageOverride = null,
+            bool applyBaseCostumeRecolor = true,
+            string? costumeSourcePath = null,
+            bool skipAssets = false)
         {
             if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
                 throw new DirectoryNotFoundException("SSF2 Shell build folder was not found.");
             if (string.IsNullOrWhiteSpace(sourceSwf) || !File.Exists(sourceSwf))
                 throw new FileNotFoundException("Character file was not found.", sourceSwf);
 
+            progress?.Report("Security audit…");
+            SwfApiScan.EnsureClean(sourceSwf, Path.GetFileName(sourceSwf));
+
             progress?.Report("Reading character…");
             var swfBytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(sourceSwf, cancellationToken));
             if (SwfPackage.IsStage(swfBytes))
                 throw new InvalidDataException("That file is a stage. Use Import a stage.");
-            var (newId, shown) = CharacterCloneService.ReadImportIdentity(swfBytes);
-            if (!CharacterCloneService.IsPlainLinkage(newId) || string.IsNullOrWhiteSpace(shown))
+            SwfApiScan.EnsureClean(swfBytes, Path.GetFileName(sourceSwf));
+            var (fileLinkage, fileDisplay) = CharacterCloneService.ReadImportIdentity(swfBytes);
+            if (!CharacterCloneService.IsPlainLinkage(fileLinkage) || string.IsNullOrWhiteSpace(fileDisplay))
                 throw new InvalidDataException("Could not read a character linkage from that file.");
 
-            var mappings = await LoadMappingsAsync(installRoot, cancellationToken);
-            var sourceLinkage = newId!;
-            var taken = TakenLinkageIds(installRoot, mappings);
-            var assetSource = CloneAssetSource(sourceLinkage, taken);
-            var assigned = NextFreeLinkage(taken, sourceLinkage);
+            var shown = !string.IsNullOrWhiteSpace(displayNameOverride)
+                ? displayNameOverride.Trim()
+                : fileDisplay!.Trim();
+            if (string.IsNullOrWhiteSpace(shown))
+                shown = fileLinkage!;
 
+            var mappings = await LoadMappingsAsync(installRoot, cancellationToken);
+            var sourceLinkage = fileLinkage!;
             var expansions = ShellWorkspaceService.ExpansionsDirectory(installRoot);
             Directory.CreateDirectory(expansions);
-            var destFolder = Path.Combine(expansions, assigned);
-            if (Directory.Exists(destFolder))
-                TryDeleteDirectory(destFolder);
+
+            string assigned;
+            string? assetSource;
+            string destFolder;
+            string folderName;
+            lock (ImportClaimLock)
+            {
+                var taken = TakenLinkageIds(installRoot, mappings);
+                foreach (var claimed in ClaimedLinkages.Keys)
+                    taken.Add(claimed);
+                // Also treat existing expansion folder names as taken ids.
+                foreach (var dir in Directory.Exists(expansions)
+                             ? Directory.GetDirectories(expansions)
+                             : Array.Empty<string>())
+                {
+                    var name = Path.GetFileName(dir);
+                    if (string.IsNullOrWhiteSpace(name) || name.StartsWith("_", StringComparison.Ordinal))
+                        continue;
+                    try { taken.Add(ExpansionGameId(name)); } catch { /* skip */ }
+                }
+                var preferred = ChooseImportLinkage(sourceLinkage, shown, taken, linkageOverride);
+                assetSource = CloneAssetSource(sourceLinkage, taken);
+                assigned = NextFreeLinkage(taken, preferred);
+                folderName = ImportFolderName(shown, assigned);
+                DebugLogger.Log(
+                    $"[import] linkage file={sourceLinkage} chosen={assigned} preferred={preferred} " +
+                    $"via={(assigned.Equals(sourceLinkage, StringComparison.OrdinalIgnoreCase) ? "file" : "rename")} " +
+                    $"folder={folderName}");
+                // Bump until both the game id and the folder path are free.
+                while (Directory.Exists(Path.Combine(expansions, folderName))
+                       || ClaimedLinkages.ContainsKey(assigned))
+                {
+                    taken.Add(assigned);
+                    assigned = NextFreeLinkage(taken, preferred);
+                    folderName = ImportFolderName(shown, assigned);
+                }
+                ClaimedLinkages[assigned] = 1;
+                destFolder = Path.Combine(expansions, folderName);
+            }
 
             var work = Path.Combine(Path.GetTempPath(), "ssf2mm-char-import-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
@@ -569,7 +724,7 @@ namespace SSF2ModManager.Services
                 var produced = prepared;
                 if (!assigned.Equals(sourceLinkage, StringComparison.OrdinalIgnoreCase))
                 {
-                    progress?.Report($"Linkage {sourceLinkage} is taken. Importing as {assigned}…");
+                    progress?.Report($"Renaming linkage {sourceLinkage} → {assigned}…");
                     var clone = await _clone.CloneAsync(new CharacterCloneRequest
                     {
                         SourcePath = prepared,
@@ -585,7 +740,7 @@ namespace SSF2ModManager.Services
                 {
                     progress?.Report("Copying character…");
                 }
-                newId = assigned;
+                var newId = assigned;
 
                 progress?.Report("Copying expansion template…");
                 var useOld = keepOldAssets && !string.IsNullOrWhiteSpace(assetSource);
@@ -600,6 +755,54 @@ namespace SSF2ModManager.Services
                 var smoothed = SwfBitmapSmoothing.DisableInFile(fighter);
                 if (smoothed > 0)
                     progress?.Report("Turned off bitmap smoothing on " + smoothed + " fill(s).");
+                var stubPatched = false;
+                try
+                {
+                    stubPatched = await SwfNineBApiStub.ApplyInFileAsync(
+                        _jpexs, fighter, cancellationToken, progress);
+                }
+                catch (Exception stubEx)
+                {
+                    progress?.Report("SSF2API stub skipped: " + stubEx.Message);
+                }
+                try
+                {
+                    if (await SwfNineBSsf2Event.ApplyInFileAsync(fighter, cancellationToken: cancellationToken))
+                        progress?.Report("Merged default-package SSF2Event for 0.9b timelines.");
+                }
+                catch (Exception ssf2Ex)
+                {
+                    progress?.Report("SSF2Event merge skipped: " + ssf2Ex.Message);
+                }
+                var siteLockStripped = false;
+                try
+                {
+                    siteLockStripped = await SwfSiteLockStrip.ApplyInFileAsync(
+                        _jpexs, fighter, cancellationToken, progress);
+                }
+                catch (Exception lockEx)
+                {
+                    progress?.Report("Site-lock strip skipped: " + lockEx.Message);
+                }
+
+                if (skipAssets)
+                {
+                    progress?.Report("Assets bootstrap skipped (download install).");
+                }
+                else
+                {
+                    try
+                    {
+                        progress?.Report("Filling assets.swf from fighter art…");
+                        await ExpansionAssetsBootstrap.ApplyAsync(
+                            folder, fighter, shown!, null, progress, cancellationToken,
+                            applyBaseCostumeRecolor, costumeSourcePath);
+                    }
+                    catch (Exception artEx)
+                    {
+                        progress?.Report("Assets bootstrap skipped: " + artEx.Message);
+                    }
+                }
                 var result = new ShellCharacterCloneResult
                 {
                     ExpansionFolder = folder,
@@ -608,8 +811,12 @@ namespace SSF2ModManager.Services
                 result.Notes.Add($"Expansion folder: {folder}");
                 if (smoothed > 0)
                     result.Notes.Add("Turned off bitmap smoothing on " + smoothed + " fill(s).");
+                if (stubPatched)
+                    result.Notes.Add("Updated embedded SSF2API stub for 0.9b (listeners/timers).");
+                if (siteLockStripped)
+                    result.Notes.Add("Removed site-lock overlay from initAPI.");
                 if (!assigned.Equals(sourceLinkage, StringComparison.OrdinalIgnoreCase))
-                    result.Notes.Add($"Linkage {sourceLinkage} was taken. Imported as {assigned}. Display name stays \"{shown}\".");
+                    result.Notes.Add($"Linkage {sourceLinkage} was renamed to {assigned}. Display name stays \"{shown}\".");
                 if (useOld)
                     result.Notes.Add($"Keeping {assetSource}'s stock, costumes, and Classic / All-Star art.");
 
@@ -644,6 +851,7 @@ namespace SSF2ModManager.Services
             }
             finally
             {
+                ClaimedLinkages.TryRemove(assigned, out _);
                 try { Directory.Delete(work, recursive: true); } catch { }
             }
         }
@@ -676,58 +884,14 @@ namespace SSF2ModManager.Services
             else
                 Directory.CreateDirectory(destFolder);
 
+            // Drop donor fighter and assets.swf — UI art lives under assets/ (PNGs), not a second SWF.
             foreach (var swf in Directory.GetFiles(destFolder, "*.swf"))
-            {
-                var stem = Path.GetFileNameWithoutExtension(swf);
-                if (stem.Equals("assets", StringComparison.OrdinalIgnoreCase)
-                    || stem.StartsWith("assets_", StringComparison.OrdinalIgnoreCase))
-                    continue;
                 File.Delete(swf);
-            }
 
             var destSwf = Path.Combine(destFolder, id + ".swf");
             File.Copy(clonedSwfPath, destSwf, overwrite: true);
 
-            RenameTemplateAssets(destFolder, TemplateDonorId, id);
-
-            var namedAssets = Path.Combine(destFolder, "assets_" + id + ".swf");
-            var genericAssets = Path.Combine(destFolder, "assets.swf");
-            if (File.Exists(namedAssets) && !File.Exists(genericAssets))
-                File.Copy(namedAssets, genericAssets);
-            if (!File.Exists(genericAssets))
-            {
-                var expansionsRoot = Path.GetDirectoryName(destFolder);
-                foreach (var donor in new[] { "template", "buu", "hero" })
-                {
-                    if (string.IsNullOrEmpty(expansionsRoot)) break;
-                    var donorAssets = Path.Combine(expansionsRoot, donor, "assets.swf");
-                    if (!File.Exists(donorAssets)) continue;
-                    File.Copy(donorAssets, genericAssets);
-                    break;
-                }
-            }
-
-            var metaPath = Path.Combine(destFolder, "css_meta.json");
-            var meta = new JObject
-            {
-                ["displayName"] = shown,
-                ["id"] = id
-            };
-            if (File.Exists(metaPath))
-            {
-                try
-                {
-                    var existing = JObject.Parse(File.ReadAllText(metaPath));
-                    existing["displayName"] = shown;
-                    existing["id"] = id;
-                    meta = existing;
-                }
-                catch { /* rewrite below */ }
-            }
-            ApplyOldAssets(meta, oldAssetId);
-            File.WriteAllText(metaPath, meta.ToString(Formatting.Indented));
-
-            Directory.CreateDirectory(Path.Combine(destFolder, "FLA"));
+            ExpansionInfo.WriteCssFields(destFolder, shown, id, oldAssetId: oldAssetId);
             return destFolder;
         }
 
