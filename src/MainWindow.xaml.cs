@@ -155,6 +155,8 @@ namespace SSF2ModManager
         private bool _miniSeekDragging;
         private DateTime _lastMiniSeekUtc = DateTime.MinValue;
         private DateTime _suppressMiniProgressUntilUtc = DateTime.MinValue;
+        private DateTime _lastMiniProgressUiUtc = DateTime.MinValue;
+        private DateTime _lastMiniVisualizerUiUtc = DateTime.MinValue;
         private bool _miniPlayerLoading;
         private bool _playMusicFiltersReady;
         private enum PlayMusicFilterKind { None, Search, Artist, Stage }
@@ -213,10 +215,24 @@ namespace SSF2ModManager
             if (FindName("TxtAppVersion") is TextBlock txtAppVersion)
                 txtAppVersion.Text = AppInfo.DisplayVersion;
 
-            _appPlayer.TrackChanged += (_, _) => Dispatcher.Invoke(UpdateMiniPlayerUi);
-            _appPlayer.PlaybackStateChanged += (_, _) => Dispatcher.Invoke(UpdateMiniPlayerUi);
-            _appPlayer.PositionChanged += (_, _) => Dispatcher.Invoke(UpdateMiniPlayerProgress);
-            _appPlayer.VisualizerUpdated += (_, _) => Dispatcher.Invoke(UpdateMiniPlayerVisualizer);
+            _appPlayer.TrackChanged += (_, _) => Dispatcher.BeginInvoke(UpdateMiniPlayerUi);
+            _appPlayer.PlaybackStateChanged += (_, _) => Dispatcher.BeginInvoke(UpdateMiniPlayerUi);
+            _appPlayer.PositionChanged += (_, _) =>
+            {
+                var now = DateTime.UtcNow;
+                if ((now - _lastMiniProgressUiUtc).TotalMilliseconds < 100)
+                    return;
+                _lastMiniProgressUiUtc = now;
+                Dispatcher.BeginInvoke(UpdateMiniPlayerProgress);
+            };
+            _appPlayer.VisualizerUpdated += (_, _) =>
+            {
+                var now = DateTime.UtcNow;
+                if ((now - _lastMiniVisualizerUiUtc).TotalMilliseconds < 33)
+                    return;
+                _lastMiniVisualizerUiUtc = now;
+                Dispatcher.BeginInvoke(UpdateMiniPlayerVisualizer);
+            };
             _appPlayer.EnsurePlayableAsync = async song =>
             {
                 try

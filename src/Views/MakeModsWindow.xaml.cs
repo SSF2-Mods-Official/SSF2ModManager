@@ -1050,6 +1050,8 @@ namespace SSF2ModManager.Views
             };
             if (dlg.ShowDialog() != true)
                 return;
+            if (!PackCreditsWindow.PromptAndApply(this, picked.Select(p => p.FolderPath).ToList()))
+                return;
             try
             {
                 if (dlg.FileName.EndsWith(".ssfe", StringComparison.OrdinalIgnoreCase))
@@ -2667,7 +2669,7 @@ namespace SSF2ModManager.Views
             var preview = keepPreview ? null : WritePreviewPng(TxtStageLinkage.Text);
             await RunLogged("Clone a stage", () => _stages.CloneIntoShellAsync(
                 _shell, stage.Id, TxtStageDisplay.Text, TxtStageLinkage.Text, preview, LogProgress(),
-                default, ChkStageSkipFla.IsChecked == true, keepPreview));
+                default, skipFla: ChkStageWantFla.IsChecked != true, keepPreview));
         }
 
         private async void BtnRunMakeCharacter_Click(object sender, RoutedEventArgs e)
@@ -2684,7 +2686,7 @@ namespace SSF2ModManager.Views
             {
                 var result = await _characters.CloneIntoShellAsync(
                     _shell, fighter.Id, TxtCharLinkage.Text, TxtCharDisplay.Text,
-                    null, LogProgress(), default, TxtCharLinkage.Text, ChkCharSkipFla.IsChecked == true,
+                    null, LogProgress(), default, TxtCharLinkage.Text, skipFla: ChkCharWantFla.IsChecked != true,
                     ChkCharKeepOldAssets.IsChecked == true);
                 return result.ExpansionFolder;
             });
@@ -2780,7 +2782,7 @@ namespace SSF2ModManager.Views
                     if (characters)
                     {
                         var result = await _characters.ImportIntoShellAsync(
-                            _shell, file.Path, LogProgress(), default, skipFla: true);
+                            _shell, file.Path, LogProgress(), default, skipFla: true, skipAssets: true);
                         var copied = BuilderImportService.CopyCharacterSidecars(file.SidecarDirectory, result.ExpansionFolder);
                         if (copied > 0)
                             Log("Copied " + copied + " sidecar file(s).");
@@ -2812,12 +2814,15 @@ namespace SSF2ModManager.Views
                         var named = 0;
                         for (var i = 0; i < folders.Count; i++)
                         {
-                            var id = Path.GetFileName(folders[i]);
+                            var folderName = Path.GetFileName(folders[i]);
                             var name = selected[i].DisplayName;
-                            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name)
-                                || name.Equals(id, StringComparison.OrdinalIgnoreCase))
+                            if (string.IsNullOrWhiteSpace(folderName) || string.IsNullOrWhiteSpace(name)
+                                || name.Equals(folderName, StringComparison.OrdinalIgnoreCase))
                                 continue;
-                            OneClickReceive.NameStage(mappings, id, name, selected[i].Path);
+                            var linkage = ExpansionInfo.Load(folders[i])["id"]?.ToString();
+                            if (string.IsNullOrWhiteSpace(linkage))
+                                linkage = ShellCharacterCloneService.ExpansionGameId(folderName);
+                            OneClickReceive.NameStage(mappings, folderName, linkage!, name, selected[i].Path);
                             named++;
                         }
                         if (named > 0)
@@ -3093,7 +3098,7 @@ namespace SSF2ModManager.Views
                     }
                     var folder = await _stages.ImportIntoShellAsync(
                         _shell, files[i], preview, LogProgress(), default,
-                        ChkImportStageSkipFla.IsChecked == true, useOld);
+                        skipFla: ChkImportStageWantFla.IsChecked != true, useOld);
                     folders.Add(folder);
                 }
                 return string.Join(Environment.NewLine, folders);
@@ -3188,11 +3193,12 @@ namespace SSF2ModManager.Views
                     var useOld = keep.TryGetValue(row.Path, out var yes) && yes;
                     var result = await _characters.ImportIntoShellAsync(
                         _shell, row.Path,
-                        LogProgress(), default, ChkImportCharSkipFla.IsChecked == true, useOld,
+                        LogProgress(), default, skipFla: ChkImportCharWantFla.IsChecked != true, useOld,
                         displayNameOverride: row.DisplayName,
                         linkageOverride: row.Linkage,
                         applyBaseCostumeRecolor: applyCostume,
-                        costumeSourcePath: costumePath);
+                        costumeSourcePath: costumePath,
+                        skipAssets: true);
                     if (!string.IsNullOrWhiteSpace(row.SidecarDirectory))
                     {
                         var copied = BuilderImportService.CopyCharacterSidecars(
@@ -3390,7 +3396,7 @@ namespace SSF2ModManager.Views
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.Invoke(() => Log(line));
+                Dispatcher.BeginInvoke(() => Log(line));
                 return;
             }
             if (TxtLog.Text.Length > 0)

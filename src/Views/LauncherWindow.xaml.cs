@@ -55,6 +55,8 @@ namespace SSF2ModManager.Views
         private bool _launcherSeekDragging;
         private DateTime _suppressLauncherProgressUntilUtc = DateTime.MinValue;
         private DateTime _lastLauncherSeekUtc = DateTime.MinValue;
+        private DateTime _lastLauncherProgressUiUtc = DateTime.MinValue;
+        private DateTime _lastLauncherVisualizerUiUtc = DateTime.MinValue;
         private bool _launcherSongComboQuiet;
         private DispatcherTimer? _musicSyncTimer;
         private bool _musicSyncMuted;
@@ -103,16 +105,30 @@ namespace SSF2ModManager.Views
             _musicSyncTimer.Tick += (_, _) => PollMusicSync();
             _musicSyncTimer.Start();
             ContentRendered += OnFirstRender;
-            _miniPlayer.TrackChanged += (_, _) => Dispatcher.Invoke(() =>
+            _miniPlayer.TrackChanged += (_, _) => Dispatcher.BeginInvoke(() =>
             {
                 UpdateLauncherMiniPlayer();
                 if (_miniQueueReady)
                     RememberMiniSong();
                 _ = PrefetchNeighborPreviewsAsync();
             });
-            _miniPlayer.PlaybackStateChanged += (_, _) => Dispatcher.Invoke(UpdateLauncherMiniPlayer);
-            _miniPlayer.PositionChanged += (_, _) => Dispatcher.Invoke(UpdateLauncherMiniProgress);
-            _miniPlayer.VisualizerUpdated += (_, _) => Dispatcher.Invoke(UpdateLauncherMiniVisualizer);
+            _miniPlayer.PlaybackStateChanged += (_, _) => Dispatcher.BeginInvoke(UpdateLauncherMiniPlayer);
+            _miniPlayer.PositionChanged += (_, _) =>
+            {
+                var now = DateTime.UtcNow;
+                if ((now - _lastLauncherProgressUiUtc).TotalMilliseconds < 100)
+                    return;
+                _lastLauncherProgressUiUtc = now;
+                Dispatcher.BeginInvoke(UpdateLauncherMiniProgress);
+            };
+            _miniPlayer.VisualizerUpdated += (_, _) =>
+            {
+                var now = DateTime.UtcNow;
+                if ((now - _lastLauncherVisualizerUiUtc).TotalMilliseconds < 33)
+                    return;
+                _lastLauncherVisualizerUiUtc = now;
+                Dispatcher.BeginInvoke(UpdateLauncherMiniVisualizer);
+            };
             _miniPlayer.EnsurePlayableAsync = EnsureMiniPreviewAsync;
             var savedVolume = _settings.GetMiniPlayerVolume();
             if (SldLauncherMiniVolume != null)

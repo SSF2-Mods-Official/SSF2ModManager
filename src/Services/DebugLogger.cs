@@ -9,6 +9,9 @@ namespace SSF2ModManager.Services
         private static readonly List<string> _entries = new();
         private static readonly string _logPath;
         private static readonly object _lock = new();
+        private static int _windowCount;
+        private static long _windowSecond;
+        private const int MaxLinesPerSecond = 40;
 
         static DebugLogger()
         {
@@ -22,6 +25,15 @@ namespace SSF2ModManager.Services
             var line = $"[{DateTime.Now:HH:mm:ss}] {message}";
             lock (_lock)
             {
+                var sec = DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
+                if (sec != _windowSecond)
+                {
+                    _windowSecond = sec;
+                    _windowCount = 0;
+                }
+                if (_windowCount >= MaxLinesPerSecond)
+                    return;
+                _windowCount++;
                 _entries.Add(line);
                 try { File.AppendAllText(_logPath, line + Environment.NewLine); } catch { }
             }
@@ -35,6 +47,12 @@ namespace SSF2ModManager.Services
             {
                 _entries.Add(line);
                 try { File.AppendAllText(_logPath, line + Environment.NewLine); } catch { }
+                if (ex?.StackTrace is { Length: > 0 } stack)
+                {
+                    var stackLine = $"[{DateTime.Now:HH:mm:ss}] ERROR stack: {stack.Replace("\r\n", " | ").Replace('\n', '|')}";
+                    _entries.Add(stackLine);
+                    try { File.AppendAllText(_logPath, stackLine + Environment.NewLine); } catch { }
+                }
             }
         }
 
