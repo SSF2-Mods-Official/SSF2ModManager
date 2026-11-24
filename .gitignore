@@ -28,12 +28,22 @@ _recover/
 __pycache__/
 *.pyc
 
+# Local work scratch (keep only tracked check-*.py at work root)
+work/*/
+!work/check-move.py
+!work/check-wiki-names.py
+work/**/bin/
+work/**/obj/
+
 # YouTube archive scrape cache (large yt-dlp dumps); keep overrides/CSV local or regenerable
 work/youtube-archive/cache/
 work/youtube-archive/youtube_client_secret.json
 work/youtube-archive/youtube_token.json
 work/youtube-archive/playlist_sync.json
 work/youtube-archive/yt-chrome-profile/
+
+# Review-app deps (also covered by node_modules/; keep explicit)
+tools/youtube-archive/review-app/node_modules/
 
 # Local installs, scratch, and downloaded toolchains
 SSF2 Mod Manager*/
