@@ -14,10 +14,17 @@ group: Characters
 | Engine | `util/CharacterAlts.as`, `util/ResourceManager.as`, `controllers/Chip.as`, `menus/CharacterSelectMenu.as`, `engine/StageData.as`, `engine/Character.as` |
 | Manager | `CharacterAltsService`, `AltSoundEditService`, Make Mods Character Alts, `AltSoundPackService` |
 | Data | `expansions/alts/alts.json`; sound-only folders under `expansions/alts/local/<character>/<name>/sounds/` |
-| Example | GameBanana / one-click voice pack (`mode:sounds`); Make Mods local voice (stock SWF + `sounds/`) |
+| Example | Voice: `mode:sounds`. Full: `files` + playable character SWF `UrlOverride` |
 | Related | [One-click install](one-click-install.md), [GameBanana installs](gamebanana-installs.md), [Engine resources](resource-cache.md) |
 
-An alt is another voice for a character the game already has. **Make Mods** and **one-click / GameBanana** voice packs keep the stock character SWF and play clips from `sounds/` (`mode:sounds`). A shrunk sound-only SWF must not be set as `UrlOverride` — that replaces the whole character and breaks the match.
+An alt replaces stock for one character you already have. Two kinds:
+
+| Kind | When | Install | In game |
+| --- | --- | --- | --- |
+| Voice | SWF has sounds but no playable DoABC character | `mode:sounds` + `sounds/` (+ full `replacements.json` for packs) | Stock art/moves; alt clips via `tryGetAltSound` |
+| Full | SWF is a playable beta character (`DoABC` + character marks) | `files` map, full SWF copy, `UrlOverride` | Jump loads that SWF as the character |
+
+Never `UrlOverride` a shrunk sound-only SWF — that blanks the character (`hitbox id=null`).
 
 ## Contents
 
@@ -31,7 +38,7 @@ An alt is another voice for a character the game already has. **Make Mods** and 
 
 ## How to use it
 
-**Download (GameBanana / one-click):** installs as **Alt of …** with sounds exported into `sounds/`, `mode:sounds`, and every clip listed in `replacements.json` so the alt voices play. Jump cycles stock, then each such alt. No character SWF copy / no `UrlOverride`.
+**Download (GameBanana / one-click):** **Alt of …**. `IsFullCharacterAlt` (DoABC + character) → copy full SWF + `files` / `UrlOverride`. Otherwise → export sounds, `mode:sounds`, mark all replaced. Jump cycles stock, then each alt.
 
 **Make Mods → Character Alts:** Install exports sounds into `expansions/alts/local/<character>/<name>/sounds/` and writes `sounds/linkages.json`. There is **no** copied `character.swf` in that folder. `alts.json` uses `mode: "sounds"`. The game keeps the stock character and plays files from `sounds/` when the alt is active. Jump cycles the alt; costume-tied also selects that costume.
 
@@ -48,7 +55,9 @@ An alt is another voice for a character the game already has. **Make Mods** and 
 | `CharacterAltsService.InstallSounds` | Local voice alt: folder + `mode:sounds`, no `files` map / no character SWF copy. | `[alts] install … mode=sounds` |
 | `CharacterAlts.apply` | `mode:sounds`: clear `UrlOverride`, register disk sounds. Legacy `files` map still sets `UrlOverride` (avoid for voice packs). | `[alts] apply mode=sounds character=<id>`, `[alts] apply resource=…` |
 | `CharacterAlts.tryGetAltSound` | Active sound-only alt: disk `Sound` for linkages in `replacements.json` (one-click marks all; Make Mods marks edits). Lazy-load. | `[alts] sounds replaced=<n>`, `[alts] sound load path=` |
-| `OneClickReceive` alt install | Export sounds from the alt SWF (JPEXS), `InstallSounds`, write `linkages.json` + full `replacements.json`. Do not `ShrinkToSounds` + `UrlOverride`. | `[alts] install … mode=sounds`, `[oneclick] alt sounds=` |
+| `AltSoundPackService.IsFullCharacterAlt` | DoABC (72/82) and `SwfPackage.IsCharacter` → full; else voice | — |
+| `OneClickReceive` alt install | Full → `Install` unshrunk owner SWF. Voice → `InstallVoicePackAsync`. Never shrink + `UrlOverride` | `[oneclick] alt kind=full\|voice` |
+| `CharacterAlts.ensureDiskSound` | Return the loading `Sound`; do not fall back to stock while buffering | `[alts] sound load path=` |
 | Costume change vs jump | Changing costume off a costume-tied jump pick clears that jump pick so the alt does not follow other costumes. | `[alts] clear jump pick costume mismatch p=<n>` |
 | `ResourceManager.getLibrarySound` | Announcer hook, then `tryGetAltSound`, then stock library class. | — |
 | `AltSoundEditService.ReplaceAsync` | Backup, volume-match to original, write `sounds/` + `replacements.json`. No SWF inject. | `[alts] sound replace …` |
@@ -79,7 +88,10 @@ Make Mods alt: no character `.swf` in the folder; jump plays custom VO from stoc
 ## Fixed
 
 ### Voice alt UrlOverride blanked the character
-Symptom: jump showed the alt name (`… 2/2`) then the match spawned with `[hitbox] getOrCreate id=null` and ended. Cause: one-click `ShrinkToSounds` + `files` `UrlOverride` loaded a DoABC-less sound SWF as the character. Fix: install as `mode:sounds` (stock SWF + exported clips); migrate old `files` alts the same way. Log: `[alts] apply mode=sounds`; match has no `apply resource=… url=expansions/alts/…` for that character.
+Symptom: jump showed the alt name (`… 2/2`) then the match spawned with `[hitbox] getOrCreate id=null` and ended. Cause: one-click treated voice packs like full alts (`ShrinkToSounds` + `UrlOverride`). Fix: classify full vs voice; voice → `mode:sounds`; full → unshrunk `UrlOverride` only when DoABC character. Log: `[oneclick] alt kind=voice|full`; voice → `[alts] apply mode=sounds`.
+
+### Voice alt first play still stock
+Symptom: alt selected (`sounds replaced=…`) but CSS / first swing still sounds like stock. Cause: `ensureDiskSound` returned null while the wav was buffering, so `getLibrarySound` used the stock library. Fix: return the loading `Sound`. Log: `[alts] sound load path=` then that clip is the alt file.
 
 ## References
 

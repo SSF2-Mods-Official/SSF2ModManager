@@ -3,8 +3,8 @@ using System.IO;
 namespace SSF2ModManager.Services
 {
     /// <summary>
-    /// Shrinks a GameBanana character alt to sounds only: DefineSound + SymbolClass names.
-    /// Art and DoABC scripts are dropped — the resource id already comes from mappings / UrlOverride.
+    /// Classifies character alts (full playable SWF vs voice-only) and can strip art for analysis.
+    /// Never UrlOverride a shrunk sound-only SWF — use <c>mode:sounds</c> for voice packs.
     /// </summary>
     public static class AltSoundPackService
     {
@@ -12,15 +12,59 @@ namespace SSF2ModManager.Services
         // ScriptLimits(65), Metadata(77), DefineSound(14), StartSound(15),
         // SymbolClass(76), ExportAssets(56), ImportAssets(57/71), EnableDebugger(64/66),
         // DefineSceneAndFrameLabelData(86).
-        // Drop DoABC (72/82): register() and stats scripts are not needed for a voice UrlOverride.
+        // Drop DoABC (72/82) when stripping — that is why shrunk packs must not be UrlOverride.
         private static readonly HashSet<int> Keep = new()
         {
             0, 1, 9, 14, 15, 24, 56, 57, 64, 65, 66, 69, 71, 76, 77, 86
         };
 
         /// <summary>
+        /// True when the SWF can replace the stock character: DoABC plus character marks.
+        /// Sound-only / AS2 timeline packs are voice alts instead.
+        /// </summary>
+        public static bool IsFullCharacterAlt(byte[] raw)
+        {
+            byte[] swf;
+            try { swf = SwfPackage.ToSwf(raw); }
+            catch { return false; }
+            return HasDoAbc(swf) && SwfPackage.IsCharacter(swf);
+        }
+
+        public static bool IsFullCharacterAlt(string path) =>
+            File.Exists(path) && IsFullCharacterAlt(File.ReadAllBytes(path));
+
+        public static bool HasDoAbc(byte[] fws)
+        {
+            if (fws.Length < 12 || fws[0] != (byte)'F' || fws[1] != (byte)'W' || fws[2] != (byte)'S')
+                return false;
+            var pos = 8;
+            if (!SkipRect(fws, ref pos))
+                return false;
+            pos += 4;
+            while (pos + 2 <= fws.Length)
+            {
+                var code = fws[pos] | (fws[pos + 1] << 8);
+                pos += 2;
+                var type = code >> 6;
+                var length = code & 0x3F;
+                if (length == 0x3F)
+                {
+                    if (pos + 4 > fws.Length) break;
+                    length = fws[pos] | (fws[pos + 1] << 8) | (fws[pos + 2] << 16) | (fws[pos + 3] << 24);
+                    pos += 4;
+                }
+                if (length < 0 || pos + length > fws.Length) break;
+                if (type == 0) break;
+                if (type is 72 or 82) return true;
+                pos += length;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Writes a smaller FWS to <paramref name="destPath"/> (or next to the source).
         /// If shrink fails or does not help, writes the plain SWF instead.
+        /// Do not install the result as <c>UrlOverride</c> — use voice <c>mode:sounds</c>.
         /// </summary>
         public static string ShrinkToSounds(string sourcePath, string? destPath = null, string? resourceId = null)
         {

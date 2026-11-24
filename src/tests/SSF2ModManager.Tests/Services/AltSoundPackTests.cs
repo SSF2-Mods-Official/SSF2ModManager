@@ -20,6 +20,21 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void IsFullCharacterAlt_RequiresDoAbcAndCharacterMarks()
+        {
+            var voiceOnly = BuildToySwf(); // sound + fake JPEG + DoABC "register" stripped in strip test; raw toy has DoABC
+            // Toy has DoABC with "register" but no jumpSpeed/statsName → not a character.
+            Assert.False(AltSoundPackService.IsFullCharacterAlt(voiceOnly));
+            Assert.True(AltSoundPackService.HasDoAbc(voiceOnly));
+
+            // Sound-only strip has no DoABC.
+            var stripped = AltSoundPackService.StripDisplayTags(voiceOnly);
+            Assert.NotNull(stripped);
+            Assert.False(AltSoundPackService.HasDoAbc(stripped!));
+            Assert.False(AltSoundPackService.IsFullCharacterAlt(stripped));
+        }
+
+        [Fact]
         public void Install_ScopeCostume_WritesJson()
         {
             var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-altscope-" + Path.GetRandomFileName());

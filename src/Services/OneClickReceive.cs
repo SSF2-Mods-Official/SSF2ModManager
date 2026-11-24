@@ -818,9 +818,20 @@ namespace SSF2ModManager.Services
                     ?? alt.Files.FirstOrDefault().Path;
                 if (string.IsNullOrWhiteSpace(source) || !File.Exists(source))
                     throw new FileNotFoundException("Alt SWF missing for " + alt.Id);
-                var folder = await CharacterAltsService.InstallVoicePackAsync(
-                    shellRoot, alt.Id!, source, name, alt.OriginalName, gameBananaModId, costume: null, cancellationToken);
-                DebugLogger.Log($"[oneclick] alt sounds=1 id={alt.Id} folder={folder}");
+                string folder;
+                if (AltSoundPackService.IsFullCharacterAlt(source))
+                {
+                    folder = CharacterAltsService.Install(
+                        shellRoot, gameBananaModId, alt.Id!, name,
+                        new[] { (alt.Id!, source) }, alt.OriginalName);
+                    DebugLogger.Log($"[oneclick] alt kind=full id={alt.Id} folder={folder}");
+                }
+                else
+                {
+                    folder = await CharacterAltsService.InstallVoicePackAsync(
+                        shellRoot, alt.Id!, source, name, alt.OriginalName, gameBananaModId, costume: null, cancellationToken);
+                    DebugLogger.Log($"[oneclick] alt kind=voice id={alt.Id} folder={folder}");
+                }
                 alt.InstalledId = folder;
                 installed.Add((OneClickKind.Alt, folder));
             }
