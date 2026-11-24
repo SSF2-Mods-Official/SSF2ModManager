@@ -43,6 +43,8 @@ A song is a beta file whose id starts with `bgm` (`bgm_…` or compact `bgm…`)
 | --- | --- | --- |
 | `IsOneClickLaunch` | A `ssf2mm:` argument is a 1-click launch. | — |
 | `ProtocolService.TryParse` | `ssf2mm:` GameBanana links, or a pasted Drive / MediaFire / Dropbox / archive.org / direct zip-swf URL | — |
+| `HostUrlResolver.UnwrapRedirectTarget` | YouTube description `redirect?q=` → real file URL before host detect / resolve | Paste of a YT redirect 1-clicks MediaFire | |
+| `HostUrlResolver.HostName` | Uses the URL **host** only (not `?q=` text) after unwrap | `youtube.com/redirect?…mediafire…` is not “mediafire” until unwrapped | |
 | `DirectDownloadUrl` | `/mmdl/{fileId}` becomes `https://gamebanana.com/dl/{fileId}`. | — |
 | `DownloadAsync` | Reads that file and reports bytes received. | `[oneclick] download total=9211095` |
 | `FormatDownload` | The overlay text for those bytes. | — |
@@ -95,6 +97,9 @@ Symptom: Download Mods / 1-Click name box kept URL encoding from the SWF or mod 
 
 ### Pack song reused a vanilla `bgm_` id
 Symptom: Beta stage packs ship companion songs under stock linkages; install replaced `data/sound/bgm_*.swf` and Keep showed `Song: bgm_…`. Function: `PlanSongIds` / `PreferredSongLinkage` / `PlaceSongAsync`. Fix: taken ids remap from id3 `songName`, rewrite song + stage SWFs, Keep label uses `songName`. Log: `[oneclick] song map from=… to=… via=songName`.
+
+### YouTube redirect paste failed MediaFire resolve
+Symptom: paste `youtube.com/redirect?…&q=https%3A%2F%2Fwww.mediafire.com%2F…` logged `host=mediafire` then `MediaFire page has no download button`. Cause: `HostName` matched `mediafire` inside the query and fetched the YouTube HTML. Fix: `UnwrapRedirectTarget` reads `q=`; `HostName` uses URI host only. Check: `UnwrapRedirectTarget_youtube_q_to_mediafire`.
 
 ## Check
 

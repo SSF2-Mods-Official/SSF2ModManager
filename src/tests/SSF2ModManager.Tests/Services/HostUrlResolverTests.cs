@@ -72,5 +72,24 @@ namespace SSF2ModManager.Tests.Services
             var href = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
             href.Should().StartWith("https://download123.mediafire.com/");
         }
+
+        [Fact]
+        public void UnwrapRedirectTarget_youtube_q_to_mediafire()
+        {
+            var yt =
+                "https://www.youtube.com/redirect?event=video_description&q=https%3A%2F%2Fwww.mediafire.com%2Ffile%2Fx%2Fy.rar%2Ffile&v=abc";
+            HostUrlResolver.UnwrapRedirectTarget(yt)
+                .Should().Be("https://www.mediafire.com/file/x/y.rar/file");
+            HostUrlResolver.HostName(yt).Should().Be("mediafire");
+            HostUrlResolver.IsPasteDownloadUrl(yt).Should().BeTrue();
+        }
+
+        [Fact]
+        public void HostName_ignores_mediafire_in_query_of_other_host()
+        {
+            // Without unwrap, a non-YouTube page mentioning mediafire in ?q= must not be mediafire.
+            HostUrlResolver.HostName("https://example.com/path?q=https://www.mediafire.com/file/x/y.rar")
+                .Should().Be("direct");
+        }
     }
 }

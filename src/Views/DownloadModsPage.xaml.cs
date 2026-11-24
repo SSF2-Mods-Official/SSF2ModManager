@@ -128,6 +128,7 @@ namespace SSF2ModManager.Views
                 return false;
             if (Window.GetWindow(this) is not LauncherWindow launcher)
                 return false;
+            text = HostUrlResolver.UnwrapRedirectTarget(text) ?? text;
             var host = HostUrlResolver.HostName(text);
             var name = PasteDownloadLabel(text, host);
             DebugLogger.Log($"[browse] paste download host={host}");

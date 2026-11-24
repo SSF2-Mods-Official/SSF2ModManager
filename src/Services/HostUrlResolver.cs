@@ -31,14 +31,46 @@ namespace SSF2ModManager.Services
         public static string HostName(string url)
         {
             if (string.IsNullOrWhiteSpace(url)) return "other";
-            if (url.Contains("mediafire.com", StringComparison.OrdinalIgnoreCase)) return "mediafire";
-            if (url.Contains("drive.google.com", StringComparison.OrdinalIgnoreCase)
-                || url.Contains("docs.google.com", StringComparison.OrdinalIgnoreCase)
-                || url.Contains("drive.usercontent.google.com", StringComparison.OrdinalIgnoreCase))
+            url = UnwrapRedirectTarget(url) ?? url;
+            // Host only — query strings (YouTube redirect ?q=mediafire…) must not flip the host.
+            string hostPart;
+            try { hostPart = new Uri(url).Host; }
+            catch { hostPart = url; }
+            if (hostPart.Contains("mediafire.com", StringComparison.OrdinalIgnoreCase)) return "mediafire";
+            if (hostPart.Contains("drive.google.com", StringComparison.OrdinalIgnoreCase)
+                || hostPart.Contains("docs.google.com", StringComparison.OrdinalIgnoreCase)
+                || hostPart.Contains("drive.usercontent.google.com", StringComparison.OrdinalIgnoreCase))
                 return "gdrive";
-            if (url.Contains("dropbox.com", StringComparison.OrdinalIgnoreCase)) return "dropbox";
-            if (url.Contains("archive.org/", StringComparison.OrdinalIgnoreCase)) return "archiveorg";
+            if (hostPart.Contains("dropbox.com", StringComparison.OrdinalIgnoreCase)) return "dropbox";
+            if (hostPart.Contains("archive.org", StringComparison.OrdinalIgnoreCase)) return "archiveorg";
             return "direct";
+        }
+
+        /// <summary>
+        /// YouTube description links wrap the real file URL in <c>?q=</c>.
+        /// </summary>
+        public static string? UnwrapRedirectTarget(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+                return null;
+            try
+            {
+                var uri = new Uri(url.Trim());
+                if (!uri.Host.Contains("youtube.com", StringComparison.OrdinalIgnoreCase)
+                    && !uri.Host.Contains("youtu.be", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                var q = QueryValue(uri.Query, "q");
+                if (string.IsNullOrWhiteSpace(q))
+                    return null;
+                if (!q.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    && !q.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                return q;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         /// <summary>
@@ -56,6 +88,7 @@ namespace SSF2ModManager.Services
             if (!t.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                 && !t.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 return false;
+            t = UnwrapRedirectTarget(t) ?? t;
             var host = HostName(t);
             if (host == "archiveorg")
                 return LooksLikeArchiveOrgDownload(t);
@@ -105,6 +138,7 @@ namespace SSF2ModManager.Services
             if (string.IsNullOrWhiteSpace(url))
                 throw new ArgumentException("URL is empty.", nameof(url));
 
+            url = UnwrapRedirectTarget(url) ?? url;
             var host = HostName(url);
             using var handler = new HttpClientHandler
             {
@@ -134,6 +168,7 @@ namespace SSF2ModManager.Services
             string archiveUrl,
             CancellationToken cancellationToken = default)
         {
+            archiveUrl = UnwrapRedirectTarget(archiveUrl) ?? archiveUrl;
             var host = HostName(archiveUrl);
             var handler = new HttpClientHandler
             {
@@ -224,6 +259,23 @@ namespace SSF2ModManager.Services
                 "archiveorg" => NormalizeArchiveOrg(url),
                 _ => url
             };
+
+        private static string? QueryValue(string query, string key)
+        {
+            if (string.IsNullOrEmpty(query))
+                return null;
+            var q = query.StartsWith('?') ? query[1..] : query;
+            foreach (var part in q.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var i = part.IndexOf('=');
+                var k = i < 0 ? part : part[..i];
+                if (!k.Equals(key, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var v = i < 0 || i >= part.Length - 1 ? "" : part[(i + 1)..];
+                return Uri.UnescapeDataString(v.Replace('+', ' '));
+            }
+            return null;
+        }
 
         private static HttpClient CreateClient(HttpMessageHandler? handler = null)
         {
