@@ -42,7 +42,8 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ExpansionCostumeResources.getMergedCostumeList` | Returns cached merged costume array per stats name; builds once until `clearMergedCostumeCache`. | none |
 | `ModHost.folderInfoEnabled` | Reads `info.json` once per folder path into `s_folderInfoEnabledCache`; `clearFolderInfoEnabledCache` resets. | none |
 | `RealExpansionsMod.loadRealExpansionUi` | Loads only SWF UI ids; does not `preloadPack` every folder pack. | `real_expansions ui … preload=0` |
-| `ExpansionFolderUi.warmCssRoster` | Kicks decode only for cold select/charselect among mapping-row ids (cap 120). | `[real_expansions] css warm n=<cold>` |
+| `ExpansionFolderUi.warmCssRoster` | Async kick for cold select/charselect (cap 120). | `[real_expansions] css warm n=<cold>` |
+| `ExpansionFolderUi.warmCssRosterSync` | Sync select PNG decode on CSS `MENU_SHOW` (before menu_editor `updateIcons`) so Classic/VS first open is not stock-only. | `[real_expansions] css warm sync n=` |
 | `CssEditorMod.compactFrame` | Off-screen watch always; `layoutLiveCss` only when `m_editing`. | `[css_editor] compact detach` |
 | `CssEditorMod.onCssLoadBake` | After `MenuController.init`, before preloader 100%: apply save, bake fit, construct VS+Training CSS. | `[css_editor] load bake ms=` |
 | `CharacterSelectMenu.updateIcons` | Rebuilds `DisplayObjectTable` from live `icon_size`/`position` (not the constructor’s stock 42×42), then `spaceObjects` + `applyCssIconScale`. | none |
@@ -72,7 +73,7 @@ The engine calls into the mod host from code that runs every frame for every fig
 | Boot discovery (~1000 packs) | Once at boot | `folderInfoEnabled` caches `info.json` per folder. `UI_LINK_DEBUG` is false. Per-resource Added/Queued/Loaded GameLog is gated. |
 | `hydrateAndExtractExpansionCss` | Boot / CSS UI load | Stamped packs with `series_icon.png` never force-load the fighter SWF. Only missing stamps or missing series icons enter `needSwf`. Log: `select_from_head ensure n=` |
 | CSS enter/exit | Load (before 100%) + each open/leave | Hook `CSS_LOAD_BAKE` **before** preloader 100%: append costumes, sync-warm PNGs, bake fit, touch `vsMenu`+`trainingMenu`. Leave via `backMain` must not `disposeAllMenus(true)`-null those menus — only `removeSelf`. `updateIcons` on show must not rebuild a full hash that already exists. Log: `load bake ms=` / `show ms … via=park` / `compact detach off=1` |
-| CSS first open incomplete | `CssEditorMod.onCssLoadBake` + `timeCssShowWork` | Bake can run while mappings `character_select_screen` still has stock-only rows (`liveIds≈49`). `m_loadBaked` stays false until `m_rosterLive`; first CSS show re-`applySaved` + `updateIcons` when the parked hash is short. Log: `load bake … live=0` then later `show … hash=` matching saved ids. |
+| CSS first open incomplete | `CssEditorMod.onCssLoadBake` + `timeCssShowWork` | Bake can run while mappings still have stock-only rows (`liveIds≈49`). Park refresh must call `updateIcons` on the **shown** menu (Classic/All-Star/Online), not only parked VS/Training — otherwise Classic stays `hash=49` with a stray portrait at the origin. Log: first Classic `show … hash=` equals `need=`. |
 | `CssEditorMod.compactFrame` | Every `EXIT_FRAME` while CSS armed | Not editing: on-screen check; detach immediately when off. Editing: `layoutLiveCss` + chrome/hands. |
 
 ## Fixed
@@ -97,7 +98,7 @@ Symptom: Stock rows looked fine on top; expansion rows sat inside the four playe
 
 ### CSS empty / buggy until second visit
 
-Symptom: First Versus CSS looks sparse or wrong; leaving and opening again fills the grid. Log: `applySaved … liveIds=49` then `load bake … hash=49 live=0`, later `applySaved … liveIds=80`, first `show … hash=49`, second `show … hash=80`. Cause: `CSS_LOAD_BAKE` built `CharMCHash` before expansions finished writing mappings rows; `m_rosterLive` flipped true on a later `applySaved` without `updateIcons`. Fix: `m_loadBaked` only when `m_rosterLive`; show / `BEFORE_MENU` refresh parked icons when the bake was incomplete. Check: first `show … hash=` matches the saved roster size.
+Symptom: First Classic (or Versus) CSS looks wrong — often one expansion portrait stuck in the upper-left; second open is fine. Log: `load bake … hash=49 live=0`, Classic `park refresh hash=49 need=80`, first `show … hash=49`, second `show … hash=80`. Cause: bake ran before expansion rows were live; refresh only called `updateIcons` on parked VS/Training, not on `ClassicModeMenu`. Fix: `m_loadBaked` only when roster live; show calls `updateIcons` on the active menu until `hash >= need`. Check: first Classic `show … hash=` equals `need=`.
 
 ## Check
 
