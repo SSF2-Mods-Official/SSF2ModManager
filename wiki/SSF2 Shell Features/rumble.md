@@ -4,7 +4,7 @@ summary: Vibration on menus, hits, and the title screen.
 order: 110
 ---
 
-Controller rumble is on in SSF2 Shell for controllers that support it. You do not turn it on from a separate menu. If the controller can rumble, the game uses it.
+Controller rumble is on in SSF2 Shell for controllers that support it. Turn it on or off per player on **Controls** (the Rumble checkbox next to the other pad options).
 
 What it responds to:
 
@@ -13,4 +13,4 @@ What it responds to:
 - Hits in a match, scaled by the knockback
 - A stop when a menu closes or a player should stop vibrating
 
-If nothing happens, the controller or the driver is not reporting rumble. The mod is already loaded. There is no second switch in the manager.
+If nothing happens with Rumble checked, the controller or the driver is not reporting rumble. The mod is already loaded.
