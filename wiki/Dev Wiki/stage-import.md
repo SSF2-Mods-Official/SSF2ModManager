@@ -11,14 +11,15 @@ group: Stages
 
 | Stage import |
 | --- |
-| Import | `ShellStageCloneService.ImportIntoShellAsync` |
+| Import | Make Mods one **Import a stage** → [One-click install](one-click-install.md) soft-install + [Soft extract](soft-extract.md) + Keep |
+| Place | `ShellStageCloneService.ImportIntoShellAsync` (via `InstallAsync`) |
 | Identity | `ShellStageCloneService.ReadStageImportIdentity` |
 | Taken id | `ShellCharacterCloneService.NextFreeLinkage` |
 | Stage Select | `StageGridStore.placeMissingExpansionStages` |
-| Preview | `stagepreview.png` beside the source SWF |
-| Related | [Character import](character-import.md) |
+| Preview | Soft extract writes `stagepreview.png` (listing shots stay out) |
+| Related | [Character import](character-import.md), [Builder import](builder-import.md) |
 
-`ImportIntoShellAsync` prefers a linkage from the display name ([Character import](character-import.md) `PreferredLinkage` / `ImportFolderName`). The folder and SWF use the display name; `info.json` `id` is the game linkage (`Fountain of Dreams` → folder `Fountain of Dreams`, file `Fountain of Dreams.swf`, id `Fountain_of_Dreams`). A taken id becomes the next free one. Download / one-click skips FLA. A rename clone also skips the character-only `UntypeFlaInstanceSlots` FFDec pass. Stage Select placement is owned by the menu editor when Stage Select opens. Optional `info.json` `classicUniverse` joins a Classic stage pool — see [Classic Mode XP](classic-mode-xp.md) **Shared named universes**.
+Make Mods has one **Import a stage** control (files or a Beta / 0.9b / FMC / Sandbox folder). Import runs the same path as a GameBanana download: soft-install → soft extract → Keep. `ImportIntoShellAsync` prefers a linkage from the display name ([Character import](character-import.md) `PreferredLinkage` / `ImportFolderName`). The folder and SWF use the display name; `info.json` `id` is the game linkage. A taken id becomes the next free one. Download / one-click skips FLA. Stage Select placement is owned by the menu editor when Stage Select opens. Optional `info.json` `classicUniverse` joins a Classic stage pool — see [Classic Mode XP](classic-mode-xp.md) **Shared named universes**.
 
 ## Contents
 
@@ -30,9 +31,7 @@ group: Stages
 
 ## How it works
 
-The stage browse dialog selects one or more SWF files. `BtnRunImportStage_Click` calls `ImportIntoShellAsync` once per path, in order. `SwfPackage.IsStage` is true when the file contains `backgrounds`. `ReadStageImportIdentity` reads the `stage_` clip. A file with no stage clip uses the first plain `id` that does not start with `bgm_`. The preferred linkage comes from the display name; `NextFreeLinkage` compares that to stage ids already on disk. When the file's linkage differs, `CloneAsync` renames before the folder is written.
-
-Clone stage has the checkbox **Keep using clone's assets**. Import stage asks once, in one list, when a chosen file is a clone of a playable stage. A checked row copies that stage's `stagepreview.png`. An unchecked row uses a preview beside the imported file, or a generated label when the file has none.
+Browse picks files and/or a game folder (`BuilderImportService.Detect`). A folder lists that build’s stages for a checkbox pick. Loose files go to the pending list. **Import** builds a [One-click install](one-click-install.md) receipt and calls `LauncherWindow.SoftInstallAndKeepAsync` (InstallAsync → soft extract → Keep). Unchecked Keep rows are removed. `SwfPackage.IsStage` is true when the file contains `backgrounds`. `ReadStageImportIdentity` reads the `stage_` clip.
 
 | Function | What it does | What you see |
 | --- | --- | --- |
@@ -42,7 +41,7 @@ Clone stage has the checkbox **Keep using clone's assets**. Import stage asks on
 | `StageFolderNormalize.Apply` | On Manage Mods load: when `info.json` has `name`, rename the folder **and** the SWF to that display name. `info.json` `id` stays the game linkage. | `[stagefolder] normalize id=` folder=`Fountain of Dreams` swf=`Fountain of Dreams.swf` |
 | `NextFreeLinkage` | Returns the id when it is free. When it is taken, returns that id plus the next free number, starting at 2. | `battlefield` taken and `battlefield2` free returns `battlefield2`. |
 | `PreviewBesideSwf` | Returns `stagepreview.png` in the same folder as the SWF when that file exists. | A stock stage with no png returns nothing. |
-| `BtnRunImportStage_Click` | Opens one list of the clones in the batch. Each checked row is passed to `ImportIntoShellAsync` with the source preview. Cancel imports nothing. | Two Battlefield files can be checked separately. |
+| `BtnRunImportStage_Click` | Soft-install pending stages, soft extract, Keep. | Same Keep dialog as Download Mods. |
 | `ImportIntoShellAsync` | Preferred linkage from the display name; rename when the file id differs (`IsStageClone`). Folder and SWF use the display name. `info.json` `id` is the game id. One-click passes `skipFla: true`. | Last Destination → folder `Last Destination`, swf `Last Destination.swf`. |
 | `CloneAsync` (stage) | Identifier rewrite only. Does **not** run `UntypeFlaInstanceSlots` (that pass is for character `*_fla` stance hosts and hung large stage downloads). | Progress skips `Untyping *_fla instance slots…`. |
 | `CloneIntoShellAsync` | Folder and SWF use the display name. The checkbox copies the source stage's png. | `[progress] Keeping battlefield's preview.` |
@@ -67,9 +66,8 @@ Expansions skip page 1 so they do not fill holes among stock stages. Boot may ru
 | --- | --- |
 | `ImportIntoShellAsync`, `ReadStageImportIdentity`, `PreviewBesideSwf` | `src/Services/ShellStageCloneService.cs` |
 | `IsStage`, `IsCharacter` | `src/Services/SwfPackage.cs` |
-| Import button | `src/Views/MakeModsWindow.xaml.cs` `BtnBrowseStageFile_Click` and `BtnRunImportStage_Click` |
-| Clone checkbox | `src/Views/MakeModsWindow.xaml` `ChkStageKeepOldAssets` |
-| Import list | `src/Views/KeepCloneAssetsWindow.xaml` |
+| Import button | `src/Views/MakeModsWindow.xaml` `PanelImportStage` (files + folder) |
+| Soft path | `LauncherWindow.SoftInstallAndKeepAsync` |
 | Stage Select auto-place | `SSF2 Shell Base/shell/src/mods/menu_editor/src/StageGridStore.as`, `GridRows.as` |
 
 ## Check

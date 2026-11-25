@@ -43,6 +43,7 @@ Sandbox-style drop folder: put loose `.swf` / `.ssf` / `.dat` / zip / rar files 
 | `InstallFolderService.Scan` | Classifies each loose file / archive; merges into one receipt | `[install_folder] scan files=<n> items=<n>` |
 | `ClassifyArchive` / `ClassifyDirectory` | Same register() classifier as downloads | `[oneclick] kind=` |
 | Manage Mods button | Opens the 1-Click confirm, then soft extract | `[install_folder] check` |
+| Empty folder | `CheckInstallFolderAsync` shows a drop hint with the folder path. It does not use `NothingToInstallMessage` (that copy is for GameBanana downloads). | Message: `Nothing installable in:` + path |
 
 ## Files
 
@@ -54,7 +55,7 @@ Sandbox-style drop folder: put loose `.swf` / `.ssf` / `.dat` / zip / rar files 
 
 ## Check
 
-Drop a beta character SWF into `expansions/install`. **Check install folder** lists `Character` with the file’s display name. After install, Manage Mods shows `assets/select.png` once soft extract finishes. Log: `[install_folder] scan` then `[soft_extract] start`.
+With an empty `expansions/install`, **Check install folder** says `Nothing installable in:` and the folder path — not “This mod can’t be installed” / temp deleted. Drop a beta character SWF into that folder. **Check install folder** lists `Character` with the file’s display name. After install, Manage Mods shows `assets/select.png` once soft extract finishes. Log: `[install_folder] scan` then `[soft_extract] start`.
 
 ## References
 

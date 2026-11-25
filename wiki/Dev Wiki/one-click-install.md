@@ -49,6 +49,7 @@ A song is a beta file whose id starts with `bgm` (`bgm_…` or compact `bgm…`)
 | `DownloadAsync` | Reads that file and reports bytes received. | `[oneclick] download total=9211095` |
 | `FormatDownload` | The overlay text for those bytes. | — |
 | `ReceiveOneClick` | Download → soft-install every default-selected item → [Soft extract](soft-extract.md) → **Keep** dialog with real `select.png` / `stagepreview.png` and pack display names. Unchecked rows are removed. Cancel undoes the soft install. | `[oneclick] receive` / `[oneclick] soft-install` / `[oneclick] keep` |
+| `SoftInstallAndKeepAsync` | Shared soft-install → soft extract → Keep for [Expansions install folder](expansions-install.md) and Make Mods [Character import](character-import.md) / [Stage import](stage-import.md). | `[oneclick] soft-keep title=` |
 | `BtnDownload_Click` / `DrainOneClickQueueAsync` | Multi-file Download Mods: soft-install every package, soft extract once, then one Keep dialog for all. | `[browse] download batch mod=<id> queued=<n>` |
 | `ReceiptIntro` / `KeepIntro` | Soft-install uses `KeepIntro`: "Imported. Uncheck anything you do not want to keep." Name boxes use the pack `info.name` / file display name. | — |
 | `NothingToInstallMessage` | When a download is not a pack and has no listed item, the launcher shows this error instead of an empty confirm list. It counts the 0.9b files and the unrecognized files and says the Shell needs a Beta 1.4.0.1 version of the mod. | `[oneclick] nothing to install nineb=<n> unknown=<n>` |

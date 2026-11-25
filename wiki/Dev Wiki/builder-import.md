@@ -11,15 +11,14 @@ group: Characters
 
 | Builder import |
 | --- |
-| Character | Folded into [Character import](character-import.md) browse (Detect any build) |
-| Stage buttons | Make Mods → Stage. Four build buttons |
+| UI | Folded into [Character import](character-import.md) / [Stage import](stage-import.md) **Browse folder…** (`Detect` any build) |
 | Match | `BuilderImportService.Match` |
 | List | `BuilderImportService.List` |
-| Import | [Character import](character-import.md) `ImportIntoShellAsync`, [Stage import](stage-import.md) `ImportIntoShellAsync` |
-| Sidecars | `BuilderImportService.CopyCharacterSidecars` |
+| Import | Soft-install path ([One-click install](one-click-install.md) `InstallAsync` + soft extract + Keep) |
+| Sidecars | `BuilderImportService.CopyCharacterSidecars` (from `OneClickItem.SidecarDirectory`) |
 | Related | [0.9b characters and stages](v09b-compat.md) |
 
-Each button asks for a folder. A folder that is that build shows a checkbox list. Checked rows are copied into the Shell as expansions, so versus and the other modes can load them.
+Browse folder on Import a character or Import a stage. A recognized build shows a checkbox list. Checked rows go through the same soft-install Keep flow as a download.
 
 ## Contents
 
@@ -32,7 +31,7 @@ Each button asks for a folder. A folder that is that build shows a checkbox list
 
 ## How to use it
 
-Character import browse can point at a game folder; `Detect` picks the build and lists characters. For stages, open Stage and pick Import from 0.9b, Import from FMC 9B, Import from FMC Beta, or Import from Sandbox. Point at the game folder, or at `data` or `workshop` inside it. Check the rows to import.
+Open Import a character or Import a stage → **Browse folder…**. Point at the game folder, or at `data` or `workshop` inside it. `Detect` picks the build. Check the rows to import.
 
 ## How it works
 
@@ -52,7 +51,7 @@ A stage's display name comes from `assets/config/stages.xml` (`name` on `<stages
 | `BuilderImportService.CopyCharacterSidecars` | Copies the portrait, stock icon, costumes, and announcer into the expansion folder | The portrait file in the expansion is `PA.png` |
 | `BuilderImportService.WriteStagePortrait` | Copies the config preview, or saves the symbol's picture, to `stagepreview.png` | The stage tile shows that picture |
 | `StageSongStore.Write` | Saves the stage MP3 as an uploaded song and puts it first on that stage's list | The song HUD shows the stage name |
-| `BtnBuilderImport_Click` | Opens the folder picker, the checkbox list, then `ImportIntoShellAsync` for each checked row. A stage name that is not the id is saved with `NameStage`. A stage MP3 is saved with `StageSongStore.Write` | The log names each imported file and says `Stage song` |
+| `BtnBrowseCharacterFolder_Click` / `BtnBrowseStageFolder_Click` | Detect → checkbox list → pending rows → soft-install Keep | Same Keep dialog as Download Mods |
 
 ## Files
 
@@ -61,7 +60,7 @@ A stage's display name comes from `assets/config/stages.xml` (`name` on `<stages
 | `Match`, `List`, `PreferStages`, `CopyCharacterSidecars`, `WriteStagePortrait` | `src/Services/BuilderImportService.cs` |
 | `StageSongStore.Write` | `src/Services/StageSongStore.cs` |
 | Checkbox list | `src/Views/BuilderPickWindow.xaml` |
-| Buttons | `src/Views/MakeModsWindow.xaml` `BtnBuilderImport_Click` |
+| Browse folder | `src/Views/MakeModsWindow.xaml` Import character / Import stage panels |
 
 ## Check
 

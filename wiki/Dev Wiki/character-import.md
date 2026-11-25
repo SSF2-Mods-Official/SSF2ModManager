@@ -18,7 +18,7 @@ group: Characters
 | Folder | Same as the display name (`ExpansionFolderName`); a numbered id uses that id as the folder |
 | Related | [Where things are](where-things-are.md), [Character assets editor](character-assets-editor.md), [Builder import](builder-import.md), [SWF security audit](swf-security-audit.md) |
 
-Make Mods has one **Import a character** control. It accepts files, several files, or a game folder (Beta / 0.9b / FMC 9B / FMC Beta / Sandbox). The display name is editable. The linkage defaults from that name (`Amy`, not the file’s `sonic`). The expansion folder matches the display name when that id is free.
+Make Mods has one **Import a character** control. It accepts files, several files, or a game folder (Beta / 0.9b / FMC 9B / FMC Beta / Sandbox). The display name is editable. The linkage defaults from that name (`Amy`, not the file’s `sonic`). **Import** uses the same soft-install → soft extract → Keep path as a GameBanana download (`SoftInstallAndKeepAsync`). The expansion folder matches the display name when that id is free.
 
 ## Contents
 
@@ -41,7 +41,7 @@ Browse picks files and/or a folder. A folder that `BuilderImportService.Detect` 
 | `ImportFolderName` | Folder equals the display name when the assigned id is that name’s game id. A numbered id uses the id as the folder. | Free `Amy` → folder `Amy`. `Amy2` → folder `Amy2`. |
 | `SelectedImportPaths` | Keeps each chosen path once, in dialog order. | A blank path is dropped. The same path twice is kept once. |
 | `CollectImportSources` | Files as-is. A Detected game folder → listed character files. A plain folder → `*.swf` / `*.ssf` that are not stages. | One Amy file, or every checked Sandbox character. |
-| `BtnRunImportCharacter_Click` | Name list, then `ImportIntoShellAsync` per row with display/linkage overrides. Sidecars when the source had a builder folder. **Assets** on each result. | Amy imports as folder `Amy`, not `sonic2`. |
+| `BtnRunImportCharacter_Click` | Builds a one-click receipt from the name list (`DisplayName` / `LinkageOverride` / sidecars), then `SoftInstallAndKeepAsync`. | Amy imports as folder `Amy`; Keep shows baked `select.png`. |
 | `ImportIntoShellAsync` | Reads the file identity. Assigned id is `ChooseImportLinkage` (file id when free, else display-derived), then `NextFreeLinkage`. Renames with `CloneAsync` only when the file linkage differs. Folder from `ImportFolderName`. Display name stays the override. Stub soft-fails. `skipFla` / `skipAssets` skip FLA export and [Character assets editor](character-assets-editor.md) bootstrap. | Note: `Linkage sonic was renamed to Amy`. Progress: `Assets bootstrap skipped (download install).` when `skipAssets`. |
 | `SwfNineBApiStub.ApplyInFileAsync` | `-selectclass` + `-replace` for `com.mcleodgaming.ssf2api.core.SSF2API`, then bare `SSF2API` (default package). Soft-fails. | Note: `Updated embedded SSF2API stub for 0.9b`. |
 | `SwfSiteLockStrip.ApplyInFileAsync` | Rewrites `SSF2Asset.initAPI` / root `initAPI` that paints the “Woah there!” black overlay when `LocalConnection.domain` is not on the allow-list. Keeps `SSF2API.init(src)` only. Export/replace budgets scale with fighter SWF size (large beta packs need more than a flat 10s). Soft-fails with progress `Site-lock strip skipped: timed out` when the budget is still short. | Note: `Removed site-lock overlay from initAPI`. |
