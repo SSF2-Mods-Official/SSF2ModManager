@@ -29,7 +29,7 @@ Vanilla `menu_settings` / `menu_controls` has Tap Jump and Auto Dash, not Rumble
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `ControlsMenu` ctor | Wires `m_subMenu.rumble` / `rumbleTxt` when present. | none |
-| `ensureRumbleControls` | If those clips are missing, builds a `CheckBox` at Auto-Dash’s x (Tap Jump’s row) and a "Rumble" label styled like Profiles (`Arial` 16 white + glow/shadow, no embedFonts). | `[controls] rumble ui via=create` |
+| `ensureRumbleControls` | If those clips are missing, builds a `CheckBox` on Tap Jump’s row past the Tap Jump label (Auto-Dash x + label span) and a "Rumble" label in the Profiles style (`Arial` white + glow/shadow) at Auto-Dash size (~12). | `[controls] rumble ui via=create` |
 | `rumble_CHANGE` | Writes `SaveData.setRumbleEnabled` and buzzes the pad. | none |
 | `RumbleMod.onRumble` | Skips when global or per-port rumble is off. | none |
 
