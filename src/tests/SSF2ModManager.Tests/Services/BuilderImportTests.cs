@@ -74,6 +74,37 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void InstallUsableCharacterSidecars_Merges_Metal_Into_CostumesJson()
+        {
+            var source = Path.Combine(Path.GetTempPath(), "ssf2mm-use-src-" + Guid.NewGuid().ToString("N"));
+            var dest = Path.Combine(Path.GetTempPath(), "ssf2mm-use-dst-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(source);
+            Directory.CreateDirectory(dest);
+            File.WriteAllBytes(Path.Combine(source, "portrait.png"), new byte[] { 1, 2, 3 });
+            File.WriteAllText(Path.Combine(source, "costumes.as"),
+                "_loc1_[\"len\"].push({\"info\":\"base\",\"base\":true,\"paletteSwap\":{\"colors\":[1],\"replacements\":[2]}});");
+            File.WriteAllText(Path.Combine(source, "metal.as"),
+                "{\"paletteSwap\":{\"colors\":[9],\"replacements\":[8]}}");
+            File.WriteAllBytes(Path.Combine(source, "render.png"), new byte[] { 9 });
+            try
+            {
+                BuilderImportService.InstallUsableCharacterSidecars(source, dest).Should().BeGreaterThan(0);
+                File.Exists(Path.Combine(dest, "PA.png")).Should().BeTrue();
+                File.Exists(Path.Combine(dest, "assets", "select_src.png")).Should().BeTrue();
+                File.Exists(Path.Combine(dest, "render.png")).Should().BeFalse();
+                File.Exists(Path.Combine(dest, "metal.as")).Should().BeFalse();
+                var json = File.ReadAllText(Path.Combine(dest, "costumes.json"));
+                json.Should().Contain("\"metal\"");
+                json.Should().Contain("\"costumes\"");
+            }
+            finally
+            {
+                Directory.Delete(source, recursive: true);
+                Directory.Delete(dest, recursive: true);
+            }
+        }
+
+        [Fact]
         public void List_Reads_The_Local_Builder_Folders()
         {
             var nine = @"C:\Users\glwex\Downloads\temp\SSF2DemoV0_9b1982";

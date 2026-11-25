@@ -587,7 +587,7 @@ namespace SSF2ModManager.Services
                         dest = PlaceNewCharacter(shellRoot, id, swf, name);
                         DebugLogger.Log($"[pack_install] char id={id} via=tree");
                     }
-                    var sidecars = BuilderImportService.CopyCharacterSidecars(dir, dest);
+                    var sidecars = BuilderImportService.InstallUsableCharacterSidecars(dir, dest);
                     DebugLogger.Log($"[pack_install] sidecars id={id} n={sidecars} folder={Path.GetFileName(dest)}");
                     n++;
                 }

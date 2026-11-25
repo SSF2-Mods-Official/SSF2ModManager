@@ -47,7 +47,8 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 | `SandboxFmcPackService.TryDetect` | Zip/folder → `Sandbox` / `FmcNineB` / `FmcBeta` / null | `[pack_install] detect kind=` |
 | `SandboxFmcPackService.InstallAsync` | Compare pack vs Shell mappings; install unique/changed only; skip runtime junk | `[pack_install] start` / `done chars= stages= songs= ms=` |
 | `InstallCharactersFromDats` | Pack map row → DAT; stock id with new guid → default full alt; FMC-only new id → expansion. Sandbox skips vanilla roster gaps (`sora`) and non-roster (`masterhand`, `dummies`) | `[pack_install] alt id=` / `skip vanilla-gap` / `skip non-roster` |
-| `InstallFmcCharacters` | `data/character` / `workshop/character` → fighter SWF + sidecars (`portrait.png`→`PA.png`, `render.png`, `costumes.as`/`json`, `announcer.mp3`, `metal.as`) | `[pack_install] char id=` / `sidecars n=` |
+| `InstallFmcCharacters` | `workshop/character` → fighter SWF + **usable** sidecars via `InstallUsableCharacterSidecars` | `[pack_install] char id=` / `sidecars n=` |
+| `InstallUsableCharacterSidecars` | `portrait.png`→`PA.png` + `assets/select_src.png`; `costumes.as` + `metal.as`→one `costumes.json` with `metal`; `announcer.mp3`. Skips `render.png` (Shell never loads it) | `[pack_install] sidecars` |
 | `InstallWorkshopMusic` | `workshop/music/<Stage Name>/*.mp3` → Uploaded Songs + stage playlist (`playlists.json` / `songcache.json`) | `[pack_install] music stage= tracks=` |
 | `InstallLooseDataSwfs` | Sandbox extras sitting beside DATs (`V9BKnuckles.swf`, `SBXWindyHill.swf`, …): classify SWF → char/stage/song; skip unmapped / non-roster | `[pack_install] loose kind= id=` |
 | `CharacterAlts.apply` | `default:true` alt is active when Jump has not picked stock | `[alts] apply mode=full … via=default` |

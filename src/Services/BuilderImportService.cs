@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Xml.Linq;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace SSF2ModManager.Services
@@ -146,7 +147,9 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Copies portrait, stock, costumes, announcer, render, and metal files into the expansion folder.
+        /// Copies Shell-usable sidecars: <c>PA.png</c>, <c>stock.png</c>, costumes, announcer.
+        /// Does not copy Sandbox <c>render.png</c> (Shell never loads it) or a lone <c>metal.as</c>
+        /// (metal belongs inside <c>costumes.json</c> — see <see cref="InstallUsableCharacterSidecars"/>).
         /// </summary>
         public static int CopyCharacterSidecars(string sourceDir, string destDir)
         {
@@ -155,11 +158,124 @@ namespace SSF2ModManager.Services
             var copied = 0;
             copied += CopyFirst(sourceDir, destDir, new[] { "PA.png", "pa.png", "portrait.png" }, "PA.png");
             copied += CopyFirst(sourceDir, destDir, new[] { "stock.png" }, "stock.png");
-            copied += CopyFirst(sourceDir, destDir, new[] { "render.png" }, "render.png");
             copied += CopyFirst(sourceDir, destDir, new[] { "costumes.json", "costumes.as" }, null);
-            copied += CopyFirst(sourceDir, destDir, new[] { "metal.as", "metal.json" }, null);
             copied += CopyFirst(sourceDir, destDir, new[] { "announcer.mp3", "annuncer.mp3" }, "announcer.mp3");
             return copied;
+        }
+
+        /// <summary>
+        /// Workshop / Sandbox folder → expansion files Shell actually reads.
+        /// Portrait → <c>PA.png</c> + <c>assets/select_src.png</c>; costumes.as + metal.as → one <c>costumes.json</c>
+        /// with a <c>metal</c> object; announcer.mp3. Skips dead <c>render.png</c>.
+        /// </summary>
+        public static int InstallUsableCharacterSidecars(string sourceDir, string destDir)
+        {
+            if (!Directory.Exists(sourceDir) || !Directory.Exists(destDir))
+                return 0;
+            var n = 0;
+            n += CopyFirst(sourceDir, destDir, new[] { "PA.png", "pa.png", "portrait.png" }, "PA.png");
+            var assets = Path.Combine(destDir, "assets");
+            Directory.CreateDirectory(assets);
+            // Natural PA for select-from-head / stock temp (same pixels as PA.png).
+            if (File.Exists(Path.Combine(destDir, "PA.png")))
+            {
+                var selectSrc = Path.Combine(assets, "select_src.png");
+                File.Copy(Path.Combine(destDir, "PA.png"), selectSrc, overwrite: true);
+                n++;
+            }
+            n += CopyFirst(sourceDir, destDir, new[] { "stock.png" }, "stock.png");
+            n += CopyFirst(sourceDir, destDir, new[] { "announcer.mp3", "annuncer.mp3" }, "announcer.mp3");
+            if (WriteUsableCostumesJson(sourceDir, destDir))
+                n++;
+            return n;
+        }
+
+        /// <summary>
+        /// Prefer writing <c>costumes.json</c> Shell loads: array or <c>{ costumes, metal }</c>.
+        /// Merges Sandbox <c>metal.as</c> (JSON palette blob) into the <c>metal</c> key.
+        /// </summary>
+        public static bool WriteUsableCostumesJson(string sourceDir, string destDir)
+        {
+            var jsonPath = Path.Combine(sourceDir, "costumes.json");
+            var asPath = Path.Combine(sourceDir, "costumes.as");
+            var metalPath = Directory.EnumerateFiles(sourceDir)
+                .FirstOrDefault(f =>
+                {
+                    var name = Path.GetFileName(f);
+                    return name.Equals("metal.as", StringComparison.OrdinalIgnoreCase)
+                           || name.Equals("metal.json", StringComparison.OrdinalIgnoreCase);
+                });
+
+            JArray? list = null;
+            JObject? metal = null;
+
+            if (File.Exists(jsonPath))
+            {
+                try
+                {
+                    var tok = JToken.Parse(File.ReadAllText(jsonPath));
+                    if (tok is JArray arr)
+                        list = arr;
+                    else if (tok is JObject jo)
+                    {
+                        list = jo["costumes"] as JArray
+                               ?? jo["costume_data"] as JArray;
+                        metal = jo["metal"] as JObject
+                                ?? jo["metal_costume"] as JObject
+                                ?? jo["metal_costume_data"] as JObject;
+                    }
+                }
+                catch { /* fall through to .as */ }
+            }
+
+            if ((list == null || list.Count == 0) && File.Exists(asPath))
+            {
+                var text = File.ReadAllText(asPath);
+                var converted = LivePackRuntimeService.CostumeBlockToJsonArray(text);
+                try { list = JArray.Parse(converted); }
+                catch { list = null; }
+            }
+
+            if (metal == null && !string.IsNullOrWhiteSpace(metalPath) && File.Exists(metalPath))
+            {
+                try
+                {
+                    var raw = File.ReadAllText(metalPath!).Trim();
+                    // Sandbox metal.as is often raw JSON (paletteSwap), not ActionScript.
+                    if (raw.StartsWith("{", StringComparison.Ordinal))
+                        metal = JObject.Parse(raw);
+                }
+                catch { /* ignore */ }
+            }
+
+            if ((list == null || list.Count == 0) && metal == null)
+                return false;
+
+            var dest = Path.Combine(destDir, "costumes.json");
+            if (metal != null)
+            {
+                var doc = new JObject
+                {
+                    ["costumes"] = list ?? new JArray(),
+                    ["metal"] = metal
+                };
+                File.WriteAllText(dest, LivePackRuntimeService.CompactJsonNumberArrays(
+                    doc.ToString(Formatting.Indented)));
+            }
+            else
+            {
+                File.WriteAllText(dest, LivePackRuntimeService.CompactJsonNumberArrays(
+                    (list ?? new JArray()).ToString(Formatting.Indented)));
+            }
+            // Drop a stale costumes.as so Shell prefers the merged json.
+            try
+            {
+                var staleAs = Path.Combine(destDir, "costumes.as");
+                if (File.Exists(staleAs))
+                    File.Delete(staleAs);
+            }
+            catch { /* ignore */ }
+            return true;
         }
 
         /// <summary>
