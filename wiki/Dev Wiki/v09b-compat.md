@@ -47,7 +47,7 @@ The beta loader builds `new classAPI(SSF2Character wrapper)`. `V09bActor` is tha
 
 `CharacterData.m_v9b` is what makes `getCharacterStat("v9b")` and `V9B` true. Shell `CharacterData` also declares `m_weight2` (FMC field). `importData` uses FMC’s try/catch soft-fail for unknown keys (plus a null-guard on `sounds`), so a 9b `cData` key that is not declared does not throw Error #1069.
 
-Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHARACTER_SPAWN` logs `[v09b] spawn`. `BEFORE_HEALTHBOX_PAINT` scales the 0.9b health-box head (FMC's health-box offset). Clank still uses the existing `v09b.clankDamage` door. New Character.as V9B branches are last resort.
+Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHARACTER_SPAWN` logs `[v09b] spawn`. `BEFORE_HEALTHBOX_PAINT` sets `firstTime` and scales the 0.9b health-box head; `HudMenu.spaceHealthBoxes` then applies FMC’s v9b child offset so the PA stays inside the portrait mask. Clank still uses the existing `v09b.clankDamage` door. New Character.as V9B branches are last resort.
 
 `V09bClank.damage` returns `8 + 5 * priority` when the fighter is 0.9b and the priority is 0 through 7. Otherwise it returns the charged damage the engine already calculated. `Character.reactionClank` and `Projectile.reactionClank` call `ModHost.door("v09b.clankDamage", ...)`. On a projectile, a 0.9b side does not need `HasEffect` for the clank to count.
 
@@ -94,7 +94,8 @@ Engine V9B gameplay prefers ModHost hooks over `Character.as` forks. `AFTER_CHAR
 | `Character.toToss` (V9B / no toss) | Facing-relative angle into `tossItem` (not `tossItemOld`). `tossItemOld` faces from absolute angle then mirrors again, so a left-facing throw always became right | Throw follows facing / stick |
 | `m_controlFrames` / fat land | `HEAVY_LAND` only `playFrame("heavyland")` when `Utils.hasLabel(…, "heavyland")`; else `land` (FMC). Upspecial → DISABLED → ground sets `HEAVY_LAND` | Land finishes without needing a hit |
 | `V09bActor.callProperty` | Forwards a wrapper method. On Error #1063, calls it again with the declared argument count | `[v09b] call name=<name> argc=<n> need=<m> branch=<argc or absent>` |
-| `V09bHooks.onHealthBoxPaint` | `BEFORE_HEALTHBOX_PAINT` scales 0.9b charHead | No log when not 0.9b |
+| `V09bHooks.onHealthBoxPaint` | Sets `healthBox.v9b` and `firstTime` (Shell never set `firstTime` on `DamageCounter`). Scales `charHead` to 0.95 / y −9.65 like FMC. Clears `cacheAsBitmap` on the box so 0.9b `_head` timeline masks still clip (parent cache broke nesting) | `[v09b] healthbox pa id=<stats> first=1 cache=0` |
+| `HudMenu.spaceHealthBoxes` | When `healthBox.v9b` and `firstTime`, shifts children by (6, 10) and the box by (−6, −10), then clears `firstTime` — same as FMC, so the PA stays inside the HUD mask | same line once per box |
 | `V09bHooks.onCharacterSpawn` | `AFTER_CHARACTER_SPAWN` notes a 0.9b fighter | `[v09b] spawn id=<stats> player=<n>` |
 | `V09bSsf2EventInject.install` | Deferred `loadBytes` of stub SWF into engine domain; default-package `SSF2Event` + `SSF2API` + `InteractiveSprite` | `[v09b] SSF2Event inject ok=1 via=engine` / `via=already` |
 | `V09bSsf2EventInject.ensureInDomain` | From `V09bLoad.characters` (and spawn when event, api, or sprite bare=0): `loadBytes` stub into that character domain | `[v09b] SSF2Event char id=<id> bare=… api=… sprite=… via=need\|have`; inject `ok=1 via=char:<id>` |
@@ -154,6 +155,14 @@ From `SSF2 Shell Base`: compile the stub first (`python …/n2f.py asconfig --pr
 5. Boot logs `[v09b] SSF2Event inject ok=1 via=domain` (or `via=already`). A fox4/Eggman match must not log `Variable SSF2Event is not defined`.
 
 ## Fixed
+
+### Versus health HUD PA not masked for 0.9b
+
+Symptom: In a versus match, a 0.9b fighter’s portrait (`charHead`) spilled past the health-box mask. Beta cast PAs stayed clipped.
+
+Function: FMC sets `m_healthBoxMC.firstTime = true` before scaling `charHead` and before `HudMenu.spaceHealthBoxes` realigns v9b children into the mask. Shell’s `DamageCounter` path never set `firstTime`, so `V09bHooks.onHealthBoxPaint` skipped the scale and HudMenu had no v9b offset. `DamageCounter` also sets `cacheAsBitmap`, which stops nested 0.9b `_head` timeline masks from clipping. Fix: the hook sets `v9b` + `firstTime`, clears `cacheAsBitmap`, and scales the head; `spaceHealthBoxes` applies the FMC (6, 10) child / (−6, −10) box offset once.
+
+Log: `[v09b] healthbox pa id=<stats> first=1 cache=0`
 
 ### No Final Smash triangle / PA on 0.9b
 
@@ -251,9 +260,9 @@ After the SWF loaded, `Stats.createCharacterDataFrom` → `addItems` threw Error
 
 Symptom: `char generateItem … hold=1 ok=1 held=1 data=1` after down-B, but the bomb is not visibly held and grab does not toss.
 
-Cause: scrub deleted `throwSpeed` (0.9b name) instead of writing beta `tossSpeed`, so `Item.TossSpeed` stayed default. Hold attach may still need a later fix; the generateItem line now also logs `picked=` `toss=` `speed=` `frame=`.
+Cause: (1) scrub deleted `throwSpeed` without writing `tossSpeed` — remapped. (2) Second return after remap: Shell `generateItem` hold path only assigned `m_item` and skipped vanilla `PickedUp = true`, `SetPlayer`, `inheritPalette`, and `updateItemHolding`, so grab/toss never sees a held item.
 
-Fix: `V09bStats.scrubItem` remaps `throwSpeed` → `tossSpeed` before drop. Check: scrub `remap=throwSpeed:tossSpeed`; generateItem `speed=` matches the pack value; down-B hold/toss feel.
+Fix: remap `throwSpeed`→`tossSpeed`; restore the four hold-attach lines on `generateItem`. Log: `picked=` `toss=` `speed=` `frame=` on generateItem; `[v09b] toss …` when `toToss` runs. Check: scrub `remap=throwSpeed:tossSpeed`; generateItem `picked=1 toss=1`; down-B hold visible and grab tosses.
 
 ### Beta API gaps (host, events, scrub)
 
