@@ -1600,6 +1600,10 @@ namespace SSF2ModManager.Services
                 song.Selected = true;
         }
 
+        /// <summary>Classify a single SWF/SSF the same way install-folder / 1-Click does.</summary>
+        public static OneClickItem? TryClassifySwf(string path) =>
+            ClassifyFile(path, Path.GetFileName(path));
+
         private static OneClickItem? ClassifyFile(string path, string relative)
         {
             byte[] raw;

@@ -38,5 +38,17 @@ namespace SSF2ModManager.Tests.Services
             receipt.Items[0].Id.Should().Be("sandbox-pack");
             receipt.IsPack.Should().BeTrue();
         }
+
+        [Fact]
+        public void TryClassifySwf_V9BKnuckles_IsCharacter()
+        {
+            var sample = Path.Combine(Path.GetTempPath(), "ssf2mm-loose-sample", "V9BKnuckles.swf");
+            if (!File.Exists(sample))
+                return;
+            var item = OneClickReceive.TryClassifySwf(sample);
+            item.Should().NotBeNull();
+            item!.Kind.Should().Be(OneClickKind.Character);
+            item.Id.Should().Be("knuckles");
+        }
     }
 }

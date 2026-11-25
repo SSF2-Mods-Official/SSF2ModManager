@@ -16,6 +16,7 @@ group: Mods
 | Install | `SandboxFmcPackService.InstallAsync` |
 | Wire | [Expansions install folder](expansions-install.md), [One-click install](one-click-install.md) |
 | Map | Pack vs Shell mappings (`guid` / id) → install only unique or changed rows |
+| Loose | Top-level `data/*.swf` not named `DAT##` (Sandbox `V9B*` / `SBX*`) classified like 1-Click |
 | Related | [Character alts](character-alts.md), [Builder import](builder-import.md) |
 
 A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/DAT*.ssf`) or a `workshop/` tree. **FMC** is `data/character` + `data/stage` (Beta also has `data/modes`). These are not GameBanana Modded/Vanilla trees. One-click must not classify every DAT as its own character import.
@@ -47,6 +48,7 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 | `SandboxFmcPackService.InstallAsync` | Compare pack vs Shell mappings; install unique/changed only; skip runtime junk | `[pack_install] start` / `done chars= stages= songs= ms=` |
 | `InstallCharactersFromDats` | Pack map row → DAT; stock id with new guid → default full alt; FMC-only new id → expansion. Sandbox skips vanilla roster gaps (`sora`) and non-roster (`masterhand`, `dummies`) | `[pack_install] alt id=` / `skip vanilla-gap` / `skip non-roster` |
 | `InstallFmcCharacters` | `data/character` / `workshop/character` → alt if id taken, else expansion | `[pack_install] char id=` |
+| `InstallLooseDataSwfs` | Sandbox extras sitting beside DATs (`V9BKnuckles.swf`, `SBXWindyHill.swf`, …): classify SWF → char/stage/song; skip unmapped / non-roster | `[pack_install] loose kind= id=` |
 | `CharacterAlts.apply` | `default:true` alt is active when Jump has not picked stock | `[alts] apply mode=full … via=default` |
 | Classify short-circuit | `ClassifyArchive` / install-folder scan emits one pack item, not hundreds of DATs | `[oneclick] pack kind=Sandbox` |
 
@@ -76,6 +78,9 @@ Symptom: Check install folder on a Sandbox client zip created dozens of stock-na
 
 ### Matz Sandbox zip had no SSF2.swf for mappings
 Symptom: `PackMappingsFinder.Find` returned null on `matz-sandbox.zip`. Cause: main SWF is `META-INF/AIR/version.xml` (CWS), not `Sandbox.exe` or a top-level `SSF2.swf`; mappings live in `DAT326.ssf` named next to `mappings.ssf` in the constant pool. Fix: `EnsureAirMainSwfAlias` + pool `FindMappingsDatName`. Log: `[pack_map] air main alias META-INF/AIR/version.xml -> SSF2.swf`.
+
+### Matz V9B/SBX SWFs skipped as “nothing new”
+Symptom: `data/V9B*.swf` and `data/SBX*.swf` never installed; pack reported `chars=0`. Cause: those files are not mapping `file` / `file_pub` targets, so the DAT delta ignored them. Fix: `InstallLooseDataSwfs` classifies every non-`DAT##` top-level `data` SWF. Log: `[pack_install] loose kind=Character id=knuckles`.
 
 ## References
 

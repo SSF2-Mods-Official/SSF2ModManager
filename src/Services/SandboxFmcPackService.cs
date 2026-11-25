@@ -219,6 +219,13 @@ namespace SSF2ModManager.Services
                 chars += InstallTreeCharacters(shellRoot, workRoot, progress);
                 stages += await InstallTreeStages(shellRoot, workRoot, progress, cancellationToken);
 
+                var loose = await InstallLooseDataSwfs(
+                    shellRoot, workRoot, shellMap, progress, cancellationToken);
+                chars += loose.Chars;
+                stages += loose.Stages;
+                songs += loose.Songs;
+                skipped += loose.Skipped;
+
                 sw.Stop();
                 DebugLogger.Log(
                     $"[pack_install] done kind={kind} chars={chars} stages={stages} songs={songs} " +
@@ -686,7 +693,7 @@ namespace SSF2ModManager.Services
             catch { /* ignore */ }
         }
 
-        /// <summary>Mapping / AIR / workshop / plaintext trees only — not the full DAT set.</summary>
+        /// <summary>Mapping / AIR / workshop / plaintext trees + loose Sandbox SWFs — not the full DAT set.</summary>
         private static void ExtractMappingAndTrees(string archivePath, string dest)
         {
             ExtractMatching(archivePath, dest, (name, length) =>
@@ -709,11 +716,167 @@ namespace SSF2ModManager.Services
                 if (norm.Contains("data/character/", StringComparison.OrdinalIgnoreCase)
                     || norm.Contains("data/stage/", StringComparison.OrdinalIgnoreCase))
                     return true;
+                // Sandbox dumps custom SWFs next to DAT## (V9B*, SBX*, …).
+                if (IsLooseDataSwfName(norm, file))
+                    return true;
                 if (Regex.IsMatch(file, @"^DAT\d+\.ssf$", RegexOptions.IgnoreCase)
                     && length > 8_000 && length <= 400_000)
                     return true;
                 return false;
             });
+        }
+
+        /// <summary>
+        /// Top-level <c>data/Name.swf</c> that is not a DAT package — Sandbox extras outside mappings.
+        /// </summary>
+        private static bool IsLooseDataSwfName(string normPath, string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName))
+                return false;
+            var ext = Path.GetExtension(fileName);
+            if (!ext.Equals(".swf", StringComparison.OrdinalIgnoreCase)
+                && !ext.Equals(".ssf", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (Regex.IsMatch(fileName, @"^DAT\d+\.(ssf|swf)$", RegexOptions.IgnoreCase))
+                return false;
+            if (fileName.Equals("SSF2.swf", StringComparison.OrdinalIgnoreCase))
+                return false;
+            // Only immediate data/ children (not data/character/…).
+            var n = normPath.Replace('\\', '/');
+            var slash = n.LastIndexOf('/');
+            if (slash < 0)
+                return false;
+            var parent = slash > 0 ? n[..slash] : "";
+            return parent.EndsWith("/data", StringComparison.OrdinalIgnoreCase)
+                   || parent.Equals("data", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static async Task<(int Chars, int Stages, int Songs, int Skipped)> InstallLooseDataSwfs(
+            string shellRoot,
+            string workRoot,
+            JObject shellMap,
+            IProgress<string>? progress,
+            CancellationToken ct)
+        {
+            var data = FindDataDir(workRoot);
+            if (string.IsNullOrWhiteSpace(data) || !Directory.Exists(data))
+                return (0, 0, 0, 0);
+
+            var files = Directory.EnumerateFiles(data)
+                .Where(p => IsLooseDataSwfName("data/" + Path.GetFileName(p), Path.GetFileName(p)))
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (files.Count == 0)
+                return (0, 0, 0, 0);
+
+            DebugLogger.Log($"[pack_install] loose scan n={files.Count}");
+            var chars = 0;
+            var stages = 0;
+            var songs = 0;
+            var skipped = 0;
+            var stageImport = new ShellStageCloneService();
+            var shellChars = shellMap["character"] as JObject ?? new JObject();
+            var shellMusic = shellMap["music"] as JObject ?? new JObject();
+
+            foreach (var path in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(path);
+                progress?.Report("Loose " + name + "…");
+                OneClickItem? item;
+                try { item = OneClickReceive.TryClassifySwf(path); }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log($"[pack_install] loose fail {name} {ex.Message}");
+                    skipped++;
+                    continue;
+                }
+                if (item == null || string.IsNullOrWhiteSpace(item.Id))
+                {
+                    skipped++;
+                    DebugLogger.Log($"[pack_install] loose skip name={name} reason=unclassified");
+                    continue;
+                }
+                if (item.Kind == OneClickKind.Costume)
+                {
+                    skipped++;
+                    continue;
+                }
+                if (item.Kind == OneClickKind.Character && IsNonRosterCharacter(item.Id!))
+                {
+                    skipped++;
+                    DebugLogger.Log($"[pack_install] loose skip non-roster id={item.Id}");
+                    continue;
+                }
+
+                try
+                {
+                    if (item.Kind == OneClickKind.Character)
+                    {
+                        var id = item.Id!;
+                        var display = !string.IsNullOrWhiteSpace(item.OriginalName)
+                            ? item.OriginalName!
+                            : Path.GetFileNameWithoutExtension(name);
+                        if (shellChars[id] != null)
+                        {
+                            CharacterAltsService.Install(
+                                shellRoot, 0, id, display,
+                                new[] { (id, path) }, sourceFolderName: display, altDefault: true);
+                            DebugLogger.Log($"[pack_install] loose kind=Character id={id} via=alt");
+                        }
+                        else
+                        {
+                            PlaceNewCharacter(shellRoot, id, path);
+                            var placed = Path.Combine(
+                                ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot),
+                                CharacterCloneService.SanitizeExpansionFolderName(id));
+                            if (Directory.Exists(placed))
+                            {
+                                var info = ExpansionInfo.Load(placed);
+                                info["name"] = display;
+                                info["displayName"] = display;
+                                ExpansionInfo.Save(placed, info);
+                            }
+                            DebugLogger.Log($"[pack_install] loose kind=Character id={id}");
+                        }
+                        chars++;
+                    }
+                    else if (item.Kind == OneClickKind.Stage)
+                    {
+                        var display = !string.IsNullOrWhiteSpace(item.OriginalName)
+                            ? item.OriginalName!
+                            : Path.GetFileNameWithoutExtension(name);
+                        await stageImport.ImportIntoShellAsync(
+                            shellRoot, path, null, progress, ct, skipFla: true, displayName: display);
+                        DebugLogger.Log($"[pack_install] loose kind=Stage id={item.Id}");
+                        stages++;
+                    }
+                    else if (item.Kind == OneClickKind.Song)
+                    {
+                        // Stock song id already on Shell — leave vanilla BGM alone.
+                        if (shellMusic[item.Id!] != null)
+                        {
+                            skipped++;
+                            DebugLogger.Log($"[pack_install] loose skip song vanilla id={item.Id}");
+                            continue;
+                        }
+                        PlaceSong(shellRoot, item.Id!, path);
+                        DebugLogger.Log($"[pack_install] loose kind=Song id={item.Id}");
+                        songs++;
+                    }
+                    else
+                    {
+                        skipped++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log($"[pack_install] loose place fail {name} {ex.Message}");
+                    skipped++;
+                }
+            }
+
+            return (chars, stages, songs, skipped);
         }
 
         private static void ExtractMatching(string archivePath, string dest, Func<string, long, bool> want)
