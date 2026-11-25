@@ -40,29 +40,33 @@ namespace SSF2ModManager.Services
             {
                 case nameof(OneClickKind.Character):
                 {
-                    var path = Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), id);
-                    if (!Directory.Exists(path))
+                    var path = ExpansionInfo.FindFolderById(
+                        ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), id);
+                    if (path == null || !Directory.Exists(path))
                         return false;
+                    var folderName = Path.GetFileName(path);
                     ExpansionModsService.Delete(new ExpansionModEntry
                     {
                         Section = "Characters",
                         FolderPath = path,
-                        FolderName = id,
-                        Name = id
+                        FolderName = folderName,
+                        Name = folderName
                     });
                     return true;
                 }
                 case nameof(OneClickKind.Stage):
                 {
-                    var path = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(shellRoot), id);
-                    if (!Directory.Exists(path))
+                    var path = ExpansionInfo.FindFolderById(
+                        ShellWorkspaceService.StageExpansionsDirectory(shellRoot), id);
+                    if (path == null || !Directory.Exists(path))
                         return false;
+                    var folderName = Path.GetFileName(path);
                     ExpansionModsService.Delete(new ExpansionModEntry
                     {
                         Section = "Stages",
                         FolderPath = path,
-                        FolderName = id,
-                        Name = id
+                        FolderName = folderName,
+                        Name = folderName
                     });
                     return true;
                 }

@@ -55,6 +55,7 @@ Soft-install calls `Record` with a provisional `files[]` slice. After Keep (or C
 | `GameBananaInstalls.RecordKept` | After Keep: replaces the mod entry with only kept items (per fileId). Empty keep removes the mod. | `[gbinstalls] kept mod=<id> files=<n> items=<n>` |
 | `GameBananaInstalls.Clear` | Cancel undo: drop the mod entry (disk already removed). | `[gbinstalls] clear mod=<id>` |
 | `GameBananaInstalls.InstalledModIds` | Mod ids that still have at least one kept item on disk. | `[gbinstalls] installed=<n> shell=<path>` |
+| `GameBananaInstalls.ItemExists` / `ExpansionInfo.FindFolderById` | Folder named as the recorded id, or any sibling whose `info.json` `id` matches (display-name folders after [Stage import](stage-import.md) normalize). | — |
 | `GameBananaInstalls.List` | Install entries with `Files[]` (each `fileId` + surviving items). | — |
 | `GameBananaInstalls.KeptItems` | Surviving `(kind,id)` for a mod (optionally one fileId). | — |
 | `GameBananaInstallUpdates.FindAsync` | Newest GB file id not among recorded file ids → update hit. | `[gbinstalls] updates n=<n>` |
@@ -103,6 +104,10 @@ Download / Queue on a mod with more than one GameBanana file showed "Object refe
 
 `BtnDownload_Click` fired `ReceiveOneClick` for each file at once. Each async path showed its own confirm, and the second often lost the race so only one character installed (Halloween Pack). Download now uses the queue batch when `jobs.Count > 1`.
 
+### Installed badge missed display-name stage folders
+
+Symptom: Aquarium Park (and other stages renamed to their display name) still showed **Download** even though `gamebanana-installs.json` listed them. Function: `ItemExists` only checked `expansions/stages/<recordedId>`. Cause: [Stage import](stage-import.md) `StageFolderNormalize` moves the folder to `info.json` `name` while the record keeps the linkage id. Fix: `ExpansionInfo.FindFolderById` — folder name or matching `info.json` `id`. Same resolve for Uninstall and in-place `LiveSwfPath`. Check: record `dataquariumpark` with folder `Aquarium Park` → `InstalledModIds` contains the mod id.
+
 ## Files
 
 | What | Path |
@@ -120,7 +125,7 @@ Download / Queue on a mod with more than one GameBanana file showed "Object refe
 dotnet test src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj --filter "GameBananaInstalls|ApplyInPlace"
 ```
 
-`Record` then `InstalledModIds` returns the mod id while `expansions/stages/<id>` exists and drops it once that folder is deleted. `RecordKept` drops unchecked ids. In-place overwrite leaves `select.png` / `stagepreview.png` untouched.
+`Record` then `InstalledModIds` returns the mod id while the stage/character folder exists under that name **or** under a display name with matching `info.json` `id`, and drops it once that folder is deleted. `RecordKept` drops unchecked ids. In-place overwrite leaves `select.png` / `stagepreview.png` untouched.
 
 ## References
 

@@ -855,21 +855,27 @@ namespace SSF2ModManager.Services
             {
                 case OneClickKind.Character:
                 {
-                    var folder = Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), id);
-                    var named = Path.Combine(folder, id + ".swf");
+                    var folder = ExpansionInfo.FindFolderById(
+                        ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), id);
+                    if (folder == null)
+                        return null;
+                    var named = Path.Combine(folder, Path.GetFileName(folder) + ".swf");
                     if (File.Exists(named)) return named;
-                    return Directory.Exists(folder)
-                        ? Directory.GetFiles(folder, "*.swf").FirstOrDefault()
-                        : null;
+                    var byId = Path.Combine(folder, id + ".swf");
+                    if (File.Exists(byId)) return byId;
+                    return Directory.GetFiles(folder, "*.swf").FirstOrDefault();
                 }
                 case OneClickKind.Stage:
                 {
-                    var folder = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(shellRoot), id);
-                    var named = Path.Combine(folder, id + ".swf");
+                    var folder = ExpansionInfo.FindFolderById(
+                        ShellWorkspaceService.StageExpansionsDirectory(shellRoot), id);
+                    if (folder == null)
+                        return null;
+                    var named = Path.Combine(folder, Path.GetFileName(folder) + ".swf");
                     if (File.Exists(named)) return named;
-                    return Directory.Exists(folder)
-                        ? Directory.GetFiles(folder, "*.swf").FirstOrDefault()
-                        : null;
+                    var byId = Path.Combine(folder, id + ".swf");
+                    if (File.Exists(byId)) return byId;
+                    return Directory.GetFiles(folder, "*.swf").FirstOrDefault();
                 }
                 case OneClickKind.Song:
                     return Path.Combine(shellRoot, "data", "sound", id + ".swf");

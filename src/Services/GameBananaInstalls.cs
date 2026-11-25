@@ -242,8 +242,10 @@ namespace SSF2ModManager.Services
                 return false;
             return kind switch
             {
-                nameof(OneClickKind.Stage) => Directory.Exists(Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(shellRoot), id)),
-                nameof(OneClickKind.Character) => Directory.Exists(Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), id)),
+                nameof(OneClickKind.Stage) =>
+                    ExpansionInfo.FindFolderById(ShellWorkspaceService.StageExpansionsDirectory(shellRoot), id) != null,
+                nameof(OneClickKind.Character) =>
+                    ExpansionInfo.FindFolderById(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), id) != null,
                 nameof(OneClickKind.Song) => File.Exists(Path.Combine(shellRoot, "data", "sound", id + ".swf")),
                 nameof(OneClickKind.Alt) => Directory.Exists(Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), id.Replace('/', Path.DirectorySeparatorChar))),
                 _ => Directory.Exists(Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), id))

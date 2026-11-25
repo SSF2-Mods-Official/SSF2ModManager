@@ -88,6 +88,39 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
+        /// Expansion folder under <paramref name="expansionsRoot"/> named <paramref name="id"/>,
+        /// or any sibling whose <c>info.json</c> <c>id</c> matches (display-name folders).
+        /// </summary>
+        public static string? FindFolderById(string? expansionsRoot, string? id)
+        {
+            if (string.IsNullOrWhiteSpace(expansionsRoot) || string.IsNullOrWhiteSpace(id))
+                return null;
+            if (!Directory.Exists(expansionsRoot))
+                return null;
+            var direct = Path.Combine(expansionsRoot, id);
+            if (Directory.Exists(direct))
+                return direct;
+            foreach (var dir in Directory.GetDirectories(expansionsRoot))
+            {
+                var name = Path.GetFileName(dir);
+                if (name.StartsWith('.') || name.StartsWith('_'))
+                    continue;
+                try
+                {
+                    var infoId = Load(dir)["id"]?.ToString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(infoId)
+                        && infoId.Equals(id, StringComparison.OrdinalIgnoreCase))
+                        return dir;
+                }
+                catch
+                {
+                    /* ignore bad info.json */
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
         /// Fills blank fields from <paramref name="stamp"/> and refreshes <c>hash</c> when missing.
         /// Does not overwrite non-empty shipped values.
         /// </summary>

@@ -733,8 +733,10 @@ namespace SSF2ModManager.Views
             var total = query.IsEmpty
                 ? shown.Count
                 : EnumerateVisible(filter, BrowseSearchQuery.Empty).Count();
-            TxtStatus.Text = shown.Count + "/" + total
-                + (_addedNew > 0 ? $" (+{_addedNew} new)" : "");
+            var newSuffix = !_gbIndexComplete
+                ? ""
+                : (_addedNew > 0 ? $" (+{_addedNew} new)" : " (0 new)");
+            TxtStatus.Text = shown.Count + "/" + total + newSuffix;
             DebugLogger.Log(
                 $"[browse] shown={shown.Count} total={total} added={_addedNew} gb={_gbRows.Count} archive={_archiveRows.Count} " +
                 $"suppress={_suppressYoutubeIds.Count}");

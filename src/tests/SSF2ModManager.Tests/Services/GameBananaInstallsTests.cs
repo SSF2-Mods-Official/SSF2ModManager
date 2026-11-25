@@ -74,6 +74,33 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void Installed_FindsDisplayNameStageFolder_ByInfoId()
+        {
+            var shell = NewShell();
+            try
+            {
+                var stage = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(shell), "Aquarium Park");
+                Directory.CreateDirectory(stage);
+                File.WriteAllText(Path.Combine(stage, "info.json"),
+                    "{\"id\":\"dataquariumpark\",\"name\":\"Aquarium Park\",\"gamebanana\":745133}");
+                GameBananaInstalls.Record(shell, 745133, 1902747, "dataquariumpark",
+                    new[] { (OneClickKind.Stage, "dataquariumpark") });
+
+                Assert.True(GameBananaInstalls.ItemExists(shell, nameof(OneClickKind.Stage), "dataquariumpark"));
+                Assert.Contains(745133, GameBananaInstalls.InstalledModIds(shell));
+
+                var n = GameBananaInstalls.Uninstall(shell, 745133);
+                Assert.True(n >= 1);
+                Assert.False(Directory.Exists(stage));
+                Assert.DoesNotContain(745133, GameBananaInstalls.InstalledModIds(shell));
+            }
+            finally
+            {
+                try { Directory.Delete(shell, true); } catch { }
+            }
+        }
+
+        [Fact]
         public void StampGameBananaId_AddsToInfo()
         {
             var dir = NewShell();
