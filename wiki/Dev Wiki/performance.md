@@ -43,8 +43,15 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ModHost.folderInfoEnabled` | Reads `info.json` once per folder path into `s_folderInfoEnabledCache`; `clearFolderInfoEnabledCache` resets. | none |
 | `RealExpansionsMod.loadRealExpansionUi` | Loads only SWF UI ids; does not `preloadPack` every folder pack. | `real_expansions ui … preload=0` |
 | `ExpansionFolderUi.warmCssRoster` | Async kick for cold select/charselect (cap 120). | `[real_expansions] css warm n=<cold>` |
-| `ExpansionFolderUi.warmCssRosterSync` | Sync select PNG decode on CSS `MENU_SHOW` (before menu_editor `updateIcons`) so Classic/VS first open is not stock-only. | `[real_expansions] css warm sync n=` |
-| `CssEditorMod.compactFrame` | Off-screen watch always; `layoutLiveCss` only when `m_editing`. | `[css_editor] compact detach` |
+| `ExpansionFolderUi.warmCssRosterAwait` | Load bar: await cold `select` + `charselect` COMPLETE (cap 120); timeout 12s. | `[real_expansions] css warm await n=` `kicked=` `ms=` |
+| `ExpansionFolderUi.warmCssRosterSync` | Kick-only fallback on MENU_SHOW; returns cache hits only (`got=`). | `[real_expansions] css warm sync n=` `got=` |
+| `CssEditorMod` `css.prepareLoadRoster` | Load bar: `applySaved` so mapping rows match the saved page before warm. | `[css_editor] css load prepare savedIds=` `liveIds=` |
+| `CssEditorMod` `css.awaitLoadBake` | After `CSS_LOAD_BAKE`, refresh parked menus until `hash >= need` (or ~1s) before 100%. | `[css_editor] css load await hash=` `need=` |
+| `RealExpansionsMod` `css.loadFinish` | Door before 100%: prepare → warm select+PA → bake → await hash → continue. | `css load prepare` / `css warm await` / `load bake` / `css load await` |
+| `ExpansionFolderUi.loadSlot` | Marks `s_loading`, `openAsync` + `loadBytes`; in-flight callers queue on COMPLETE (not fire early). | none |
+| `ExpansionPortraitResources.refreshCssSelectIcon` | After `select.png` COMPLETE: in-place replace only; missing ids debounce `updateIcons` (never raw `addChild` at 0,0). Deferred while `css.loadFinish` warms. | `[real_expansions] css select fill menus=` |
+| `CssEditorMod.armRosterRetry` / `retryIncompleteRoster` | Own EXIT_FRAME while `hash < need` — survives compact detach. | `[css_editor] roster retry hash=` |
+| `CssEditorMod.compactFrame` | Off-screen watch always; `layoutLiveCss` only when `m_editing`; also drives roster retry. | `[css_editor] compact detach` |
 | `CssEditorMod.onCssLoadBake` | After `MenuController.init`, before preloader 100%: apply save, bake fit, construct VS+Training CSS. | `[css_editor] load bake ms=` |
 | `CharacterSelectMenu.updateIcons` | Rebuilds `DisplayObjectTable` from live `icon_size`/`position` (not the constructor’s stock 42×42), then `spaceObjects` + `applyCssIconScale`. | none |
 | `ModHost.hasHook` | `HookGate.listening` on the listener list: true when one or more mods listen. | none |
@@ -72,7 +79,7 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ClassicClearPreviewMod` soft poll | ENTER_FRAME while map soft | Removed per-poll `map soft wait paint` log. |
 | Boot discovery (~1000 packs) | Once at boot | `folderInfoEnabled` caches `info.json` per folder. `UI_LINK_DEBUG` is false. Per-resource Added/Queued/Loaded GameLog is gated. |
 | `hydrateAndExtractExpansionCss` | Boot / CSS UI load | Stamped packs with `series_icon.png` never force-load the fighter SWF. Only missing stamps or missing series icons enter `needSwf`. Log: `select_from_head ensure n=` |
-| CSS enter/exit | Load (before 100%) + each open/leave | Hook `CSS_LOAD_BAKE` **before** preloader 100%: append costumes, sync-warm PNGs, bake fit, touch `vsMenu`+`trainingMenu`. Leave via `backMain` must not `disposeAllMenus(true)`-null those menus — only `removeSelf`. `updateIcons` on show must not rebuild a full hash that already exists. Log: `load bake ms=` / `show ms … via=park` / `compact detach off=1` |
+| CSS enter/exit | Load (before 100%) + each open/leave | Door `css.loadFinish` holds the bar at ~99 until roster `select.png` COMPLETE, then `CSS_LOAD_BAKE` (fit + VS/Training), then 100%. Leave via `backMain` must not `disposeAllMenus(true)`-null those menus — only `removeSelf`. Log: `css warm await` / `load bake ms=` / `show … via=park` |
 | CSS first open incomplete | `CssEditorMod.onCssLoadBake` + `timeCssShowWork` | Bake can run while mappings still have stock-only rows (`liveIds≈49`). Park refresh must call `updateIcons` on the **shown** menu (Classic/All-Star/Online), not only parked VS/Training — otherwise Classic stays `hash=49` with a stray portrait at the origin. Log: first Classic `show … hash=` equals `need=`. |
 | `CssEditorMod.compactFrame` | Every `EXIT_FRAME` while CSS armed | Not editing: on-screen check; detach immediately when off. Editing: `layoutLiveCss` + chrome/hands. |
 
@@ -99,6 +106,30 @@ Symptom: Stock rows looked fine on top; expansion rows sat inside the four playe
 ### CSS empty / buggy until second visit
 
 Symptom: First Classic (or Versus) CSS looks wrong — often one expansion portrait stuck in the upper-left; second open is fine. Log: `load bake … hash=49 live=0`, Classic `park refresh hash=49 need=80`, first `show … hash=49`, second `show … hash=80`. Cause: bake ran before expansion rows were live; refresh only called `updateIcons` on parked VS/Training, not on `ClassicModeMenu`. Fix: `m_loadBaked` only when roster live; show calls `updateIcons` on the active menu until `hash >= need`. Check: first Classic `show … hash=` equals `need=`.
+
+### Classic first open stays stock (hash≪need) after “sync” warm
+
+Symptom: Cold boot → Classic once: `show … ClassicModeMenu` with `hash=49 need=80`; no (or `got=0`) `css warm sync` line; stray chip at origin. Function: `warmCssRosterSync` / `loadSlotSync` / `refreshCssSelectIcon` / `retryIncompleteRoster`. Cause: `loadSlotSync` only kicks async `loadBytes` — stamped `select` is null until COMPLETE, so first `updateIcons` never adds expansion chips; Classic is not constructed at load bake; `refreshCssSelectIcon` used one onscreen menu that required `changePic`. Fix: always log warm kick; on COMPLETE replace or debounce `updateIcons`; own `armRosterRetry` while `hash < need`. Check: `roster retry hash=` reaches `need=`, or `show … hash=` ≈ `need=`.
+
+### Versus piled chips / freeze after refresh-all
+
+Symptom: Versus CSS frozen; icons piled in the center; one chip (e.g. Luminary) stuck at the BACK button. Log: `show … VSMenu … hash=49 need=80` then `compact detach` with no `roster retry`. Function: `refreshCssSelectIcon` / `armRosterRetry`. Cause: COMPLETE `addChild` without `spaceObjects` parked chips at 0,0; compact detach cancelled the retry listener. Fix: replace-only + debounced `updateIcons`; roster retry on its own EXIT_FRAME. Check: Versus grid spaced; `css select fill` / `roster retry` without a stray origin chip.
+
+### First CSS open ~10s while chips fill
+
+Symptom: First Versus/Classic CSS stays incomplete for about ten seconds before the full roster appears. Log: `css warm sync n=79 got=0` then `show … hash=49 need=80` with no second ensure for menu BG. Function: `ExpansionFolderUi.loadSlot` / `warmCssRosterSync` (MENU_SHOW + CSS_LOAD_BAKE). Cause: each cold `select.png` used sync `FileStream.open`+`readBytes` before `loadBytes`, so warming ~80 packs blocked the frame on first open. Fix: `openAsync` then `loadBytes`; roster retry / `css select fill` still add chips as COMPLETE fires. Check: first `show` returns quickly (`show ms` low); `got=` may stay 0 on that line; `roster retry` / `css select fill` reach `need=` without a multi-second hitch.
+
+### Load hits 100% before CSS select warm finishes
+
+Symptom: Preloader reaches 100% / Disclaimer while roster `select.png` is still decoding; first CSS opens incomplete (`hash`≪`need`) until COMPLETE + roster retry. Function: `Main.initGame` / `css.loadFinish` / `warmCssRosterAwait`. Cause: `CSS_LOAD_BAKE` ran a kick-only warm (`got=0`) then set 100% immediately. Fix: door `css.loadFinish` awaits select COMPLETE (charselect kick-only), defers select-fill storms, runs `CSS_LOAD_BAKE`, then continues to 100%. Check: `css warm await … ms=` then `load bake … hash=` before Disclaimer; first VS/Classic `show … hash=` ≈ `need=`.
+
+### Load finish warm runs before saved CSS rows exist
+
+Symptom: Door holds the bar, but first Versus still waits for chips (`show … hash=49 need=80`). Log: `css warm await n=48 kicked=0` then `applySaved … savedIds=80 liveIds=49` then `load bake … hash=49 live=0`. Function: `onCssLoadFinish` / `warmCssRosterAwait` / `CssRosterStore.applySaved`. Cause: await used mapping-row pack ids **before** `applySaved` wrote the saved page (80 ids); `kicked=0` so nothing decoded; bake `updateIcons` built stock-only hash. Fix: `css.prepareLoadRoster` (applySaved) first, then await select for the live mapping packs, then `CSS_LOAD_BAKE`. Check: `css load prepare liveIds=` ≥ `savedIds=`; `css warm await … kicked>`0; `load bake … hash=` ≈ `need=`.
+
+### Disclaimer hitch after load finish
+
+Symptom: Preloader reaches 100%, then Disclaimer stutters while expansion chips/PA still decode. Log: `css warm await … kicked=31` then `load bake … hash=49` then dozens of `park refresh hash=49` then `DisclaimerMenu`; probe `miss id=Amy mc=1` (clip exists, hash unchanged). Function: `CharacterSelectMenu.updateIcons` / `ensureMappedSelectIcons`. Cause: re-parent `addChild` on parked menus throws before `ensureMappedSelectIcons`, so warm PNGs never enter `CharMCHash` until a later successful show. Fix: call `ensureMappedSelectIcons` before the re-parent loop; quiet load-await retries. Check: `css load await hash=` ≈ `need=` before `DisclaimerMenu`.
 
 ## Check
 
