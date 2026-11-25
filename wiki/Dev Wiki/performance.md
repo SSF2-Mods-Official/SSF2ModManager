@@ -66,7 +66,7 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ClassicClearPreviewMod` soft poll | ENTER_FRAME while map soft | Removed per-poll `map soft wait paint` log. |
 | Boot discovery (~1000 packs) | Once at boot | `folderInfoEnabled` caches `info.json` per folder. `UI_LINK_DEBUG` is false. Per-resource Added/Queued/Loaded GameLog is gated. |
 | `hydrateAndExtractExpansionCss` | Boot / CSS UI load | Stamped packs with `series_icon.png` never force-load the fighter SWF. Only missing stamps or missing series icons enter `needSwf`. Log: `select_from_head ensure n=` |
-| CSS enter/exit | Each CSS open | `loadRealExpansionUi` does not `preloadPack` every folder (log `preload=0`). Folder PNG chips load on demand. Stamped roster skips fighter SWF. Flush on leave stays in [Resource cache](resource-cache.md). |
+| CSS enter/exit | Each CSS open | `loadRealExpansionUi` does not `preloadPack` every folder (log `preload=0`). After UI load, `warmCssRoster` starts `select`+`charselect` decode for ids on the CSS mappings rows (cap 120), not all packs. CSS `MENU_SHOW` warms any still-cold roster ids; `select` COMPLETE re-slots the chip. Flush on leave stays in [Resource cache](resource-cache.md). Log: `[real_expansions] css warm n=` / `css select refresh id=` |
 
 ## Check
 

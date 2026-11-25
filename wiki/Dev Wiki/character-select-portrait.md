@@ -56,7 +56,8 @@ A tile click logs `[palette_maker] costume confirm idx=`. When `m_cssPick` is se
 | `CharacterSelectMenu.removePic` | Removes `mc_pa` and `mc` when a port is cleared. | None |
 | `CharacterSelectMenu.changePic` | Loads `_charselect` into `pic` as `mc`. | None |
 | `ExpansionFolderUi.tryFolderAssetMC(…, "charselect")` | Loads `assets/charselect.png` first; `select_src.png` only if that file is absent. First pick may miss while `loadBytes` runs. | `[real_expansions] folder UI HIT …_charselect via=assets/charselect.png` |
-| `ExpansionFolderUi.loadSlot` COMPLETE | After `charselect` (or `select_src` filling it) lands in cache, calls `refreshCssPortraitIfSelected`. | `[real_expansions] css pa refresh id=` |
+| `ExpansionFolderUi.warmCssRoster` | After UI load / CSS show: kick `select`+`charselect` decode for mapping-row pack ids (cap 120). | `[real_expansions] css warm n=` |
+| `ExpansionFolderUi.loadSlot` COMPLETE | After `charselect` (or `select_src` filling it) lands in cache, calls `refreshCssPortraitIfSelected`. After `select`, calls `refreshCssSelectIcon`. | `[real_expansions] css pa refresh id=` / `css select refresh id=` |
 | `ExpansionPortraitResources.refreshCssPortraitIfSelected` | Re-`changePic` for each port on the **on-screen** CSS menu whose `character` matches the pack (not only `CurrentCharacterSelectMenu`). | `[real_expansions] css pa refresh id=` |
 | `ExpansionPortraitResources.placeCssPa` | Centers opaque X, folder Y nudge, snaps top to −88, arms the slide. | `[real_expansions] css pa y=<y> top=<top> x=<x> id=` |
 | `ExpansionPortraitResources.centerCssPaOpaqueX` | Bitmap / bounds mid-X → local 0 so uneven PNG padding does not sit off-center. | Same `css pa` line (`x=`) |
