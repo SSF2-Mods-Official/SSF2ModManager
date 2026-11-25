@@ -41,7 +41,7 @@ Import the `.ssf` the way any other character or stage is imported. One-click in
 
 `V09bLoad.characters` runs when the expansion has `getChar1`. It passes `V09bApi` to `initAPI` when that function exists, reads each `getCharN(null)`, and `V09bStats.transform` sets `cData.v9b`, `classAPI` to `V09bActor`, `groundToAirMultiplier` to `0.9`, copies `roll_delay` onto `climb_roll_delay`, and sets the same actor class on each projectile and item. For **getChar1 only**, `cData.statsName` is set to the resource id (folder id such as `peach9b` / `knux_sora`). Forms from `getChar2+` keep the SWF `statsName` (Hyper/Super). A projectile with no `limitOverwrite` gets `false`. Before scrub, item remaps write beta fields from deleted 0.9b keys (`throwSpeed`→`tossSpeed`, `ricochet`→`bounce` when bounce is empty, `midairPickup`/`autopickup`→`canPickup`, `ability:attack`→`canAttackWith`). Then item, projectile, and attack records drop keys sealed `importData` does not declare so Error #1069 does not fire. Dropped ability modes that have no beta field are gone on purpose — Ext scripts own that behavior in beta. `tech_roll_delay` / `getup_roll_delay` stay at engine defaults when the SWF never set them. Real expansions under `expansions/character/<id>/` register as `CHARACTER_EXPANSION` so that door runs; a miss logs `[v09b] characters miss`. CSS / sprite preview loads the same SWF through `ensureResourcesLoaded` → `registerLoadedResource`, which must call `validateResource` so this door still runs before a match.
 
-FMC and Sandbox keep the timeline file and add an engine-side load/transform plus Ext/API layer; they do not ship a full character converter. FMC Beta also gives authors `SSF2API update for 9b.txt` so the embedded stub null-splits listeners/timers onto the owner (beta `m_api` has no owner arg and no `createTimer`). Shell matches the load-time transform in the `v09b` mod, and [Character import](character-import.md) applies that stub rewrite (`SwfNineBApiStub`) when the SWF still has the old forward. Inventory of vanilla vs FMC vs Sandbox `SSF2.swf` strings is in `work/9b-swf-diff/INVENTORY.md`.
+FMC and Sandbox keep the timeline file and add an engine-side load/transform plus Ext/API layer; they do not ship a full character converter. FMC Beta also gives authors `SSF2API update for 9b.txt` so the embedded stub null-splits listeners/timers onto the owner (beta `m_api` has no owner arg and no `createTimer`). Shell matches the load-time transform in the `v09b` mod, and [Character import](character-import.md) applies that stub rewrite (`SwfNineBApiStub`) when the SWF still has the old forward or is missing `getCamera` (Falcon timelines call `SSF2API.getCamera().shake`). Inventory of vanilla vs FMC vs Sandbox `SSF2.swf` strings is in `work/9b-swf-diff/INVENTORY.md`.
 
 The beta loader builds `new classAPI(SSF2Character wrapper)`. `V09bActor` is that Ext. Names the wrapper already has are forwarded through Proxy. Declared methods cover FMC `SSF2Character9B` aliases (`isStandBy`, `killAllSpeeds`, `flipX`, Extra helpers). `inFreeState` with booleans builds a `CFreeState` bitmask (first eleven flags) and calls the wrapper. A single numeric argument stays a bitmask. `callProperty` logs each miss once; on Error #1063 it retries with the declared argument count. Construction logs `[v09b] actor wrap=`.
 
@@ -336,13 +336,23 @@ Log: `SSF2Event char id=<id> … sprite=0 via=need` then `inject ok=1 via=char:<
 
 ### Timeline `#1006` getCamera is not a function
 
-Symptom: Falcon-based 0.9b (Spider-Man) `Land_43/frame1` and HitBox seeks throw `TypeError #1006: getCamera is not a function`.
+Symptom: Falcon-based 0.9b (Spider-Man) `Get_Up_157/frame1`, `Land_43/frame1`, and dash-attack frames throw `TypeError #1006: getCamera is not a function` (first use hitch / freeze).
 
-Cause: frame scripts call `SSF2API.getCamera()` on the character stub. `V09bApiHost` must expose `getCamera`. Separately, match load reloads the fighter SWF through `handleLoaded` (`RESOURCE_LOADED`) without `validateResource` / `v09b.characters`, so `initAPI` never re-runs and stub `m_api` is unset — `getCamera` is then not a function even when the host method exists.
+Cause: those frames call `com.mcleodgaming.ssf2api.core.SSF2API.getCamera().shake(...)`. Older embedded stubs never declared `getCamera` (they have `shakeCamera` only), so the call is not a function even when `m_api` is set. Match reload still needs `V09bLoad.rebind` so `initAPI` fills `m_api`, but rebind alone does not add the missing stub method.
 
-Fix: `V09bApi` / `V09bApiHost.getCamera` forward to beta `SSF2API.getCamera`. `V09bHooks.onResourceLoaded` calls `V09bLoad.rebind` so the fresh MC gets `initAPI(V09bApiHost)` again. `V09bActor.destroyTimer` accepts owner-first 3-arg calls (FSmash `#1063`).
+Fix: `SwfNineBApiStub` inserts `getCamera` → `m_api.getCamera()` when the packaged stub lacks it (import and `EnsureUnderCharacterExpansions`). `V09bApiHost.getCamera` already forwards to beta. Rebind stays required for a fresh MC.
 
-Log: `[v09b] rebind id=Spider_Man` on match load (after `Loaded: Spider_Man`); no `#1006: getCamera is not a function` on land / HitBox.
+Log: stub export shows `function getCamera`; match land / get-up must not log `#1006: getCamera is not a function`.
+
+### Timeline `#1063` destroyTimer Expected 1 got 3
+
+Symptom: Falcon FSmash / FinalSmash frames call `self.destroyTimer(1, 0, func)` on the engine sprite from `getCharacter` → `#1063` and a first-use hitch.
+
+Cause: `InteractiveSprite.destroyTimer` only accepted a `Function`. `V09bActor` already picks the Function among up to three args, but timelines get `.owner`, not the Ext.
+
+Fix: `InteractiveSprite.destroyTimer(a, b, c)` finds the Function among the args (same as `V09bActor`).
+
+Log: no `#1063` on `InteractiveSprite/destroyTimer` during FSmash; tolerate lines may include `UNCAUGHT ctx i=… id=…` with state info.
 
 ### Timeline `#1069` setLandingLag / getItem / flipX / getGrabbedOpponent on Character
 
@@ -455,6 +465,8 @@ Fix: pack ships `assets/trophy.png`. If missing, first capture bakes a mid-taunt
 Log / check: `[real_expansions] trophy stand id=<id> via=trophy.png|taunt|charselect`.
 
 ## Still open
+
+Spider-Man first special hitch after `getCamera` stub fix: hitbox bake no longer `#1006`; live special still freezes once. Stream stay-in-match tolerate now dumps `UNCAUGHT ctx` (fighter id + `getStateInfo`). Entrance `#1010` (`Entrance_30/frame21` used unset `self`) is patched in the live Spider_Man SWF. Use the ctx lines from the next special to pick the frame.
 
 `generateItem` and similar Ext calls may still hit Error #1063 (`call name=… need=` vs argc) or other `#1009` after spawn; stream tolerates them and the match stays up. Grabs, final-smash cutscene flip/uid, and early `CHAR_HURT` still follow beta unless a hook can cover them — prefer a ModHost door over pasting FMC `Character.as` `V9B` blocks. Health-box head scale is on `BEFORE_HEALTHBOX_PAINT`. A folder whose id is a built-in stage id is still skipped by discovery. `V09bApi` forwards the calls the 0.9b stub makes during a match; a call it does not define throws when a file reaches it. Live check: import a Sandbox `(9b)*` fighter, match, expect `[v09b] characters`, `[v09b] actor wrap=`, `[v09b] spawn`, land from fall, and no `#1063`/`#1006` storm. Stock engine `StageHazard` drivers are **not** ported ([0.9b engine (no hazards)](v09b-engine.md)). Camera and backgrounds still use this page’s `V09bStage` path.
 
