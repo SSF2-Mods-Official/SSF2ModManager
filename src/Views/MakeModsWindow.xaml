@@ -493,7 +493,8 @@
                             <DataTemplate>
                                 <DockPanel LastChildFill="True" Margin="0,2">
                                     <Button DockPanel.Dock="Right" Content="Assets" Padding="10,4" Margin="8,0,0,0"
-                                            Click="BtnImportCharAssets_Click" Tag="{Binding}"/>
+                                            Click="BtnImportCharAssets_Click" Tag="{Binding}"
+                                            Visibility="{Binding AssetsButtonVisibility}"/>
                                     <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                                 </DockPanel>

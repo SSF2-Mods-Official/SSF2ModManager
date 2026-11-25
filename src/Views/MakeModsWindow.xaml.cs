@@ -3374,10 +3374,12 @@ namespace SSF2ModManager.Views
         public string DisplayName { get; }
         public string Folder { get; }
         public bool HasAssets { get; }
+        public Visibility AssetsButtonVisibility =>
+            HasAssets ? Visibility.Visible : Visibility.Collapsed;
         public string Label =>
             string.IsNullOrWhiteSpace(DisplayName) || DisplayName.Equals(Id, StringComparison.OrdinalIgnoreCase)
-                ? Id + (HasAssets ? "" : " (no assets.swf)")
-                : DisplayName + " (" + Id + ")" + (HasAssets ? "" : " — no assets.swf");
+                ? Id
+                : DisplayName;
     }
 
     public sealed class ImportStagePendingRow : System.ComponentModel.INotifyPropertyChanged

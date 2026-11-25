@@ -41,7 +41,7 @@ Browse picks files and/or a folder. A folder that `BuilderImportService.Detect` 
 | `ImportFolderName` | Folder equals the display name when the assigned id is that name’s game id. A numbered id uses the id as the folder. | Free `Amy` → folder `Amy`. `Amy2` → folder `Amy2`. |
 | `SelectedImportPaths` | Keeps each chosen path once, in dialog order. | A blank path is dropped. The same path twice is kept once. |
 | `CollectImportSources` | Files as-is. A Detected game folder → listed character files. A plain folder → `*.swf` / `*.ssf` that are not stages. | One Amy file, or every checked Sandbox character. |
-| `BtnRunImportCharacter_Click` | Builds a one-click receipt from the name list (`DisplayName` / `LinkageOverride` / sidecars), then `SoftInstallAndKeepAsync`. | Amy imports as folder `Amy`; Keep shows baked `select.png`. |
+| `BtnRunImportCharacter_Click` | Builds a one-click receipt from the name list (`DisplayName` / `LinkageOverride` / sidecars), then `SoftInstallAndKeepAsync`. Kept list shows the display name only (soft extract uses folder PNGs; no `assets.swf` nag). **Assets** appears only when that pack already has `assets.swf`. | Amy imports as folder `Amy`; Keep shows baked `select.png`. |
 | `ImportIntoShellAsync` | Reads the file identity. Assigned id is `ChooseImportLinkage` (file id when free, else display-derived), then `NextFreeLinkage`. Renames with `CloneAsync` only when the file linkage differs. Folder from `ImportFolderName`. Display name stays the override. Stub soft-fails. `skipFla` / `skipAssets` skip FLA export and [Character assets editor](character-assets-editor.md) bootstrap. | Note: `Linkage sonic was renamed to Amy`. Progress: `Assets bootstrap skipped (download install).` when `skipAssets`. |
 | `SwfNineBApiStub.ApplyInFileAsync` | `-selectclass` + `-replace` for `com.mcleodgaming.ssf2api.core.SSF2API`, then bare `SSF2API` (default package). Soft-fails. | Note: `Updated embedded SSF2API stub for 0.9b`. |
 | `SwfSiteLockStrip.ApplyInFileAsync` | Rewrites `SSF2Asset.initAPI` / root `initAPI` that paints the “Woah there!” black overlay when `LocalConnection.domain` is not on the allow-list. Keeps `SSF2API.init(src)` only. Export/replace budgets scale with fighter SWF size (large beta packs need more than a flat 10s). Soft-fails with progress `Site-lock strip skipped: timed out` when the budget is still short. | Note: `Removed site-lock overlay from initAPI`. |
@@ -51,7 +51,7 @@ Browse picks files and/or a folder. A folder that `BuilderImportService.Detect` 
 
 ## On the roster
 
-`RealExpansionsMod.autoRegisterPacks` lists `expansions/character/<folder>` when a fighter file exists. The game id is the folder name with non-alphanumerics turned into `_`. `assets.swf` is optional UI. Install paths ([One-click install](one-click-install.md), Download Mods, Make Mods import, Builder import) pass `skipAssets: true` so JPEXS `Mapping linkages in assets.swf` does not hang a 29 MB fighter; the template donor `assets.swf` from `InstallExpansionFromTemplate` stays until **Edit assets**.
+`RealExpansionsMod.autoRegisterPacks` lists `expansions/character/<folder>` when a fighter file exists. The game id is the folder name with non-alphanumerics turned into `_`. CSS chips prefer folder PNGs from [Soft extract](soft-extract.md); `assets.swf` is optional. Install paths pass `skipAssets: true` so JPEXS does not hang a large fighter. The Kept list after Make Mods import does not warn about a missing `assets.swf`.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
@@ -71,6 +71,10 @@ Browse picks files and/or a folder. A folder that `BuilderImportService.Detect` 
 | `SwfNineBApiStub` | `src/Services/SwfNineBApiStub.cs` |
 
 ## Fixed
+
+### Kept list said “(no assets.swf)”
+
+Symptom: after soft-install Keep, Make Mods listed `Kung Fu Man (no assets.swf)`. Soft extract already bakes folder PNGs; `assets.swf` is optional. Fix: Kept label is the display name only; **Assets** shows only when `assets.swf` exists.
 
 ### Download install waited on assets.swf bootstrap
 
