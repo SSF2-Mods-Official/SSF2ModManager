@@ -57,7 +57,7 @@ A tile click logs `[palette_maker] costume confirm idx=`. When `m_cssPick` is se
 | `CharacterSelectMenu.changePic` | Loads `_charselect` into `pic` as `mc`. | None |
 | `ExpansionFolderUi.tryFolderAssetMC(…, "charselect")` | Loads `assets/charselect.png` first; `select_src.png` only if that file is absent. First pick may miss while `loadBytes` runs. | `[real_expansions] folder UI HIT …_charselect via=assets/charselect.png` |
 | `ExpansionFolderUi.loadSlot` COMPLETE | After `charselect` (or `select_src` filling it) lands in cache, calls `refreshCssPortraitIfSelected`. | `[real_expansions] css pa refresh id=` |
-| `ExpansionPortraitResources.refreshCssPortraitIfSelected` | Re-`changePic` for each CSS port whose `character` matches the pack. | `[real_expansions] css pa refresh id=` |
+| `ExpansionPortraitResources.refreshCssPortraitIfSelected` | Re-`changePic` for each port on the **on-screen** CSS menu whose `character` matches the pack (not only `CurrentCharacterSelectMenu`). | `[real_expansions] css pa refresh id=` |
 | `ExpansionPortraitResources.placeCssPa` | Centers opaque X, folder Y nudge, snaps top to −88, arms the slide. | `[real_expansions] css pa y=<y> top=<top> x=<x> id=` |
 | `ExpansionPortraitResources.centerCssPaOpaqueX` | Bitmap / bounds mid-X → local 0 so uneven PNG padding does not sit off-center. | Same `css pa` line (`x=`) |
 | `ExpansionPortraitResources.clampCssPaTop` | Snaps the PA top to −88 (up or down). | Same `css pa y=` line (`top=` ≈ −88) |
@@ -142,6 +142,14 @@ Symptom: first CSS click on an expansion left the player box blank or wrong; sec
 Function: `loadBytes` is async; without boot `preloadPack`, the first `tryFolderAssetMC` misses cache. `loadSlot` COMPLETE now calls `refreshCssPortraitIfSelected` so `changePic` runs again when the PNG is ready.
 
 Log: `[real_expansions] css pa refresh id=<pack>` after the first pick (then `folder UI HIT …_charselect`).
+
+### Training CSS PA empty until second pick (versus already fine)
+
+Symptom: same blank first pick on **Training** CSS for expansion packs; Versus already refreshed.
+
+Function: `refreshCssPortraitIfSelected` only used `MenuController.CurrentCharacterSelectMenu`. That field is set when a CSS menu is **first created**, so after Versus then Training it can still point at the off-screen VS menu — refresh no-ops. It now picks the on-screen CSS menu (`trainingMenu` / `vsMenu` / …).
+
+Log: `[real_expansions] css pa refresh id=<pack> ports=` on the first Training pick when decode finishes.
 
 ## References
 
