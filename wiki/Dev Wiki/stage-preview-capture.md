@@ -35,7 +35,11 @@ After stage expansion discovery, an idle queue walks `getStageExpansions()`. Sto
 | --- | --- | --- |
 | `ExpansionStagePreviewCapture.start` | Queue expansion ids missing `stagepreview.png` | `[stage_preview] queue n=` |
 | `ExpansionStagePreviewCapture.startExtract` | Queue only [Soft extract](soft-extract.md) job stage ids | `[stage_preview] queue n= via=extract` |
-| `ExpansionStagePreviewCapture.captureOne` | Silent match → screenshot → teardown; keep sandbag when more ids remain | `[stage_preview] capture id= via=match reuse=0\|1` / `unload id=` |
+| `ExpansionStagePreviewCapture.captureOne` | Silent match → screenshot → teardown; keep sandbag when more ids remain. Soft extract: hide progress HUD; try `DISABLE_MUSIC_AUTO_LOAD` + empty LevelData music so BGM PassKey cannot hang load | `[stage_preview] capture id= via=match reuse=0\|1` / `unload id=` |
+| `muteAudioSession` / `muteSounds` | Queue start sets `SoundMixer` volume 0; every `onPump` frame `stopAll` + SoundQueue stop; restore volume on disarm | `[stage_preview] audio mute=1` / `audio mute=0` |
+| `onPump` load timeout | If `RM.load` never completes (~5s), abort that id, flush RM queue, continue | `[stage_preview] fail id= reason=load-timeout` / `abort rm-flush` / `abort resume` |
+| `abortBusyCapture` / `resetRmLoad` | Clear `_isFinishedInterval`, SoftFail+unload hung id, `flushLoadQueue`, `bootWait=12` | `abort rm-flush id=` |
+| `ExpansionSoftExtract.hideForCapture` | Hide soft-extract HUD so `rasterRoot` is the live stage | (paired with `showAfterCapture`) |
 | `ExpansionStageResources.makeStageSelectClip` | Slot icon uses the PNG when present; `ensurePreviewBorder` draws a black 2px frame on top | — |
 | `ExpansionStageResources.applyBigStagePreview` | Hover preview uses the same PNG and the same black border | — |
 | `ExpansionStageResources.ensurePreviewBorder` | Child `previewBorder` Shape so the stroke stays above the loaded bitmap | — |
@@ -108,7 +112,25 @@ Symptom: timer and SANDBAG damage bars in `stagepreview.png`.
 
 Function: `scrubMatchVisuals` — hide `HudRef.Container` (Menu is not a DisplayObject) and `TimerRef.TimeMC`; fighters stay on-stage at `MC.alpha = 0` so the camera still frames them.
 
-Log line: `via=match`
+### Soft extract HUD baked into stagepreview.png
+
+Symptom: `stagepreview.png` was the “Preparing imported mods” progress screen (e.g. arkmaxim).
+
+Function: `finishMatchShot` calls `ExpansionSoftExtract.hideForCapture` before `rasterRoot` and `showAfterCapture` after — same moment `s_cover` is hidden for the draw.
+
+Log line: `capture id= via=match` (PNG is the live stage, not the soft-extract HUD)
+
+### Stage preview queue still played match / menu audio
+
+Symptom: Soft extract / first-boot preview capture blasted stage BGM and SFX while cycling matches. Cause: `muteSounds` only stopped SoundQueue once after `startMatch`; mixer volume stayed up and music restarted. Fix: `muteAudioSession(true)` at queue arm (`SoundTransform(0)`), re-mute every `onPump` frame, restore on disarm. Log: `[stage_preview] audio mute=1`.
+
+### Soft extract stuck on one stage (brawldestin)
+
+Symptom: HUD stayed on `brawldestin` with no further `settle` / `capture` lines. Cause: `RM.load` never fired `oncomplete`, `s_busy` stayed true, queue froze. Fix: ~5s load timeout aborts that id and continues. Log: `[stage_preview] fail id= reason=load-timeout`.
+
+### Load-timeout cascaded to every later stage
+
+Symptom: after one `load-timeout`, every following stage also failed `load-timeout`. Cause: hung Resource stayed in `RM.queue` so `isFullyLoaded` never became true and the next `RM.load` never called `oncomplete`. Fix: `resetRmLoad` clears `_isFinishedInterval`, SoftFails/unloads the hung id, `flushLoadQueue`, then `bootWait=12`. Log: `abort rm-flush id=` / `abort resume`.
 
 ### Fighters hidden with visible=false broke camera framing / BGs
 

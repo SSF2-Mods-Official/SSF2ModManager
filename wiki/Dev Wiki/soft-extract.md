@@ -11,9 +11,11 @@ group: Mods
 
 | Soft extract |
 | --- |
-| Trigger | [One-click install](one-click-install.md) runs soft extract **before** the Keep dialog so rows show real `select.png` / `stagepreview.png`. Same for paste URL and [Expansions install folder](expansions-install.md). |
+| Trigger | [One-click install](one-click-install.md) runs soft extract **before** the Keep dialog so rows show real `select.png` / `stagepreview.png`. Same for paste URL and [Expansions install folder](expansions-install.md). [Sandbox and FMC pack install](sandbox-fmc-pack-install.md) must return each placed character/stage folder (not only the pack row id) or Soft extract exits with an empty job. |
 | Job file | `expansions/state/extract.json` |
+| Progress | `expansions/state/extract.progress.json` — phase, current/total, detail id + elapsed seconds / `busyMs` (HUD ticks while a bake runs so the bar does not look frozen) |
 | Done file | `expansions/state/extract.done` |
+| Boot | `bootIntro=skip`, attract off; `BEFORE_INITIAL_MENU` cancels disclaimer/title — only the soft-extract HUD stays on screen |
 | Skip | Game already running (next cold boot still hydrates missing stamps / previews) |
 | Related | [CSS select from head PA](css-select-from-head.md), [Expansion stage preview capture](stage-preview-capture.md) |
 
@@ -30,15 +32,21 @@ Listing thumbs from GameBanana or YouTube are reference only. Soft extract write
 
 ## How it works
 
-Soft extract runs right after soft-install (`InstallAsync`) and **before** the Keep dialog. The manager writes `extract.json` with the new character and stage ids, sets `boot.json` to `bootIntro=skip` and `attractMode=false`, then starts `SSF2.exe`. The expansions mod reads that job: `hydrateAndExtractExpansionCss` only stamps the listed characters (charselect tries layer-delete first), then [Win screen stamp](win-screen-stamp.md) **fallback** fills missing `classic.png` / `allstar.png` (live Snap shots during Classic/All-Star replace these later), then `ExpansionStagePreviewCapture` captures listed stages missing `stagepreview.png`. When both finish, the game writes `extract.done` and exits. The Keep dialog then shows those PNGs and pack names.
+Soft extract runs right after soft-install (`InstallAsync`) and **before** the Keep dialog. The manager writes `extract.json` with the new character and stage ids, sets `boot.json` to `bootIntro=skip` and `attractMode=false`, then starts `SSF2.exe`. Soft extract does **not** open Disclaimer or the title menu — a full-screen HUD shows phase counts while work runs. **Fast path:** `css.loadFinish` skips `warmCssRosterAwait` (no full-roster select warm). Stages-only jobs skip win-stamp and jump to `startExtract`. Capture uses a short boot wait (`bootWait=3`). When both finish, the game writes `extract.done` and exits.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `SoftExtractService.RunAsync` | Write job, launch, wait, clear | `[soft_extract] start chars= stages=` / `done` / `skip running` |
-| `ExpansionSoftExtract.load` | Read `extract.json` into the expansions mod | `[soft_extract] load chars= stages=` |
-| `hydrateAndExtractExpansionCss` | Queue only job character ids (missing stamp) | `[real_expansions] select_from_head queue id= via=extract` |
+| `SoftExtractService.RunAsync` | Write job, **direct** `SSF2.exe` start (no `DropMissingFiles` / credits — those hang after pack installs), poll progress, wait. Deadline scales (~25s/stage, floor 3 min, cap 45) | `[soft_extract] start` / `launch pid=` / `done` |
+| `ExpansionSoftExtract.load` | Read `extract.json`; show progress HUD; skip title | `[soft_extract] load chars= stages=` |
+| `ExpansionSoftExtract.report` | Update HUD + `extract.progress.json` (`phase`, `current`, `total`, `detail`, `busyMs`) | `[soft_extract] progress phase= …` |
+| `ExpansionSoftExtract.noteCharItem` | Tick character count **after** each CSS bake finishes (not at queue) | `[soft_extract] progress phase=characters` |
+| `ExpansionSoftExtract.noteCharQueue` | Set HUD total when SWF ensure starts | `[soft_extract] progress … id=loading SWFs…` |
+| `onHudFrame` | ~4×/sec rewrite progress file + show `(Ns)` on the current detail while a long bake runs | (file mtime advances during one id) |
+| `RealExpansionsMod.onCssLoadFinish` | Soft extract: skip `warmCssRosterAwait` / full CSS bake wait | `[soft_extract] css.loadFinish via=fast` |
+| `hydrateAndExtractExpansionCss` | Queue only job character ids; stages-only → `startExtract` immediately | `[real_expansions] select_from_head queue id= via=extract` / `[soft_extract] stages-only` |
 | `ExpansionWinStamp.startExtract` | Fallback gradient only if classic/allstar still missing | `[win_stamp] fallback packs=` |
 | `ExpansionStagePreviewCapture.startExtract` | Queue only job stage ids missing PNG | `[stage_preview] queue n= via=extract` |
+| `StreamBootIntro.routeInitialMenu` | Soft extract: `cancel` disclaimer/intro and **do not** `showTitleAfterBootSkip` | `BEFORE_INITIAL_MENU soft extract — no title` |
 | `ExpansionSoftExtract.tryFinish` | Write `extract.done` and exit | `[soft_extract] exit chars=1 stages=1` |
 
 ## Files
@@ -88,6 +96,22 @@ Symptom: next Play logged `soft extract — intro=skip attract=0` with no `extra
 Function: `SoftExtractService.ClearQuietBoot` removes `extract`, restores `bootIntro=default` and `attractMode=true` after the job.
 
 Log line: `[soft_extract] boot cleared`
+
+### Soft extract still opened title / no progress
+
+Symptom: Import launch looked like a normal boot (loader → disclaimer/title) with no count of remaining CSS/stage work. Cause: `bootIntro=skip` still called `showTitleAfterBootSkip`, and soft extract had no HUD. Fix: soft-extract cancel path skips title; `ExpansionSoftExtract.report` drives an on-stage progress overlay + `extract.progress.json`. Log: `BEFORE_INITIAL_MENU soft extract — no title` / `[soft_extract] progress phase=`.
+
+### One stage soft extract took minutes
+
+Symptom: Soft extract for a single stage sat on the progress HUD for a long time before capture. Cause: `css.loadFinish` still ran `warmCssRosterAwait` over every expansion select chip, and stages-only jobs still walked win-stamp. Fix: soft extract skips roster warm; stages-only jumps to `startExtract`; extract `bootWait=3`. Log: `[soft_extract] css.loadFinish via=fast` / `[soft_extract] stages-only`.
+
+### Soft extract skipped almost every character then quit
+
+Symptom: Job listed 29 folders (`Dio Brando`, …) but log only queued `megamanx` / `X` / `zero` then `chars done`; game exited with most packs missing `assets/select.png`. Cause: `wantsCharacter` exact-matched job strings; CSS scan uses sanitized `Dio_Brando`. Fix: register sanitize aliases in `load`, match in `wantsCharacter`; manager job writes both leaf + sanitized id. Log: `select_from_head queue id=… via=extract` for each missing chip. Checklist: `work/THREE-PACK-PORT-CHECKLIST.md` / `scripts/verify-three-pack-port.ps1`.
+
+### Progress HUD stuck on one character count
+
+Symptom: Soft-extract overlay stayed at e.g. `27/33` with the same id and no elapsed time while CSS still baked. Cause: `noteCharItem` fired at queue time (race) and the HUD only redrew on count changes. Fix: tick after bake; `noteCharQueue` sets total at SWF ensure; `onHudFrame` rewrites progress ~4×/sec with `(Ns)` / `busyMs`. Log: `progress phase=characters` advances; detail shows seconds.
 
 ## References
 
