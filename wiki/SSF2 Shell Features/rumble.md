@@ -4,7 +4,7 @@ summary: Vibration on menus, hits, and the title screen.
 order: 110
 ---
 
-Controller rumble is on in SSF2 Shell for controllers that support it. Turn it on or off per player on **Controls** (the Rumble checkbox next to the other pad options).
+Controller rumble is on in SSF2 Shell for controllers that support it. Turn it on or off per player on **Controls** (the Rumble checkbox to the right of Tap Jump).
 
 What it responds to:
 

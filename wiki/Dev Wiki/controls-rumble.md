@@ -29,13 +29,13 @@ Vanilla `menu_settings` / `menu_controls` has Tap Jump and Auto Dash, not Rumble
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `ControlsMenu` ctor | Wires `m_subMenu.rumble` / `rumbleTxt` when present. | none |
-| `ensureRumbleControls` | If those clips are missing, builds a `CheckBox` + "RUMBLE" label under Double-Tap Dash (or Auto Dash) and parents them on `m_subMenu`. | `[controls] rumble ui via=create` |
+| `ensureRumbleControls` | If those clips are missing, builds a `CheckBox` + "RUMBLE" label to the right of Tap Jump and parents them on `m_subMenu`. | `[controls] rumble ui via=create` |
 | `rumble_CHANGE` | Writes `SaveData.setRumbleEnabled` and buzzes the pad. | none |
 | `RumbleMod.onRumble` | Skips when global or per-port rumble is off. | none |
 
 ## Check
 
-1. Controls → gamepad port: see a Rumble checkbox.
+1. Controls → gamepad port: see a Rumble checkbox to the right of Tap Jump, with RUMBLE text beside it.
 2. Toggle off: menu pulse / match hit do not rumble that port.
 3. Log once when created: `[controls] rumble ui via=create`.
 
