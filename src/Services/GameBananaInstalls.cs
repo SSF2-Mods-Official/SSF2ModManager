@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -6,6 +7,7 @@ namespace SSF2ModManager.Services
 {
     /// <summary>
     /// Which GameBanana mods were imported into one Shell build: <c>expansions/user/gamebanana-installs.json</c>.
+    /// After Keep, <see cref="RecordKept"/> lists only surviving items (per fileId).
     /// </summary>
     public static class GameBananaInstalls
     {
@@ -14,27 +16,104 @@ namespace SSF2ModManager.Services
         public static string PathFor(string shellRoot) =>
             Path.Combine(ShellWorkspaceService.UserStateDirectory(shellRoot), FileName);
 
+        public sealed class ItemRef
+        {
+            public OneClickKind Kind { get; init; }
+            public string Id { get; init; } = "";
+        }
+
+        public sealed class FileSlice
+        {
+            public int FileId { get; init; }
+            public List<ItemRef> Items { get; init; } = new();
+        }
+
+        public sealed class InstallEntry
+        {
+            public int ModId { get; init; }
+            public string Name { get; init; } = "";
+            public List<FileSlice> Files { get; init; } = new();
+            /// <summary>Legacy single file id (last slice / flat record).</summary>
+            public int FileId => Files.Count > 0 ? Files[^1].FileId : 0;
+        }
+
+        /// <summary>
+        /// Soft-install provisional write: upsert one <c>files[]</c> slice for this fileId.
+        /// Log: <c>[gbinstalls] record mod= file= items=</c>
+        /// </summary>
         public static void Record(string shellRoot, int modId, int fileId, string? name, IEnumerable<(OneClickKind Kind, string Id)> items)
+        {
+            if (modId <= 0 || string.IsNullOrWhiteSpace(shellRoot))
+                return;
+            var list = items.Where(i => !string.IsNullOrWhiteSpace(i.Id))
+                .Select(i => new ItemRef { Kind = i.Kind, Id = i.Id })
+                .ToList();
+            var doc = Load(shellRoot);
+            var mods = EnsureMods(doc);
+            var key = Key(modId);
+            var entry = mods[key] as JObject ?? new JObject();
+            var files = ReadFilesArray(entry);
+            files.RemoveAll(f => f.FileId == fileId);
+            files.Add(new FileSlice { FileId = fileId, Items = list });
+            WriteEntry(mods, key, name ?? (string?)entry["name"] ?? "", files);
+            Save(shellRoot, doc);
+            DebugLogger.Log($"[gbinstalls] record mod={modId} file={fileId} items={list.Count}");
+        }
+
+        /// <summary>
+        /// After Keep: replace the mod entry with only kept items (per fileId). Empty removes the mod.
+        /// Log: <c>[gbinstalls] kept mod= files= items=</c>
+        /// </summary>
+        public static void RecordKept(
+            string shellRoot,
+            int modId,
+            string? name,
+            IEnumerable<(int FileId, IReadOnlyList<(OneClickKind Kind, string Id)> Items)> files)
+        {
+            if (modId <= 0 || string.IsNullOrWhiteSpace(shellRoot))
+                return;
+            var slices = new List<FileSlice>();
+            var total = 0;
+            foreach (var (fileId, items) in files)
+            {
+                var kept = items
+                    .Where(i => !string.IsNullOrWhiteSpace(i.Id) && ItemExists(shellRoot, i.Kind.ToString(), i.Id))
+                    .Select(i => new ItemRef { Kind = i.Kind, Id = i.Id })
+                    .ToList();
+                if (kept.Count == 0)
+                    continue;
+                slices.Add(new FileSlice { FileId = fileId, Items = kept });
+                total += kept.Count;
+            }
+            var doc = Load(shellRoot);
+            var mods = EnsureMods(doc);
+            var key = Key(modId);
+            if (slices.Count == 0)
+            {
+                mods.Remove(key);
+                Save(shellRoot, doc);
+                DebugLogger.Log($"[gbinstalls] kept mod={modId} files=0 items=0");
+                return;
+            }
+            WriteEntry(mods, key, name ?? "", slices);
+            Save(shellRoot, doc);
+            DebugLogger.Log($"[gbinstalls] kept mod={modId} files={slices.Count} items={total}");
+        }
+
+        /// <summary>Cancel undo: drop the mod entry (disk already cleared).</summary>
+        public static void Clear(string shellRoot, int modId)
         {
             if (modId <= 0 || string.IsNullOrWhiteSpace(shellRoot))
                 return;
             var doc = Load(shellRoot);
             if (doc["mods"] is not JObject mods)
-            {
-                mods = new JObject();
-                doc["mods"] = mods;
-            }
-            var list = items.Where(i => !string.IsNullOrWhiteSpace(i.Id)).ToList();
-            mods[modId.ToString(System.Globalization.CultureInfo.InvariantCulture)] = new JObject
-            {
-                ["fileId"] = fileId,
-                ["name"] = name ?? "",
-                ["at"] = DateTime.UtcNow.ToString("o"),
-                ["items"] = new JArray(list.Select(i => new JObject { ["kind"] = i.Kind.ToString(), ["id"] = i.Id }))
-            };
-            Directory.CreateDirectory(Path.GetDirectoryName(PathFor(shellRoot))!);
-            File.WriteAllText(PathFor(shellRoot), doc.ToString(Formatting.Indented));
-            DebugLogger.Log($"[gbinstalls] record mod={modId} items={list.Count}");
+                return;
+            var key = Key(modId);
+            if (mods[key] == null)
+                return;
+            mods.Remove(key);
+            Save(shellRoot, doc);
+            DebugLogger.Log($"[gbinstalls] clear mod={modId}");
         }
 
         /// <summary>
@@ -48,58 +127,56 @@ namespace SSF2ModManager.Services
             var doc = Load(shellRoot);
             if (doc["mods"] is not JObject mods)
                 return 0;
-            var key = modId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var key = Key(modId);
             if (mods[key] is not JObject entry)
                 return 0;
-            var removed = UninstallItems.DeleteRecorded(shellRoot, entry["items"] as JArray);
+            var removed = 0;
+            foreach (var slice in ReadFilesArray(entry))
+            {
+                var arr = new JArray(slice.Items.Select(i =>
+                    new JObject { ["kind"] = i.Kind.ToString(), ["id"] = i.Id }));
+                removed += UninstallItems.DeleteRecorded(shellRoot, arr);
+            }
+            // Legacy flat items
+            if (entry["files"] == null && entry["items"] is JArray flat)
+                removed += UninstallItems.DeleteRecorded(shellRoot, flat);
             mods.Remove(key);
-            Directory.CreateDirectory(Path.GetDirectoryName(PathFor(shellRoot))!);
-            File.WriteAllText(PathFor(shellRoot), doc.ToString(Formatting.Indented));
+            Save(shellRoot, doc);
             DebugLogger.Log($"[gbinstalls] uninstall mod={modId} items={removed}");
             return removed;
         }
 
         /// <summary>
         /// GameBanana mod id that recorded this expansion item id (character / stage folder name).
-        /// Log: none.
         /// </summary>
         public static int? TryFindModIdForItem(string? shellRoot, string? kind, string? itemId)
         {
             if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(itemId))
                 return null;
-            if (Load(shellRoot)["mods"] is not JObject mods)
-                return null;
-            foreach (var prop in mods.Properties())
+            foreach (var entry in List(shellRoot, requireExisting: false))
             {
-                if (!int.TryParse(prop.Name, out var modId) || modId <= 0)
-                    continue;
-                foreach (var row in (prop.Value["items"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
+                foreach (var slice in entry.Files)
                 {
-                    var id = (string?)row["id"];
-                    if (!string.Equals(id, itemId, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    if (!string.IsNullOrWhiteSpace(kind)
-                        && !string.Equals((string?)row["kind"], kind, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    return modId;
+                    foreach (var item in slice.Items)
+                    {
+                        if (!string.Equals(item.Id, itemId, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (!string.IsNullOrWhiteSpace(kind)
+                            && !string.Equals(item.Kind.ToString(), kind, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        return entry.ModId;
+                    }
                 }
             }
             return null;
-        }
-
-        public sealed class InstallEntry
-        {
-            public int ModId { get; init; }
-            public int FileId { get; init; }
-            public string Name { get; init; } = "";
         }
 
         /// <summary>Mod ids whose recorded items still exist in this build.</summary>
         public static HashSet<int> InstalledModIds(string? shellRoot) =>
             new(List(shellRoot).Select(e => e.ModId));
 
-        /// <summary>Installed records whose items still exist in this build.</summary>
-        public static List<InstallEntry> List(string? shellRoot)
+        /// <summary>Installed records with at least one surviving item.</summary>
+        public static List<InstallEntry> List(string? shellRoot, bool requireExisting = true)
         {
             var list = new List<InstallEntry>();
             if (string.IsNullOrWhiteSpace(shellRoot) || !Directory.Exists(shellRoot))
@@ -110,19 +187,53 @@ namespace SSF2ModManager.Services
             {
                 if (!int.TryParse(prop.Name, out var modId) || modId <= 0)
                     continue;
-                var items = (prop.Value["items"] as JArray)?.OfType<JObject>().ToList() ?? new List<JObject>();
-                if (items.Count > 0
-                    && !items.Any(i => ItemExists(shellRoot, (string?)i["kind"], (string?)i["id"])))
+                if (prop.Value is not JObject entry)
                     continue;
+                var files = ReadFilesArray(entry);
+                if (requireExisting)
+                {
+                    files = files
+                        .Select(f => new FileSlice
+                        {
+                            FileId = f.FileId,
+                            Items = f.Items
+                                .Where(i => ItemExists(shellRoot, i.Kind.ToString(), i.Id))
+                                .ToList()
+                        })
+                        .Where(f => f.Items.Count > 0)
+                        .ToList();
+                    if (files.Count == 0)
+                        continue;
+                }
                 list.Add(new InstallEntry
                 {
                     ModId = modId,
-                    FileId = (int?)prop.Value["fileId"] ?? 0,
-                    Name = ((string?)prop.Value["name"])?.Trim() ?? ""
+                    Name = ((string?)entry["name"])?.Trim() ?? "",
+                    Files = files
                 });
             }
-            DebugLogger.Log($"[gbinstalls] installed={list.Count} shell={shellRoot}");
+            if (requireExisting)
+                DebugLogger.Log($"[gbinstalls] installed={list.Count} shell={shellRoot}");
             return list;
+        }
+
+        /// <summary>Surviving kept items for a mod (all files, or one fileId).</summary>
+        public static List<(OneClickKind Kind, string Id)> KeptItems(string? shellRoot, int modId, int? fileId = null)
+        {
+            var result = new List<(OneClickKind, string)>();
+            if (string.IsNullOrWhiteSpace(shellRoot) || modId <= 0)
+                return result;
+            var entry = List(shellRoot).FirstOrDefault(e => e.ModId == modId);
+            if (entry == null)
+                return result;
+            foreach (var slice in entry.Files)
+            {
+                if (fileId is int want && slice.FileId != want)
+                    continue;
+                foreach (var item in slice.Items)
+                    result.Add((item.Kind, item.Id));
+            }
+            return result;
         }
 
         public static bool ItemExists(string shellRoot, string? kind, string? id)
@@ -134,8 +245,85 @@ namespace SSF2ModManager.Services
                 nameof(OneClickKind.Stage) => Directory.Exists(Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(shellRoot), id)),
                 nameof(OneClickKind.Character) => Directory.Exists(Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), id)),
                 nameof(OneClickKind.Song) => File.Exists(Path.Combine(shellRoot, "data", "sound", id + ".swf")),
+                nameof(OneClickKind.Alt) => Directory.Exists(Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), id.Replace('/', Path.DirectorySeparatorChar))),
                 _ => Directory.Exists(Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), id))
             };
+        }
+
+        private static string Key(int modId) =>
+            modId.ToString(CultureInfo.InvariantCulture);
+
+        private static JObject EnsureMods(JObject doc)
+        {
+            if (doc["mods"] is JObject mods)
+                return mods;
+            mods = new JObject();
+            doc["mods"] = mods;
+            return mods;
+        }
+
+        private static List<FileSlice> ReadFilesArray(JObject entry)
+        {
+            var list = new List<FileSlice>();
+            if (entry["files"] is JArray files)
+            {
+                foreach (var row in files.OfType<JObject>())
+                {
+                    var fileId = (int?)row["fileId"] ?? 0;
+                    var items = ParseItems(row["items"] as JArray);
+                    list.Add(new FileSlice { FileId = fileId, Items = items });
+                }
+                return list;
+            }
+            // Legacy flat fileId + items
+            var legacyId = (int?)entry["fileId"] ?? 0;
+            var legacyItems = ParseItems(entry["items"] as JArray);
+            if (legacyId > 0 || legacyItems.Count > 0)
+                list.Add(new FileSlice { FileId = legacyId, Items = legacyItems });
+            return list;
+        }
+
+        private static List<ItemRef> ParseItems(JArray? arr)
+        {
+            var items = new List<ItemRef>();
+            if (arr == null)
+                return items;
+            foreach (var row in arr.OfType<JObject>())
+            {
+                var id = ((string?)row["id"])?.Trim() ?? "";
+                if (id.Length == 0)
+                    continue;
+                var kindStr = (string?)row["kind"] ?? nameof(OneClickKind.Character);
+                if (!Enum.TryParse<OneClickKind>(kindStr, true, out var kind))
+                    kind = OneClickKind.Character;
+                items.Add(new ItemRef { Kind = kind, Id = id });
+            }
+            return items;
+        }
+
+        private static void WriteEntry(JObject mods, string key, string name, List<FileSlice> files)
+        {
+            var flat = files.SelectMany(f => f.Items).ToList();
+            var lastId = files.Count > 0 ? files[^1].FileId : 0;
+            mods[key] = new JObject
+            {
+                ["fileId"] = lastId,
+                ["name"] = name ?? "",
+                ["at"] = DateTime.UtcNow.ToString("o"),
+                ["items"] = new JArray(flat.Select(i => new JObject { ["kind"] = i.Kind.ToString(), ["id"] = i.Id })),
+                ["files"] = new JArray(files.Select(f => new JObject
+                {
+                    ["fileId"] = f.FileId,
+                    ["items"] = new JArray(f.Items.Select(i =>
+                        new JObject { ["kind"] = i.Kind.ToString(), ["id"] = i.Id }))
+                }))
+            };
+        }
+
+        private static void Save(string shellRoot, JObject doc)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(PathFor(shellRoot))!);
+            File.WriteAllText(PathFor(shellRoot), doc.ToString(Formatting.Indented));
         }
 
         private static JObject Load(string shellRoot)

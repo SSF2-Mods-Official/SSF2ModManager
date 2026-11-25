@@ -392,7 +392,8 @@ namespace SSF2ModManager.Views
         }
 
         /// <summary>
-        /// Notify (and optionally auto-download) when installed GameBanana mods have a newer file.
+        /// Notify (and optionally apply) when installed GameBanana mods have a newer file.
+        /// In-place SWF overwrite for kept ids — not a full soft-install.
         /// Log: <c>[gbinstalls] update offer n= auto=</c>
         /// </summary>
         private async Task OfferInstalledModUpdatesAsync(bool reportCurrent)
@@ -416,26 +417,20 @@ namespace SSF2ModManager.Views
                 var lines = hits.Select(h =>
                     "• " + h.Name + (string.IsNullOrWhiteSpace(h.LatestFileName) ? "" : " — " + h.LatestFileName));
                 var body = string.Join("\n", lines);
-                if (auto)
+                if (!auto)
                 {
-                    SetStatus("Updating mods…", hits.Count + " GameBanana mod(s)");
-                    foreach (var hit in hits)
-                        EnqueueOneClick(hit.OneClickUrl, hit.Name, null, "gb:" + hit.ModId);
-                    await DrainOneClickQueueAsync();
-                    return;
+                    var ask = MessageBox.Show(
+                        "These installed mods have a newer file on GameBanana:\n\n" + body
+                        + "\n\nUpdate the SWFs you kept (assets and names stay as they are)?\n"
+                        + "(Settings → Auto-update installed GameBanana mods skips this prompt.)",
+                        "Mod updates",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    if (ask != MessageBoxResult.Yes)
+                        return;
                 }
 
-                var ask = MessageBox.Show(
-                    "These installed mods have a newer file on GameBanana:\n\n" + body
-                    + "\n\nDownload the updates now?\n(Turn on Settings → Auto-update installed GameBanana mods to skip this prompt.)",
-                    "Mod updates",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Information);
-                if (ask != MessageBoxResult.Yes)
-                    return;
-                foreach (var hit in hits)
-                    EnqueueOneClick(hit.OneClickUrl, hit.Name, null, "gb:" + hit.ModId);
-                await DrainOneClickQueueAsync();
+                await ApplyInPlaceModUpdatesAsync(shell, hits);
             }
             catch (Exception ex)
             {
@@ -443,6 +438,92 @@ namespace SSF2ModManager.Views
                 if (reportCurrent)
                     MessageBox.Show("Could not check mod updates: " + ex.Message, "Mod updates",
                         MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private async Task ApplyInPlaceModUpdatesAsync(string shell, List<GameBananaInstallUpdate> hits)
+        {
+            LockForWork(true, "Updating mods…");
+            _downloadCancel = new System.Threading.CancellationTokenSource();
+            BtnBusyCancel.IsEnabled = true;
+            BtnBusyCancel.Visibility = Visibility.Visible;
+            var updated = 0;
+            var failed = new List<string>();
+            try
+            {
+                for (var i = 0; i < hits.Count; i++)
+                {
+                    var hit = hits[i];
+                    LockForWork(true, $"Updating {i + 1}/{hits.Count}: {hit.Name}…");
+                    try
+                    {
+                        var prepared = await PrepareOneClickPackageAsync(
+                            hit.OneClickUrl, hit.Name, null, shell, _downloadCancel.Token,
+                            progressLabel: $" ({i + 1}/{hits.Count})");
+                        if (prepared == null)
+                        {
+                            failed.Add(hit.Name + ": skipped");
+                            continue;
+                        }
+                        var kept = hit.KeptItems.Count > 0
+                            ? hit.KeptItems
+                            : GameBananaInstalls.KeptItems(shell, hit.ModId);
+                        var result = await OneClickReceive.ApplyInPlaceUpdateAsync(
+                            shell, prepared.Value.Job.Receipt, hit.ModId, hit.LatestFileId, hit.Name,
+                            kept, new Progress<string>(s => TxtBusy.Text = s), _downloadCancel.Token);
+                        updated += result.Updated.Count;
+                        prepared.Value.Job.Receipt.Cleanup();
+                        if (!string.IsNullOrWhiteSpace(prepared.Value.DownloadPath))
+                        {
+                            try { Directory.Delete(Path.GetDirectoryName(prepared.Value.DownloadPath)!, true); }
+                            catch { /* temp */ }
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLogger.Error("In-place update failed for " + hit.Name, ex);
+                        failed.Add(hit.Name + ": " + ex.Message);
+                    }
+                }
+            }
+            finally
+            {
+                BtnBusyCancel.Visibility = Visibility.Collapsed;
+                LockForWork(false, "");
+            }
+
+            (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
+            SetStatus("Mod updates", updated > 0 ? $"Updated {updated} item(s)" : "No SWFs updated");
+            var msg = updated > 0
+                ? $"Updated {updated} kept character/stage/song SWF(s). CSS and stage previews were left as they are."
+                : "Nothing was updated in place.";
+            if (failed.Count > 0)
+                msg += "\n\nSome failed:\n" + string.Join("\n", failed.Take(6));
+            MessageBox.Show(msg, "Mod updates", MessageBoxButton.OK,
+                failed.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+        }
+
+        /// <summary>Rewrite gamebanana-installs.json to only what Keep left on disk.</summary>
+        private static void CommitKeptGameBananaRecords(
+            string shell, IReadOnlyList<OneClickReceiveWindow.PackageChoice> choices)
+        {
+            foreach (var group in choices.GroupBy(c => c.Job.GameBananaModId).Where(g => g.Key > 0))
+            {
+                var name = group.Select(c => c.Job.ModName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+                var files = group.Select(c =>
+                {
+                    var items = c.Chosen
+                        .Where(i => i.Selected)
+                        .Select(i => (i.Kind, (i.InstalledId ?? i.Id ?? "").Trim()))
+                        .Where(t => t.Item2.Length > 0)
+                        .ToList();
+                    return (c.Job.GameBananaFileId, (IReadOnlyList<(OneClickKind Kind, string Id)>)items);
+                }).ToList();
+                GameBananaInstalls.RecordKept(shell, group.Key, name, files);
             }
         }
 
@@ -1211,6 +1292,11 @@ namespace SSF2ModManager.Views
                 {
                     LockForWork(true, "Undoing import…");
                     OneClickReceive.RemoveInstalled(shell, softAll);
+                    foreach (var p in packages)
+                    {
+                        if (p.GameBananaModId > 0)
+                            GameBananaInstalls.Clear(shell, p.GameBananaModId);
+                    }
                     LockForWork(false, "");
                     foreach (var p in packages)
                         p.Receipt.Cleanup();
@@ -1219,12 +1305,13 @@ namespace SSF2ModManager.Views
                 }
 
                 LockForWork(true, "Applying choices…");
-                var choices = dlg.Chosen;
-                var drop = choices.Where(c => !c.Selected).ToList();
-                var keep = choices.Where(c => c.Selected).ToList();
+                var packageChoices = dlg.CollectChoices();
+                var drop = packageChoices.SelectMany(c => c.Chosen).Where(c => !c.Selected).ToList();
+                var keep = packageChoices.SelectMany(c => c.Chosen).Where(c => c.Selected).ToList();
                 DebugLogger.Log($"[oneclick] keep queue keep={keep.Count} drop={drop.Count}");
                 OneClickReceive.RemoveInstalled(shell, drop);
                 await OneClickReceive.ApplyKeepEditsAsync(shell, keep, progress);
+                CommitKeptGameBananaRecords(shell, packageChoices);
                 LockForWork(false, "");
                 (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                 SetStatus("Queue", "Import finished" + (errors.Count > 0 ? $" ({errors.Count} failed)" : ""));
@@ -1558,23 +1645,38 @@ namespace SSF2ModManager.Views
                 OneClickReceive.RefreshKeepPresentation(shell, softItems);
                 LockForWork(false, "");
 
-                var dlg = new OneClickReceiveWindow(receipt, shell, modName, keepMode: true) { Owner = this };
+                var keepJob = new OneClickReceiveWindow.PackageJob
+                {
+                    Receipt = receipt,
+                    ModName = modName,
+                    ArchiveId = archiveId,
+                    GameBananaModId = req.ModId ?? 0,
+                    GameBananaFileId = fileId,
+                    Creator = meta.Creator,
+                    Description = meta.Description,
+                    DownloadUrl = meta.DownloadUrl,
+                    YoutubeId = meta.YoutubeId
+                };
+                var dlg = new OneClickReceiveWindow(new[] { keepJob }, shell, keepMode: true) { Owner = this };
                 if (dlg.ShowDialog() != true)
                 {
                     LockForWork(true, "Undoing import…");
                     OneClickReceive.RemoveInstalled(shell, softItems);
+                    if ((req.ModId ?? 0) > 0)
+                        GameBananaInstalls.Clear(shell, req.ModId!.Value);
                     LockForWork(false, "");
                     SetStatus("1-Click", "Canceled — import undone.");
                     return;
                 }
 
                 LockForWork(true, "Applying choices…");
-                var choices = dlg.Chosen;
-                var drop = choices.Where(c => !c.Selected).ToList();
-                var keep = choices.Where(c => c.Selected).ToList();
+                var packageChoices = dlg.CollectChoices();
+                var drop = packageChoices.SelectMany(c => c.Chosen).Where(c => !c.Selected).ToList();
+                var keep = packageChoices.SelectMany(c => c.Chosen).Where(c => c.Selected).ToList();
                 DebugLogger.Log($"[oneclick] keep keep={keep.Count} drop={drop.Count}");
                 OneClickReceive.RemoveInstalled(shell, drop);
                 await OneClickReceive.ApplyKeepEditsAsync(shell, keep, progress);
+                CommitKeptGameBananaRecords(shell, packageChoices);
                 LockForWork(false, "");
                 (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                 SetStatus("1-Click", "Import finished.");

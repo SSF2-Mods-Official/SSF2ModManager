@@ -757,6 +757,132 @@ namespace SSF2ModManager.Services
             return fallbackId;
         }
 
+        public sealed class InPlaceUpdateResult
+        {
+            public List<(OneClickKind Kind, string Id)> Updated { get; } = new();
+            public int Skipped { get; set; }
+        }
+
+        /// <summary>
+        /// Overwrite SWFs for kept character/stage/song ids present in the archive.
+        /// Does not soft-extract or reinstall scrapped / new ids.
+        /// Log: <c>[gbinstalls] inplace mod= chars= stages= new=0 skip=</c>
+        /// </summary>
+        public static async Task<InPlaceUpdateResult> ApplyInPlaceUpdateAsync(
+            string shellRoot,
+            OneClickReceipt receipt,
+            int modId,
+            int newFileId,
+            string? modName,
+            IReadOnlyCollection<(OneClickKind Kind, string Id)> kept,
+            IProgress<string>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            var result = new InPlaceUpdateResult();
+            if (string.IsNullOrWhiteSpace(shellRoot) || receipt == null)
+                return result;
+            var keptKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (kind, id) in kept)
+            {
+                if (!string.IsNullOrWhiteSpace(id))
+                    keptKeys.Add(kind + ":" + id);
+            }
+            var chars = 0;
+            var stages = 0;
+            var songs = 0;
+            foreach (var item in receipt.Items)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var id = (item.InstalledId ?? item.Id ?? "").Trim();
+                if (id.Length == 0)
+                {
+                    result.Skipped++;
+                    continue;
+                }
+                var key = item.Kind + ":" + id;
+                // Also match by item.Id alone against kept ids.
+                var keptHit = keptKeys.Contains(key)
+                    || kept.Any(k => string.Equals(k.Id, id, StringComparison.OrdinalIgnoreCase)
+                        && (k.Kind == item.Kind || k.Kind.ToString() == item.Kind.ToString()));
+                if (!keptHit || !GameBananaInstalls.ItemExists(shellRoot, item.Kind.ToString(), id))
+                {
+                    result.Skipped++;
+                    continue;
+                }
+                var dest = LiveSwfPath(shellRoot, item.Kind, id);
+                var source = item.Kind == OneClickKind.Alt
+                    ? item.Files.FirstOrDefault(f =>
+                        string.Equals(f.ResourceId, id, StringComparison.OrdinalIgnoreCase)).Path
+                        ?? item.Files.FirstOrDefault().Path
+                    : item.FullPath;
+                if (string.IsNullOrWhiteSpace(dest) || string.IsNullOrWhiteSpace(source) || !File.Exists(source))
+                {
+                    result.Skipped++;
+                    continue;
+                }
+                progress?.Report("Updating " + item.Kind + " " + id + "…");
+                var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(source, cancellationToken));
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                await File.WriteAllBytesAsync(dest, bytes, cancellationToken);
+                try { SwfBitmapSmoothing.DisableInFile(dest); } catch { /* optional */ }
+                result.Updated.Add((item.Kind, id));
+                if (item.Kind == OneClickKind.Character) chars++;
+                else if (item.Kind == OneClickKind.Stage) stages++;
+                else if (item.Kind == OneClickKind.Song) songs++;
+            }
+            // Rewrite record: same kept items under the new fileId.
+            var byKind = kept
+                .Where(k => GameBananaInstalls.ItemExists(shellRoot, k.Kind.ToString(), k.Id))
+                .Select(k => (k.Kind, k.Id))
+                .ToList();
+            GameBananaInstalls.RecordKept(shellRoot, modId, modName,
+                new[] { (newFileId, (IReadOnlyList<(OneClickKind, string)>)byKind) });
+            DebugLogger.Log(
+                $"[gbinstalls] inplace mod={modId} chars={chars} stages={stages} songs={songs} new=0 skip={result.Skipped}");
+            return result;
+        }
+
+        /// <summary>Live expansion SWF path for an installed id, or null.</summary>
+        public static string? LiveSwfPath(string shellRoot, OneClickKind kind, string id)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(id))
+                return null;
+            switch (kind)
+            {
+                case OneClickKind.Character:
+                {
+                    var folder = Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), id);
+                    var named = Path.Combine(folder, id + ".swf");
+                    if (File.Exists(named)) return named;
+                    return Directory.Exists(folder)
+                        ? Directory.GetFiles(folder, "*.swf").FirstOrDefault()
+                        : null;
+                }
+                case OneClickKind.Stage:
+                {
+                    var folder = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(shellRoot), id);
+                    var named = Path.Combine(folder, id + ".swf");
+                    if (File.Exists(named)) return named;
+                    return Directory.Exists(folder)
+                        ? Directory.GetFiles(folder, "*.swf").FirstOrDefault()
+                        : null;
+                }
+                case OneClickKind.Song:
+                    return Path.Combine(shellRoot, "data", "sound", id + ".swf");
+                case OneClickKind.Alt:
+                {
+                    var folder = Path.Combine(
+                        ShellWorkspaceService.ExpansionsRoot(shellRoot),
+                        id.Replace('/', Path.DirectorySeparatorChar));
+                    return Directory.Exists(folder)
+                        ? Directory.GetFiles(folder, "*.swf").FirstOrDefault()
+                        : null;
+                }
+                default:
+                    return null;
+            }
+        }
+
         public static async Task<IReadOnlyList<(OneClickKind Kind, string Id)>> InstallAsync(
             string shellRoot,
             OneClickReceipt receipt,
