@@ -146,7 +146,7 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Copies portrait, stock, costumes, and announcer files into the expansion folder.
+        /// Copies portrait, stock, costumes, announcer, render, and metal files into the expansion folder.
         /// </summary>
         public static int CopyCharacterSidecars(string sourceDir, string destDir)
         {
@@ -155,7 +155,9 @@ namespace SSF2ModManager.Services
             var copied = 0;
             copied += CopyFirst(sourceDir, destDir, new[] { "PA.png", "pa.png", "portrait.png" }, "PA.png");
             copied += CopyFirst(sourceDir, destDir, new[] { "stock.png" }, "stock.png");
+            copied += CopyFirst(sourceDir, destDir, new[] { "render.png" }, "render.png");
             copied += CopyFirst(sourceDir, destDir, new[] { "costumes.json", "costumes.as" }, null);
+            copied += CopyFirst(sourceDir, destDir, new[] { "metal.as", "metal.json" }, null);
             copied += CopyFirst(sourceDir, destDir, new[] { "announcer.mp3", "annuncer.mp3" }, "announcer.mp3");
             return copied;
         }

@@ -33,6 +33,31 @@ namespace SSF2ModManager.Services
             return true;
         }
 
+        /// <summary>
+        /// Copies an MP3 into Uploaded Songs and appends it to that stage's playlist.
+        /// </summary>
+        public static string? WriteMp3File(
+            string shellRoot, string stageId, string trackId, string title, string mp3Path)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(stageId)
+                || string.IsNullOrWhiteSpace(trackId) || string.IsNullOrWhiteSpace(mp3Path)
+                || !File.Exists(mp3Path))
+                return null;
+            var dir = Path.Combine(shellRoot, "expansions", "songs", "Uploaded Songs");
+            Directory.CreateDirectory(dir);
+            var safeId = MenuSlotService.SanitizeId(trackId);
+            if (string.IsNullOrWhiteSpace(safeId))
+                safeId = TrackId(stageId);
+            if (!safeId.StartsWith("bgm_", StringComparison.OrdinalIgnoreCase))
+                safeId = "bgm_" + safeId;
+            var file = Path.Combine(dir, safeId + ".mp3");
+            File.Copy(mp3Path, file, overwrite: true);
+            var shown = string.IsNullOrWhiteSpace(title) ? safeId : title.Trim();
+            MergeSongCache(shellRoot, stageId, safeId, shown, file);
+            MergePlaylist(shellRoot, stageId, safeId);
+            return safeId;
+        }
+
         private static void MergeSongCache(string shellRoot, string stageId, string trackId, string title, string file)
         {
             var path = Path.Combine(shellRoot, "expansions", "user", "songcache.json");
