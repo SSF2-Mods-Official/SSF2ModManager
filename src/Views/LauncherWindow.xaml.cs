@@ -420,7 +420,7 @@ namespace SSF2ModManager.Views
                 {
                     SetStatus("Updating mods…", hits.Count + " GameBanana mod(s)");
                     foreach (var hit in hits)
-                        EnqueueOneClick(hit.ProfileUrl, hit.Name, null, "gb:" + hit.ModId);
+                        EnqueueOneClick(hit.OneClickUrl, hit.Name, null, "gb:" + hit.ModId);
                     await DrainOneClickQueueAsync();
                     return;
                 }
@@ -434,7 +434,7 @@ namespace SSF2ModManager.Views
                 if (ask != MessageBoxResult.Yes)
                     return;
                 foreach (var hit in hits)
-                    EnqueueOneClick(hit.ProfileUrl, hit.Name, null, "gb:" + hit.ModId);
+                    EnqueueOneClick(hit.OneClickUrl, hit.Name, null, "gb:" + hit.ModId);
                 await DrainOneClickQueueAsync();
             }
             catch (Exception ex)

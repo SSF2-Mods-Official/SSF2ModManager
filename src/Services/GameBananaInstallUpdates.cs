@@ -10,6 +10,9 @@ namespace SSF2ModManager.Services
         public int LatestFileId { get; init; }
         public string LatestFileName { get; init; } = "";
         public string ProfileUrl => $"https://gamebanana.com/mods/{ModId}";
+        /// <summary>Queue / 1-Click URL for the newest GameBanana file.</summary>
+        public string OneClickUrl =>
+            $"ssf2mm:https://gamebanana.com/mmdl/{LatestFileId},Mod,{ModId}";
     }
 
     /// <summary>

@@ -50,7 +50,7 @@ The expansion folder name is still the game id (`expansions/stages/<id>`, `expan
 | `GameBananaInstalls.InstalledModIds` | Mod ids whose recorded items still exist in this build (`expansions/stages/<id>`, `expansions/character/<id>`, `data/sound/<id>.swf`). | `[gbinstalls] installed=<n> shell=<path>` |
 | `GameBananaInstalls.List` | Installed records still present: `modId`, `fileId`, `name`. | — |
 | `GameBananaInstallUpdates.FindAsync` | For each `List` row, `GetModFilesAsync`; newest file id ≠ recorded `fileId` → update hit. | `[gbinstalls] updates n=<n>` |
-| `LauncherWindow.OfferInstalledModUpdatesAsync` | After product update check (and on Check Updates). Notifies; when Settings **Auto-update installed GameBanana mods** is on, enqueues 1-Click for each hit. | `[gbinstalls] update offer n=<n> auto=<0\|1>` |
+| `LauncherWindow.OfferInstalledModUpdatesAsync` | After product update check (and on Check Updates). Notifies; when Settings **Auto-update installed GameBanana mods** is on, enqueues 1-Click for each hit. Queue URL is `ssf2mm:https://gamebanana.com/mmdl/{latestFileId},Mod,{modId}` — not the mod profile page. | `[gbinstalls] update offer n=<n> auto=<0\|1>` |
 | `GameBananaInstalls.Uninstall` | Deletes each recorded item (`ExpansionModsService.Delete` / song SWF / alt), then removes the JSON entry. | `[gbinstalls] uninstall mod=` |
 | `DownloadModsPage` | Marks a card **Installed** when its mod id is in `InstalledModIds` for the launcher's current Shell. **Uninstall** calls this. | — |
 | `BuildOneClickJobsAsync` | One GameBanana file → one job. Several files → `GameBananaFilePickWindow`, then one job per checked file. | `[browse] pick files mod=` |
@@ -62,6 +62,10 @@ The expansion folder name is still the game id (`expansions/stages/<id>`, `expan
 A GameBanana mod can ship several archives under `_aFiles`. Browse Mods used to take only the newest file (`OrderByDescending(DateAdded).First`). The picker lists every file (name, description, size). **Download** with more than one checked file enqueues them and runs `DrainOneClickQueueAsync`: download each archive, then **one** `OneClickReceiveWindow` for all packages, then install each choice. Queue → View queue → Start uses the same path. Log: `[browse] pick files mod=<id> n=<n>`, `[oneclick] queue add`.
 
 ## Fixed
+
+### Mod update offer queued profile URLs
+
+Symptom: after Yes on “installed mods have a newer file”, queue said Nothing downloaded / Could not read 1-click link. Function: `OfferInstalledModUpdatesAsync` passed `https://gamebanana.com/mods/{id}` into `EnqueueOneClick`. Fix: enqueue `OneClickUrl` (`ssf2mm:…/mmdl/{latestFileId},Mod,{modId}`). Log: `[gbinstalls] update offer n=` then `[oneclick] queue add` with a parseable `ssf2mm:` URL.
 
 ### Multi-file download NullReferenceException
 
