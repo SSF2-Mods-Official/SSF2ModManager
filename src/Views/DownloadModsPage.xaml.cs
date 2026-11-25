@@ -48,6 +48,8 @@ namespace SSF2ModManager.Views
         private bool _ready;
         private bool _archiveLoaded;
         private bool _gbIndexComplete;
+        /// <summary>GameBanana + Archive rows added on the last refresh (not in the prior paint).</summary>
+        private int _addedNew;
 
         private readonly string _shell;
 
@@ -104,6 +106,7 @@ namespace SSF2ModManager.Views
 
         private async Task EnsureSourcesAsync()
         {
+            _addedNew = 0;
             await LoadArchiveAsync();
             await LoadAllAsync();
         }
@@ -394,6 +397,8 @@ namespace SSF2ModManager.Views
                 if (!_archiveLoaded)
                     await LoadArchiveAsync();
 
+                var priorIds = new HashSet<int>(_gbRows.Select(r => r.Mod.Id));
+                var cachePaint = false;
                 if (_gbRows.Count == 0 && BrowseModsCache.TryLoadSnapshot(out var cached))
                 {
                     foreach (var mod in cached)
@@ -416,19 +421,20 @@ namespace SSF2ModManager.Views
                             row.CategoryName = "Other";
                         }
                         _gbRows.Add(row);
+                        priorIds.Add(mod.Id);
                     }
-                    foreach (var feed in FeedsForFilter())
-                        feed.More = false;
                     // Snapshot skips LoadDetailsAsync — rebuild Archive suppress from cached GB text/media.
                     var suppressed = SuppressArchiveDupes(_gbRows);
                     ApplyFilter();
-                    _gbIndexComplete = true;
+                    cachePaint = true;
                     DebugLogger.Log(
-                        $"[browse] load pages=0 shown={VisibleCount()} cache=hit suppressNew={suppressed}");
-                    return;
+                        $"[browse] cache paint mods={_gbRows.Count} shown={VisibleCount()} suppressNew={suppressed}");
                 }
 
+                // Always refresh GameBanana feeds so new releases appear even when a snapshot painted.
+                ResetFeeds();
                 var pages = 0;
+                var addedNew = 0;
                 while (HasMoreForFilter())
                 {
                     var added = new List<BrowseRow>();
@@ -440,13 +446,21 @@ namespace SSF2ModManager.Views
                     if (added.Count == 0)
                         break;
                     pages++;
+                    foreach (var row in added)
+                    {
+                        if (!priorIds.Contains(row.Mod.Id))
+                            addedNew++;
+                    }
                     TxtStatus.Text = $"Loading… {VisibleCount()} mod(s) so far, checking {added.Count} more";
                     await LoadDetailsAsync(added);
                     ApplyFilter();
                 }
+                _addedNew += addedNew;
                 BrowseModsCache.SaveSnapshot(_gbRows.Select(r => r.Mod));
                 _gbIndexComplete = !HasMoreForFilter();
-                DebugLogger.Log($"[browse] load pages={pages} shown={VisibleCount()} cache=miss");
+                ApplyFilter();
+                DebugLogger.Log(
+                    $"[browse] load pages={pages} shown={VisibleCount()} added={_addedNew} gbNew={addedNew} cache={(cachePaint ? "paint" : "miss")}");
             }
             catch (Exception ex)
             {
@@ -459,13 +473,23 @@ namespace SSF2ModManager.Views
             }
         }
 
+        private void ResetFeeds()
+        {
+            _gameFeed.Page = 0;
+            _gameFeed.More = true;
+            foreach (var feed in _feeds)
+            {
+                feed.Page = 0;
+                feed.More = true;
+            }
+        }
+
         private async Task LoadArchiveAsync()
         {
-            if (_archiveLoaded && _archiveRows.Count > 0)
-            {
-                ApplyFilter();
-                return;
-            }
+            var priorIds = new HashSet<string>(
+                _archiveRows.Select(r => (r.Archive?.Id ?? "").Trim())
+                    .Where(id => id.Length > 0),
+                StringComparer.OrdinalIgnoreCase);
             TxtStatus.Text = "Loading YouTube Archive…";
             var sync = await ArchiveModsSyncService.SyncAsync();
             if (!sync.Success && !string.IsNullOrWhiteSpace(sync.ErrorMessage))
@@ -473,6 +497,7 @@ namespace SSF2ModManager.Views
             LoadSuppressFile();
             _archiveRows.Clear();
             _archiveYoutubeIds.Clear();
+            var archiveNew = 0;
             foreach (var entry in ArchiveModsCatalog.Installable())
             {
                 var kind = (entry.ModType ?? "").Trim().ToLowerInvariant();
@@ -485,6 +510,9 @@ namespace SSF2ModManager.Views
                 var yt = (entry.YoutubeId ?? entry.Id ?? "").Trim();
                 if (yt.Length > 0)
                     _archiveYoutubeIds.Add(yt);
+                var id = (entry.Id ?? "").Trim();
+                if (id.Length > 0 && priorIds.Count > 0 && !priorIds.Contains(id))
+                    archiveNew++;
                 _archiveRows.Add(new BrowseRow
                 {
                     Archive = entry,
@@ -494,9 +522,12 @@ namespace SSF2ModManager.Views
                     Checked = true
                 });
             }
+            if (priorIds.Count > 0)
+                _addedNew += archiveNew;
             _archiveLoaded = true;
             ApplyFilter();
-            DebugLogger.Log($"[browse] archive rows={_archiveRows.Count} suppress={_suppressYoutubeIds.Count}");
+            DebugLogger.Log(
+                $"[browse] archive rows={_archiveRows.Count} new={archiveNew} suppress={_suppressYoutubeIds.Count} source={sync.Source}");
         }
 
         private void LoadSuppressFile()
@@ -632,6 +663,9 @@ namespace SSF2ModManager.Views
                     row.Mod.Downloads = details.Downloads;
                     row.Mod.Files = details.Files;
                     row.Mod.EmbeddedMedia = details.EmbeddedMedia;
+                    if ((row.Mod.PreviewMedia?.Images?.Count ?? 0) == 0
+                        && (details.PreviewMedia?.Images?.Count ?? 0) > 0)
+                        row.Mod.PreviewMedia = details.PreviewMedia;
                     if (BrowseModFilter.IsUnsupported(row.Mod))
                     {
                         row.Kind = "other";
@@ -699,9 +733,10 @@ namespace SSF2ModManager.Views
             var total = query.IsEmpty
                 ? shown.Count
                 : EnumerateVisible(filter, BrowseSearchQuery.Empty).Count();
-            TxtStatus.Text = shown.Count + "/" + total;
+            TxtStatus.Text = shown.Count + "/" + total
+                + (_addedNew > 0 ? $" (+{_addedNew} new)" : "");
             DebugLogger.Log(
-                $"[browse] shown={shown.Count} total={total} gb={_gbRows.Count} archive={_archiveRows.Count} " +
+                $"[browse] shown={shown.Count} total={total} added={_addedNew} gb={_gbRows.Count} archive={_archiveRows.Count} " +
                 $"suppress={_suppressYoutubeIds.Count}");
             if (launcher != null)
                 RefreshQueueButton(launcher);

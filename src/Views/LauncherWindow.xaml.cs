@@ -192,7 +192,10 @@ namespace SSF2ModManager.Views
             if (SetupService.IsNeeded(SetupService.Read(_settings)))
                 OpenSetup();
             else
+            {
                 _ = OfferProductUpdatesAsync(reportCurrent: false);
+                _ = OfferInstalledModUpdatesAsync(reportCurrent: false);
+            }
         }
 
         /// <summary>Seed the song combo as soon as the Shell path is known — don't wait for Play.</summary>
@@ -382,7 +385,66 @@ namespace SSF2ModManager.Views
             }
         }
 
-        public Task CheckUpdatesAsync() => OfferProductUpdatesAsync(reportCurrent: true);
+        public async Task CheckUpdatesAsync()
+        {
+            await OfferProductUpdatesAsync(reportCurrent: true);
+            await OfferInstalledModUpdatesAsync(reportCurrent: true);
+        }
+
+        /// <summary>
+        /// Notify (and optionally auto-download) when installed GameBanana mods have a newer file.
+        /// Log: <c>[gbinstalls] update offer n= auto=</c>
+        /// </summary>
+        private async Task OfferInstalledModUpdatesAsync(bool reportCurrent)
+        {
+            try
+            {
+                var shell = ShellWorkspaceService.FindShellFolder();
+                if (string.IsNullOrWhiteSpace(shell))
+                    return;
+                using var api = new GameBananaApiClient();
+                var hits = await GameBananaInstallUpdates.FindAsync(shell, api);
+                if (hits.Count == 0)
+                {
+                    if (reportCurrent)
+                        SetStatus("Mods up to date", "No newer GameBanana files for installed mods.");
+                    return;
+                }
+
+                var auto = _settings.GetAutoUpdateInstalledMods();
+                DebugLogger.Log($"[gbinstalls] update offer n={hits.Count} auto={(auto ? 1 : 0)}");
+                var lines = hits.Select(h =>
+                    "• " + h.Name + (string.IsNullOrWhiteSpace(h.LatestFileName) ? "" : " — " + h.LatestFileName));
+                var body = string.Join("\n", lines);
+                if (auto)
+                {
+                    SetStatus("Updating mods…", hits.Count + " GameBanana mod(s)");
+                    foreach (var hit in hits)
+                        EnqueueOneClick(hit.ProfileUrl, hit.Name, null, "gb:" + hit.ModId);
+                    await DrainOneClickQueueAsync();
+                    return;
+                }
+
+                var ask = MessageBox.Show(
+                    "These installed mods have a newer file on GameBanana:\n\n" + body
+                    + "\n\nDownload the updates now?\n(Turn on Settings → Auto-update installed GameBanana mods to skip this prompt.)",
+                    "Mod updates",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information);
+                if (ask != MessageBoxResult.Yes)
+                    return;
+                foreach (var hit in hits)
+                    EnqueueOneClick(hit.ProfileUrl, hit.Name, null, "gb:" + hit.ModId);
+                await DrainOneClickQueueAsync();
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[gbinstalls] update offer failed " + ex.Message);
+                if (reportCurrent)
+                    MessageBox.Show("Could not check mod updates: " + ex.Message, "Mod updates",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
 
         private bool AskVanilla(string question) =>
             MessageBox.Show(question, "SSF2 Beta 1.4.0.1", MessageBoxButton.YesNo, MessageBoxImage.Warning)

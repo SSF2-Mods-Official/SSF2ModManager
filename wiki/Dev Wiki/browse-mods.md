@@ -41,9 +41,10 @@ Always shows GameBanana + YouTube Archive. Pick a category or **All** (unsupport
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `BrowseIndexAsync(page, 50)` | `Mod/Index?_aFilters[Generic_Game]=5789`, 50 records a page, newest first. On 2026-10-15 the whole game was 160 mods, 76 of them mention 9B, so 84 can show. Records have `_sName`, `_sVersion`, `_aRootCategory`, `_aSubmitter`, `_aPreviewMedia`, likes and views, and no description. The old `Game/5789/Subfeed` returns 15 a page whatever `_nPerpage` says, and its 220 count includes questions, requests and threads. | none |
-| `DownloadModsPage.LoadAllAsync` | Loads every GameBanana page until feeds end (Archive is one shot). Index + details use `BrowseModsCache` so unchanged mods skip the network. A cache hit still runs `SuppressArchiveDupes` so Archive rows that match a GB YouTube id stay hidden. No Load more button. | `[browse] load pages=<n> shown=<n> cache=hit\|miss` |
-| `BrowseModsCache` | Disk cache under AppData (`BrowseMods/`): snapshot of detailed mods + per-mod details keyed by id + `_tsDateModified` / version. Fresh within TTL (6h); missing or newer mods refetch. Launcher keeps one `DownloadModsPage` per shell so tab switches do not reset feeds. | `[browse] cache hit id=` / `miss id=` |
-| `BitmapImageCache` | Shared frozen decode cache for card thumbs (`DecodePixelWidth` 176) and 1-Click Keep previews. | — |
+| `DownloadModsPage.LoadAllAsync` | Paints a fresh disk snapshot for instant cards, then always walks every GameBanana feed page. New ids (not in the previous snapshot) become `added`. Index + details still use `BrowseModsCache` so unchanged mods skip the details round-trip. `SuppressArchiveDupes` runs after paint and after each details batch. No Load more button. | `[browse] load pages=<n> shown=<n> added=<n> cache=paint\|miss` |
+| `BrowseModsCache` | Disk cache under AppData (`BrowseMods/`): snapshot for first paint + per-mod details keyed by id + `_tsDateModified` / version. Snapshot TTL (6h) only gates first paint; the network index refresh always runs. Missing or newer details refetch. Launcher keeps one `DownloadModsPage` per shell so tab switches do not reset feeds. | `[browse] cache hit id=` / `miss id=` |
+| `BitmapImageCache` | Local file thumbs: `OnLoad` + freeze, size-capped. Remote card thumbs: `OnDemand` (no freeze) so WPF can download; each `BrowseRow` keeps its own image. | — |
+| `DownloadModsPage.ApplyFilter` | Status is `shown/total`. After a refresh with new GameBanana ids, appends ` (+N new)`. | `[browse] shown=<n> …` |
 | `SuppressArchiveDupes` | For each GB row, YouTube ids from `_sText` / `_aEmbeddedMedia` that exist in the Archive index go into `_suppressYoutubeIds`. | `[browse] suppress yt=<id> via=gb-<modId>` |
 | `GetModDetailsAsync` | `Mod/<id>?_csvProperties=_sName,_sText,_nDownloadCount,_aFiles,_aPreviewMedia,_aEmbeddedMedia`. `_sText` is the description; `_aEmbeddedMedia` is often a YouTube URL list (not in `_sText`). | `[browse] details mods=<n> failed=<n>` |
 | `SearchCategoryAsync` | Category feeds with a real id: Events 49482, Music 49485 (empty on GB today), Characters 16597, Stages/Maps 6672, General/Game files 4259. Tutorials and Intros stay at 0 and filter the game feed. **All** also reads every feed with an id; a mod already listed takes that feed's kind. | none |
@@ -51,11 +52,10 @@ Always shows GameBanana + YouTube Archive. Pick a category or **All** (unsupport
 | `BrowseModFilter.MentionsNineB` | True when the name, version or description says `9b` as its own token (`0.9b`, `v0.9B`, `V.9b`, `9B/FMC`). Any mention hides the mod, even next to `Sandbox` or `Beta`. CR7 (720946) is hidden by its description's `(0.9b)`. | none |
 | `BrowseSearchQuery.Parse` | Comma/space-separated tokens; `from:` (multi OR), `after:` / `before:`, or `start..end` range; leftover is free text. Pasted GameBanana / YouTube / `ssf2mm` links set `LinkGameBananaModId` / `LinkYoutubeId` via `TryExtractLinks`. | none |
 | `BrowseSearchQuery.MatchesLink` | When a link was pasted, keeps only the matching GB mod id or Archive YouTube id. | none |
-| `DownloadModsPage.ApplyFilter` | Always merges GB + Archive; skips Archive ids in `_suppressYoutubeIds`. Status is `shown/total`. | `[browse] shown=<n> …` |
+| `LoadDetailsAsync` | Copies description, files, embeds, and `PreviewMedia` when the index row lacks images. Unsupported → `other`; YT ids suppress Archive. | `[browse] details mods=<n> failed=<n>` |
 | `DownloadModsPage.SelectedSort` | Parses the one Sort combo into field + ascending. | — |
 | `DownloadModsPage.SortRows` | After the filter: date / creator / title with direction from that choice. | — |
 | `BrowseRow.Visible` | Category + `BrowseSearchQuery` (author, date range, free text). Dates use GB `_tsDate*` or Archive `uploaded`. | none |
-| `LoadDetailsAsync` | Unsupported → `other`; YT ids from `_sText` and `_aEmbeddedMedia` suppress Archive. | `[browse] suppress yt=<id> via=gb-<modId>` |
 | `Author_Click` | Sets `TxtSearch` to `from:…` for that card’s author. | none |
 | `LauncherWindow.EnqueueOneClick` | Add-only; returns false on duplicate key. Stores `BrowseKey` (`gb:` / `a:`). | `[oneclick] queue add` / `queue skip dup` |
 | `LauncherWindow.RemoveOneClickByBrowseKey` | Drops every queued job for that card. | `[oneclick] queue remove key=` |

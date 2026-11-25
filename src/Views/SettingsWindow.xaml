@@ -20,9 +20,16 @@
             <TextBox x:Name="TxtEventCreator" Style="{StaticResource ModernTextBox}" Margin="0,0,0,16"
                      LostFocus="TxtEventCreator_LostFocus"/>
 
-            <CheckBox x:Name="ChkUpdateAuto" Content="Update automatically"
+            <CheckBox x:Name="ChkUpdateAuto" Content="Update Mod Manager / Shell automatically"
                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"
                       Checked="ChkUpdateAuto_Changed" Unchecked="ChkUpdateAuto_Changed"/>
+
+            <CheckBox x:Name="ChkAutoUpdateMods" Content="Auto-update installed GameBanana mods"
+                      Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"
+                      Checked="ChkAutoUpdateMods_Changed" Unchecked="ChkAutoUpdateMods_Changed"/>
+            <TextBlock Text="When Download Mods finds a newer GameBanana file for something you installed, download it without asking."
+                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="24,0,0,10" TextWrapping="Wrap"/>
 
             <CheckBox x:Name="ChkExperimentalBranch" Content="Use experimental branch"
                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"

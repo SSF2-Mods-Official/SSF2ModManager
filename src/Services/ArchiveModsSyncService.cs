@@ -25,12 +25,17 @@ namespace SSF2ModManager.Services
             {
                 Directory.CreateDirectory(AppPaths.ArchiveModsCacheFolder);
 
-                // Local-first: seed cache from the best on-disk index so Archive works before a push.
-                var localPath = ArchiveModsCatalog.FindBestLocalIndexPath();
-                if (!string.IsNullOrWhiteSpace(localPath)
-                    && !string.Equals(localPath, AppPaths.ArchiveModsCacheIndex, StringComparison.OrdinalIgnoreCase))
+                // Seed AppData only when the cache is missing/empty so a prior remote pull is kept.
+                var cachePath = AppPaths.ArchiveModsCacheIndex;
+                var cacheEmpty = !File.Exists(cachePath) || new FileInfo(cachePath).Length < 32;
+                if (cacheEmpty)
                 {
-                    SeedCacheFrom(localPath);
+                    var localPath = ArchiveModsCatalog.FindBestLocalIndexPath();
+                    if (!string.IsNullOrWhiteSpace(localPath)
+                        && !string.Equals(localPath, cachePath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        SeedCacheFrom(localPath);
+                    }
                 }
 
                 if (!forceRemote)
@@ -38,8 +43,9 @@ namespace SSF2ModManager.Services
                     var local = ArchiveModsCatalog.Load();
                     if (local.Entries.Count > 0)
                     {
-                        // Soft-check remote Updated; only rewrite cache when the stamp changed.
-                        var refreshed = await TryRemoteRefreshIfNewerAsync(local.Updated, ct);
+                        // Soft-check GitHub: rewrite when updated stamp or entry count moved.
+                        var refreshed = await TryRemoteRefreshIfNewerAsync(
+                            local.Updated, local.Entries.Count, ct);
                         if (refreshed.Success && refreshed.EntryCount > 0)
                             return refreshed;
                         result.Success = true;
@@ -75,7 +81,7 @@ namespace SSF2ModManager.Services
         }
 
         private static async Task<ArchiveModsSyncResult> TryRemoteRefreshIfNewerAsync(
-            string? localUpdated, CancellationToken ct)
+            string? localUpdated, int localCount, CancellationToken ct)
         {
             var result = new ArchiveModsSyncResult { Source = "remote" };
             try
@@ -96,17 +102,21 @@ namespace SSF2ModManager.Services
                 {
                     try { known = (await File.ReadAllTextAsync(marker, ct)).Trim(); } catch { /* keep */ }
                 }
-                if (!string.IsNullOrEmpty(updated) && string.Equals(updated, known, StringComparison.Ordinal))
+                var stampSame = !string.IsNullOrEmpty(updated)
+                    && string.Equals(updated, known, StringComparison.Ordinal);
+                var countSameOrFewer = count <= localCount;
+                if (stampSame && countSameOrFewer)
                 {
                     result.Success = false;
-                    DebugLogger.Log("[archive] sync remote unchanged");
+                    DebugLogger.Log($"[archive] sync remote unchanged updated={updated} entries={count}");
                     return result;
                 }
                 await File.WriteAllTextAsync(AppPaths.ArchiveModsCacheIndex, json, ct);
                 await File.WriteAllTextAsync(marker, updated, ct);
                 result.Success = true;
                 result.EntryCount = count;
-                DebugLogger.Log($"[archive] sync remote entries={count} updated={updated}");
+                DebugLogger.Log(
+                    $"[archive] sync remote entries={count} updated={updated} was={localCount}");
             }
             catch (Exception ex)
             {

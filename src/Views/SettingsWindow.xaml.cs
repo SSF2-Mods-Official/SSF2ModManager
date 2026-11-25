@@ -39,6 +39,7 @@ namespace SSF2ModManager.Views
             }
             TxtEventCreator.Text = _settings.GetEventCreator();
             ChkUpdateAuto.IsChecked = _settings.GetUpdateAutomatically();
+            ChkAutoUpdateMods.IsChecked = _settings.GetAutoUpdateInstalledMods();
             ChkExperimentalBranch.IsChecked = _settings.GetExperimentalBranch();
             ChkClockAmPm.IsChecked = _settings.GetClockUseAmPm();
             ChkPauseMusic.IsChecked = _settings.GetPauseMusicOnLaunch();
@@ -201,6 +202,12 @@ namespace SSF2ModManager.Views
         {
             if (!_ready) return;
             _settings.SetUpdateAutomatically(ChkUpdateAuto.IsChecked == true);
+        }
+
+        private void ChkAutoUpdateMods_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!_ready) return;
+            _settings.SetAutoUpdateInstalledMods(ChkAutoUpdateMods.IsChecked == true);
         }
 
         private void ChkExperimentalBranch_Changed(object sender, RoutedEventArgs e)

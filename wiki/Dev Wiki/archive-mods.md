@@ -41,7 +41,7 @@ On Download Mods, pick **YouTube Archive**. Character and stage cards both use t
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `ArchiveModsSyncService.SyncAsync` | Local-first: seed cache from the best non-empty on-disk index (`src/ArchiveMods`, `runtime/ArchiveMods`, exe sidecars). Remote GitHub refresh only when local is empty or `forceRemote` | `[archive] sync local entries=<n>`, `[archive] seed cache from=…` |
+| `ArchiveModsSyncService.SyncAsync` | Seed AppData cache only when it is missing or empty. Always soft-check GitHub raw; rewrite when `updated` differs or remote entry count is higher. `forceRemote` always rewrites. | `[archive] sync local entries=<n>`, `[archive] sync remote entries=<n> updated=…`, `[archive] sync remote unchanged` |
 | `ArchiveModsCatalog.Load` | Picks the non-empty candidate with the most entries (skips stale empty build copies) | `[archive] load entries=<n> path=…` |
 | `HostUrlResolver.OpenDownloadAsync` | One cookie jar; Referer on GET; MediaFire HTML → re-resolve once; Drive HTML → `confirm=t` usercontent URL; archive.org item or deep file URL as direct GET | `[archive] resolve host=…` |
 | `HostUrlResolver.IsPasteDownloadUrl` | True for MediaFire / Drive / Dropbox / archive.org so Download Mods search can 1-Click a pasted link | — |

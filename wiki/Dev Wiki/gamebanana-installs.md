@@ -48,6 +48,9 @@ The expansion folder name is still the game id (`expansions/stages/<id>`, `expan
 | `InstallAsync` | After each import, `StampInfo` / `ExpansionInfo.FillMissing` fills blank `info.json` fields (`gamebanana`, `creator`, `description`, `download`, `hash`, `youtube`) without overwriting shipped values. `GameBananaInstalls.Record` saves the build's record. | `[expinfo] fill id=` / `[oneclick] installed stages=1 characters=0 songs=1` |
 | `GameBananaInstalls.Record` | Adds `{modId, fileId, name, at, items:[{kind,id}]}` to the build's record. | `[gbinstalls] record mod=<id> items=<n>` |
 | `GameBananaInstalls.InstalledModIds` | Mod ids whose recorded items still exist in this build (`expansions/stages/<id>`, `expansions/character/<id>`, `data/sound/<id>.swf`). | `[gbinstalls] installed=<n> shell=<path>` |
+| `GameBananaInstalls.List` | Installed records still present: `modId`, `fileId`, `name`. | — |
+| `GameBananaInstallUpdates.FindAsync` | For each `List` row, `GetModFilesAsync`; newest file id ≠ recorded `fileId` → update hit. | `[gbinstalls] updates n=<n>` |
+| `LauncherWindow.OfferInstalledModUpdatesAsync` | After product update check (and on Check Updates). Notifies; when Settings **Auto-update installed GameBanana mods** is on, enqueues 1-Click for each hit. | `[gbinstalls] update offer n=<n> auto=<0\|1>` |
 | `GameBananaInstalls.Uninstall` | Deletes each recorded item (`ExpansionModsService.Delete` / song SWF / alt), then removes the JSON entry. | `[gbinstalls] uninstall mod=` |
 | `DownloadModsPage` | Marks a card **Installed** when its mod id is in `InstalledModIds` for the launcher's current Shell. **Uninstall** calls this. | — |
 | `BuildOneClickJobsAsync` | One GameBanana file → one job. Several files → `GameBananaFilePickWindow`, then one job per checked file. | `[browse] pick files mod=` |

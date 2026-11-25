@@ -87,29 +87,42 @@ namespace SSF2ModManager.Services
             return null;
         }
 
-        /// <summary>Mod ids whose recorded items still exist in this build.</summary>
-        public static HashSet<int> InstalledModIds(string? shellRoot)
+        public sealed class InstallEntry
         {
-            var ids = new HashSet<int>();
+            public int ModId { get; init; }
+            public int FileId { get; init; }
+            public string Name { get; init; } = "";
+        }
+
+        /// <summary>Mod ids whose recorded items still exist in this build.</summary>
+        public static HashSet<int> InstalledModIds(string? shellRoot) =>
+            new(List(shellRoot).Select(e => e.ModId));
+
+        /// <summary>Installed records whose items still exist in this build.</summary>
+        public static List<InstallEntry> List(string? shellRoot)
+        {
+            var list = new List<InstallEntry>();
             if (string.IsNullOrWhiteSpace(shellRoot) || !Directory.Exists(shellRoot))
-                return ids;
+                return list;
             if (Load(shellRoot)["mods"] is not JObject mods)
-                return ids;
+                return list;
             foreach (var prop in mods.Properties())
             {
-                if (!int.TryParse(prop.Name, out var modId))
+                if (!int.TryParse(prop.Name, out var modId) || modId <= 0)
                     continue;
                 var items = (prop.Value["items"] as JArray)?.OfType<JObject>().ToList() ?? new List<JObject>();
-                if (items.Count == 0)
-                {
-                    ids.Add(modId);
+                if (items.Count > 0
+                    && !items.Any(i => ItemExists(shellRoot, (string?)i["kind"], (string?)i["id"])))
                     continue;
-                }
-                if (items.Any(i => ItemExists(shellRoot, (string?)i["kind"], (string?)i["id"])))
-                    ids.Add(modId);
+                list.Add(new InstallEntry
+                {
+                    ModId = modId,
+                    FileId = (int?)prop.Value["fileId"] ?? 0,
+                    Name = ((string?)prop.Value["name"])?.Trim() ?? ""
+                });
             }
-            DebugLogger.Log($"[gbinstalls] installed={ids.Count} shell={shellRoot}");
-            return ids;
+            DebugLogger.Log($"[gbinstalls] installed={list.Count} shell={shellRoot}");
+            return list;
         }
 
         public static bool ItemExists(string shellRoot, string? kind, string? id)

@@ -52,29 +52,36 @@ namespace SSF2ModManager.Services
             {
                 var bmp = new BitmapImage();
                 bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
                 bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
                 if (decodePixelWidth is > 0)
                     bmp.DecodePixelWidth = decodePixelWidth.Value;
+                bmp.UriSource = new Uri(key, UriKind.Absolute);
                 if (isFile)
-                    bmp.UriSource = new Uri(key, UriKind.Absolute);
-                else
-                    bmp.UriSource = new Uri(key, UriKind.Absolute);
-                bmp.EndInit();
-                bmp.Freeze();
-                lock (Gate)
                 {
-                    if (Entries.TryGetValue(key, out var existing))
-                        return existing;
-                    Entries[key] = bmp;
-                    Order.AddLast(key);
-                    while (Order.Count > _maxEntries)
+                    // Local files: decode now and freeze for the shared cache.
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    lock (Gate)
                     {
-                        var old = Order.First!.Value;
-                        Order.RemoveFirst();
-                        Entries.Remove(old);
+                        if (Entries.TryGetValue(key, out var existing))
+                            return existing;
+                        Entries[key] = bmp;
+                        Order.AddLast(key);
+                        while (Order.Count > _maxEntries)
+                        {
+                            var old = Order.First!.Value;
+                            Order.RemoveFirst();
+                            Entries.Remove(old);
+                        }
                     }
+                    return bmp;
                 }
+
+                // Remote thumbs: OnDemand so WPF downloads when the Image shows.
+                // Do not freeze or share — a frozen empty remote bitmap stays blank.
+                bmp.CacheOption = BitmapCacheOption.OnDemand;
+                bmp.EndInit();
                 return bmp;
             }
             catch
