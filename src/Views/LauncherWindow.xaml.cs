@@ -1771,7 +1771,7 @@ namespace SSF2ModManager.Views
                 return;
             StopLogoBounce(true);
             _lastActivityUtc = DateTime.UtcNow;
-            e.Handled = true;
+            /* Do not set Handled — a rail/tile under the pointer must still get the click. */
         }
 
         private void Shell_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)

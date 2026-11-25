@@ -397,21 +397,25 @@
                         </Border>
                         <Button Grid.Row="1" Style="{StaticResource SmashTile}" Background="#FF6B2D8B"
                                 Click="BtnManageMods_Click" Tag="Turn installed mods on or off.">
-                            <StackPanel>
-                                <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="26"
-                                           HorizontalAlignment="Center"/>
-                                <TextBlock Text="Manage Mods" FontSize="18"
-                                           HorizontalAlignment="Center" Margin="0,4,0,0"/>
-                            </StackPanel>
+                            <Viewbox Stretch="Uniform" Margin="6,4">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="32"
+                                               HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Manage Mods" FontSize="22"
+                                               HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Viewbox>
                         </Button>
                         <Button x:Name="BtnPlay" Grid.Row="2" Style="{StaticResource SmashTile}"
                                 Background="#FFE23D4A" Click="BtnPlay_Click" Tag="Launch Super Smash Flash 2.">
-                            <StackPanel>
-                                <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="26"
-                                           HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="TxtPlayLabel" Text="Play" FontSize="20"
-                                           HorizontalAlignment="Center" Margin="0,4,0,0"/>
-                            </StackPanel>
+                            <Viewbox Stretch="Uniform" Margin="6,4">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="32"
+                                               HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtPlayLabel" Text="Play" FontSize="22"
+                                               HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Viewbox>
                         </Button>
                     </Grid>
                     <Grid Grid.Column="1">
@@ -421,21 +425,25 @@
                         </Grid.RowDefinitions>
                         <Button Grid.Row="0" Style="{StaticResource SmashTile}" Background="#FF1F8A4C"
                                 Click="BtnDownloadMods_Click" Tag="Browse and install mods.">
-                            <StackPanel>
-                                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="32"
-                                           HorizontalAlignment="Center"/>
-                                <TextBlock Text="Download Mods" FontSize="22"
-                                           HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                            </StackPanel>
+                            <Viewbox Stretch="Uniform" Margin="6,4">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="32"
+                                               HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Download Mods" FontSize="22"
+                                               HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Viewbox>
                         </Button>
                         <Button Grid.Row="1" Style="{StaticResource SmashTile}" Background="#FFE85D04"
                                 Click="BtnMakeMods_Click" Tag="Create events, costumes, music, stages, and characters.">
-                            <StackPanel>
-                                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="32"
-                                           HorizontalAlignment="Center"/>
-                                <TextBlock Text="Make Mods" FontSize="22"
-                                           HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                            </StackPanel>
+                            <Viewbox Stretch="Uniform" Margin="6,4">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="32"
+                                               HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Make Mods" FontSize="22"
+                                               HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Viewbox>
                         </Button>
                     </Grid>
                 </Grid>
@@ -447,31 +455,37 @@
                     </Grid.ColumnDefinitions>
                     <Button Grid.Column="0" Style="{StaticResource SmashTile}" Background="#FFE23D4A"
                             Click="BtnConfigure_Click" Tag="Choose how the game starts.">
-                        <StackPanel>
-                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="20"
-                                       HorizontalAlignment="Center"/>
-                            <TextBlock Text="Configure" FontSize="16"
-                                       HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
+                        <Viewbox Stretch="Uniform" Margin="6,2">
+                            <StackPanel>
+                                <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="20"
+                                           HorizontalAlignment="Center"/>
+                                <TextBlock Text="Configure" FontSize="16"
+                                           HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Viewbox>
                     </Button>
                     <UniformGrid Grid.Column="1" Columns="2">
                         <Button Style="{StaticResource SmashTile}" Background="#FFC4920E" Click="BtnOpenDocs_Click"
                                 Tag="Open the wiki.">
-                            <StackPanel>
-                                <TextBlock Text="&#xE82D;" FontFamily="Segoe MDL2 Assets" FontSize="18"
-                                           HorizontalAlignment="Center"/>
-                                <TextBlock Text="Docs" FontSize="15"
-                                           HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                            </StackPanel>
+                            <Viewbox Stretch="Uniform" Margin="6,2">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE82D;" FontFamily="Segoe MDL2 Assets" FontSize="18"
+                                               HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Docs" FontSize="15"
+                                               HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Viewbox>
                         </Button>
                         <Button Style="{StaticResource SmashTile}" Background="#FF3D4A5C" Click="BtnDebug_Click"
                                 Tag="Open the editor and the debug stream.">
-                            <StackPanel>
-                                <TextBlock Text="&#xE98F;" FontFamily="Segoe MDL2 Assets" FontSize="18"
-                                           HorizontalAlignment="Center"/>
-                                <TextBlock Text="Debug" FontSize="15"
-                                           HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                            </StackPanel>
+                            <Viewbox Stretch="Uniform" Margin="6,2">
+                                <StackPanel>
+                                    <TextBlock Text="&#xE98F;" FontFamily="Segoe MDL2 Assets" FontSize="18"
+                                               HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Debug" FontSize="15"
+                                               HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Viewbox>
                         </Button>
                     </UniformGrid>
                 </Grid>
