@@ -13,14 +13,14 @@ group: Mods
 | --- |
 | Page | `Views/DownloadModsPage` |
 | Feed | `GameBananaApiClient.BrowseIndexAsync` (game 5789), `SearchCategoryAsync`, `GetModDetailsAsync` |
-| Filter | Category + Discord-style search (`from:`, `after:`, `before:`) + pasted GameBanana / YouTube links; unsupported GB → **Other** |
+| Filter | Category (**All**, **Installed**, Characters / Stages / …) + Discord-style search (`from:`, `after:`, `before:`) + pasted GameBanana / YouTube links; unsupported GB → **Other** |
 | Sort | `CmbSort`: Newest / Oldest / Creator A–Z / Creator Z–A / Title A–Z / Title Z–A — `SortRows` after `EnumerateVisible` |
 | Install | `LauncherWindow.ReceiveOneClickAsync`, the same path as a `ssf2mm:` link |
 | Queue | **Queue** adds (no dups); **View queue** → **Start** closes the queue window, downloads all, then one multi-mod `OneClickReceiveWindow` |
 | Temp | Page load sweeps leftovers; open the folder from Settings → **Temp folder** ([Manager temp](manager-temp.md)) |
 | Author | Click author name → puts that name in the search box (`Author_Click`) |
 | Dedupe | Archive rows whose `youtubeId` appears in a GB `_sText` or `_aEmbeddedMedia` are hidden (`YoutubeIdParser`) |
-| Installed | `GameBananaInstalls.InstalledModIds` for the page's Shell; see [GameBanana installs](gamebanana-installs.md). An installed card shows **Installed** and **Uninstall** (`UninstallVisibility`). Queued cards show **Remove from queue**. **Share** copies `PageUrl`. The launcher calls `DownloadModsPage.RefreshInstalled` after a 1-Click import. |
+| Installed | `GameBananaInstalls.InstalledModIds` / Archive installs for the page's Shell; see [GameBanana installs](gamebanana-installs.md). Category combo **Installed** lists only those cards (`Visible` filter `installed`). An installed card shows **Installed** and **Uninstall** (`UninstallVisibility`). Queued cards show **Remove from queue**. **Share** copies `PageUrl`. The launcher calls `DownloadModsPage.RefreshInstalled` after a 1-Click import. |
 | Related | [One-click install](one-click-install.md), [Launcher and shell](launcher-shell.md) |
 
 Download Mods always merges GameBanana and the YouTube Archive ([Archive mods](archive-mods.md)) — there is no source dropdown. GameBanana mods that mention 0.9b stay hidden; unsupported ones land in **Other**.
@@ -34,7 +34,7 @@ Download Mods always merges GameBanana and the YouTube Archive ([Archive mods](a
 
 ## How to use it
 
-Always shows GameBanana + YouTube Archive. Pick a category or **All** (unsupported GameBanana mods land in **Other**). **Sort** is one combo: Newest, Oldest, Creator A–Z / Z–A, Title A–Z / Z–A. The category combo stays narrow so the search box has room. Search is beside **View queue** and accepts Discord-style filters, comma-separated: `from:Name`, `from:A,B`, `after:YYYY-MM-DD`, `before:YYYY-MM-DD`, or a range `YYYY-MM-DD..YYYY-MM-DD`, plus plain text. Paste a GameBanana mod URL, an `ssf2mm:` link with a Mod id, or a YouTube link to show that mod. Click an author to fill `from:…`. **Download** installs immediately. **Queue** only adds (duplicates ignored); a queued card shows **Remove from queue**. An installed card shows **Uninstall**. **Share** copies the mod page link. **Start queue** closes the queue window, downloads every queued mod, then opens one 1-Click page listing all of them.
+Always shows GameBanana + YouTube Archive. Pick a category or **All** (unsupported GameBanana mods land in **Other**). **Installed** (under All) shows only mods already in this Shell build. **Sort** is one combo: Newest, Oldest, Creator A–Z / Z–A, Title A–Z / Z–A. The category combo stays narrow so the search box has room. Search is beside **View queue** and accepts Discord-style filters, comma-separated: `from:Name`, `from:A,B`, `after:YYYY-MM-DD`, `before:YYYY-MM-DD`, or a range `YYYY-MM-DD..YYYY-MM-DD`, plus plain text. Paste a GameBanana mod URL, an `ssf2mm:` link with a Mod id, or a YouTube link to show that mod. Click an author to fill `from:…`. **Download** installs immediately. **Queue** only adds (duplicates ignored); a queued card shows **Remove from queue**. An installed card shows **Uninstall**. **Share** copies the mod page link. **Start queue** closes the queue window, downloads every queued mod, then opens one 1-Click page listing all of them.
 
 ## How it works
 
@@ -44,7 +44,8 @@ Always shows GameBanana + YouTube Archive. Pick a category or **All** (unsupport
 | `DownloadModsPage.LoadAllAsync` | Paints a fresh disk snapshot for instant cards, then always walks every GameBanana feed page. New ids (not in the previous snapshot) become `added`. Index + details still use `BrowseModsCache` so unchanged mods skip the details round-trip. `SuppressArchiveDupes` runs after paint and after each details batch. No Load more button. | `[browse] load pages=<n> shown=<n> added=<n> cache=paint\|miss` |
 | `BrowseModsCache` | Disk cache under AppData (`BrowseMods/`): snapshot for first paint + per-mod details keyed by id + `_tsDateModified` / version. Snapshot TTL (6h) only gates first paint; the network index refresh always runs. Missing or newer details refetch. Launcher keeps one `DownloadModsPage` per shell so tab switches do not reset feeds. | `[browse] cache hit id=` / `miss id=` |
 | `BitmapImageCache` | Local file thumbs: `OnLoad` + freeze, size-capped. Remote card thumbs: `OnDemand` (no freeze) so WPF can download; each `BrowseRow` keeps its own image. | — |
-| `DownloadModsPage.ApplyFilter` | Status is `shown/total`. After the index refresh finishes, appends ` (+N new)` or ` (0 new)` so an unchanged list is obvious. | `[browse] shown=<n> …` |
+| `DownloadModsPage.ApplyFilter` | Marks Installed first, then filters. Status is `shown/total · N new` once `LoadAllAsync` finishes (`· 0 new` when nothing was added). Category `installed` keeps only `Installed` rows. | `[browse] shown=<n> …` |
+| `DownloadModsPage.SelectedFilter` | Combo label → kind: All → `all`, Installed → `installed`, else feed kind. | — |
 | `SuppressArchiveDupes` | For each GB row, YouTube ids from `_sText` / `_aEmbeddedMedia` that exist in the Archive index go into `_suppressYoutubeIds`. | `[browse] suppress yt=<id> via=gb-<modId>` |
 | `GetModDetailsAsync` | `Mod/<id>?_csvProperties=_sName,_sText,_nDownloadCount,_aFiles,_aPreviewMedia,_aEmbeddedMedia`. `_sText` is the description; `_aEmbeddedMedia` is often a YouTube URL list (not in `_sText`). | `[browse] details mods=<n> failed=<n>` |
 | `SearchCategoryAsync` | Category feeds with a real id: Events 49482, Music 49485 (empty on GB today), Characters 16597, Stages/Maps 6672, General/Game files 4259. Tutorials and Intros stay at 0 and filter the game feed. **All** also reads every feed with an id; a mod already listed takes that feed's kind. | none |

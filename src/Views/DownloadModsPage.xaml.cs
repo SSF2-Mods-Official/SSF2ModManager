@@ -58,6 +58,7 @@ namespace SSF2ModManager.Views
             _shell = shell;
             InitializeComponent();
             CmbCategory.Items.Add("All");
+            CmbCategory.Items.Add("Installed");
             foreach (var feed in _feeds)
                 CmbCategory.Items.Add(feed.Label);
             CmbCategory.SelectedIndex = 0;
@@ -457,7 +458,8 @@ namespace SSF2ModManager.Views
                 }
                 _addedNew += addedNew;
                 BrowseModsCache.SaveSnapshot(_gbRows.Select(r => r.Mod));
-                _gbIndexComplete = !HasMoreForFilter();
+                // Finished walking feeds (even if one still claims more) — status can show N new.
+                _gbIndexComplete = true;
                 ApplyFilter();
                 DebugLogger.Log(
                     $"[browse] load pages={pages} shown={VisibleCount()} added={_addedNew} gbNew={addedNew} cache={(cachePaint ? "paint" : "miss")}");
@@ -716,7 +718,6 @@ namespace SSF2ModManager.Views
         {
             var filter = SelectedFilter();
             var query = BrowseSearchQuery.Parse(TxtSearch.Text);
-            var shown = SortRows(EnumerateVisible(filter, query), SelectedSort(), SelectedSortAscending()).ToList();
 
             var installed = ArchiveInstalls.InstalledIds(_shell);
             foreach (var row in _archiveRows)
@@ -724,6 +725,8 @@ namespace SSF2ModManager.Views
             var gbInstalled = GameBananaInstalls.InstalledModIds(_shell);
             foreach (var row in _gbRows)
                 row.Installed = gbInstalled.Contains(row.Mod.Id);
+
+            var shown = SortRows(EnumerateVisible(filter, query), SelectedSort(), SelectedSortAscending()).ToList();
 
             var launcher = Window.GetWindow(this) as LauncherWindow;
             foreach (var row in _gbRows.Concat(_archiveRows))
@@ -735,7 +738,7 @@ namespace SSF2ModManager.Views
                 : EnumerateVisible(filter, BrowseSearchQuery.Empty).Count();
             var newSuffix = !_gbIndexComplete
                 ? ""
-                : (_addedNew > 0 ? $" (+{_addedNew} new)" : " (0 new)");
+                : $" · {_addedNew} new";
             TxtStatus.Text = shown.Count + "/" + total + newSuffix;
             DebugLogger.Log(
                 $"[browse] shown={shown.Count} total={total} added={_addedNew} gb={_gbRows.Count} archive={_archiveRows.Count} " +
@@ -747,7 +750,8 @@ namespace SSF2ModManager.Views
         private IEnumerable<CategoryFeed> FeedsForFilter()
         {
             var filter = SelectedFilter();
-            if (filter is "all" or "other")
+            // Installed is a local filter over already-loaded rows; still walk All feeds when loading.
+            if (filter is "all" or "other" or "installed")
                 return new[] { _gameFeed }.Concat(_feeds.Where(f => f.CategoryId > 0));
             var feed = FeedFor(filter);
             return new[] { feed != null && feed.CategoryId > 0 ? feed : _gameFeed };
@@ -756,6 +760,8 @@ namespace SSF2ModManager.Views
         private string SelectedFilter()
         {
             var text = CmbCategory.SelectedItem as string ?? "All";
+            if (text.Equals("Installed", StringComparison.OrdinalIgnoreCase))
+                return "installed";
             var feed = _feeds.FirstOrDefault(f => f.Label.Equals(text, StringComparison.OrdinalIgnoreCase));
             return feed?.Kind ?? "all";
         }
@@ -912,7 +918,12 @@ namespace SSF2ModManager.Views
             public bool Visible(string filter, BrowseSearchQuery query)
             {
                 if (!Checked) return false;
-                if (filter is "event" or "music" or "tutorial" or "intro" or "mod")
+                if (filter == "installed")
+                {
+                    if (!Installed)
+                        return false;
+                }
+                else if (filter is "event" or "music" or "tutorial" or "intro" or "mod")
                 {
                     if (Archive != null) return false;
                 }
@@ -921,7 +932,7 @@ namespace SSF2ModManager.Views
                     if (Kind != "other")
                         return false;
                 }
-                else
+                else if (filter != "installed")
                 {
                     if (Kind == "other" && filter != "all")
                         return false;
