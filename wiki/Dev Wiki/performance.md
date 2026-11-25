@@ -23,8 +23,9 @@ The engine calls into the mod host from code that runs every frame for every fig
 1. [Rules](#rules)
 2. [How it works](#how-it-works)
 3. [Hot paths](#hot-paths)
-4. [Check](#check)
-5. [References](#references)
+4. [Fixed](#fixed)
+5. [Check](#check)
+6. [References](#references)
 
 ## Rules
 
@@ -41,6 +42,8 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ExpansionCostumeResources.getMergedCostumeList` | Returns cached merged costume array per stats name; builds once until `clearMergedCostumeCache`. | none |
 | `ModHost.folderInfoEnabled` | Reads `info.json` once per folder path into `s_folderInfoEnabledCache`; `clearFolderInfoEnabledCache` resets. | none |
 | `RealExpansionsMod.loadRealExpansionUi` | Loads only SWF UI ids; does not `preloadPack` every folder pack. | `real_expansions ui … preload=0` |
+| `ExpansionFolderUi.warmCssRoster` | Kicks decode only for cold select/charselect among mapping-row ids (cap 120). | `[real_expansions] css warm n=<cold>` |
+| `CssEditorMod.compactFrame` | Off-screen watch always; `layoutLiveCss` only when `m_editing`. | `[css_editor] compact detach` |
 | `ModHost.hasHook` | `HookGate.listening` on the listener list: true when one or more mods listen. | none |
 | `ModHost.door` | Returns the default straight away when no patch is set, so no closure is made. | none |
 | `ModHost.runHook` | One dictionary lookup when nobody listens. The caller's object literal is the cost, which is why call sites check `hasHook` first. | `[ModHost] hook <id> #<i> error: ...` |
@@ -66,7 +69,16 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ClassicClearPreviewMod` soft poll | ENTER_FRAME while map soft | Removed per-poll `map soft wait paint` log. |
 | Boot discovery (~1000 packs) | Once at boot | `folderInfoEnabled` caches `info.json` per folder. `UI_LINK_DEBUG` is false. Per-resource Added/Queued/Loaded GameLog is gated. |
 | `hydrateAndExtractExpansionCss` | Boot / CSS UI load | Stamped packs with `series_icon.png` never force-load the fighter SWF. Only missing stamps or missing series icons enter `needSwf`. Log: `select_from_head ensure n=` |
-| CSS enter/exit | Each CSS open | `loadRealExpansionUi` does not `preloadPack` every folder (log `preload=0`). After UI load, `warmCssRoster` starts `select`+`charselect` decode for ids on the CSS mappings rows (cap 120), not all packs. CSS `MENU_SHOW` warms any still-cold roster ids; `select` COMPLETE re-slots the chip. Flush on leave stays in [Resource cache](resource-cache.md). Log: `[real_expansions] css warm n=` / `css select refresh id=` |
+| CSS enter/exit | Each CSS open | `applySaved` keeps `m_pages` after first load. Play-mode `layoutLiveCss` is deferred one frame. `warmCssRoster` only cold mapping-row ids. Compact: edit-only per-frame layout; play-mode detach on first off-screen frame. Chip GameLog gated. Log: `show ms apply=` / `layoutDeferred=` / `compact detach off=1` |
+| `CssEditorMod.compactFrame` | Every `EXIT_FRAME` while CSS armed | Not editing: on-screen check; detach immediately when off. Editing: `layoutLiveCss` + chrome/hands. |
+
+## Fixed
+
+### CSS enter/exit lag vs vanilla
+
+Symptom: Shell CSS open/close felt multi-second while stock SSF2 was immediate. Function: `CssEditorMod.compactFrame` + `ExpansionFolderUi` / series thumb / `css select refresh` `GameLog.write`. Cause: `layoutLiveCss` (fit + place every icon) ran every `EXIT_FRAME` even when not editing, and each chip/series paint wrote a sync `game.log` line (~180 lines per enter). Fix: layout only while `m_editing`; gate folder UI HIT / css thumb / series thumb / css select refresh behind `shouldTraceUiLink`; `ensureLoading` / warm skip already-cached slots. Log after: at most one `css warm n=` with cold count; `[css_editor] show` / `applySaved` / `fit` / `grid` only — no per-chip `[real_expansions]` lines on a normal enter.
+
+Measured (VSMenu): first open `apply≈95 layoutDeferred≈76`; exit was `off=30` (~500 ms). Second open after fix: `branch=skip` / `apply=0` / `layoutDeferred=3` / `compact detach off=1`. Cause: `applySaved` re-applied every show; layout blocked `MENU_SHOW`; compact waited 30 frames. Fix: cache `m_pages`; `m_rosterLive` skips re-apply once `savedIds <= liveIds`; defer play layout one frame; detach on first off-screen frame when not editing.
 
 ## Check
 
