@@ -39,15 +39,44 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void NestedFalseCwsMark_DoesNotMakeOuterUnreadable()
+        {
+            // Inflated body contains the letters "CWS" but not a real nested SWF.
+            var hits = SwfApiScan.RefusedIn(Fws("safe....CWS....payload"));
+            hits.Should().NotContain("unreadable");
+            hits.Should().BeEmpty();
+        }
+
+        [Fact]
+        public void KnucklesDat100_IsReadable()
+        {
+            var path = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "SSF2ModManager", "temp", "analyze-knuckles", "extract", "data", "DAT100.ssf");
+            if (!File.Exists(path))
+                return;
+            var hits = SwfApiScan.RefusedIn(path);
+            hits.Should().NotContain("unreadable");
+        }
+
+        [Fact]
         public void FileStream_IsRefused()
         {
             SwfApiScan.RefusedIn(Fws("new FileStream()")).Should().Contain("FileStream");
         }
 
         [Fact]
-        public void GetDefinitionByName_IsRefused()
+        public void GetDefinitionByName_Alone_IsAllowed()
         {
-            SwfApiScan.RefusedIn(Fws("getDefinitionByName(\"flash.net.URLLoader\")")).Should().Contain("getDefinitionByName");
+            SwfApiScan.RefusedIn(Fws("getDefinitionByName(\"flash.filters.GradientBevelFilter\")"))
+                .Should().BeEmpty();
+        }
+
+        [Fact]
+        public void GetDefinitionByName_WithUrlLoader_StillRefusesLoader()
+        {
+            SwfApiScan.RefusedIn(Fws("getDefinitionByName(\"flash.net.URLLoader\")"))
+                .Should().Contain("URLLoader");
         }
 
         [Fact]

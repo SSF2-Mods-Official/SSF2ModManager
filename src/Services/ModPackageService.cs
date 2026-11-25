@@ -117,7 +117,7 @@ namespace SSF2ModManager.Services
                 foreach (var file in Directory.GetFiles(entry.FolderPath, "*", SearchOption.AllDirectories))
                 {
                     var rel = Path.GetRelativePath(entry.FolderPath, file).Replace('\\', '/');
-                    if (SkipInZip(rel))
+                    if (!KeepInPack(rel))
                         continue;
                     if (multiple && rel.Equals("info.json", StringComparison.OrdinalIgnoreCase))
                     {
@@ -254,7 +254,12 @@ namespace SSF2ModManager.Services
                     Directory.Delete(dest, true);
                 CopyPack(pack.Source, dest);
                 StampDownloaded(dest);
-                placed.Add(new DeployedPack { Kind = pack.Kind, Dest = dest, Name = pack.FolderName });
+                if (pack.Kind == "character")
+                {
+                    CharacterFolderNormalize.Apply(dest);
+                    CharacterFolderNormalize.AlignFromDisplayName(dest, out dest);
+                }
+                placed.Add(new DeployedPack { Kind = pack.Kind, Dest = dest, Name = Path.GetFileName(dest) });
             }
             return placed;
         }
@@ -383,6 +388,28 @@ namespace SSF2ModManager.Services
             if (norm.Contains("\\decompiled\\", StringComparison.OrdinalIgnoreCase))
                 return true;
             return Path.GetFileName(norm).Equals("build.bat", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Extensions that may land under expansions from a pack. Everything else is skipped
+        /// so a .ssfe cannot leave executables or scripts on the PC.
+        /// </summary>
+        private static readonly HashSet<string> PackExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".swf", ".ssf",
+            ".json",
+            ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg",
+            ".mp3", ".ogg", ".wav", ".flac", ".flv",
+            ".md", ".txt", ".xml"
+        };
+
+        /// <summary>True when a pack-relative path is allowlisted for copy or zip.</summary>
+        public static bool KeepInPack(string relative)
+        {
+            if (string.IsNullOrWhiteSpace(relative) || SkipInZip(relative))
+                return false;
+            var ext = Path.GetExtension(relative);
+            return !string.IsNullOrEmpty(ext) && PackExtensions.Contains(ext);
         }
 
         private sealed class FoundPack
@@ -527,8 +554,15 @@ namespace SSF2ModManager.Services
             foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
             {
                 var rel = Path.GetRelativePath(source, file);
-                if (SkipInZip(rel))
+                if (!KeepInPack(rel))
+                {
+                    if (!SkipInZip(rel))
+                    {
+                        var ext = Path.GetExtension(rel);
+                        DebugLogger.Log($"[pack] skip name={Path.GetFileName(rel)} ext={(string.IsNullOrEmpty(ext) ? "(none)" : ext)}");
+                    }
                     continue;
+                }
                 var target = Path.Combine(dest, rel);
                 var dir = Path.GetDirectoryName(target);
                 if (dir != null)

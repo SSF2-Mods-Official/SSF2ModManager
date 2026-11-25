@@ -37,6 +37,56 @@ namespace SSF2ModManager.Services
             DebugLogger.Log($"[gbinstalls] record mod={modId} items={list.Count}");
         }
 
+        /// <summary>
+        /// Deletes recorded items for this GameBanana mod and drops the record.
+        /// Log: <c>[gbinstalls] uninstall mod=</c>
+        /// </summary>
+        public static int Uninstall(string shellRoot, int modId)
+        {
+            if (modId <= 0 || string.IsNullOrWhiteSpace(shellRoot))
+                return 0;
+            var doc = Load(shellRoot);
+            if (doc["mods"] is not JObject mods)
+                return 0;
+            var key = modId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (mods[key] is not JObject entry)
+                return 0;
+            var removed = UninstallItems.DeleteRecorded(shellRoot, entry["items"] as JArray);
+            mods.Remove(key);
+            Directory.CreateDirectory(Path.GetDirectoryName(PathFor(shellRoot))!);
+            File.WriteAllText(PathFor(shellRoot), doc.ToString(Formatting.Indented));
+            DebugLogger.Log($"[gbinstalls] uninstall mod={modId} items={removed}");
+            return removed;
+        }
+
+        /// <summary>
+        /// GameBanana mod id that recorded this expansion item id (character / stage folder name).
+        /// Log: none.
+        /// </summary>
+        public static int? TryFindModIdForItem(string? shellRoot, string? kind, string? itemId)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(itemId))
+                return null;
+            if (Load(shellRoot)["mods"] is not JObject mods)
+                return null;
+            foreach (var prop in mods.Properties())
+            {
+                if (!int.TryParse(prop.Name, out var modId) || modId <= 0)
+                    continue;
+                foreach (var row in (prop.Value["items"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
+                {
+                    var id = (string?)row["id"];
+                    if (!string.Equals(id, itemId, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!string.IsNullOrWhiteSpace(kind)
+                        && !string.Equals((string?)row["kind"], kind, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    return modId;
+                }
+            }
+            return null;
+        }
+
         /// <summary>Mod ids whose recorded items still exist in this build.</summary>
         public static HashSet<int> InstalledModIds(string? shellRoot)
         {

@@ -145,5 +145,32 @@ namespace SSF2ModManager.Tests.Services
                 try { Directory.Delete(root, true); } catch { /* ignore */ }
             }
         }
+
+        [Fact]
+        public void Write_Lists_The_Stage_Mp3_For_The_Song_Hud()
+        {
+            var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-stage-song-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(shell);
+            try
+            {
+                var payload = new byte[80];
+                payload[0] = (byte)'I';
+                payload[1] = (byte)'D';
+                payload[2] = (byte)'3';
+                var swf = Path.Combine(shell, "stage.swf");
+                File.WriteAllBytes(swf, BuildTinyMusicSwf(payload));
+                StageSongStore.Write(shell, "bombfactory", "Bomb Factory", swf).Should().BeTrue();
+                File.Exists(Path.Combine(shell, "expansions", "songs", "Uploaded Songs", "bgm_v09b_bombfactory.mp3"))
+                    .Should().BeTrue();
+                File.ReadAllText(Path.Combine(shell, "expansions", "user", "playlists.json"))
+                    .Should().Contain("bgm_v09b_bombfactory");
+                File.ReadAllText(Path.Combine(shell, "expansions", "user", "songcache.json"))
+                    .Should().Contain("Bomb Factory");
+            }
+            finally
+            {
+                try { Directory.Delete(shell, true); } catch { /* ignore */ }
+            }
+        }
     }
 }

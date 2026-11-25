@@ -80,6 +80,13 @@
                 <TextBox x:Name="TxtNext2Flash" IsReadOnly="True" Style="{StaticResource ModernTextBox}"/>
             </DockPanel>
 
+            <TextBlock Text="Download temp" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
+            <TextBlock Text="1-Click downloads and extracts. Swept on launch." FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+            <Button Content="Temp folder" HorizontalAlignment="Left" Margin="0,0,0,16"
+                    Style="{StaticResource ModernButton}" Padding="12,6" Click="BtnTempFolder_Click"
+                    ToolTip="Open the Mod Manager download temp folder"/>
+
             <TextBlock Text="Setup" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
             <TextBlock Text="Next2Flash, SSF2 Beta 1.4.0.1, building SSF2 Shell, and debugging." FontSize="12"
                        Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>

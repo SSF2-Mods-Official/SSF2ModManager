@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' https://i.ytimg.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; media-src https: blob:;"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SSF2 Historical Review</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="top">
+        <div class="brand">
+          <div class="brand-mark">SSF2</div>
+          <div>
+            <h1>Historical Review</h1>
+            <p class="sub" id="statusLine">Loading…</p>
+          </div>
+        </div>
+        <div class="top-actions">
+          <label class="check">
+            <input type="checkbox" id="hideEmptyHost" checked />
+            Hide empty host
+          </label>
+          <button type="button" class="btn ghost" id="btnClearFilters">Clear filters</button>
+          <button type="button" class="btn ghost" id="btnReload">Reload</button>
+          <button type="button" class="btn primary" id="btnSave">Save</button>
+        </div>
+      </header>
+
+      <main class="main">
+        <aside class="detail" id="detailPane">
+          <div class="detail-body">
+            <div class="thumb-wrap">
+              <iframe
+                id="player"
+                title="YouTube player"
+                hidden
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowfullscreen
+                referrerpolicy="origin"
+              ></iframe>
+              <div class="thumb-empty" id="thumbEmpty">Select a row</div>
+            </div>
+            <h2 id="detailTitle">—</h2>
+            <p class="meta" id="detailMeta"></p>
+            <p class="desc" id="detailDesc"></p>
+          </div>
+
+          <div class="detail-footer">
+            <div class="fields">
+              <label>
+                Type
+                <select id="typeSelect">
+                  <option value="character">character</option>
+                  <option value="stage">stage</option>
+                  <option value="pack">pack</option>
+                  <option value="tools">mod pack/tools</option>
+                  <option value="other">other</option>
+                  <option value="re-upload">re-upload</option>
+                </select>
+              </label>
+              <label>
+                Result
+                <select id="resultSelect">
+                  <option value="PASS">PASS</option>
+                  <option value="FAIL">FAIL</option>
+                </select>
+              </label>
+            </div>
+            <div class="detail-actions">
+              <button type="button" class="btn ghost" id="btnYt">YouTube</button>
+              <button type="button" class="btn ghost" id="btnDl">Download</button>
+              <button type="button" class="btn pass" id="btnPass">PASS (P)</button>
+              <button type="button" class="btn fail" id="btnFail">FAIL (F)</button>
+              <button type="button" class="btn ghost" id="btnAuto">Auto (A)</button>
+            </div>
+            <p class="keys">1–5 type · P/F result · header ▼ filter (like Excel)</p>
+          </div>
+        </aside>
+
+        <section class="table-panel">
+          <div class="table-scroll">
+            <table id="grid">
+              <thead>
+                <tr>
+                  <th data-col="verdict" style="width:3.2em"><button type="button" class="col-filter" data-col="verdict" title="Result">R <span class="caret">▼</span></button></th>
+                  <th data-col="type" style="width:4.2em"><button type="button" class="col-filter" data-col="type" title="Type">Type <span class="caret">▼</span></button></th>
+                  <th data-col="link" style="width:3.5em"><button type="button" class="col-filter" data-col="link" title="Link">Lk <span class="caret">▼</span></button></th>
+                  <th data-col="host" style="width:3.2em"><button type="button" class="col-filter" data-col="host" title="Host">H <span class="caret">▼</span></button></th>
+                  <th data-col="date" style="width:6.2em"><button type="button" class="col-filter" data-col="date" title="Uploaded">Date <span class="caret">▼</span></button></th>
+                  <th data-col="title"><button type="button" class="col-filter" data-col="title">Title <span class="caret">▼</span></button></th>
+                </tr>
+              </thead>
+              <tbody id="tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Excel-style filter popover (class .is-open toggles visibility — display:flex fights [hidden]) -->
+    <div id="filterBackdrop" class="filter-backdrop" aria-hidden="true"></div>
+    <div id="filterPop" class="filter-pop" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="filter-pop-title" id="filterPopTitle">Filter</div>
+      <div class="filter-pop-sort">
+        <button type="button" class="btn ghost" id="filterSortAsc">Sort A → Z</button>
+        <button type="button" class="btn ghost" id="filterSortDesc">Sort Z → A</button>
+      </div>
+      <label class="filter-search-label">
+        Search
+        <input type="search" id="filterSearch" placeholder="Search values…" autocomplete="off" />
+      </label>
+      <div class="filter-pop-checks-actions">
+        <button type="button" class="btn ghost tiny" id="filterSelectAll">Select all</button>
+        <button type="button" class="btn ghost tiny" id="filterClearChecks">Clear</button>
+      </div>
+      <div class="filter-pop-list" id="filterCheckList"></div>
+      <div class="filter-pop-footer">
+        <button type="button" class="btn ghost" id="filterClearCol">Clear filter</button>
+        <div class="filter-pop-ok">
+          <button type="button" class="btn ghost" id="filterCancel">Cancel</button>
+          <button type="button" class="btn primary" id="filterOk">OK</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>

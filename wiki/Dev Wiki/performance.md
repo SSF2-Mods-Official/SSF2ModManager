@@ -44,6 +44,8 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `RealExpansionsMod.loadRealExpansionUi` | Loads only SWF UI ids; does not `preloadPack` every folder pack. | `real_expansions ui … preload=0` |
 | `ExpansionFolderUi.warmCssRoster` | Kicks decode only for cold select/charselect among mapping-row ids (cap 120). | `[real_expansions] css warm n=<cold>` |
 | `CssEditorMod.compactFrame` | Off-screen watch always; `layoutLiveCss` only when `m_editing`. | `[css_editor] compact detach` |
+| `CssEditorMod.onCssLoadBake` | After `MenuController.init`, before preloader 100%: apply save, bake fit, construct VS+Training CSS. | `[css_editor] load bake ms=` |
+| `CharacterSelectMenu.updateIcons` | Rebuilds `DisplayObjectTable` from live `icon_size`/`position` (not the constructor’s stock 42×42), then `spaceObjects` + `applyCssIconScale`. | none |
 | `ModHost.hasHook` | `HookGate.listening` on the listener list: true when one or more mods listen. | none |
 | `ModHost.door` | Returns the default straight away when no patch is set, so no closure is made. | none |
 | `ModHost.runHook` | One dictionary lookup when nobody listens. The caller's object literal is the cost, which is why call sites check `hasHook` first. | `[ModHost] hook <id> #<i> error: ...` |
@@ -69,7 +71,7 @@ The engine calls into the mod host from code that runs every frame for every fig
 | `ClassicClearPreviewMod` soft poll | ENTER_FRAME while map soft | Removed per-poll `map soft wait paint` log. |
 | Boot discovery (~1000 packs) | Once at boot | `folderInfoEnabled` caches `info.json` per folder. `UI_LINK_DEBUG` is false. Per-resource Added/Queued/Loaded GameLog is gated. |
 | `hydrateAndExtractExpansionCss` | Boot / CSS UI load | Stamped packs with `series_icon.png` never force-load the fighter SWF. Only missing stamps or missing series icons enter `needSwf`. Log: `select_from_head ensure n=` |
-| CSS enter/exit | Each CSS open | `applySaved` keeps `m_pages` after first load. Play-mode `layoutLiveCss` is deferred one frame. `warmCssRoster` only cold mapping-row ids. Compact: edit-only per-frame layout; play-mode detach on first off-screen frame. Chip GameLog gated. Log: `show ms apply=` / `layoutDeferred=` / `compact detach off=1` |
+| CSS enter/exit | Load (before 100%) + each open/leave | Hook `CSS_LOAD_BAKE` **before** preloader 100%: append costumes, sync-warm PNGs, bake fit, touch `vsMenu`+`trainingMenu`. Leave via `backMain` must not `disposeAllMenus(true)`-null those menus — only `removeSelf`. `updateIcons` on show must not rebuild a full hash that already exists. Log: `load bake ms=` / `show ms … via=park` / `compact detach off=1` |
 | `CssEditorMod.compactFrame` | Every `EXIT_FRAME` while CSS armed | Not editing: on-screen check; detach immediately when off. Editing: `layoutLiveCss` + chrome/hands. |
 
 ## Fixed
@@ -78,7 +80,19 @@ The engine calls into the mod host from code that runs every frame for every fig
 
 Symptom: Shell CSS open/close felt multi-second while stock SSF2 was immediate. Function: `CssEditorMod.compactFrame` + `ExpansionFolderUi` / series thumb / `css select refresh` `GameLog.write`. Cause: `layoutLiveCss` (fit + place every icon) ran every `EXIT_FRAME` even when not editing, and each chip/series paint wrote a sync `game.log` line (~180 lines per enter). Fix: layout only while `m_editing`; gate folder UI HIT / css thumb / series thumb / css select refresh behind `shouldTraceUiLink`; `ensureLoading` / warm skip already-cached slots. Log after: at most one `css warm n=` with cold count; `[css_editor] show` / `applySaved` / `fit` / `grid` only — no per-chip `[real_expansions]` lines on a normal enter.
 
-Measured (VSMenu): first open `apply≈95 layoutDeferred≈76`; exit was `off=30` (~500 ms). Second open after fix: `branch=skip` / `apply=0` / `layoutDeferred=3` / `compact detach off=1`. Cause: `applySaved` re-applied every show; layout blocked `MENU_SHOW`; compact waited 30 frames. Fix: cache `m_pages`; `m_rosterLive` skips re-apply once `savedIds <= liveIds`; defer play layout one frame; detach on first off-screen frame when not editing.
+Measured (VSMenu): first open `apply≈95 layoutDeferred≈76`; exit was `off=30` (~500 ms). Second open after cache: `branch=skip` / `apply=0`. Cause: save/layout/chip spawn ran on first CSS; leave nulled `m_vsMenu` so the next open rebuilt. Fix: `CSS_LOAD_BAKE` during load (before preloader 100%) applies save, writes fit into mappings, and constructs VS/Training menus once; `disposeAllMenus` no longer nulls those menus. Log: `load bake ms=` with `hash=` / `via=park` on later shows.
+
+### CSS icon gaps after load bake
+
+Symptom: Every select chip showed empty space around it (nameplate pulled away from the blue plate / large gutters between icons) after load-time fit wrote `icon_size` below 42. Function: `CharacterSelectMenu.updateIcons` + `applyCssIconScale`. Cause: `DisplayObjectTable` kept the constructor’s stock 42×42 pitch while `applyCssIconScale` scaled clips to `icon_size/42`, so shrunk art sat on a stock grid. Fix: recreate the table from live `position`/`icon_size` before `spaceObjects`, and always `scaleAll` (including `1` when size is 42). Log: `load bake … cell=` matches on-screen pitch.
+
+### ~2s enter and leave CSS every time
+
+Symptom: Versus/Training CSS took about two seconds to open and two seconds to leave, every visit. Function: `CharacterSelectMenu.backMain_CLICK` → `MenuController.disposeAllMenus(true)` and `CharacterSelectMenu.show` → `updateIcons`. Cause: leave passed `true`, which nulled `m_vsMenu`/`m_trainingMenu` after `removeSelf`, so the next open reconstructed `CharMCHash` for the full roster; load bake on the active `0f13237a` patch set also never ran `CSS_LOAD_BAKE` before preloader 100% (`ModHooks.CSS_LOAD_BAKE` was missing from that variant). Fix: keep character-select menus parked (do not null them in `disposeAllMenus`); add `CSS_LOAD_BAKE` to the variant `ModHooks`; run `appendExpansionCostumes` + bake before 100%; build select icons when `getLibraryMC(id+"_select")` exists. Log: `load bake … hash=`; leave then open `via=park` with `apply=0`.
+
+### CSS grid split into player boxes
+
+Symptom: Stock rows looked fine on top; expansion rows sat inside the four player boxes. Function: `bakeFitIntoMappings` wrote `icon_size` ~23 while `DisplayObjectTable` still spaced at 42, and park skipped `layoutLiveCss`. Cause: seven rows × 42px pitch landed on the HUD/player-box band; shrunk art made them look like four box clusters. Fix: recreate `DisplayObjectTable` from live `icon_size`/`position` in `updateIcons`; always run `layoutLiveCss` on show so place matches the fitted cell. Log: `grid … cell=` matches icon pitch; lower rows stay above `hud=`.
 
 ## Check
 

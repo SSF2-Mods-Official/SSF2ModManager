@@ -58,6 +58,24 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void ResolveImportPlacement_FolderMatchesDisplayName()
+        {
+            var (assigned, folder) = ShellStageCloneService.ResolveImportPlacement(
+                "Fountain of Dreams", "fod", Array.Empty<string>());
+            assigned.Should().Be("Fountain_of_Dreams");
+            folder.Should().Be("Fountain of Dreams");
+        }
+
+        [Fact]
+        public void ResolveImportPlacement_TakenIdGetsNumberedFolder()
+        {
+            var (assigned, folder) = ShellStageCloneService.ResolveImportPlacement(
+                "Battlefield", "battlefield", new[] { "Battlefield" });
+            assigned.Should().Be("Battlefield2");
+            folder.Should().Be("Battlefield2");
+        }
+
+        [Fact]
         public void PreviewBesideSwf_ReturnsThePngBesideTheSwf()
         {
             var dir = Path.Combine(Path.GetTempPath(), "ssf2mm-stage-preview-" + Path.GetRandomFileName());

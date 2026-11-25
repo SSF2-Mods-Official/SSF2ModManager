@@ -1,24 +1,18 @@
 #!/usr/bin/env python3
 """
-Build a one-shot console script for Project Sandbag playlists.
+Build console script: create + fill 3 UNLISTED playlists on the logged-in
+www.youtube.com account (your main channel).
 
-You run this in YOUR normal Chrome (already logged into Project Sandbag):
-  1. python build_playlist_console_script.py
-  2. Open https://www.youtube.com in that Chrome
-  3. F12 → Console → paste the contents of
-       work/youtube-archive/playlists/bulk_add_console.js
-     → Enter
-
-No Playwright login. Uses YouTube's own session (no API quota).
+  python build_playlist_console_script.py
+  → paste on https://www.youtube.com (logged into the account you want)
 """
 from __future__ import annotations
 
 import json
 import sys
 from collections import defaultdict
-from pathlib import Path
 
-from paths_util import PLAYLIST_DIR, PLAYLIST_SYNC, PUBLISH, ensure_dirs
+from paths_util import PLAYLIST_DIR, PUBLISH, ensure_dirs
 
 TYPES = ("character", "stage", "pack")
 TITLES = {
@@ -54,38 +48,65 @@ def main() -> int:
         return 1
 
     by = load_ids()
-    existing = {}
-    if PLAYLIST_SYNC.exists():
-        try:
-            sync = json.loads(PLAYLIST_SYNC.read_text(encoding="utf-8"))
-            existing = {
-                mt: (sync.get("playlists") or {}).get(mt, {}).get("id")
-                for mt in TYPES
-            }
-        except Exception:
-            pass
-
     payload = {
         "titles": TITLES,
         "descriptions": DESCS,
         "privacy": "UNLISTED",
         "chunk": 40,
         "ids": {mt: by.get(mt) or [] for mt in TYPES},
-        "existingPlaylistIds": existing,
+        # optional override: window.__PS_PLAYLISTS = {character:'PLxx',...}
+        "existingPlaylistIds": {},
     }
 
     js = r"""
-/* Project Sandbag — bulk playlist fill (paste into youtube.com DevTools console) */
+/* Main-account playlist fill (UNLISTED)
+ * Paste on https://www.youtube.com while logged into the account you want.
+ * Creates 3 playlists + adds archive videos. Optional:
+ *   window.__PS_PLAYLISTS = {character:'PLxx', stage:'PLyy', pack:'PLzz'}
+ */
 (async () => {
   const CFG = __PAYLOAD__;
+  if (window.__PS_PLAYLISTS) {
+    Object.assign(CFG.existingPlaylistIds || (CFG.existingPlaylistIds = {}), window.__PS_PLAYLISTS);
+  }
+
+  if (!/^(www\.)?youtube\.com$/i.test(location.hostname)) {
+    console.error('Open https://www.youtube.com and paste again.');
+    return;
+  }
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const cfg = window.ytcfg?.data_ || {};
-  const key = cfg.INNERTUBE_API_KEY;
-  const context = cfg.INNERTUBE_CONTEXT;
+  const yt = window.ytcfg?.data_ || {};
+  const key = yt.INNERTUBE_API_KEY;
+  const context = yt.INNERTUBE_CONTEXT;
   if (!key || !context) {
-    console.error('Open https://www.youtube.com (logged into Project Sandbag) and paste again.');
+    console.error('ytcfg missing — wait for the page to finish loading.');
     return;
+  }
+
+  function cookie(name) {
+    const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  async function sha1Hex(text) {
+    const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function authHeaders() {
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-YouTube-Client-Name': String(yt.INNERTUBE_CONTEXT_CLIENT_NAME ?? '1'),
+      'X-YouTube-Client-Version': yt.INNERTUBE_CONTEXT_CLIENT_VERSION || context?.client?.clientVersion || '',
+    };
+    if (yt.ID_TOKEN) headers['X-Youtube-Identity-Token'] = yt.ID_TOKEN;
+    const sapisid = cookie('SAPISID') || cookie('__Secure-3PAPISID');
+    if (!sapisid) console.warn('No SAPISID — writes may fail');
+    else {
+      const ts = Math.floor(Date.now() / 1000);
+      headers['Authorization'] = 'SAPISIDHASH ' + ts + '_' + (await sha1Hex(ts + ' ' + sapisid + ' https://www.youtube.com'));
+      headers['X-Origin'] = 'https://www.youtube.com';
+    }
+    return headers;
   }
 
   const digPlaylistId = (o) => {
@@ -99,30 +120,48 @@ def main() -> int:
   };
 
   async function createPlaylist(title, description, privacy) {
+    const headers = await authHeaders();
     const r = await fetch('/youtubei/v1/playlist/create?key=' + encodeURIComponent(key) + '&prettyPrint=false', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', credentials: 'include', headers,
       body: JSON.stringify({ context, title, description, privacyStatus: privacy }),
     });
-    const j = await r.json();
+    const text = await r.text();
+    let j; try { j = JSON.parse(text); } catch { throw new Error('create HTTP ' + r.status + ' ' + text.slice(0, 200)); }
+    if (!r.ok) throw new Error('create HTTP ' + r.status + ' ' + text.slice(0, 300));
     const id = digPlaylistId(j);
-    if (!id) throw new Error('create failed: ' + JSON.stringify(j).slice(0, 400));
+    if (!id) throw new Error('create: no playlistId in ' + text.slice(0, 400));
     return id;
   }
 
   async function addChunk(playlistId, videoIds) {
+    const headers = await authHeaders();
     const actions = videoIds.map((id) => ({ action: 'ACTION_ADD_VIDEO', addedVideoId: id }));
     const r = await fetch('/youtubei/v1/browse/edit_playlist?key=' + encodeURIComponent(key) + '&prettyPrint=false', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', credentials: 'include', headers,
       body: JSON.stringify({ context, playlistId, actions }),
     });
-    if (!r.ok) {
-      const t = await r.text();
-      throw new Error('HTTP ' + r.status + ' ' + t.slice(0, 300));
-    }
+    const text = await r.text();
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + text.slice(0, 300));
+    return text;
+  }
+
+  async function countPublic(pl) {
+    // Same-origin browse
+    const headers = await authHeaders();
+    const r = await fetch('/youtubei/v1/browse?key=' + encodeURIComponent(key) + '&prettyPrint=false', {
+      method: 'POST', credentials: 'include', headers,
+      body: JSON.stringify({ context, browseId: 'VL' + pl }),
+    });
+    const j = await r.json();
+    const ids = new Set();
+    (function walk(o, d) {
+      if (!o || d > 14) return;
+      if (Array.isArray(o)) return o.forEach((v) => walk(v, d + 1));
+      if (typeof o !== 'object') return;
+      if (typeof o.videoId === 'string' && o.videoId.length === 11) ids.add(o.videoId);
+      Object.values(o).forEach((v) => walk(v, d + 1));
+    })(j, 0);
+    return ids.size;
   }
 
   const result = { playlists: {}, added: {}, errors: [] };
@@ -132,7 +171,7 @@ def main() -> int:
     if (!pl) {
       console.log('[create]', mt, CFG.titles[mt]);
       pl = await createPlaylist(CFG.titles[mt], CFG.descriptions[mt], CFG.privacy);
-      await sleep(800);
+      await sleep(700);
     }
     result.playlists[mt] = {
       id: pl,
@@ -141,11 +180,26 @@ def main() -> int:
     };
     console.log('[playlist]', mt, result.playlists[mt].url);
 
+    const before = await countPublic(pl);
+    console.log('[before]', mt, before);
+
     let ok = 0;
+    let verified = false;
     for (let i = 0; i < ids.length; i += CFG.chunk) {
       const chunk = ids.slice(i, i + CFG.chunk);
       try {
         await addChunk(pl, chunk);
+        if (!verified) {
+          await sleep(1200);
+          const after = await countPublic(pl);
+          console.log('[after first chunk]', mt, after);
+          if (after <= before) {
+            console.error('%cADD DID NOT STICK', 'color:red;font-size:16px', mt, 'before=' + before, 'after=' + after);
+            result.errors.push({ mt, error: 'verify_failed', before, after });
+            break;
+          }
+          verified = true;
+        }
         ok += chunk.length;
         console.log('[add]', mt, ok + '/' + ids.length);
       } catch (e) {
@@ -158,16 +212,17 @@ def main() -> int:
             result.errors.push({ mt, vid, error: String(e2) });
             console.warn('  skip', vid, e2);
           }
-          await sleep(200);
+          await sleep(150);
         }
       }
-      await sleep(500);
+      await sleep(400);
     }
     result.added[mt] = ok;
   }
 
   console.log('%cDONE', 'color:lime;font-size:16px', result);
-  console.log('Copy this object if you want to save playlist URLs:', JSON.stringify(result, null, 2));
+  console.log(JSON.stringify(result, null, 2));
+  console.log('Copy the playlist URLs above — those are on THIS account.');
   return result;
 })();
 """.replace("__PAYLOAD__", json.dumps(payload, ensure_ascii=False))
@@ -176,14 +231,8 @@ def main() -> int:
     out.write_text(js.strip() + "\n", encoding="utf-8")
     print(f"[ok] wrote {out}")
     for mt in TYPES:
-        print(f"  {mt}: {len(by.get(mt) or [])} videos")
-    print()
-    print("Next:")
-    print("  1. Open Chrome where you are already logged into Project Sandbag")
-    print("  2. Go to https://www.youtube.com")
-    print("  3. F12 → Console")
-    print(f"  4. Paste the file contents (or drag-drop the file into Console on some browsers)")
-    print(f"     {out}")
+        print(f"  {mt}: {len(by.get(mt) or [])}")
+    print("Paste on https://www.youtube.com (main account).")
     return 0
 
 

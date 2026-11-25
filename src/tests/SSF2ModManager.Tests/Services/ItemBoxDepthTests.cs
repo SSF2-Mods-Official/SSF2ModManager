@@ -1,0 +1,34 @@
+using System.IO;
+using System.Xml.Linq;
+using System.IO.Compression;
+using FlaStepWizard;
+using FluentAssertions;
+using Xunit;
+namespace SSF2ModManager.Tests.Services;
+public class ItemBoxDepthTests
+{
+    static XElement F(int i,int d,params XElement[] e)=>new("DOMFrame",new XAttribute("index",i),new XAttribute("duration",d),new XElement("elements",e));
+    static XElement L(string n,params XElement[] f)=>new("DOMLayer",new XAttribute("name",n),new XElement("frames",f));
+    static XElement I(int x)=>new("DOMSymbolInstance",new XAttribute("name","itemBox"),new XAttribute("libraryItemName","actual-item"),new XAttribute("cacheAsBitmap","true"),new XElement("matrix",new XElement("Matrix",new XAttribute("tx",x),new XAttribute("a","0.635589599609375"),new XAttribute("b","0.77178955078125"))));
+    static XElement B(string n)=>new("DOMBitmapInstance",new XAttribute("libraryItemName",n));
+    static XElement FX(string n)=>new("DOMSymbolInstance",new XAttribute("libraryItemName",n));
+    // Reduced actual Forward Tilt: raw depth slots alternate between body bitmaps,
+    // front effects, front Items and back Items. Front is not a fixed raw slot.
+    static XElement ActualPattern()=>new("layers",
+        L("top bitmap slot",F(0,2),F(2,1,B("body2")),F(3,3)),
+        L("mixed FX/front slot",F(0,1),F(1,1,I(10)),F(2,1),F(3,1,FX("frontFX")),F(4,2)),
+        L("main body/mixed back slot",F(0,2,B("body0")),F(2,1,I(20)),F(3,1),F(4,2,B("body4"))),
+        L("second front slot",F(0,3),F(3,1,I(30)),F(4,2)),
+        L("bottom mixed slot",F(0,1,I(40)),F(1,2,FX("backFX")),F(3,1,B("body3")),F(4,1,I(50)),F(5,1,I(60),I(60))));
+    static IEnumerable<(XElement Element,string Layer)> At(XElement ls,int at){foreach(var l in ls.Elements()){var f=l.Descendants("DOMFrame").LastOrDefault(f=>(int)f.Attribute("index")!<=at);if(f==null)continue;foreach(var e in f.Elements("elements").Elements().Reverse())yield return(e,(string?)l.Attribute("name")??"");}}
+    static void Preserved(XElement a,XElement b){for(int i=0;i<6;i++){At(a,i).Where(p=>FlaItemBoxDepth.IsItem(p.Element)).Select(p=>p.Element.ToString()).Order().Should().Equal(At(b,i).Where(p=>FlaItemBoxDepth.IsItem(p.Element)).Select(p=>p.Element.ToString()).Order());At(a,i).Where(p=>!FlaItemBoxDepth.IsItem(p.Element)).Select(p=>p.Element.ToString()).Should().Equal(At(b,i).Where(p=>!FlaItemBoxDepth.IsItem(p.Element)).Select(p=>p.Element.ToString()));}}
+    [Fact] public void ActualMixedDepthPattern_SplitsFrontBack_WithoutArtReorderingOrOverlapLoss(){var ls=ActualPattern();var before=new XElement(ls);FlaItemBoxDepth.TrySplit(ls,out var why).Should().BeTrue(why);ls.Elements().Count(l=>(string?)l.Attribute("name")=="ItemBox Front").Should().Be(1);ls.Elements().Count(l=>(string?)l.Attribute("name")=="ItemBox Back").Should().Be(1);Preserved(before,ls);foreach(var i in new[]{1,3})At(ls,i).Where(p=>FlaItemBoxDepth.IsItem(p.Element)).Should().OnlyContain(p=>p.Layer=="ItemBox Front");At(ls,5).Count(p=>FlaItemBoxDepth.IsItem(p.Element)).Should().Be(2);var once=ls.ToString();FlaItemBoxDepth.TrySplit(ls,out _).Should().BeFalse();ls.ToString().Should().Be(once);}
+    [Fact] public void RawReference_RepairsAlreadyFlattenedExport_WithoutChangingAnyInstance(){var original=ActualPattern();var target=new XElement(original);var flat=L("Item");for(int at=0;at<6;at++)flat.Element("frames")!.Add(F(at,1,At(original,at).Where(p=>FlaItemBoxDepth.IsItem(p.Element)).Select(p=>new XElement(p.Element)).ToArray()));target.Descendants().Where(FlaItemBoxDepth.IsItem).Remove();target.Add(flat);var before=new XElement(target);FlaItemBoxDepth.TrySplit(target,out var why,original).Should().BeTrue(why);Preserved(before,target);}
+    [Theory][InlineData("mask")][InlineData("guided")][InlineData("folder")]public void UnsupportedScope_IsExplicitAndLeavesInputUntouched(string type){var ls=ActualPattern();ls.Elements().First().SetAttributeValue("layerType",type);var before=ls.ToString();FlaItemBoxDepth.TrySplit(ls,out var why).Should().BeFalse();why.Should().Contain("scope");ls.ToString().Should().Be(before);}
+    [Fact]public void TweenOrGroupedItem_IsNotFlattened(){foreach(var group in new[]{false,true}){var ls=ActualPattern();var item=ls.Descendants().First(FlaItemBoxDepth.IsItem);if(group){var c=new XElement(item);item.ReplaceWith(new XElement("DOMGroup",new XElement("members",c)));}else item.Ancestors("DOMFrame").First().SetAttributeValue("tweenType","motion");var before=ls.ToString();FlaItemBoxDepth.TrySplit(ls,out _).Should().BeFalse();ls.ToString().Should().Be(before);}}
+    [Fact]public void MisleadingLayerName_DoesNotClassifyArtworkAsItem(){var ls=new XElement("layers",L("ItemBox Front",F(0,6,FX("ordinary art"))));var before=ls.ToString();FlaItemBoxDepth.TrySplit(ls,out _).Should().BeFalse();ls.ToString().Should().Be(before);}
+    [Fact]public void UnknownArtworkSide_IsNotGuessed(){var ls=new XElement("layers",L("Item",F(0,6,I(1))));var before=ls.ToString();FlaItemBoxDepth.TrySplit(ls,out var why).Should().BeFalse();why.Should().Contain("unambiguous");ls.ToString().Should().Be(before);}
+    [Fact]public void EmptySpansStayEmpty_AndBlankKeysRemain(){var ls=new XElement("layers",L("item",F(0,1,I(1)),F(1,2),F(3,1,I(2)),F(4,2)),L("body",F(0,6,B("body"))));var before=new XElement(ls);FlaItemBoxDepth.TrySplit(ls,out _).Should().BeTrue();Preserved(before,ls);At(ls,1).Count(p=>FlaItemBoxDepth.IsItem(p.Element)).Should().Be(0);At(ls,5).Count(p=>FlaItemBoxDepth.IsItem(p.Element)).Should().Be(0);}
+    [Fact]public void LegacyAndFullMerge_DoNotRecombineSemanticItemDepths(){var ls=ActualPattern();FlaItemBoxDepth.TrySplit(ls,out _).Should().BeTrue();var before=new XElement(ls);FlaCleanupSteps.MergeBoxLayers(ls);FlaCleanupSteps.MergeAllBoxLayers(ls);Preserved(before,ls);ls.Elements().Count(l=>FlaItemBoxDepth.IsDepthLayer((string?)l.Attribute("name"))).Should().Be(2);}
+    [Fact]public void ProductionNamesStep_PreservesSplitDepthsAndDuplicates(){var root=Path.Combine(Path.GetTempPath(),"item-depth-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);var file=Path.Combine(root,"copy.fla");try{using(var z=ZipFile.Open(file,ZipArchiveMode.Create)){using var writer=new StreamWriter(z.CreateEntry("LIBRARY/animation.xml").Open());writer.Write(new XElement("DOMSymbolItem",new XAttribute("name","animation"),new XElement("timeline",new XElement("DOMTimeline",ActualPattern()))).ToString());}FlaCleanupSteps.NamesAndOutlines(file,"Goku").Ok.Should().BeTrue();using var zip=ZipFile.OpenRead(file);using var r=new StreamReader(zip.GetEntry("LIBRARY/animation.xml")!.Open());var ls=XDocument.Parse(r.ReadToEnd()).Descendants("layers").Single();ls.Elements().Count(l=>FlaItemBoxDepth.IsDepthLayer((string?)l.Attribute("name"))).Should().Be(2);Preserved(ActualPattern(),ls);}finally{Directory.Delete(root,true);}}
+}

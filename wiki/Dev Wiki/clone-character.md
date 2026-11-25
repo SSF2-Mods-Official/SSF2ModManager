@@ -30,8 +30,9 @@ Clone character copies a fighter that is already playable, gives it a new id, an
 6. [Character library](#character-library)
 7. [How it works](#how-it-works)
 8. [Files](#files)
-9. [Check](#check)
-10. [References](#references)
+9. [Fixed](#fixed)
+10. [Check](#check)
+11. [References](#references)
 
 ## How to clone
 
@@ -101,6 +102,7 @@ The log line for the whole export is `[JPEXS] timing total=` with `ffdec`, `pack
 | `CloneIntoShellAsync` | Loads the roster, renames the source SWF, copies the template, writes costumes, then exports the FLA | `Renaming <id> → <newId> with JPEXS…` then `Exporting FLA (<id>.fla)…` |
 | `CloneAsync` | Rewrites identifiers in memory, or through SWF XML when the in-memory dump cannot run | `Rewriting SWF identifiers in memory…` or `Converting SWF → XML via FFDec…` |
 | `BuildCloneReplacementPlan` | Renames the id, the `{id}_fla` package, the Ext class, and exports in this SWF that start with the id | `zamus` becomes `zamus2`. A class that is not in this SWF stays |
+| `IdentifierMatchesAt` | Token match for rewrite; letter tokens may start after a digit so glued FFDec paths (`REPLACEME157cristiano_fla`) still rename | Leftover `cristiano_fla` inside a numeric prefix is rewritten |
 | `CollectTakenSymbolNames` | Names already exported by other fighters. The plan renames a class in this SWF when that set already has it | A shared name is not left on the clone |
 | `InstallExpansionFromTemplate` | Copies the template, drops template fighter SWFs, copies `<id>.swf`, renames `assets_buu` | `expansions/<folder>/<id>.swf` and `css_meta.json` |
 | `ExpansionGameId` | Folder name with non-letters turned into underscores. A leading digit gains a `c` | `Best Mage` becomes `Best_Mage` |
@@ -122,10 +124,16 @@ The log line for the whole export is `[JPEXS] timing total=` with `ffdec`, `pack
 | Convert button | `src/Views/MakeModsWindow.xaml.cs` `BtnRunDecompile_Click` |
 | Clone steps | `WizardStepProgress.CloneCharacterSteps` in `src/Services/CharacterPackageService.cs` |
 
+## Fixed
+
+### Rename left `cristiano_fla` glued after digits / double Captain_
+
+Symptom: after `cristiano` → `Captain_cristiano`, ABC still had paths like `…REPLACEME157cristiano_fla/frame1`, or became `Captain_Captain_cristiano_fla`. Function: `IdentifierMatchesAt` blocked letter tokens after digits; sequential pair rewrite rematched `cristiano` inside `Captain_cristiano_*`. Fix: allow letter-token after digit; `RewriteTextWithPairs` is one longest-match pass. Check: `IdentifierMatchesAt_AllowsLetterTokenAfterDigit`.
+
 ## Check
 
 ```
-dotnet test src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj --filter "Zamus2_RenamesIdExports|BuildFlaOrganizeBlueprint_MapsUniqueSharedAndAudio"
+dotnet test src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj --filter "Zamus2_RenamesIdExports|BuildFlaOrganizeBlueprint_MapsUniqueSharedAndAudio|ChooseImportLinkage|IdentifierMatchesAt_AllowsLetterTokenAfterDigit"
 ```
 
 `Zamus2_RenamesIdExports` renames `zamus` exports and leaves a class that is not in the SWF. `BuildFlaOrganizeBlueprint_MapsUniqueSharedAndAudio` puts a leftover clip in `Shared Animations/Leftover` and its bitmap in `Shared Animations/Leftover/Sprites`.

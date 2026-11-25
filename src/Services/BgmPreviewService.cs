@@ -54,6 +54,34 @@ namespace SSF2ModManager.Services
             _paused = false;
         }
 
+        /// <summary>The longest DefineSound MP3 in the file, or null when the stage has none.</summary>
+        public static byte[]? TryLargestMp3(string swfPath)
+        {
+            if (string.IsNullOrWhiteSpace(swfPath) || !File.Exists(swfPath))
+                return null;
+            byte[] data;
+            try { data = File.ReadAllBytes(swfPath); }
+            catch { return null; }
+            if (data.Length < 8)
+                return null;
+            var sig = System.Text.Encoding.ASCII.GetString(data, 0, 3);
+            byte[] body;
+            try
+            {
+                body = sig switch
+                {
+                    "FWS" => data[8..],
+                    "CWS" => InflateZlib(data[8..]),
+                    _ => Array.Empty<byte>()
+                };
+            }
+            catch
+            {
+                return null;
+            }
+            return LargestDefineSoundMp3(body);
+        }
+
         public static void ExtractMp3(string swfPath, string outPath)
         {
             var data = File.ReadAllBytes(swfPath);
@@ -82,6 +110,50 @@ namespace SSF2ModManager.Services
             using var output = new MemoryStream();
             z.CopyTo(output);
             return output.ToArray();
+        }
+
+        private static byte[]? LargestDefineSoundMp3(byte[] body)
+        {
+            if (body == null || body.Length < 2)
+                return null;
+            var nbits = body[0] >> 3;
+            var i = (5 + nbits * 4 + 7) / 8 + 4;
+            byte[]? best = null;
+            while (i + 2 <= body.Length)
+            {
+                var codeLen = body[i] | (body[i + 1] << 8);
+                var tag = codeLen >> 6;
+                var length = codeLen & 0x3f;
+                i += 2;
+                if (length == 0x3f)
+                {
+                    if (i + 4 > body.Length)
+                        break;
+                    length = body[i] | (body[i + 1] << 8) | (body[i + 2] << 16) | (body[i + 3] << 24);
+                    i += 4;
+                }
+                if (tag == 0)
+                    break;
+                if (length == 0)
+                    continue;
+                if (length < 0 || i + length > body.Length)
+                    break;
+                if (tag == 14 && length >= 11)
+                {
+                    var fmt = (body[i + 2] >> 4) & 0x0f;
+                    if (fmt == 2)
+                    {
+                        var mp3 = new byte[length - 9];
+                        Buffer.BlockCopy(body, i + 9, mp3, 0, mp3.Length);
+                        if (mp3.Length > 64
+                            && (mp3[0] == 0xff || (mp3[0] == (byte)'I' && mp3[1] == (byte)'D' && mp3[2] == (byte)'3'))
+                            && (best == null || mp3.Length > best.Length))
+                            best = mp3;
+                    }
+                }
+                i += length;
+            }
+            return best;
         }
 
         private static byte[]? FindDefineSoundMp3(byte[] body)

@@ -88,15 +88,18 @@ namespace SSF2ModManager.Services
             string? previewPng,
             IProgress<string>? progress = null,
             CancellationToken cancellationToken = default,
-            bool skipFla = false,
+            bool skipFla = true,
             bool keepSourcePreview = false)
         {
             if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
                 throw new DirectoryNotFoundException("SSF2 Shell build folder was not found.");
             sourceId = (sourceId ?? "").Trim();
-            var folderName = CharacterCloneService.SanitizeExpansionFolderName(
-                string.IsNullOrWhiteSpace(linkageId) ? displayName : linkageId);
-            var newId = ShellCharacterCloneService.ExpansionGameId(folderName);
+            var shown = string.IsNullOrWhiteSpace(displayName) ? linkageId : displayName.Trim();
+            if (string.IsNullOrWhiteSpace(shown))
+                shown = sourceId;
+            var preferred = ShellCharacterCloneService.PreferredLinkage(shown, linkageId);
+            var newId = preferred;
+            var folderName = ShellCharacterCloneService.ImportFolderName(shown, newId);
             if (sourceId.Equals(newId, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("New stage name must differ from the source stage.");
 
@@ -106,7 +109,8 @@ namespace SSF2ModManager.Services
                 .FirstOrDefault(s => s.Id.Equals(sourceId, StringComparison.OrdinalIgnoreCase))
                 ?? throw new FileNotFoundException($"Source stage '{sourceId}' was not found on disk.");
 
-            var dest = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(installRoot), newId);
+            var stagesRoot = ShellWorkspaceService.StageExpansionsDirectory(installRoot);
+            var dest = Path.Combine(stagesRoot, folderName);
             var destFull = Path.GetFullPath(dest);
             var clash = ListPlayableStages(installRoot, mappings)
                 .FirstOrDefault(s =>
@@ -139,7 +143,8 @@ namespace SSF2ModManager.Services
                     IsStageClone = true
                 }, progress, cancellationToken);
 
-                var swfDest = Path.Combine(dest, newId + ".swf");
+                var folderLeaf = Path.GetFileName(dest.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                var swfDest = Path.Combine(dest, folderLeaf + ".swf");
                 File.Copy(clone.OutputSwfPath, swfDest, overwrite: true);
 
                 var previewDest = Path.Combine(dest, "stagepreview.png");
@@ -153,7 +158,7 @@ namespace SSF2ModManager.Services
 
                 var info = new JObject
                 {
-                    ["name"] = string.IsNullOrWhiteSpace(displayName) ? newId : displayName.Trim(),
+                    ["name"] = shown,
                     ["id"] = newId,
                     ["type"] = "Stage",
                     ["enabled"] = true
@@ -344,7 +349,7 @@ namespace SSF2ModManager.Services
             string? previewPng,
             IProgress<string>? progress = null,
             CancellationToken cancellationToken = default,
-            bool skipFla = false,
+            bool skipFla = true,
             bool keepSourcePreview = false,
             string? displayName = null)
         {
@@ -353,10 +358,14 @@ namespace SSF2ModManager.Services
             if (string.IsNullOrWhiteSpace(sourceSwf) || !File.Exists(sourceSwf))
                 throw new FileNotFoundException("Stage file was not found.", sourceSwf);
 
+            progress?.Report("Security audit…");
+            SwfApiScan.EnsureClean(sourceSwf, Path.GetFileName(sourceSwf));
+
             progress?.Report("Reading stage…");
             var swfBytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(sourceSwf, cancellationToken));
             if (SwfPackage.IsCharacter(swfBytes))
                 throw new InvalidDataException("That file is a character. Use Import a character.");
+            SwfApiScan.EnsureClean(swfBytes, Path.GetFileName(sourceSwf));
             var (sourceLinkage, shown) = ReadStageImportIdentity(swfBytes);
             if (!CharacterCloneService.IsPlainLinkage(sourceLinkage) || string.IsNullOrWhiteSpace(shown))
                 throw new InvalidDataException("Could not read a stage id from that file.");
@@ -367,13 +376,18 @@ namespace SSF2ModManager.Services
             var mappings = await _mappings.LoadDocumentAsync(installRoot, exportIfMissing: false, cancellationToken: cancellationToken);
             var taken = TakenStageIds(installRoot, mappings);
             var assetSource = ShellCharacterCloneService.CloneAssetSource(sourceLinkage, taken);
-            var assigned = ShellCharacterCloneService.NextFreeLinkage(taken, sourceLinkage!);
-            var newId = ShellCharacterCloneService.ExpansionGameId(assigned);
-
-            var dest = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(installRoot), newId);
-            if (Directory.Exists(dest))
-                Directory.Delete(dest, recursive: true);
+            var (assigned, folderName) = ResolveImportPlacement(shown!, sourceLinkage!, taken);
+            var stagesRoot = ShellWorkspaceService.StageExpansionsDirectory(installRoot);
+            var dest = Path.Combine(stagesRoot, folderName);
+            while (Directory.Exists(dest))
+            {
+                taken.Add(assigned);
+                (assigned, folderName) = ResolveImportPlacement(shown!, sourceLinkage!, taken);
+                dest = Path.Combine(stagesRoot, folderName);
+            }
             Directory.CreateDirectory(dest);
+            DebugLogger.Log(
+                $"[stageimport] linkage file={sourceLinkage} chosen={assigned} folder={folderName}");
 
             var work = Path.Combine(Path.GetTempPath(), "ssf2mm-stage-import-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
@@ -389,7 +403,7 @@ namespace SSF2ModManager.Services
                 }
                 else
                 {
-                    progress?.Report($"Id {sourceLinkage} is taken. Importing as {assigned}…");
+                    progress?.Report($"Renaming stage {sourceLinkage} → {assigned}…");
                     var clone = await _clone.CloneAsync(new CharacterCloneRequest
                     {
                         SourcePath = prepared,
@@ -402,7 +416,8 @@ namespace SSF2ModManager.Services
                     produced = clone.OutputSwfPath;
                 }
 
-                var swfDest = Path.Combine(dest, newId + ".swf");
+                var folderLeaf = Path.GetFileName(dest.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                var swfDest = Path.Combine(dest, folderLeaf + ".swf");
                 File.Copy(produced, swfDest, overwrite: true);
                 var smoothed = SwfBitmapSmoothing.DisableInFile(swfDest);
                 if (smoothed > 0)
@@ -428,7 +443,7 @@ namespace SSF2ModManager.Services
                 var info = new JObject
                 {
                     ["name"] = shown,
-                    ["id"] = newId,
+                    ["id"] = assigned,
                     ["type"] = "Stage",
                     ["enabled"] = true,
                 };
@@ -441,7 +456,7 @@ namespace SSF2ModManager.Services
                     progress?.Report("Exporting FLA…");
                     await _jpexs.ExportFlaAsync(
                         "", swfDest, flaDir, "cs6", cancellationToken,
-                        outputBaseName: newId, progress: progress, characterPretty: false,
+                        outputBaseName: assigned, progress: progress, characterPretty: false,
                         stageLibrary: true);
                 }
             }
@@ -453,6 +468,21 @@ namespace SSF2ModManager.Services
             progress?.Report("Done.");
             try { CreditsService.Update(installRoot); } catch { }
             return dest;
+        }
+
+        /// <summary>
+        /// Preferred linkage from the display name, then next free id and folder name.
+        /// Log: <c>[stageimport] linkage file= chosen= folder=</c>
+        /// </summary>
+        public static (string Assigned, string FolderName) ResolveImportPlacement(
+            string displayName,
+            string sourceLinkage,
+            IEnumerable<string>? taken)
+        {
+            var preferred = ShellCharacterCloneService.PreferredLinkage(displayName, sourceLinkage);
+            var assigned = ShellCharacterCloneService.NextFreeLinkage(taken ?? Array.Empty<string>(), preferred);
+            var folder = ShellCharacterCloneService.ImportFolderName(displayName, assigned);
+            return (assigned, folder);
         }
 
         public static string? TakenNameMessage(

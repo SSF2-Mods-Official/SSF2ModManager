@@ -11,7 +11,8 @@ group: Characters
 
 | Builder import |
 | --- |
-| Buttons | Make Mods, Character and Stage. Four buttons on each |
+| Character | Folded into [Character import](character-import.md) browse (Detect any build) |
+| Stage buttons | Make Mods → Stage. Four build buttons |
 | Match | `BuilderImportService.Match` |
 | List | `BuilderImportService.List` |
 | Import | [Character import](character-import.md) `ImportIntoShellAsync`, [Stage import](stage-import.md) `ImportIntoShellAsync` |
@@ -31,7 +32,7 @@ Each button asks for a folder. A folder that is that build shows a checkbox list
 
 ## How to use it
 
-On Make Mods, open Character or Stage and pick Import from 0.9b, Import from FMC 9B, Import from FMC Beta, or Import from Sandbox. Point at the game folder, or at `data` or `workshop` inside it. Check the rows to import.
+Character import browse can point at a game folder; `Detect` picks the build and lists characters. For stages, open Stage and pick Import from 0.9b, Import from FMC 9B, Import from FMC Beta, or Import from Sandbox. Point at the game folder, or at `data` or `workshop` inside it. Check the rows to import.
 
 ## How it works
 

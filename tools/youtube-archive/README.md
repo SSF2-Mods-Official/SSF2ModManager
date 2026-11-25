@@ -38,6 +38,10 @@ python serve_review.py
 # Publish installable rows → src/ArchiveMods/archive-mods-index.json
 python publish_index.py
 
+# Merge historical Working character/stage/pack into that index (keeps existing):
+python publish_historical_merge.py --dry-run
+python publish_historical_merge.py
+
 # Re-check Dead/Error hosts (optional recovery pass)
 python reverify_dead.py
 
@@ -45,22 +49,54 @@ python reverify_dead.py
 python rescan_comments.py --workers 8
 python publish_index.py
 
-# Project Sandbag playlists (character / stage / pack) from the published index
+# Playlists (main account UNLISTED — ids in playlist_sync.json)
 python export_playlist_urls.py
+python build_playlist_console_script.py   # one-shot Chrome console fill
 
-# FAST path (recommended): paste into your normal Chrome console (no API quota, no bot login)
-python build_playlist_console_script.py
-# Then on youtube.com (logged into Project Sandbag): F12 → Console → Paste → Enter
+# Daily bot (Data API) — new archive rows since last_check, every 24h:
+#   drop OAuth JSON → work/youtube-archive/youtube_client_secret.json
+python youtube_playlists.py auth
+python playlist_watch_bot.py seed-from-playlists
+python playlist_watch_bot.py install-scheduler   # Task Scheduler @ 03:15
+#   or: python playlist_watch_bot.py watch --hours 24
 
-# Optional: Playwright bulk (Google often blocks its login screen)
-# python youtube_playlists_bulk.py
+# Historical search (2014→now, month-by-month):
+python historical_search_gui.py
 
-# Slow official API (~200 adds/day quota):
-# python youtube_playlists.py auth
-# python youtube_playlists.py sync --privacy unlisted
+# Review results (Electron — recommended):
+cd review-app
+npm install
+npm start
+# Hotkeys: 1–5 type · P/F result · A auto · column filters · hide empty host on
+
+# Legacy Tk review GUI (DPI pain on high-scale displays):
+python historical_review_gui.py
+
+# Re-check Unchecked links on type=other, then reclassify Working:
+python reverify_historical_other.py --workers 12
+python classify_historical_other.py --dry-run
+python classify_historical_other.py --apply
+
+# Mark later videos that reuse an earlier downloadLink as type=re-upload
+# (earliest uploadDate wins; Google Drive folders are skipped):
+python scrub_reuploads.py --dry-run
+python scrub_reuploads.py
+
+# Character/stage rows with 2+ download links → pack:
+python scrub_multi_link_packs.py --dry-run
+python scrub_multi_link_packs.py
+
+# Re-review Working stage rows by title name (Eggman/Broly/… → character):
+python scrub_stage_misfiles.py --dry-run
+python scrub_stage_misfiles.py
 ```
 
-`build_playlist_console_script.py` writes `work/youtube-archive/playlists/bulk_add_console.js` with all video IDs embedded. Paste it into DevTools on youtube.com while logged into Project Sandbag.
+
+
+
+`playlist_watch_bot.py` only inserts ids newer than `watch.last_check` (after seed).  
+`historical_search_gui.py` walks month-by-month; Export builds `historical_add_console.js` for a manual paste.  
+`historical_review_gui.py` is the post-search review surface.
 
 
 Order: the two curated playlists are scanned and fully fetched first; only then run a small set of general searches for new ids. Only character/stage rows hit MediaFire/Drive; no automatic GameBanana check; sleeps are short.

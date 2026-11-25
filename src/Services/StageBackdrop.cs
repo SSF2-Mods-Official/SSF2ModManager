@@ -185,6 +185,7 @@ namespace SSF2ModManager.Services
                     pos += 4;
                 }
                 if (code == 0) break;
+                if (len == 0) continue;
                 if (len < 0 || pos + len > swf.Length) break;
                 if ((code == 20 || code == 36) && len > 8)
                 {
@@ -265,9 +266,93 @@ namespace SSF2ModManager.Services
             if (bgId == null)
                 return null;
 
+            return PaintSprite(swf, bgId.Value, bitmaps, sprites, shapes);
+        }
+
+        /// <summary>The sprite or bitmap exported under <paramref name="symbolName"/>.</summary>
+        public static StageBitmap? ComposeSymbol(byte[] fileBytes, string symbolName) =>
+            ComposeSymbol(fileBytes, symbolName, preferComposite: false);
+
+        /// <summary>
+        /// Rasterize a SymbolClass export. When <paramref name="preferComposite"/> is true
+        /// (CSS select from <c>*_head</c>), paint the sprite timeline first so the crop matches
+        /// the head clip — do not return the sole nested PA bitmap (full-body plate).
+        /// </summary>
+        public static StageBitmap? ComposeSymbol(
+            byte[] fileBytes, string symbolName, bool preferComposite)
+        {
+            if (fileBytes == null || fileBytes.Length < 8 || string.IsNullOrWhiteSpace(symbolName))
+                return null;
+            byte[] swf;
+            try { swf = SwfPackage.ToSwf(fileBytes); }
+            catch { return null; }
+            if (swf.Length < 20 || swf[0] != (byte)'F')
+                return null;
+            var bitmaps = new Dictionary<int, (int Tag, int Pos, int Len)>();
+            var sprites = new Dictionary<int, (int Pos, int Len)>();
+            var shapes = new Dictionary<int, (int Tag, int Pos, int Len)>();
+            var symbols = new Dictionary<int, string>();
+            var jpegs = new Dictionary<int, (int Tag, int Pos, int Len)>();
+            var tablesSlot = new byte[]?[1];
+            if (!WalkTags(swf, bitmaps, sprites, shapes, symbols, jpegs, tablesSlot))
+                return null;
+            var tables = tablesSlot[0];
+            foreach (var pair in symbols)
+            {
+                if (!SymbolMatches(pair.Value, symbolName))
+                    continue;
+                if (preferComposite && sprites.ContainsKey(pair.Key))
+                {
+                    // Head clips: native bounds first (cropped chip look), then full paint.
+                    var native = PaintSprite(
+                        swf, pair.Key, bitmaps, sprites, shapes, descend: true, native: true);
+                    if (native != null && native.Value.Width >= 8 && native.Value.Height >= 8)
+                        return native;
+                    var drawn = PaintSprite(swf, pair.Key, bitmaps, sprites, shapes);
+                    if (drawn != null && drawn.Value.Width >= 8 && drawn.Value.Height >= 8)
+                        return drawn;
+                }
+                var sole = SolePicture(swf, pair.Key, sprites, shapes, jpegs, bitmaps, tables);
+                if (sole != null && sole.Value.Width >= 64 && sole.Value.Height >= 64)
+                    return sole;
+                if (sprites.ContainsKey(pair.Key))
+                {
+                    var drawn = PaintSprite(swf, pair.Key, bitmaps, sprites, shapes, descend: false, native: true);
+                    if (drawn != null && drawn.Value.Width >= 120)
+                        return drawn;
+                }
+                var photo = LargestJpeg(swf, pair.Key, sprites, shapes, jpegs, tables);
+                if (photo != null)
+                    return photo;
+                if (bitmaps.TryGetValue(pair.Key, out var bmp))
+                    return TryLossless(swf, bmp.Pos, bmp.Len);
+                if (sprites.ContainsKey(pair.Key))
+                    return PaintSprite(swf, pair.Key, bitmaps, sprites, shapes);
+            }
+            return null;
+        }
+
+        private static bool SymbolMatches(string stored, string wanted)
+        {
+            if (stored.Equals(wanted, StringComparison.OrdinalIgnoreCase))
+                return true;
+            var dot = stored.LastIndexOf('.');
+            var leaf = dot >= 0 ? stored[(dot + 1)..] : stored;
+            return leaf.Equals(wanted, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static StageBitmap? PaintSprite(
+            byte[] swf,
+            int spriteId,
+            Dictionary<int, (int Tag, int Pos, int Len)> bitmaps,
+            Dictionary<int, (int Pos, int Len)> sprites,
+            Dictionary<int, (int Tag, int Pos, int Len)> shapes,
+            bool descend = true,
+            bool native = false)
+        {
             var layers = new List<Layer>();
             var stack = new HashSet<int>();
-            CollectSprite(swf, bgId.Value, Mx.Identity, bitmaps, sprites, shapes, layers, stack);
+            CollectSprite(swf, spriteId, Mx.Identity, bitmaps, sprites, shapes, layers, stack, descend);
             if (layers.Count == 0)
                 return null;
 
@@ -284,7 +369,15 @@ namespace SSF2ModManager.Services
             if (rawW < 2 || rawH < 2 || rawW > 8192 || rawH > 8192)
                 return null;
             var fit = 1.0;
-            if (rawW > 2048 || rawH > 2048)
+            if (native)
+            {
+                foreach (var layer in layers)
+                {
+                    if (layer.W >= 1)
+                        fit = Math.Max(fit, layer.Bitmap.Width / layer.W);
+                }
+            }
+            if (rawW * fit > 2048 || rawH * fit > 2048)
                 fit = 2048.0 / Math.Max(rawW, rawH);
             var width = Math.Max(2, (int)Math.Ceiling(rawW * fit));
             var height = Math.Max(2, (int)Math.Ceiling(rawH * fit));
@@ -369,7 +462,8 @@ namespace SSF2ModManager.Services
             Dictionary<int, (int Pos, int Len)> sprites,
             Dictionary<int, (int Tag, int Pos, int Len)> shapes,
             List<Layer> layers,
-            HashSet<int> stack)
+            HashSet<int> stack,
+            bool descend = true)
         {
             if (!stack.Add(spriteId) || !sprites.TryGetValue(spriteId, out var sprite))
                 return;
@@ -419,8 +513,8 @@ namespace SSF2ModManager.Services
                     AddBitmap(swf, bitmaps[item.Cid], local, new Mx(20, 20, 0, 0), layers);
                 else if (shapes.ContainsKey(item.Cid))
                     AddShape(swf, shapes[item.Cid], local, bitmaps, layers);
-                else if (sprites.ContainsKey(item.Cid))
-                    CollectSprite(swf, item.Cid, local, bitmaps, sprites, shapes, layers, stack);
+                else if (descend && sprites.ContainsKey(item.Cid))
+                    CollectSprite(swf, item.Cid, local, bitmaps, sprites, shapes, layers, stack, descend);
             }
             stack.Remove(spriteId);
         }
@@ -696,12 +790,274 @@ namespace SSF2ModManager.Services
             return new StageBitmap(width, height, bgra);
         }
 
+        /// <summary>The largest JPEG a sprite places, including a bitmap fill in a shape it places.</summary>
+        private static StageBitmap? LargestJpeg(
+            byte[] swf,
+            int startId,
+            Dictionary<int, (int Pos, int Len)> sprites,
+            Dictionary<int, (int Tag, int Pos, int Len)> shapes,
+            Dictionary<int, (int Tag, int Pos, int Len)> jpegs,
+            byte[]? tables)
+        {
+            var queue = new Queue<int>();
+            var seen = new HashSet<int>();
+            if (jpegs.TryGetValue(startId, out var direct))
+                return TryJpeg(swf, direct.Tag, direct.Pos, direct.Len, tables);
+            if (sprites.ContainsKey(startId))
+                queue.Enqueue(startId);
+            (int Tag, int Pos, int Len)? best = null;
+            while (queue.Count > 0)
+            {
+                var id = queue.Dequeue();
+                if (!seen.Add(id) || !sprites.TryGetValue(id, out var sprite))
+                    continue;
+                var pos = sprite.Pos + 4;
+                var end = sprite.Pos + sprite.Len;
+                while (pos + 2 <= end)
+                {
+                    var codeLen = swf[pos] | (swf[pos + 1] << 8);
+                    pos += 2;
+                    var code = codeLen >> 6;
+                    var len = codeLen & 0x3F;
+                    if (len == 0x3F)
+                    {
+                        if (pos + 4 > end) break;
+                        len = swf[pos] | (swf[pos + 1] << 8) | (swf[pos + 2] << 16) | (swf[pos + 3] << 24);
+                        pos += 4;
+                    }
+                    if (code == 0) break;
+                    if (len == 0) continue;
+                    if (len < 0 || pos + len > end) break;
+                    if ((code == 4 || code == 26 || code == 70) && len >= 3)
+                    {
+                        var cid = PlacedCharacter(swf, pos, len, code);
+                        if (cid != null)
+                        {
+                            if (jpegs.TryGetValue(cid.Value, out var jpg) && (best == null || jpg.Len > best.Value.Len))
+                                best = jpg;
+                            if (sprites.ContainsKey(cid.Value))
+                                queue.Enqueue(cid.Value);
+                            if (shapes.TryGetValue(cid.Value, out var shape))
+                                NoteShapeJpeg(swf, shape, jpegs, ref best);
+                        }
+                    }
+                    pos += len;
+                }
+            }
+            return best == null ? null : TryJpeg(swf, best.Value.Tag, best.Value.Pos, best.Value.Len, tables);
+        }
+
+        /// <summary>The one picture placed by this sprite's own shapes. Several fills return null so the caller draws them.</summary>
+        private static StageBitmap? SolePicture(
+            byte[] swf,
+            int startId,
+            Dictionary<int, (int Pos, int Len)> sprites,
+            Dictionary<int, (int Tag, int Pos, int Len)> shapes,
+            Dictionary<int, (int Tag, int Pos, int Len)> jpegs,
+            Dictionary<int, (int Tag, int Pos, int Len)> bitmaps,
+            byte[]? tables)
+        {
+            if (!sprites.TryGetValue(startId, out var sprite))
+                return null;
+            var ids = new HashSet<int>();
+            var pos = sprite.Pos + 4;
+            var end = sprite.Pos + sprite.Len;
+            while (pos + 2 <= end)
+            {
+                var codeLen = swf[pos] | (swf[pos + 1] << 8);
+                pos += 2;
+                var code = codeLen >> 6;
+                var len = codeLen & 0x3F;
+                if (len == 0x3F)
+                {
+                    if (pos + 4 > end) break;
+                    len = swf[pos] | (swf[pos + 1] << 8) | (swf[pos + 2] << 16) | (swf[pos + 3] << 24);
+                    pos += 4;
+                }
+                if (code == 0) break;
+                if (len == 0) continue;
+                if (len < 0 || pos + len > end) break;
+                if ((code == 4 || code == 26 || code == 70) && len >= 3)
+                {
+                    var cid = PlacedCharacter(swf, pos, len, code);
+                    if (cid != null)
+                    {
+                        if (jpegs.ContainsKey(cid.Value) || bitmaps.ContainsKey(cid.Value))
+                            ids.Add(cid.Value);
+                        if (shapes.TryGetValue(cid.Value, out var shape))
+                            AddFillIds(swf, shape, jpegs, bitmaps, ids);
+                    }
+                }
+                pos += len;
+            }
+            if (ids.Count != 1)
+                return null;
+            var id = System.Linq.Enumerable.First(ids);
+            if (jpegs.TryGetValue(id, out var jpg))
+                return TryJpeg(swf, jpg.Tag, jpg.Pos, jpg.Len, tables);
+            if (bitmaps.TryGetValue(id, out var bmp))
+                return ReadLossless(swf, bmp.Pos, bmp.Len, bmp.Tag);
+            return null;
+        }
+
+        private static void AddFillIds(
+            byte[] swf,
+            (int Tag, int Pos, int Len) shape,
+            Dictionary<int, (int Tag, int Pos, int Len)> jpegs,
+            Dictionary<int, (int Tag, int Pos, int Len)> bitmaps,
+            HashSet<int> ids)
+        {
+            if (shape.Len < 4)
+                return;
+            var bits = new Bits(swf, shape.Pos + 2);
+            if (!bits.ReadRect(out _, out _, out _, out _))
+                return;
+            var count = bits.U8();
+            if (count == 0xFF)
+                count = bits.U16();
+            if (count > 64)
+                count = 64;
+            var rgba = shape.Tag == 32 || shape.Tag == 83;
+            for (var i = 0; i < count; i++)
+            {
+                var kind = bits.U8();
+                if (kind == 0)
+                {
+                    bits.U8();
+                    bits.U8();
+                    bits.U8();
+                    if (rgba)
+                        bits.U8();
+                }
+                else if (kind == 0x10 || kind == 0x12 || kind == 0x13)
+                {
+                    if (!bits.ReadMatrix(out _))
+                        return;
+                    if (!bits.SkipGradient(rgba, kind == 0x13))
+                        return;
+                }
+                else if (kind >= 0x40 && kind <= 0x43)
+                {
+                    var id = bits.U16();
+                    if (!bits.ReadMatrix(out _))
+                        return;
+                    if (jpegs.ContainsKey(id) || bitmaps.ContainsKey(id))
+                        ids.Add(id);
+                }
+                else
+                    return;
+            }
+        }
+
+        private static void NoteShapeJpeg(
+            byte[] swf,
+            (int Tag, int Pos, int Len) shape,
+            Dictionary<int, (int Tag, int Pos, int Len)> jpegs,
+            ref (int Tag, int Pos, int Len)? best)
+        {
+            var end = shape.Pos + shape.Len - 2;
+            for (var i = shape.Pos; i < end; i++)
+            {
+                var kind = swf[i];
+                if (kind < 0x40 || kind > 0x43)
+                    continue;
+                var id = swf[i + 1] | (swf[i + 2] << 8);
+                if (jpegs.TryGetValue(id, out var jpg) && (best == null || jpg.Len > best.Value.Len))
+                    best = jpg;
+            }
+        }
+
+        private static int? PlacedCharacter(byte[] swf, int pos, int len, int code)
+        {
+            if (code == 4)
+                return len >= 2 ? swf[pos] | (swf[pos + 1] << 8) : null;
+            var flags = swf[pos];
+            var q = code == 70 ? 2 : 1;
+            q += 2;
+            if ((flags & 0x02) == 0 || q + 2 > len)
+                return null;
+            return swf[pos + q] | (swf[pos + q + 1] << 8);
+        }
+
+        private static StageBitmap? TryJpeg(byte[] swf, int tag, int pos, int len, byte[]? tables)
+        {
+            if (len < 6)
+                return null;
+            var start = pos + 2;
+            var count = len - 2;
+            if (tag == 35)
+            {
+                if (len < 10) return null;
+                var alpha = swf[pos + 2] | (swf[pos + 3] << 8) | (swf[pos + 4] << 16) | (swf[pos + 5] << 24);
+                start = pos + 6;
+                count = alpha;
+                if (alpha < 4 || start + count > pos + len) return null;
+            }
+            if (tag == 6 && tables != null && tables.Length > 4 && count > 4)
+            {
+                var jpeg = new byte[tables.Length - 2 + count - 2];
+                Buffer.BlockCopy(tables, 0, jpeg, 0, tables.Length - 2);
+                Buffer.BlockCopy(swf, start + 2, jpeg, tables.Length - 2, count - 2);
+                return DecodeJpeg(jpeg);
+            }
+            if (count > 4 && swf[start] == 0xFF && swf[start + 1] == 0xD9 && swf[start + 2] == 0xFF && swf[start + 3] == 0xD8)
+            {
+                start += 2;
+                count -= 2;
+            }
+            var plain = new byte[count];
+            Buffer.BlockCopy(swf, start, plain, 0, count);
+            return DecodeJpeg(plain);
+        }
+
+        private static StageBitmap? DecodeJpeg(byte[] jpeg)
+        {
+            try
+            {
+                using var input = new MemoryStream(jpeg, writable: false);
+                using var image = System.Drawing.Image.FromStream(input, false, false);
+                using var bmp = new System.Drawing.Bitmap(image);
+                var width = bmp.Width;
+                var height = bmp.Height;
+                if (width < 2 || height < 2)
+                    return null;
+                var data = bmp.LockBits(
+                    new System.Drawing.Rectangle(0, 0, width, height),
+                    System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                    System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                try
+                {
+                    var bgra = new byte[width * height * 4];
+                    var stride = data.Stride;
+                    if (stride == width * 4)
+                        System.Runtime.InteropServices.Marshal.Copy(data.Scan0, bgra, 0, bgra.Length);
+                    else
+                    {
+                        for (var y = 0; y < height; y++)
+                            System.Runtime.InteropServices.Marshal.Copy(
+                                System.IntPtr.Add(data.Scan0, y * stride), bgra, y * width * 4, width * 4);
+                    }
+                    return new StageBitmap(width, height, bgra);
+                }
+                finally
+                {
+                    bmp.UnlockBits(data);
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private static bool WalkTags(
             byte[] swf,
             Dictionary<int, (int Tag, int Pos, int Len)> bitmaps,
             Dictionary<int, (int Pos, int Len)> sprites,
             Dictionary<int, (int Tag, int Pos, int Len)> shapes,
-            Dictionary<int, string> symbols)
+            Dictionary<int, string> symbols,
+            Dictionary<int, (int Tag, int Pos, int Len)>? jpegs = null,
+            byte[]?[]? tablesSlot = null)
         {
             var pos = 8 + RectByteLength(swf, 8) + 4;
             while (pos + 2 <= swf.Length)
@@ -717,11 +1073,23 @@ namespace SSF2ModManager.Services
                     pos += 4;
                 }
                 if (code == 0) return true;
+                if (len == 0) continue;
                 if (len < 0 || pos + len > swf.Length) return false;
                 if ((code == 20 || code == 36) && len >= 7)
                 {
                     var id = swf[pos] | (swf[pos + 1] << 8);
                     bitmaps[id] = (code, pos, len);
+                }
+                else if ((code == 6 || code == 21 || code == 35) && len >= 4 && jpegs != null)
+                {
+                    var id = swf[pos] | (swf[pos + 1] << 8);
+                    jpegs[id] = (code, pos, len);
+                }
+                else if (code == 8 && len > 4 && tablesSlot != null)
+                {
+                    var copy = new byte[len];
+                    Buffer.BlockCopy(swf, pos, copy, 0, len);
+                    tablesSlot[0] = copy;
                 }
                 else if (code == 39 && len >= 4)
                 {

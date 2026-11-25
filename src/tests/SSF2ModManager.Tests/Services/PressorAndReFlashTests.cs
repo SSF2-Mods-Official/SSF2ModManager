@@ -373,6 +373,8 @@ namespace SSF2ModManager.Tests.Services
                 .Should().Be("SFC link");
             CharacterCloneService.SanitizeExpansionFolderName("bad:name*here")
                 .Should().Be("badnamehere");
+            CharacterCloneService.SanitizeExpansionFolderName("Captain%20Eleven")
+                .Should().Be("Captain Eleven");
         }
 
         [Fact]

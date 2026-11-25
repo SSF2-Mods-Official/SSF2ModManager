@@ -28,7 +28,9 @@
                 <Setter Property="MinHeight" Value="28"/>
             </Style>
         </DockPanel.Resources>
-        <TextBlock x:Name="TxtStatus" Visibility="Collapsed"/>
+        <TextBlock x:Name="TxtStatus" DockPanel.Dock="Bottom" Margin="0,8,0,0"
+                   TextWrapping="Wrap" Visibility="Collapsed"
+                   Foreground="{DynamicResource TextSecondaryBrush}"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="SectionsHost"/>
         </ScrollViewer>

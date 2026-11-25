@@ -29,11 +29,14 @@ __pycache__/
 *.pyc
 
 # Local work scratch (keep only tracked check-*.py at work root)
-work/*/
+work/*
 !work/check-move.py
 !work/check-wiki-names.py
 work/**/bin/
 work/**/obj/
+
+# Junction to Shell Base Build — never commit
+SSF2 Shell/
 
 # YouTube archive scrape cache (large yt-dlp dumps); keep overrides/CSV local or regenerable
 work/youtube-archive/cache/

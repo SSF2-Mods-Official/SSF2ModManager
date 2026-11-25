@@ -341,23 +341,40 @@ public static class FlaCleanupSteps
     public static Result NamesAndOutlines(string flaPath, string displayName, bool characterPretty = true)
     {
         var art = string.IsNullOrWhiteSpace(displayName) ? "stance" : displayName.Trim();
+        var artworkCatalog = characterPretty ? FlaArtworkLayers.Catalog.Read(flaPath) : new FlaArtworkLayers.Catalog();
+        var artworkSplits = 0;
+        var artworkSkips = new List<string>();
+        var itemSplits = 0;
+        var itemSkips = new List<string>();
         var n = EditTimelines(flaPath, (layers, isDoc) =>
         {
+            if (characterPretty && layers.Descendants().Any(FlaItemBoxDepth.IsItem))
+            {
+                if (FlaItemBoxDepth.TrySplit(layers, out var reason)) itemSplits++;
+                else if (reason != "already split") itemSkips.Add(((string?)layers.Ancestors().FirstOrDefault(e => e.Name.LocalName == "DOMSymbolItem")?.Attribute("name") ?? "timeline") + ": " + reason);
+            }
+            if (characterPretty && !artworkCatalog.IsBoxDefinition((string?)layers.Ancestors().FirstOrDefault(e => e.Name.LocalName == "DOMSymbolItem")?.Attribute("name")))
+            {
+                if (FlaArtworkLayers.TryOrganize(layers, artworkCatalog, out var artworkReason)) artworkSplits++;
+                else if (artworkReason != "already organized" && artworkReason != "no visual artwork") artworkSkips.Add(((string?)layers.Ancestors().FirstOrDefault(e => e.Name.LocalName == "DOMSymbolItem")?.Attribute("name") ?? "timeline") + ": " + artworkReason);
+            }
             RenameLayers(layers, art);
             // Character-only: peel/move hitbox leftovers and outline box layers.
             if (characterPretty)
             {
-                RelocateBoxLayerContents(layers, art);
-                PeelStrayBoxes(layers, art);
+                // Artwork planning already extracted safe visual content. Never relocate a skipped track.
+                PeelStrayBoxes(layers, art, preserveItemDepth: true);
             }
-            DropStackedUnnamedLeftovers(layers);
+            if (!characterPretty) DropStackedUnnamedLeftovers(layers);
             ComplementaryMergeAdjacent(layers, art);
             TrimTrailingEmptyFrames(layers);
             if (characterPretty)
                 Outline(layers, art);
             return 1;
         });
-        return Ok("Renamed/outlined layers on " + n + " timeline(s).");
+        return Ok("Renamed/outlined layers on " + n + " timeline(s). Item depth split: " + itemSplits +
+            (itemSkips.Count == 0 ? "." : "; unchanged (not guessed): " + string.Join("; ", itemSkips)) +
+            " Artwork/effects organized: " + artworkSplits + (artworkSkips.Count == 0 ? "." : "; unchanged: " + string.Join("; ", artworkSkips)));
     }
 
     public static Result FoldersAndLock(string flaPath) =>
@@ -377,7 +394,7 @@ public static class FlaCleanupSteps
 
     public static Result Merge(string flaPath)
     {
-        var r = FlaBoxLayerMerge.Run(flaPath);
+        var r = FlaBoxLayerMerge.Run(flaPath, writeBackup: true, verifiedHitHurt: true);
         return new Result { Ok = r.Ok, Message = r.Message };
     }
 
@@ -385,7 +402,7 @@ public static class FlaCleanupSteps
     public static Result Merge(string flaPath, string displayName)
     {
         _ = displayName;
-        var r = FlaBoxLayerMerge.Run(flaPath, writeBackup: false);
+        var r = FlaBoxLayerMerge.Run(flaPath, writeBackup: false, verifiedHitHurt: true);
         return new Result { Ok = r.Ok, Message = r.Message };
     }
 
@@ -425,6 +442,8 @@ public static class FlaCleanupSteps
     }
 
     public static int MergeBoxLayers(XElement layers) => FlaBoxLayerMerge.MergeLayers(layers);
+    public static int MergeAllBoxLayers(XElement layers) => FlaAllHitHurtLayerMerge.Merge(layers, null, out _);
+    public static int MergeVerifiedBoxLayers(XElement layers) => FlaBoxLayerMerge.MergeVerifiedLayers(layers, out _);
 
     public static string ReadDisplayName(string flaPath)
     {
@@ -592,8 +611,8 @@ public static class FlaCleanupSteps
         var artLayer = FindStanceLayer(layers) ?? PickArtLayer(layers);
         if (artLayer != null)
         {
-            artLayer.SetAttributeValue("name", art);
-            used.Add(art);
+            if (!FlaArtworkLayers.IsSemanticLayer((string?)artLayer.Attribute("name"))) artLayer.SetAttributeValue("name", art);
+            used.Add((string?)artLayer.Attribute("name") ?? art);
         }
         foreach (var layer in layers.Elements().Where(e => e.Name.LocalName == "DOMLayer"))
         {
@@ -612,6 +631,8 @@ public static class FlaCleanupSteps
                 used.Add("Labels Layer");
                 continue;
             }
+            if (FlaArtworkLayers.IsSemanticLayer(name)) { used.Add(name); continue; }
+            if (FlaItemBoxDepth.IsDepthLayer(name)) { used.Add(name); continue; }
             var inst = FirstInstance(layer);
             var nameFam = FlaBoxLayerMerge.MapFamily(name);
             var fam = FlaBoxLayerMerge.MapFamily(inst) ?? nameFam;
@@ -664,7 +685,7 @@ public static class FlaCleanupSteps
     /// sibling art layer (FalseSora / FalseSora 2) so charge FX and body
     /// sprites are not locked inside HitBox/Item.
     /// </summary>
-    public static void RelocateBoxLayerContents(XElement layers, string art)
+    public static void RelocateBoxLayerContents(XElement layers, string art, bool preserveItemDepth = false)
     {
         if (layers == null || string.IsNullOrWhiteSpace(art))
             return;
@@ -674,7 +695,7 @@ public static class FlaCleanupSteps
             var name = (string?)layer.Attribute("name") ?? "";
             if (string.Equals((string?)layer.Attribute("layerType"), "folder", StringComparison.OrdinalIgnoreCase))
                 continue;
-            if (FlaBoxLayerMerge.MapFamily(name) == null)
+            if (FlaBoxLayerMerge.MapFamily(name) == null || (preserveItemDepth && IsItemBoxLabel(name)))
                 continue;
             XElement? dest = null;
             foreach (var frame in LayerFrames(layer).ToList())
@@ -714,7 +735,7 @@ public static class FlaCleanupSteps
     /// Move box-named clips off non-box layers (including the display-name
     /// art layer) onto a family layer so item/hit/attack stay on their own layer.
     /// </summary>
-    public static void PeelStrayBoxes(XElement layers, string art)
+    public static void PeelStrayBoxes(XElement layers, string art, bool preserveItemDepth = false)
     {
         if (layers == null)
             return;
@@ -741,7 +762,7 @@ public static class FlaCleanupSteps
                     if (el.Name.LocalName != "DOMSymbolInstance")
                         continue;
                     var fam = FlaBoxLayerMerge.MapFamily((string?)el.Attribute("name"));
-                    if (fam == null)
+                    if (fam == null || (preserveItemDepth && fam == "Item"))
                         continue;
                     if (!byFamily.TryGetValue(fam, out var list))
                     {
@@ -790,6 +811,7 @@ public static class FlaCleanupSteps
                 continue;
             if (FlaBoxLayerMerge.MapFamily(name) != null)
                 continue;
+            if (FlaArtworkLayers.IsSemanticLayer(name)) continue;
             if (!IsUnnamedOnlyLayer(layer))
                 continue;
             foreach (var frame in LayerFrames(layer).ToList())
@@ -1582,6 +1604,7 @@ public static class FlaCleanupSteps
             var n = (string?)l.Attribute("name") ?? "";
             if (IsProtectedLayer(l))
                 return false;
+            if (FlaArtworkLayers.IsSemanticLayer(n)) return false;
             return n.StartsWith("Effect", StringComparison.OrdinalIgnoreCase) ||
                    n.IndexOf("effect", StringComparison.OrdinalIgnoreCase) >= 0;
         }).ToList();
@@ -1815,6 +1838,7 @@ public static class FlaCleanupSteps
 
     private static bool IsArtLayerName(string name, string art)
     {
+        if (FlaArtworkLayers.IsSemanticLayer(name)) return true;
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(art))
             return false;
         if (name.Equals(art, StringComparison.OrdinalIgnoreCase))

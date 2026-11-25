@@ -11,7 +11,8 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void Apply_MergesCssMetaAndCleansRootArt()
         {
-            var dir = Path.Combine(Path.GetTempPath(), "ssf2mm-charfolder-" + Guid.NewGuid().ToString("N"));
+            var parent = Path.Combine(Path.GetTempPath(), "ssf2mm-charfolder-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(parent, "silverth");
             Directory.CreateDirectory(Path.Combine(dir, "assets"));
             try
             {
@@ -20,7 +21,10 @@ namespace SSF2ModManager.Tests.Services
                 File.WriteAllText(Path.Combine(dir, "info.json"),
                     "{\"name\":\"\",\"creator\":\"\",\"enabled\":true}");
                 File.WriteAllBytes(Path.Combine(dir, "select.png"), new byte[100]);
-                File.WriteAllBytes(Path.Combine(dir, "series_icon.svg"), new byte[] { 1, 2, 3 });
+                var png = new byte[100];
+                png[0] = 0x89; png[1] = 0x50; png[2] = 0x4E; png[3] = 0x47;
+                png[4] = 0x0D; png[5] = 0x0A; png[6] = 0x1A; png[7] = 0x0A;
+                File.WriteAllBytes(Path.Combine(dir, "series_icon.png"), png);
                 var stamped = new byte[5000];
                 new Random(2).NextBytes(stamped);
                 File.WriteAllBytes(Path.Combine(dir, "assets", "select.png"), stamped);
@@ -34,26 +38,57 @@ namespace SSF2ModManager.Tests.Services
                 File.WriteAllBytes(Path.Combine(dir, "assets", "cssp.png"), stamped);
                 File.WriteAllBytes(Path.Combine(dir, "assets", "classic.png"), stamped);
                 Assert.True(CharacterFolderNormalize.Apply(dir));
-                Assert.False(File.Exists(Path.Combine(dir, "css_meta.json")));
-                Assert.False(File.Exists(Path.Combine(dir, "select.png")));
-                Assert.False(File.Exists(Path.Combine(dir, "assets.swf")));
-                Assert.False(File.Exists(Path.Combine(dir, "assets", "name.txt")));
-                Assert.False(File.Exists(Path.Combine(dir, "assets", "select_from_head.ok")));
-                Assert.False(File.Exists(Path.Combine(dir, "costumes.hue.skip")));
-                Assert.False(File.Exists(Path.Combine(dir, "assets.swf.ssf2mm.bak")));
-                Assert.True(File.Exists(Path.Combine(dir, "assets", "series_icon.svg")));
-                Assert.False(File.Exists(Path.Combine(dir, "assets", "cssp.png")));
-                Assert.True(File.Exists(Path.Combine(dir, "assets", "classic.png")));
-                var info = JObject.Parse(File.ReadAllText(Path.Combine(dir, "info.json")));
+                var aligned = Path.Combine(parent, "Silver");
+                Assert.True(Directory.Exists(aligned));
+                Assert.False(Directory.Exists(dir));
+                Assert.False(File.Exists(Path.Combine(aligned, "css_meta.json")));
+                Assert.False(File.Exists(Path.Combine(aligned, "select.png")));
+                Assert.False(File.Exists(Path.Combine(aligned, "assets.swf")));
+                Assert.False(File.Exists(Path.Combine(aligned, "assets", "name.txt")));
+                Assert.False(File.Exists(Path.Combine(aligned, "assets", "select_from_head.ok")));
+                Assert.False(File.Exists(Path.Combine(aligned, "costumes.hue.skip")));
+                Assert.False(File.Exists(Path.Combine(aligned, "assets.swf.ssf2mm.bak")));
+                Assert.True(File.Exists(Path.Combine(aligned, "assets", "series_icon.png")));
+                Assert.False(File.Exists(Path.Combine(aligned, "assets", "cssp.png")));
+                Assert.True(File.Exists(Path.Combine(aligned, "assets", "classic.png")));
+                var info = JObject.Parse(File.ReadAllText(Path.Combine(aligned, "info.json")));
                 Assert.Equal("Silver", (string?)info["name"]);
                 Assert.Null(info["displayName"]);
-                Assert.Equal("silverth", (string?)info["id"]);
+                Assert.Equal("Silver", (string?)info["id"]);
                 Assert.Equal("sonic_symbol1", (string?)info["seriesIcon"]);
                 Assert.NotNull(info["selectFromHead"]);
             }
             finally
             {
-                try { Directory.Delete(dir, true); } catch { }
+                try { Directory.Delete(parent, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void AlignFromDisplayName_RenamesSwfAndIdToMatchName()
+        {
+            var parent = Path.Combine(Path.GetTempPath(), "ssf2mm-charfolder-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(parent, "Knuckles");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "info.json"),
+                    "{\"name\":\"Knuckles\",\"id\":\"knuckles\",\"enabled\":true}");
+                File.WriteAllBytes(Path.Combine(dir, "knuckles.swf"), new byte[] { 1, 2, 3, 4 });
+                Assert.True(CharacterFolderNormalize.AlignFromDisplayName(dir, out var aligned));
+                Assert.Equal(dir, aligned);
+                var swfNames = Directory.GetFiles(dir, "*.swf")
+                    .Select(Path.GetFileName)
+                    .ToArray();
+                Assert.Contains("Knuckles.swf", swfNames);
+                Assert.DoesNotContain("knuckles.swf", swfNames);
+                var info = JObject.Parse(File.ReadAllText(Path.Combine(dir, "info.json")));
+                Assert.Equal("Knuckles", (string?)info["id"]);
+                Assert.Equal("Knuckles", (string?)info["name"]);
+            }
+            finally
+            {
+                try { Directory.Delete(parent, true); } catch { }
             }
         }
     }

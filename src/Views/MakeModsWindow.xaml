@@ -346,8 +346,8 @@
                               Foreground="{DynamicResource TextPrimaryBrush}"/>
                     <Button x:Name="BtnMakeStageGo" Content="Clone stage" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnRunMakeStage_Click"/>
-                    <CheckBox x:Name="ChkStageSkipFla" Content="Do not convert to FLA" Margin="0,8,0,0"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
+                    <CheckBox x:Name="ChkStageWantFla" Content="Also convert to FLA" Margin="0,8,0,0"
+                              IsChecked="False" Foreground="{DynamicResource TextPrimaryBrush}"
                               VerticalAlignment="Center"/>
                 </StackPanel>
 
@@ -399,7 +399,8 @@
                     </DockPanel>
                     <Button x:Name="BtnImportStageGo" Content="Import" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnRunImportStage_Click"/>
-                    <CheckBox x:Name="ChkImportStageSkipFla" Content="Do not convert to FLA" Margin="0,8,0,0"
+                    <CheckBox x:Name="ChkImportStageWantFla" Content="Also convert to FLA" Margin="0,8,0,0"
+                              IsChecked="False"
                               Foreground="{DynamicResource TextPrimaryBrush}"
                               VerticalAlignment="Center"/>
                 </StackPanel>
@@ -417,34 +418,16 @@
                             <TextBlock Text="Import a character" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Button>
+                    <Button Style="{StaticResource MakeTile}" Background="#FFE67E22" Click="BtnEditAssets_Click" Tag="Preview and inject art into assets.swf.">
+                        <StackPanel Margin="8">
+                            <TextBlock Text="&#xE91B;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Edit assets" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Button>
                     <Button Style="{StaticResource MakeTile}" Background="#FFF07A1A" Click="BtnManageCss_Click" Tag="Open the character select editor.">
                         <StackPanel Margin="8">
                             <TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
                             <TextBlock Text="Character select" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFD35400" Click="BtnBuilderImport_Click" Tag="nineb-character">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Import from 0.9b" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFE67E22" Click="BtnBuilderImport_Click" Tag="fmc9b-character">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Import from FMC 9B" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFCA6F1E" Click="BtnBuilderImport_Click" Tag="fmcbeta-character">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Import from FMC Beta" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFB85C38" Click="BtnBuilderImport_Click" Tag="sandbox-character">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Import from Sandbox" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Button>
                 </UniformGrid>
@@ -462,26 +445,79 @@
                               Foreground="{DynamicResource TextPrimaryBrush}"/>
                     <Button x:Name="BtnMakeCharacterGo" Content="Clone character" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnRunMakeCharacter_Click"/>
-                    <CheckBox x:Name="ChkCharSkipFla" Content="Do not convert to FLA" Margin="0,8,0,0"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
+                    <CheckBox x:Name="ChkCharWantFla" Content="Also convert to FLA" Margin="0,8,0,0"
+                              IsChecked="False" Foreground="{DynamicResource TextPrimaryBrush}"
                               VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel x:Name="PanelImportCharacter" Visibility="Collapsed">
-                    <TextBlock Text="Character files" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <DockPanel Margin="0,0,0,8" LastChildFill="True">
-                        <Button DockPanel.Dock="Right" Content="Browse" Margin="8,0,0,0" Padding="12,6"
+                    <TextBlock Text="Files, several files, or a Beta / 0.9b / FMC / Sandbox folder."
+                               TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button Content="Browse files…" Style="{StaticResource ModernButton}" Padding="12,6" Margin="0,0,8,0"
                                 Click="BtnBrowseCharacterFile_Click"/>
-                        <TextBox x:Name="TxtImportCharFile" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                                 MinHeight="72" VerticalScrollBarVisibility="Auto"/>
-                    </DockPanel>
-                    <TextBlock x:Name="TxtImportCharError" TextWrapping="Wrap" Margin="0,0,0,10"
+                        <Button Content="Browse folder…" Style="{StaticResource ModernButton}" Padding="12,6"
+                                Click="BtnBrowseCharacterFolder_Click"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtImportCharError" TextWrapping="Wrap" Margin="0,0,0,8"
                                Foreground="#E07070" Visibility="Collapsed"/>
+                    <TextBlock Text="Name each character (linkage defaults from the display name)"
+                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <ListBox x:Name="LstImportCharPending" MinHeight="120" MaxHeight="220" Margin="0,0,0,8"
+                             HorizontalContentAlignment="Stretch">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding FileName}" FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <TextBox Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="Display name (folder name)"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="Linkage" FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <TextBox Text="{Binding Linkage, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="Game id / SWF linkage"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                     <Button x:Name="BtnImportCharGo" Content="Import" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnRunImportCharacter_Click"/>
-                    <CheckBox x:Name="ChkImportCharSkipFla" Content="Do not convert to FLA" Margin="0,8,0,0"
-                              IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}"
+                    <CheckBox x:Name="ChkImportCharWantFla" Content="Also convert to FLA" Margin="0,8,0,0"
+                              IsChecked="False" Foreground="{DynamicResource TextPrimaryBrush}"
                               VerticalAlignment="Center"/>
+                    <TextBlock Text="Imported" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,14,0,4"/>
+                    <ListBox x:Name="LstImportCharResults" MinHeight="80" MaxHeight="160"
+                             HorizontalContentAlignment="Stretch">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel LastChildFill="True" Margin="0,2">
+                                    <Button DockPanel.Dock="Right" Content="Assets" Padding="10,4" Margin="8,0,0,0"
+                                            Click="BtnImportCharAssets_Click" Tag="{Binding}"/>
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+
+                <StackPanel x:Name="PanelEditAssets" Visibility="Collapsed">
+                    <TextBlock Text="Character pack" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"
+                               TextWrapping="Wrap"/>
+                    <ComboBox x:Name="CmbEditAssetsPack" Margin="0,0,0,10"/>
+                    <Button Content="Open assets editor" Style="{StaticResource AccentButton}" Padding="14,8"
+                            HorizontalAlignment="Left" Click="BtnOpenEditAssets_Click"/>
+                    <TextBlock Text="Opens a window to preview assets.swf and inject CSS chip, PA, or stock art from the fighter SWF or a PNG."
+                               TextWrapping="Wrap" Margin="0,10,0,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </StackPanel>
 
                 <StackPanel x:Name="PanelCostume" Visibility="Collapsed">

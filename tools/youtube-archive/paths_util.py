@@ -17,6 +17,10 @@ LIVE = WORK / "live.json"
 PUBLISH = ROOT / "src" / "ArchiveMods" / "archive-mods-index.json"
 PLAYLIST_DIR = WORK / "playlists"
 PLAYLIST_SYNC = WORK / "playlist_sync.json"
+HISTORICAL_DIR = WORK / "historical_search"
+HISTORICAL_STATE = HISTORICAL_DIR / "state.json"
+HISTORICAL_RESULTS = HISTORICAL_DIR / "results.json"
+HISTORICAL_LIVE = HISTORICAL_DIR / "live.json"
 # YouTube OAuth (Project Sandbag) — keep out of git
 YT_CLIENT_SECRET = WORK / "youtube_client_secret.json"
 YT_TOKEN = WORK / "youtube_token.json"
@@ -39,5 +43,5 @@ DEFAULT_SEARCHES = [
 
 
 def ensure_dirs() -> None:
-    for p in (WORK, CACHE, VIDEOS, COMMENTS, CHECKS, PLAYLIST_DIR):
+    for p in (WORK, CACHE, VIDEOS, COMMENTS, CHECKS, PLAYLIST_DIR, HISTORICAL_DIR):
         p.mkdir(parents=True, exist_ok=True)

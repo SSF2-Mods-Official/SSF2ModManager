@@ -1,6 +1,6 @@
 ---
 title: Character import
-summary: Import keeps the display name. A taken linkage becomes the next free id, donkeykong then donkeykong2.
+summary: One Import a character entry. Display name sets the folder. Linkage defaults from that name, not the file’s sonic-style id.
 order: 70
 group: Characters
 ---
@@ -13,11 +13,12 @@ group: Characters
 | --- |
 | Import | `ShellCharacterCloneService.ImportIntoShellAsync` |
 | Identity | `CharacterCloneService.ReadImportIdentity` |
+| Preferred linkage | `ShellCharacterCloneService.PreferredLinkage` from the display name |
 | Taken linkage | `ShellCharacterCloneService.NextFreeLinkage` |
-| Display name | `css_meta.json` `displayName` |
-| Related | [Where things are](where-things-are.md) |
+| Folder | Same as the display name (`ExpansionFolderName`); a numbered id uses that id as the folder |
+| Related | [Where things are](where-things-are.md), [Character assets editor](character-assets-editor.md), [Builder import](builder-import.md), [SWF security audit](swf-security-audit.md) |
 
-`ImportIntoShellAsync` reads the file's linkage and display name. When that linkage is already playable, `NextFreeLinkage` picks the next free id and `CharacterCloneService.CloneAsync` renames the linkage. The display name stays the one from the file.
+Make Mods has one **Import a character** control. It accepts files, several files, or a game folder (Beta / 0.9b / FMC 9B / FMC Beta / Sandbox). The display name is editable. The linkage defaults from that name (`Amy`, not the file’s `sonic`). The expansion folder matches the display name when that id is free.
 
 ## Contents
 
@@ -30,57 +31,101 @@ group: Characters
 
 ## How it works
 
-The character browse dialog selects one or more SWF files. `BtnRunImportCharacter_Click` calls `ImportIntoShellAsync` once per path, in order. `ReadImportIdentity` reads `linkage_id` and `displayName` from that file. `NextFreeLinkage` compares that linkage to roster ids and expansion folder ids. A free linkage is copied under that id. A taken linkage is renamed before the expansion folder is written. `css_meta.json` `displayName` is the file's display name.
+Browse picks files and/or a folder. A folder that `BuilderImportService.Detect` recognizes lists that build’s characters for a checkbox pick; sidecars copy with `CopyCharacterSidecars`. Loose files and multi-select go straight to the name list. Each row has display name and linkage. Linkage starts as `PreferredLinkage` (display name → folder sanitize → game id), then `NextFreeLinkage`. The user can edit both. Import may ask which clones keep old assets, then optionally asks for a costume source (`ImportCostumeWindow`) so CSS select can be recolored with base `paletteSwapPA` ([Costume recolor](costume-recolor.md)). Skip leaves select unrecolored when the fighter has no palette in-file. Import calls `ImportIntoShellAsync` with those overrides. When the file’s linkage differs from the assigned id (Amy’s file still says `sonic`), `CloneAsync` always renames before the expansion is written. After import, each row’s **Assets** opens [Character assets editor](character-assets-editor.md).
 
 | Function | What it does | What you see |
 | --- | --- | --- |
-| `NextFreeLinkage` | Returns the linkage when it is free. When it is taken, returns that id plus the next free number, starting at 2. | `donkeykong` taken and `donkeykong2` free returns `donkeykong2`. Both taken returns `donkeykong3`. |
-| `SelectedImportPaths` | Keeps each chosen path once, in the order the dialog returned them. | A blank path is dropped. The same path twice is kept once. |
-| `BtnRunImportCharacter_Click` | Calls `ImportIntoShellAsync` for each path from `SelectedImportPaths`. A clone in that batch is listed by [Clone old assets](clone-old-assets.md) before the copy. The next file sees folders written by the previous file. | Two `donkeykong` files, with `donkeykong` already playable, import as `donkeykong2` then `donkeykong3`. |
-| `ImportIntoShellAsync` | A taken linkage is renamed with `CloneAsync`. The display name passed through is the file's display name. | Donkey Kong stays Donkey Kong. The folder id is `donkeykong2`. |
-| `BuildCloneReplacementPlan` | Renames the fighter id, the `{id}_fla` package, the Ext class, and exports in this SWF whose names start with that id. Renames another class in this SWF only when `CollectTakenSymbolNames` already has that name. A stats string whose class is not in this SWF stays. | `zamus` becomes `zamus2`. `zamus_head` becomes `zamus2_head`. `ZamusExt` becomes `zamus2Ext`. `MetroidSymbolCSS` stays. `samus_dr0` stays unless the shell already exports it. |
-| `SwfPackage.IsStage` | A file with `backgrounds` is a stage. Import character refuses it. | Boxing Ring is refused. Use [Stage import](stage-import.md). |
+| `PreferredLinkage` | Game id from the display name via `ExpansionFolderName` and `ExpansionGameId`. | Display `Amy` → linkage `Amy`. |
+| `ChooseImportLinkage` | Uses the file linkage when it is free; otherwise `PreferredLinkage` (or an override). | Free `cristiano` stays `cristiano` even if the display name is Captain Cristiano. |
+| `NextFreeLinkage` | Returns the linkage when free. When taken, that id plus the next free number from 2. | `Amy` taken → `Amy2`. |
+| `ImportFolderName` | Folder equals the display name when the assigned id is that name’s game id. A numbered id uses the id as the folder. | Free `Amy` → folder `Amy`. `Amy2` → folder `Amy2`. |
+| `SelectedImportPaths` | Keeps each chosen path once, in dialog order. | A blank path is dropped. The same path twice is kept once. |
+| `CollectImportSources` | Files as-is. A Detected game folder → listed character files. A plain folder → `*.swf` / `*.ssf` that are not stages. | One Amy file, or every checked Sandbox character. |
+| `BtnRunImportCharacter_Click` | Name list, then `ImportIntoShellAsync` per row with display/linkage overrides. Sidecars when the source had a builder folder. **Assets** on each result. | Amy imports as folder `Amy`, not `sonic2`. |
+| `ImportIntoShellAsync` | Reads the file identity. Assigned id is `ChooseImportLinkage` (file id when free, else display-derived), then `NextFreeLinkage`. Renames with `CloneAsync` only when the file linkage differs. Folder from `ImportFolderName`. Display name stays the override. Stub soft-fails. `skipFla` / `skipAssets` skip FLA export and [Character assets editor](character-assets-editor.md) bootstrap. | Note: `Linkage sonic was renamed to Amy`. Progress: `Assets bootstrap skipped (download install).` when `skipAssets`. |
+| `SwfNineBApiStub.ApplyInFileAsync` | `-selectclass` + `-replace` for `com.mcleodgaming.ssf2api.core.SSF2API`, then bare `SSF2API` (default package). Soft-fails. | Note: `Updated embedded SSF2API stub for 0.9b`. |
+| `SwfSiteLockStrip.ApplyInFileAsync` | Rewrites `SSF2Asset.initAPI` / root `initAPI` that paints the “Woah there!” black overlay when `LocalConnection.domain` is not on the allow-list. Keeps `SSF2API.init(src)` only. Export/replace budgets scale with fighter SWF size (large beta packs need more than a flat 10s). Soft-fails with progress `Site-lock strip skipped: timed out` when the budget is still short. | Note: `Removed site-lock overlay from initAPI`. |
+| `BuildCloneReplacementPlan` | Renames the fighter id and id-prefixed exports in this SWF. | `sonic` → `Amy`. |
+| `SwfPackage.DisambiguateDuplicateDocumentSounds` | After a rename, if a Sound and a sprite share one SymbolClass name, renames the Sound to `{name}_snd`. | Progress: `Renamed N Sound export(s)…` |
+| `SwfPackage.IsStage` | A file with `backgrounds` is a stage. | Use [Stage import](stage-import.md). |
 
 ## On the roster
 
-`RealExpansionsMod.autoRegisterPacks` lists `expansions/character/<id>` when `<id>.swf` or `<id>.ssf` is in that folder. `assets.swf` is the icon pack. It is added only when that file is there. `ExpansionCharacterPacks.discoverExpansionEntries` treats a folder that has that fighter file as a real expansion, so the file is not loaded again as `xp_*`.
+`RealExpansionsMod.autoRegisterPacks` lists `expansions/character/<folder>` when a fighter file exists. The game id is the folder name with non-alphanumerics turned into `_`. `assets.swf` is optional UI. Install paths ([One-click install](one-click-install.md), Download Mods, Make Mods import, Builder import) pass `skipAssets: true` so JPEXS `Mapping linkages in assets.swf` does not hang a 29 MB fighter; the template donor `assets.swf` from `InstallExpansionFromTemplate` stays until **Edit assets**.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `autoRegisterPacks` | Writes the fighter into `mappings.character` when the fighter file exists. | `[real_expansions] auto-register <id> -> <path>` |
-| `discoverExpansionEntries` | Skips the fighter file in a folder that already has one. | A folder with only `<id>.swf` does not log `Expansion missing characters array` for `xp_*` |
-| `captureAndDisposeExpansionCss` | Runs from `Resource.loadComplete`. Writes the sidecar, then unloads the fighter. A throw is caught. | `[ResourceManager] css capture id=<id> err=<err>` |
+| `autoRegisterPacks` | Writes the fighter into `mappings.character`. | `[real_expansions] auto-register <id> -> <path>` |
+| `discoverExpansionEntries` | Skips the fighter file in a folder that already has one. | — |
+| `captureAndDisposeExpansionCss` | Sidecar then unload. | `[ResourceManager] css capture id=<id> err=<err>` |
 
 ## Files
 
 | What | Path |
 | --- | --- |
-| `ImportIntoShellAsync` | `src/Services/ShellCharacterCloneService.cs` |
-| `CollectTakenSymbolNames` | `src/Services/ShellCharacterCloneService.cs` |
-| `SymbolClassNames` | `src/Services/SwfPackage.cs` |
+| `ImportIntoShellAsync`, `PreferredLinkage`, `ImportFolderName` | `src/Services/ShellCharacterCloneService.cs` |
 | `ReadImportIdentity` | `src/Services/CharacterCloneService.cs` |
-| `SelectedImportPaths` | `src/Services/ShellCharacterCloneService.cs` |
-| Import button | `src/Views/MakeModsWindow.xaml.cs` `BtnBrowseCharacterFile_Click` and `BtnRunImportCharacter_Click` |
+| Browse / name list / Assets | `src/Views/MakeModsWindow.xaml` `PanelImportCharacter` |
+| Builder detect / list / sidecars | `src/Services/BuilderImportService.cs` |
 | Roster scan | `SSF2 Shell Base/shell/src/mods/expansions/src/RealExpansionsMod.as` `autoRegisterPacks` |
-| `IsStage` | `src/Services/SwfPackage.cs` |
+| `SwfNineBApiStub` | `src/Services/SwfNineBApiStub.cs` |
 
 ## Fixed
 
-### CSS capture Error #1065
+### Download install waited on assets.swf bootstrap
 
-Boot reaches a fourside2 match. `[v09b] stage music class=fourside2_fla::MainTimeline_fourside2_bgm`, and the player’s current track is `v09b_stage_music`. The stage picture is the Kwik-E-Mart scene. The match logged `[v09b] stage camera id=fourside2 layers=5`. After `Lucario initialized`, Error #1063 and Error #1006 still print, and `[v09b] call name=` does not.
+Symptom: adding a character from Download Mods / one-click stayed on `Filling assets.swf from fighter art…` (JPEXS `RewriteLinkageLabelsBatchAsync`) before the install finished. Function: `ImportIntoShellAsync` always awaited `ExpansionAssetsBootstrap.ApplyAsync`. Fix: `skipAssets` (same pattern as `skipFla`); one-click passes both. Check: progress `Assets bootstrap skipped (download install).`; fighter still registers without waiting on art inject.
+
+### Amy.ssf landed as sonic2 / Sonic’s slot
+
+Symptom: importing `amy.ssf` (display `Amy`, file linkage `sonic`) created `sonic2` with Sonic’s art path. Function: `ImportIntoShellAsync` used `NextFreeLinkage` on the file linkage. Fix: preferred linkage from the display name; always `CloneAsync` when the file linkage differs; folder from `ImportFolderName`. Check: Amy → folder `Amy`, fighter `Amy.swf`, display `Amy`.
+
+### Shadow match is a black screen (`initAPI` site lock)
+
+Symptom: training/VS with Shadow loads hitboxes (`shadowremastered`) then stays black; empty-stack `#1009` may also log. Cause: `SSF2Asset.initAPI` draws a 640×360 black `SSF2CustomMenu` when `LocalConnection.domain` fails `app#com.mcleodgaming.ssf2…`. Match load calls that `initAPI` from `ResourceManager.validateResource`. Fix: `SwfSiteLockStrip` on import / one-click. Check: no black overlay; match reaches `Initialized` / stage quality.
+
+### Shadow dsmash empty-stack `#1009` (site lock still in the SWF)
+
+Symptom: pack id `shadow` registers and hitboxes load (`shadowremastered` / `shadow initialized.`); Sonic VS is clean; Shadow VS throws `TypeError: Error #1009` on dsmash (and other moves). DownSmash frame1 sets `self = SSF2API.getCharacter(this) as shadowExt`; later frames call `self.createTimer` / `attachEffect` with no null check. Cause: live `shadow.swf` still contained `Woah there` because `SwfSiteLockStrip` soft-failed on the ~21MB fighter (flat 10s/20s JPEXS budget). Sonic under `data/character` has no site lock. Fix: size-scaled strip budgets; re-run strip so `Woah there` is gone from the fighter. Check: `MayContain(shadow.swf)` false; Shadow dsmash match has no new empty-stack `#1009` after quality settings.
+
+### 0.9b `#1063` / `#1006` from an unpatched SSF2API stub
+
+Timeline 0.9b files ship a stub that always forwards `addEventListener` / `createTimer` owner-first into `m_api`. Import applies `SwfNineBApiStub.ApplyInFileAsync`. Some packs embed default-package `SSF2API` (not `ssf2api.core`); export tries that name next. Check: fixture `SwfNineBApiStubTests`.
+
+### FFDec `CURLY_OPEN` / `bm_taunt22#1` on Builder "import all"
+
+Stub uses `-replace` only for `SSF2API`; soft-fail. Check: blackmage-style SWF imports without a blocking dialog.
+
+### Mod Manager stuck on "Writing / Checking FMC 9b SSF2API stub"
+
+One-shot `-selectclass` + `-replace`, hard 12s budget. Check: `ApplyInFile_LargeFreddy_FinishesUnderTenSeconds`.
+
+### Boot stuck at ~80% after Amy import (`ui_tpl_Amy`)
+
+Symptom: load bar freezes near 80%. Log ends at `[boot] ensureResourcesLoaded one id=ui_tpl_buu ok=true left=1` and never finishes `ui_tpl_Amy`. Cause: art bootstrap / FFDec xml2swf uniquify NPE wrote a 31-byte `assets.swf`. Function: `MenuSlotService.CommitReplacedSwf` refuses truncated output; `ExpansionAssetsBootstrap` restores `assets.swf.ssf2mm.bak`. Check: `AssetsLooksIntact` rejects &lt;1KB.
+
+### Amy CSS still shows Buu after import
+
+Symptom: boot works but selecting Amy shows Buu PA. Cause: restore left the Buu template; FFDec replace could not inject. Fix: `InjectPngsViaBitmapSwapAsync` (`StageAssetSwap`) fills select / cssp / icon without xml2swf. Check: Amy `assets.swf` hash ≠ buu; CSS portrait is Amy.
+
+### Cristiano match Error #2136 after needless rename
+
+Symptom: Download Mods installed Cristiano as `Captain_Cristiano` (display-derived id). Match threw `Error #2136` in `Captain_Cristiano()` → `Sound()`. JPEXS warned `Duplicate scriptpack path found (Captain_Cristiano#1)!`. The original file has document `cristiano` and Sound `cristiano_` (trailing underscore). Ident rewrite treated `_` as a boundary and `CompactIdent` treated `cristiano_` as the body, so both became `Captain_Cristiano`. Function: `ChooseImportLinkage` keeps free file id `cristiano`; `IsIdentifierRightBoundaryOk` no longer matches through `_`; `IsBodyClassAlias` skips prefixed exports; `DisambiguateDuplicateDocumentSounds` is a safety net. Character display no longer uses IdentRewrite. Check: `[import] linkage file=cristiano chosen=cristiano via=file`; Sound stays `cristiano_` / `{new}_`; match has no `#2136`.
 
 ## Check
 
 ```
-dotnet test src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj --filter "NextFreeLinkage|SelectedImportPaths|Zamus2_RenamesIdExports"
+dotnet test src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj --filter "NextFreeLinkage|PreferredLinkage|ImportFolderName|SelectedImportPaths|SwfNineBApiStub"
 ```
 
-`NextFreeLinkage` says `donkeykong` is `donkeykong2` when `donkeykong` is taken, and `donkeykong3` when `donkeykong2` is taken too. `SelectedImportPaths` keeps two different paths and drops a repeated path.
+`PreferredLinkage` for display `Amy` is `Amy`. `NextFreeLinkage` says `Amy` is `Amy2` when `Amy` is taken. `ImportFolderName` keeps folder `Amy` when the id is `Amy`, and `Amy2` when the id is `Amy2`.
 
 ## References
 
 1. [Where things are](where-things-are.md) — the shell folder the import writes into.
-2. [Clone old assets](clone-old-assets.md) — the list that keeps a clone on the source character's stock, costumes, and Classic / All-Star art.
-3. [Stage import](stage-import.md) — a file with `backgrounds` is imported there.
-4. [Clone a character](clone-character.md) — clone a fighter already in the Shell, and the FLA that clone writes.
+2. [Clone old assets](clone-old-assets.md) — keep source stock / PA on a numbered clone.
+3. [Character assets editor](character-assets-editor.md) — preview and inject art into `assets.swf`.
+4. [Builder import](builder-import.md) — Detect / List / sidecars used when browse picks a game folder.
+5. [Stage import](stage-import.md) — a file with `backgrounds`.
+6. [Clone a character](clone-character.md) — clone a fighter already in the Shell.
+7. [0.9b characters and stages](v09b-compat.md) — load-time transform after import.

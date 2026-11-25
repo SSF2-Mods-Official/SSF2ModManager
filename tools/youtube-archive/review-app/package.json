@@ -1,0 +1,14 @@
+{
+  "name": "ssf2-historical-review",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Review historical YouTube archive search results",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "review": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.2.0"
+  }
+}

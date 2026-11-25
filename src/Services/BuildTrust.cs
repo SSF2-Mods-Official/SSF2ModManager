@@ -188,7 +188,7 @@ namespace SSF2ModManager.Services
             var expansions = Path.Combine(root, "expansions");
             if (!Directory.Exists(expansions))
                 return;
-            foreach (var file in Directory.EnumerateFiles(expansions, "mod.swf", SearchOption.AllDirectories))
+            foreach (var file in EnumerateAuditedSwfs(expansions))
             {
                 var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
                 if (rel.Contains("/ignore/", StringComparison.OrdinalIgnoreCase)
@@ -209,6 +209,36 @@ namespace SSF2ModManager.Services
                     continue;
                 }
                 BuildTrustStore.Remember(root, rel, hash, length, unix, SwfApiScan.RulesId);
+            }
+        }
+
+        /// <summary>
+        /// Expansion SWFs that get the security audit: character, stage, and alt
+        /// packs, plus any <c>mod.swf</c>. Backup copies are skipped.
+        /// </summary>
+        public static IEnumerable<string> EnumerateAuditedSwfs(string expansionsRoot)
+        {
+            if (string.IsNullOrWhiteSpace(expansionsRoot) || !Directory.Exists(expansionsRoot))
+                yield break;
+
+            foreach (var file in Directory.EnumerateFiles(expansionsRoot, "mod.swf", SearchOption.AllDirectories))
+                yield return file;
+
+            foreach (var folder in new[] { "character", "stages", "alts" })
+            {
+                var dir = Path.Combine(expansionsRoot, folder);
+                if (!Directory.Exists(dir))
+                    continue;
+                foreach (var file in Directory.EnumerateFiles(dir, "*.swf", SearchOption.AllDirectories))
+                {
+                    var name = Path.GetFileName(file);
+                    if (name.Contains(".bak", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    // mod.swf already yielded above when present under these trees
+                    if (name.Equals("mod.swf", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    yield return file;
+                }
             }
         }
 

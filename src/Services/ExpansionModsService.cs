@@ -31,6 +31,10 @@ namespace SSF2ModManager.Services
         /// <summary>When false, the Manage Mods UI hides the enable checkbox.</summary>
         public bool CanToggleEnabled { get; set; } = true;
         public string? PreviewPath { get; set; }
+        /// <summary>GameBanana / YouTube / explicit page URL from info.json.</summary>
+        public string? PageUrl { get; set; }
+        /// <summary>True when info.json / credits.txt has pack art credits.</summary>
+        public bool HasCredits { get; set; }
         public List<ModSettingEntry> Settings { get; set; } = new();
     }
 
@@ -76,6 +80,8 @@ namespace SSF2ModManager.Services
 
         public static List<(string Section, List<ExpansionModEntry> Mods)> Load(string shellRoot)
         {
+            try { CharacterFolderNormalize.ApplyAll(shellRoot); } catch { /* ignore */ }
+            try { StageFolderNormalize.ApplyAll(shellRoot); } catch { /* ignore */ }
             var root = ExpansionsRoot(shellRoot);
             var sections = new List<(string, List<ExpansionModEntry>)>();
             if (!Directory.Exists(root) && !Directory.Exists(ShellWorkspaceService.Ssf2mmDirectory(shellRoot)))
@@ -245,10 +251,16 @@ namespace SSF2ModManager.Services
             || File.Exists(Path.Combine(folder, "mod.swf"));
 
         private static bool IsCharacterPackFolder(string folder) =>
-            File.Exists(Path.Combine(folder, "assets.swf"))
+            Directory.Exists(Path.Combine(folder, "assets"))
+            || File.Exists(Path.Combine(folder, "info.json"))
             || Directory.GetFiles(folder, "*.ssf").Length > 0
             || Directory.GetFiles(folder, "*.swf")
-                .Any(f => !Path.GetFileName(f).Equals("assets.swf", StringComparison.OrdinalIgnoreCase));
+                .Any(f =>
+                {
+                    var name = Path.GetFileName(f);
+                    return !name.Equals("assets.swf", StringComparison.OrdinalIgnoreCase)
+                        && !name.StartsWith("assets_", StringComparison.OrdinalIgnoreCase);
+                });
 
         public static void Save(ExpansionModEntry entry)
         {
@@ -443,6 +455,12 @@ namespace SSF2ModManager.Services
             string? preview = null;
             if (isCharacter)
                 preview = CharacterSelectPreviewService.TryGetCachedPreview(folder);
+            else if (section.Equals("stages", StringComparison.OrdinalIgnoreCase))
+            {
+                var stagePreview = Path.Combine(folder, "stagepreview.png");
+                if (File.Exists(stagePreview) && new FileInfo(stagePreview).Length > 64)
+                    preview = stagePreview;
+            }
             if (string.IsNullOrWhiteSpace(preview))
             {
                 var modPng = Path.Combine(folder, "mod.png");
@@ -462,8 +480,67 @@ namespace SSF2ModManager.Services
                 Enabled = info["enabled"]?.Value<bool?>() ?? true,
                 CanToggleEnabled = !alwaysOn,
                 PreviewPath = preview,
+                PageUrl = ResolvePageUrl(ShellRootFromPack(folder) ?? "", section, folderName, info),
+                HasCredits = ExpansionPackCredits.HasCredits(info) || File.Exists(ExpansionPackCredits.PathFor(folder)),
                 Settings = ReadSettings(info["settings"] as JArray)
             };
+        }
+
+        /// <summary>GameBanana id, explicit page/url, or YouTube id from info.json.</summary>
+        public static string? PageUrlFromInfo(JObject info)
+        {
+            var explicitUrl = (info["page"] ?? info["url"] ?? info["download"])?.ToString()?.Trim();
+            if (!string.IsNullOrWhiteSpace(explicitUrl)
+                && (explicitUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    || explicitUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+                return explicitUrl;
+            var gb = info["gamebanana"];
+            if (gb != null && int.TryParse(gb.ToString(), out var modId) && modId > 0)
+                return "https://gamebanana.com/mods/" + modId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var yt = (info["youtube"] ?? info["youtubeId"])?.ToString()?.Trim();
+            if (!string.IsNullOrWhiteSpace(yt))
+            {
+                if (yt.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    || yt.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    return yt;
+                return "https://youtu.be/" + yt;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Page URL from info.json, else install records for this folder id.
+        /// Character section → OneClickKind.Character; stages → Stage.
+        /// </summary>
+        public static string? ResolvePageUrl(string shellRoot, string section, string folderName, JObject info)
+        {
+            var fromInfo = PageUrlFromInfo(info);
+            if (!string.IsNullOrWhiteSpace(fromInfo))
+                return fromInfo;
+            var kind = section.Equals("character", StringComparison.OrdinalIgnoreCase)
+                ? nameof(OneClickKind.Character)
+                : section.Equals("stages", StringComparison.OrdinalIgnoreCase)
+                    ? nameof(OneClickKind.Stage)
+                    : null;
+            var gb = GameBananaInstalls.TryFindModIdForItem(shellRoot, kind, folderName);
+            if (gb is > 0)
+                return "https://gamebanana.com/mods/" + gb.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var archiveId = ArchiveInstalls.TryFindArchiveIdForItem(shellRoot, kind, folderName);
+            if (!string.IsNullOrWhiteSpace(archiveId))
+                return "https://youtu.be/" + archiveId;
+            return null;
+        }
+
+        /// <summary>Display line: <c>Name by Author</c>, or just Name when author is empty.</summary>
+        public static string FormatNameByAuthor(string name, string? creator)
+        {
+            var n = string.IsNullOrWhiteSpace(name) ? "" : name.Trim();
+            var a = string.IsNullOrWhiteSpace(creator) ? "" : creator.Trim();
+            if (n.Length == 0)
+                return a;
+            if (a.Length == 0)
+                return n;
+            return n + " by " + a;
         }
 
         /// <summary>
@@ -554,20 +631,45 @@ namespace SSF2ModManager.Services
         private const string LegacyPreviewFileName = "select_preview.png";
         private static readonly SemaphoreSlim Gate = new(1, 1);
 
-        /// <summary>Cached preview only (no FFDec). Safe for UI thread.</summary>
-        public static string? TryGetCachedPreview(string characterFolder)
+        /// <summary>
+        /// Prefer <c>assets/select.png</c> (soft-extract / CSS stamp). Root <c>select.png</c> is often a tiny leftover.
+        /// See Dev Wiki manage-mods.
+        /// </summary>
+        public static string? ResolveSelectPngPath(string characterFolder)
         {
             if (string.IsNullOrWhiteSpace(characterFolder) || !Directory.Exists(characterFolder))
                 return null;
+            MigrateLegacyPreview(characterFolder);
+            var underAssets = Path.Combine(characterFolder, "assets", PreviewFileName);
+            var atRoot = Path.Combine(characterFolder, PreviewFileName);
+            var assetsOk = File.Exists(underAssets) && new FileInfo(underAssets).Length > 64;
+            var rootOk = File.Exists(atRoot) && new FileInfo(atRoot).Length > 64;
+            if (assetsOk && rootOk)
+            {
+                // Soft extract chips are much larger than tiny FFDec leftovers at the folder root.
+                if (new FileInfo(underAssets).Length >= new FileInfo(atRoot).Length)
+                    return underAssets;
+                if (File.GetLastWriteTimeUtc(atRoot) > File.GetLastWriteTimeUtc(underAssets))
+                    return atRoot;
+                return underAssets;
+            }
+            if (assetsOk)
+                return underAssets;
+            if (rootOk)
+                return atRoot;
+            return null;
+        }
+
+        /// <summary>Cached preview only (no FFDec). Safe for UI thread.</summary>
+        public static string? TryGetCachedPreview(string characterFolder)
+        {
             try
             {
-                MigrateLegacyPreview(characterFolder);
-                var preview = Path.Combine(characterFolder, PreviewFileName);
-                if (File.Exists(preview) && new FileInfo(preview).Length > 64)
-                {
-                    TrimTransparentPadding(preview);
-                    return preview;
-                }
+                var preview = ResolveSelectPngPath(characterFolder);
+                if (preview == null)
+                    return null;
+                TrimTransparentPadding(preview);
+                return preview;
             }
             catch { /* ignore */ }
             return null;
@@ -577,16 +679,18 @@ namespace SSF2ModManager.Services
         {
             if (string.IsNullOrWhiteSpace(characterFolder) || !Directory.Exists(characterFolder))
                 return false;
-            var assets = Path.Combine(characterFolder, "assets.swf");
-            if (!File.Exists(assets))
+            var assetsSwf = Path.Combine(characterFolder, "assets.swf");
+            if (!File.Exists(assetsSwf))
                 return false;
-            MigrateLegacyPreview(characterFolder);
-            var preview = Path.Combine(characterFolder, PreviewFileName);
             try
             {
-                if (File.Exists(preview)
-                    && new FileInfo(preview).Length > 64
-                    && File.GetLastWriteTimeUtc(preview) >= File.GetLastWriteTimeUtc(assets))
+                // Soft-extract / CSS stamp under assets/ — never overwrite with FFDec.
+                var stamped = Path.Combine(characterFolder, "assets", PreviewFileName);
+                if (File.Exists(stamped) && new FileInfo(stamped).Length > 64)
+                    return false;
+                var preview = ResolveSelectPngPath(characterFolder);
+                if (preview != null
+                    && File.GetLastWriteTimeUtc(preview) >= File.GetLastWriteTimeUtc(assetsSwf))
                     return false;
             }
             catch { return true; }
@@ -603,8 +707,8 @@ namespace SSF2ModManager.Services
             if (!File.Exists(assets))
                 return null;
 
-            MigrateLegacyPreview(characterFolder);
-            var preview = Path.Combine(characterFolder, PreviewFileName);
+            var preview = ResolveSelectPngPath(characterFolder)
+                ?? Path.Combine(characterFolder, "assets", PreviewFileName);
             try
             {
                 if (File.Exists(preview)
@@ -615,12 +719,15 @@ namespace SSF2ModManager.Services
                 await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
+                    preview = ResolveSelectPngPath(characterFolder)
+                        ?? Path.Combine(characterFolder, "assets", PreviewFileName);
                     // Re-check after lock (another job may have finished).
                     if (File.Exists(preview)
                         && File.GetLastWriteTimeUtc(preview) >= File.GetLastWriteTimeUtc(assets)
                         && new FileInfo(preview).Length > 64)
                         return preview;
 
+                    Directory.CreateDirectory(Path.GetDirectoryName(preview)!);
                     if (!await TryExportSelectPngAsync(assets, preview, cancellationToken).ConfigureAwait(false))
                         return File.Exists(preview) ? preview : null;
                     return File.Exists(preview) ? preview : null;

@@ -20,6 +20,10 @@ namespace SSF2ModManager.Models
         [JsonProperty("_sText")]
         public string FullText { get; set; } = string.Empty;
 
+        /// <summary>GameBanana embed list — often YouTube watch URLs, not copied into <see cref="FullText"/>.</summary>
+        [JsonProperty("_aEmbeddedMedia")]
+        public List<string>? EmbeddedMedia { get; set; }
+
         [JsonProperty("_nLikeCount")]
         public int Likes { get; set; }
 

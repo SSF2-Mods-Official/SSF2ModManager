@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Xml.Linq;
+using Newtonsoft.Json.Linq;
 
 namespace SSF2ModManager.Services
 {
@@ -28,6 +30,10 @@ namespace SSF2ModManager.Services
         public string SidecarDirectory { get; init; } = "";
         public bool Timeline { get; init; }
         public bool PackedDat { get; init; }
+        /// <summary>Symbol in <see cref="MenuPath"/> whose picture is the stage portrait.</summary>
+        public string PortraitSymbol { get; init; } = "";
+        public string MenuPath { get; init; } = "";
+        public string PreviewPath { get; init; } = "";
     }
 
     /// <summary>
@@ -94,18 +100,29 @@ namespace SSF2ModManager.Services
             }
             else
             {
+                var catalog = characters ? null : StageCatalog.Load(match.Root);
                 foreach (var path in SourceFiles(match, characters))
                 {
-                    var row = Read(path, characters);
+                    var row = Read(path, characters, catalog);
                     if (row != null)
                         rows.Add(row);
                 }
                 if (!characters)
                     return PreferStages(rows);
             }
+            if (characters)
+                return PreferCharacters(rows);
             return rows
                 .OrderBy(row => row.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+        }
+
+        /// <summary>
+        /// One row per id. A beta file wins over a timeline file. A named file wins over a DAT file.
+        /// </summary>
+        public static List<BuilderFile> PreferCharacters(IReadOnlyList<BuilderFile> rows)
+        {
+            return PreferStages(rows);
         }
 
         /// <summary>
@@ -141,6 +158,55 @@ namespace SSF2ModManager.Services
             copied += CopyFirst(sourceDir, destDir, new[] { "costumes.json", "costumes.as" }, null);
             copied += CopyFirst(sourceDir, destDir, new[] { "announcer.mp3", "annuncer.mp3" }, "announcer.mp3");
             return copied;
+        }
+
+        /// <summary>
+        /// Writes the stage portrait to <paramref name="destPng"/>. A config preview file wins.
+        /// Otherwise the picture is the menu symbol named on the row.
+        /// </summary>
+        public static bool WriteStagePortrait(BuilderFile file, string destPng)
+        {
+            if (file == null || string.IsNullOrWhiteSpace(destPng))
+                return false;
+            if (!string.IsNullOrWhiteSpace(file.PreviewPath) && File.Exists(file.PreviewPath))
+            {
+                File.Copy(file.PreviewPath, destPng, overwrite: true);
+                return true;
+            }
+            if (string.IsNullOrWhiteSpace(file.MenuPath) || string.IsNullOrWhiteSpace(file.PortraitSymbol)
+                || !File.Exists(file.MenuPath))
+                return false;
+            var bmp = StageBackdrop.ComposeSymbol(File.ReadAllBytes(file.MenuPath), file.PortraitSymbol);
+            if (bmp == null)
+                return false;
+            SavePortraitPng(bmp.Value, destPng);
+            return true;
+        }
+
+        private static void SavePortraitPng(StageBitmap bitmap, string destPng)
+        {
+            using var bmp = new System.Drawing.Bitmap(bitmap.Width, bitmap.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            var data = bmp.LockBits(
+                new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height),
+                System.Drawing.Imaging.ImageLockMode.WriteOnly,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try
+            {
+                var stride = data.Stride;
+                if (stride == bitmap.Width * 4)
+                    System.Runtime.InteropServices.Marshal.Copy(bitmap.Bgra, 0, data.Scan0, bitmap.Bgra.Length);
+                else
+                {
+                    for (var y = 0; y < bitmap.Height; y++)
+                        System.Runtime.InteropServices.Marshal.Copy(
+                            bitmap.Bgra, y * bitmap.Width * 4, System.IntPtr.Add(data.Scan0, y * stride), bitmap.Width * 4);
+                }
+            }
+            finally
+            {
+                bmp.UnlockBits(data);
+            }
+            bmp.Save(destPng, System.Drawing.Imaging.ImageFormat.Png);
         }
 
         private static string Hint(BuilderKind kind) => kind switch
@@ -271,7 +337,7 @@ namespace SSF2ModManager.Services
             return timeline;
         }
 
-        private static BuilderFile? Read(string path, bool characters)
+        private static BuilderFile? Read(string path, bool characters, StageCatalog? catalog = null)
         {
             byte[] raw;
             try
@@ -313,10 +379,13 @@ namespace SSF2ModManager.Services
             var (stageId, stageName) = ShellStageCloneService.ReadStageImportIdentity(swf);
             if (!CharacterCloneService.IsPlainLinkage(stageId))
                 return null;
-            return Row(path, stageId!, stageName, document);
+            var face = catalog?.FaceFor(stageId!);
+            return Row(path, stageId!, face?.Name ?? stageName, document, face?.Symbol ?? "", catalog?.MenuPath ?? "", face?.Preview ?? "");
         }
 
-        private static BuilderFile Row(string path, string id, string? name, string? document)
+        private static BuilderFile Row(
+            string path, string id, string? name, string? document,
+            string portrait = "", string menu = "", string preview = "")
         {
             var shown = string.IsNullOrWhiteSpace(name) ? id : name.Trim();
             return new BuilderFile
@@ -326,7 +395,10 @@ namespace SSF2ModManager.Services
                 DisplayName = shown,
                 SidecarDirectory = Path.GetDirectoryName(path) ?? "",
                 Timeline = SwfPackage.IsTimelineDocument(document),
-                PackedDat = IsPackedDat(path)
+                PackedDat = IsPackedDat(path),
+                PortraitSymbol = portrait,
+                MenuPath = menu,
+                PreviewPath = preview
             };
         }
 
@@ -361,6 +433,233 @@ namespace SSF2ModManager.Services
                 return 1;
             }
             return 0;
+        }
+
+        private sealed class StageFace
+        {
+            public string Name = "";
+            public string Symbol = "";
+            public string Preview = "";
+        }
+
+        /// <summary>Stage names from stages.xml or mappings.json, and menu portrait symbols.</summary>
+        private sealed class StageCatalog
+        {
+            public string MenuPath = "";
+            private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, string> _previews = new(StringComparer.OrdinalIgnoreCase);
+            private readonly List<MenuSymbol> _symbols = new();
+
+            public static StageCatalog Load(string root)
+            {
+                var catalog = new StageCatalog();
+                catalog.ReadXml(root);
+                catalog.ReadMappings(root);
+                catalog.MenuPath = FindMenu(root) ?? "";
+                if (!string.IsNullOrEmpty(catalog.MenuPath))
+                    catalog.ReadSymbols(catalog.MenuPath);
+                return catalog;
+            }
+
+            public StageFace? FaceFor(string stageId)
+            {
+                _names.TryGetValue(stageId, out var configured);
+                _previews.TryGetValue(stageId, out var preview);
+                var key = Compact(stageId);
+                var hit = Pick(_symbols.Where(s => s.Compact == key).ToList());
+                if (hit == null && key.Length >= 5)
+                {
+                    var pref = key[..5];
+                    var slots = _symbols.Where(s => s.Rank == 1 && s.Compact.StartsWith(pref, StringComparison.Ordinal)).ToList();
+                    if (slots.Count == 1)
+                        hit = slots[0];
+                }
+                if (hit == null && string.IsNullOrWhiteSpace(configured) && string.IsNullOrWhiteSpace(preview))
+                    return null;
+                return new StageFace
+                {
+                    Name = string.IsNullOrWhiteSpace(configured) ? (hit?.Name ?? "") : configured,
+                    Symbol = hit?.Symbol ?? "",
+                    Preview = preview ?? ""
+                };
+            }
+
+            private void ReadXml(string root)
+            {
+                var path = Path.Combine(root, "assets", "config", "stages.xml");
+                if (!File.Exists(path))
+                    return;
+                XDocument doc;
+                try { doc = XDocument.Load(path); }
+                catch { return; }
+                foreach (var el in doc.Descendants("stages"))
+                {
+                    var id = el.Attribute("id")?.Value?.Trim();
+                    var name = el.Attribute("name")?.Value?.Trim();
+                    if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name))
+                        continue;
+                    _names[id] = name;
+                    var url = el.Element("preview")?.Attribute("url")?.Value?.Trim();
+                    if (string.IsNullOrWhiteSpace(url))
+                        continue;
+                    var rel = url.Replace('/', Path.DirectorySeparatorChar);
+                    _previews[id] = Path.Combine(root, rel);
+                }
+            }
+
+            private void ReadMappings(string root)
+            {
+                var path = Path.Combine(root, "assets", "config", "mappings.json");
+                if (!File.Exists(path))
+                    return;
+                JObject doc;
+                try { doc = JObject.Parse(File.ReadAllText(path)); }
+                catch { return; }
+                if (doc["stage"] is not JObject stage)
+                    return;
+                foreach (var prop in stage.Properties())
+                {
+                    if (_names.ContainsKey(prop.Name))
+                        continue;
+                    var name = prop.Value?["name"]?.ToString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(name))
+                        _names[prop.Name] = name;
+                }
+            }
+
+            private void ReadSymbols(string path)
+            {
+                IReadOnlyList<string> names;
+                try { names = SwfPackage.SymbolClassNames(File.ReadAllBytes(path)); }
+                catch { return; }
+                foreach (var full in names)
+                {
+                    var leaf = full;
+                    var dot = leaf.LastIndexOf('.');
+                    if (dot >= 0)
+                        leaf = leaf[(dot + 1)..];
+                    string prefix;
+                    var rank = 2;
+                    if (leaf.EndsWith("_stage_select", StringComparison.OrdinalIgnoreCase))
+                    {
+                        prefix = leaf[..^"_stage_select".Length];
+                        rank = 0;
+                    }
+                    else
+                    {
+                        var slot = leaf.IndexOf("Slot_", StringComparison.Ordinal);
+                        var button = leaf.IndexOf("RandomStage_btn", StringComparison.Ordinal);
+                        if (slot > 0)
+                        {
+                            prefix = leaf[..slot];
+                            rank = 1;
+                        }
+                        else if (button > 0)
+                            prefix = leaf[..button];
+                        else
+                            continue;
+                    }
+                    if (prefix.Length < 2)
+                        continue;
+                    _symbols.Add(new MenuSymbol
+                    {
+                        Compact = Compact(prefix),
+                        Name = SplitWords(prefix),
+                        Symbol = leaf,
+                        Rank = rank
+                    });
+                }
+            }
+
+            private static MenuSymbol? Pick(List<MenuSymbol> hits)
+            {
+                if (hits.Count == 0)
+                    return null;
+                return hits.OrderBy(s => s.Rank).First();
+            }
+
+            private static string? FindMenu(string root)
+            {
+                var menu = Path.Combine(root, "data", "menu");
+                if (Directory.Exists(menu))
+                {
+                    foreach (var file in Directory.EnumerateFiles(menu))
+                    {
+                        if (IsMenu(file))
+                            return file;
+                    }
+                }
+                var data = Path.Combine(root, "data");
+                if (!Directory.Exists(data))
+                    return null;
+                foreach (var file in Directory.EnumerateFiles(data, "DAT*.ssf"))
+                {
+                    if (new FileInfo(file).Length > 12_000_000)
+                        continue;
+                    if (IsMenu(file))
+                        return file;
+                }
+                return null;
+            }
+
+            private static bool IsMenu(string path)
+            {
+                try
+                {
+                    var names = SwfPackage.SymbolClassNames(File.ReadAllBytes(path));
+                    foreach (var name in names)
+                    {
+                        if (name.Contains("_stage_select", StringComparison.OrdinalIgnoreCase)
+                            || name.Contains("Slot_", StringComparison.Ordinal))
+                            return true;
+                    }
+                }
+                catch
+                {
+                }
+                return false;
+            }
+
+            private static string Compact(string text)
+            {
+                var chars = new List<char>(text.Length);
+                foreach (var ch in text)
+                {
+                    if (char.IsLetterOrDigit(ch))
+                        chars.Add(char.ToLowerInvariant(ch));
+                }
+                var value = new string(chars.ToArray());
+                if (value.EndsWith("iii", StringComparison.Ordinal))
+                    value = value[..^3] + "3";
+                return value;
+            }
+
+            private static string SplitWords(string prefix)
+            {
+                var text = new StringBuilder(prefix.Length + 8);
+                for (var i = 0; i < prefix.Length; i++)
+                {
+                    var ch = prefix[i];
+                    if (i > 0)
+                    {
+                        var prev = prefix[i - 1];
+                        if (char.IsUpper(ch) && char.IsLower(prev))
+                            text.Append(' ');
+                        else if (char.IsDigit(ch) && char.IsLetter(prev))
+                            text.Append(' ');
+                    }
+                    text.Append(ch);
+                }
+                return text.ToString();
+            }
+
+            private sealed class MenuSymbol
+            {
+                public string Compact = "";
+                public string Name = "";
+                public string Symbol = "";
+                public int Rank;
+            }
         }
     }
 }

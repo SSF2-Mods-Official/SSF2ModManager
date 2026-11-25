@@ -23,7 +23,6 @@ namespace SSF2ModManager.Tests.Services
             {
                 File.WriteAllText(Path.Combine(template, "buu.swf"), "donor-fighter");
                 File.WriteAllText(Path.Combine(template, "assets_buu.swf"), "donor-assets");
-                File.WriteAllText(Path.Combine(template, "classic.json"), "{\"series\":\"smash\"}");
                 File.WriteAllText(cloned, "cloned-fighter");
 
                 var folder = ShellCharacterCloneService.InstallExpansionFromTemplate(
@@ -33,12 +32,13 @@ namespace SSF2ModManager.Tests.Services
                 File.ReadAllText(Path.Combine(dest, "My_Fighter_.swf")).Should().Be("cloned-fighter");
                 File.Exists(Path.Combine(dest, "buu.swf")).Should().BeFalse();
                 File.Exists(Path.Combine(dest, "assets_buu.swf")).Should().BeFalse();
-                File.ReadAllText(Path.Combine(dest, "assets_My_Fighter_.swf")).Should().Be("donor-assets");
-                File.ReadAllText(Path.Combine(dest, "assets.swf")).Should().Be("donor-assets");
-                File.Exists(Path.Combine(dest, "classic.json")).Should().BeTrue();
-                Directory.Exists(Path.Combine(dest, "FLA")).Should().BeTrue();
+                File.Exists(Path.Combine(dest, "assets.swf")).Should().BeFalse();
+                File.Exists(Path.Combine(dest, "assets_My_Fighter_.swf")).Should().BeFalse();
+                File.Exists(Path.Combine(dest, "classic.json")).Should().BeFalse();
+                Directory.Exists(Path.Combine(dest, "FLA")).Should().BeFalse();
+                File.Exists(Path.Combine(dest, "css_meta.json")).Should().BeFalse();
 
-                var meta = JObject.Parse(File.ReadAllText(Path.Combine(dest, "css_meta.json")));
+                var meta = JObject.Parse(File.ReadAllText(Path.Combine(dest, "info.json")));
                 meta["displayName"]!.ToString().Should().Be("My Fighter");
                 meta["id"]!.ToString().Should().Be("My_Fighter_");
             }
@@ -117,9 +117,10 @@ namespace SSF2ModManager.Tests.Services
                 folder.Should().Be(dest);
                 Path.GetFileName(folder).Should().Be("Clone Dee");
                 File.ReadAllText(Path.Combine(dest, "Clone_Dee.swf")).Should().Be("cloned-fighter");
-                File.ReadAllText(Path.Combine(dest, "assets.swf")).Should().Be("donor-assets");
+                File.Exists(Path.Combine(dest, "assets.swf")).Should().BeFalse();
 
-                var meta = JObject.Parse(File.ReadAllText(Path.Combine(dest, "css_meta.json")));
+                File.Exists(Path.Combine(dest, "css_meta.json")).Should().BeFalse();
+                var meta = JObject.Parse(File.ReadAllText(Path.Combine(dest, "info.json")));
                 meta["displayName"]!.ToString().Should().Be("Clone Dee");
                 meta["id"]!.ToString().Should().Be("Clone_Dee");
             }
@@ -171,7 +172,7 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
-        public void InstallExpansionFromTemplate_KeepOldAssets_WritesCssMeta()
+        public void InstallExpansionFromTemplate_KeepOldAssets_WritesInfoJson()
         {
             var root = Path.Combine(Path.GetTempPath(), "ssf2mm-shell-exp-" + Guid.NewGuid().ToString("N"));
             var template = Path.Combine(root, "template");
@@ -186,7 +187,8 @@ namespace SSF2ModManager.Tests.Services
                 ShellCharacterCloneService.InstallExpansionFromTemplate(
                     template, dest, "mario2", "Mario", cloned, "mario");
 
-                var meta = JObject.Parse(File.ReadAllText(Path.Combine(dest, "css_meta.json")));
+                File.Exists(Path.Combine(dest, "css_meta.json")).Should().BeFalse();
+                var meta = JObject.Parse(File.ReadAllText(Path.Combine(dest, "info.json")));
                 meta["oldassets"]!.Value<bool>().Should().BeTrue();
                 meta["oldassetid"]!.ToString().Should().Be("mario");
                 meta["displayName"]!.ToString().Should().Be("Mario");
@@ -277,6 +279,18 @@ namespace SSF2ModManager.Tests.Services
             {
                 try { Directory.Delete(root, true); } catch { /* ignore */ }
             }
+        }
+
+        [Fact]
+        public void ReservedExpansionIds_MetalIsTaken_SoImportDoesNotKeepMetal()
+        {
+            ShellCharacterCloneService.IsReservedExpansionId("metal").Should().BeTrue();
+            ShellCharacterCloneService.IsReservedExpansionId("metalsonic").Should().BeFalse();
+            var taken = new[] { "metal" };
+            var chosen = ShellCharacterCloneService.ChooseImportLinkage("metal", "Metal Sonic", taken);
+            chosen.Should().NotBe("metal");
+            var assigned = ShellCharacterCloneService.NextFreeLinkage(taken, chosen);
+            assigned.Should().NotBe("metal");
         }
 
         private static byte[] SymbolSwf(string className)

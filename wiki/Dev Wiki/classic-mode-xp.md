@@ -53,6 +53,8 @@ Expansion ids with no `seriesList` row leave `universe` undefined and throw **Er
 | `stagesList[universe]` | Shared pool; random pick | Vanilla: read-only. Named custom: editable shared pool |
 | `teammateList[packId]` | Partner pool | ~2 partners (editable) |
 
+A downloaded pack’s `info.json` `classicMode` (`series`, `teammates`, `stages`) is merged on boot (`via=info`). Live Classic then uses those rows: `getNextStage(opponent)` reads `stagesList[seriesList[opponent]]`, and `getRandomTeammate(id)` reads `teammateList[id]`.
+
 Sidebar map stocks stay live-rolled. “Map theme” = layout + BGM, not stage pick.
 
 ## Shared named universes

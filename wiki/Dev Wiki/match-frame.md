@@ -22,7 +22,8 @@ group: Build
 1. [How it works](#how-it-works)
 2. [Push apart](#push-apart)
 3. [Check](#check)
-4. [References](#references)
+4. [Fixed](#fixed)
+5. [References](#references)
 
 ## How it works
 
@@ -37,7 +38,11 @@ group: Build
 
 ## Push apart
 
-`InteractiveSprite.hitTest` reads `CurrentAnimation` before `getHitBoxes`. `Character.m_pushAwayOpponents` calls `hitTest` with the last argument true.
+`InteractiveSprite.hitTest` reads `CurrentAnimation` before `getHitBoxes`. `Character.m_pushAwayOpponents` calls `hitTest` with the last argument true (optimized). The `theirSprite` path already null-guards that animation; the `mySprite` path must do the same or a fighter with no current hitbox anim throws Error #1009 every tick. The `Missing hitboxes` print runs only when `anim` is null and the call is not optimized.
+
+| Function | What it does | Log line |
+| --- | --- | --- |
+| `InteractiveSprite.hitTest` | `anim = mySprite.CurrentAnimation`; `myHitBoxes` is null when `anim` is null (same as `theirSprite`). Optimized skip of the missing-anim print | No storm of `#1009` at `InteractiveSprite$/hitTest` from `m_pushAwayOpponents`; no `Missing hitboxes … fall` spam |
 
 ## Check
 
@@ -45,8 +50,15 @@ group: Build
 powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/fixtures/engine/framegate/run-fixture.ps1"
 ```
 
-The result file says `OK` when a null hook list is false, an empty hook list is false, and a list with one listener is true.
+The result file says `OK` when a null hook list is false, an empty hook list is false, and a list with one listener is true. After an engine rebuild, a knux_sora match must not storm `#1009` at `InteractiveSprite$/hitTest` / `m_pushAwayOpponents`.
+
+## Fixed
+
+### Push-apart `#1009` every tick (`hitTest` / null `CurrentAnimation`)
+
+`m_pushAwayOpponents` calls `hitTest(..., optimized=true)`. The `mySprite` branch did `CurrentAnimation.getHitBoxes` with no null check (the `theirSprite` branch already guarded). A 0.9b fighter whose stance has no current hitbox anim threw Error #1009 every `PERFORMALL`. Shell null-guards `my` the same way as `their`; empty boxes return an empty collision list. The matching `Missing hitboxes` print is skipped when `optimized` is true. Check: no `#1009` at `InteractiveSprite$/hitTest` from `Character/m_pushAwayOpponents`; no per-tick `Missing hitboxes … fall`.
 
 ## References
 
 1. [Where things are](where-things-are.md) — an optional pack with `enabledByDefault: false` starts off.
+2. [0.9b characters and stages](v09b-compat.md) — 0.9b fighters that hit this during push-apart.

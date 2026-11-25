@@ -23,6 +23,17 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void ReadImportIdentity_GetChar1_PrefersFlaRootOverPoolMario()
+        {
+            // Knuckles-like ABC: keys clustered so displayName sits next to Mario, real name elsewhere.
+            var bytes = Encoding.ASCII.GetBytes(
+                "getChar1\0statsName\0displayName\0Mario\0linkage_id\0linkage_id2\0knuckles_fla\0Knuckles\0knuckles_head\0");
+            var (linkage, display) = CharacterCloneService.ReadImportIdentity(bytes);
+            linkage.Should().Be("knuckles");
+            display.Should().Be("Knuckles");
+        }
+
+        [Fact]
         public void ReadImportIdentity_PrefersLinkageIdOverFla()
         {
             var bytes = Encoding.ASCII.GetBytes(
@@ -56,6 +67,120 @@ namespace SSF2ModManager.Tests.Services
                 .Should().Be("donkeykong3");
             ShellCharacterCloneService.NextFreeLinkage(new[] { "DonkeyKong" }, "donkeykong")
                 .Should().Be("donkeykong2");
+        }
+
+        [Fact]
+        public void PreferredLinkage_UsesDisplayName_NotFileSonic()
+        {
+            ShellCharacterCloneService.PreferredLinkage("Amy", "sonic").Should().Be("Amy");
+            ShellCharacterCloneService.PreferredLinkage("Amy Rose", "sonic").Should().Be("Amy_Rose");
+            ShellCharacterCloneService.NextFreeLinkage(new[] { "Amy" }, ShellCharacterCloneService.PreferredLinkage("Amy", "sonic"))
+                .Should().Be("Amy2");
+        }
+
+        [Fact]
+        public void ChooseImportLinkage_KeepsFreeFileId()
+        {
+            ShellCharacterCloneService.ChooseImportLinkage(
+                    "cristiano", "Captain Cristiano Ronaldo", Array.Empty<string>())
+                .Should().Be("cristiano");
+            ShellCharacterCloneService.ChooseImportLinkage(
+                    "sonic", "Amy", new[] { "sonic", "mario" })
+                .Should().Be("Amy");
+            ShellCharacterCloneService.ChooseImportLinkage(
+                    "cristiano", "Captain Cristiano", new[] { "mario" }, linkageOverride: "Captain_cristiano")
+                .Should().Be("Captain_cristiano");
+        }
+
+        [Fact]
+        public void DisambiguateDuplicateDocumentSounds_RenamesSoundOnly()
+        {
+            using var body = new MemoryStream();
+            // RECT + frame rate/count (same shape as other toy SWFs)
+            body.WriteByte(0x08);
+            body.WriteByte(0x00);
+            body.WriteByte(0x00);
+            body.WriteByte(0x0C);
+            body.WriteByte(0x01);
+            body.WriteByte(0x00);
+
+            // DefineSprite id=10 (minimal)
+            var sprite = new byte[] { 10, 0, 1, 0, 0, 0 };
+            WriteToyTag(body, 39, sprite);
+
+            // DefineSound id=27
+            var sound = new byte[2 + 1 + 4 + 4];
+            sound[0] = 27;
+            sound[1] = 0;
+            sound[2] = 0x20;
+            WriteToyTag(body, 14, sound);
+
+            var name = Encoding.ASCII.GetBytes("Captain_Cristiano");
+            // SymbolClass: sprite + sound, same name
+            using var sym = new MemoryStream();
+            sym.WriteByte(2);
+            sym.WriteByte(0);
+            sym.WriteByte(10);
+            sym.WriteByte(0);
+            sym.Write(name, 0, name.Length);
+            sym.WriteByte(0);
+            sym.WriteByte(27);
+            sym.WriteByte(0);
+            sym.Write(name, 0, name.Length);
+            sym.WriteByte(0);
+            WriteToyTag(body, 76, sym.ToArray());
+            body.WriteByte(0);
+            body.WriteByte(0);
+
+            var payload = body.ToArray();
+            var swf = new byte[8 + payload.Length];
+            swf[0] = (byte)'F';
+            swf[1] = (byte)'W';
+            swf[2] = (byte)'S';
+            swf[3] = 10;
+            var len = swf.Length;
+            swf[4] = (byte)len;
+            swf[5] = (byte)(len >> 8);
+            swf[6] = (byte)(len >> 16);
+            swf[7] = (byte)(len >> 24);
+            Buffer.BlockCopy(payload, 0, swf, 8, payload.Length);
+
+            var (fixedSwf, renamed) = SwfPackage.DisambiguateDuplicateDocumentSounds(swf);
+            renamed.Should().Be(1);
+            var entries = SwfPackage.SymbolClassEntries(fixedSwf);
+            entries.Should().Contain(e => e.Id == 10 && e.Name == "Captain_Cristiano");
+            entries.Should().Contain(e => e.Id == 27 && e.Name == "Captain_Cristiano_snd");
+            entries.Count(e => e.Name == "Captain_Cristiano").Should().Be(1);
+        }
+
+        private static void WriteToyTag(MemoryStream ms, int type, byte[] data)
+        {
+            var length = data.Length;
+            if (length < 0x3F)
+            {
+                var code = (type << 6) | length;
+                ms.WriteByte((byte)code);
+                ms.WriteByte((byte)(code >> 8));
+            }
+            else
+            {
+                var code = (type << 6) | 0x3F;
+                ms.WriteByte((byte)code);
+                ms.WriteByte((byte)(code >> 8));
+                ms.WriteByte((byte)length);
+                ms.WriteByte((byte)(length >> 8));
+                ms.WriteByte((byte)(length >> 16));
+                ms.WriteByte((byte)(length >> 24));
+            }
+            ms.Write(data, 0, data.Length);
+        }
+
+        [Fact]
+        public void ImportFolderName_MatchesDisplay_OrNumberedId()
+        {
+            ShellCharacterCloneService.ImportFolderName("Amy", "Amy").Should().Be("Amy");
+            ShellCharacterCloneService.ImportFolderName("Amy", "Amy2").Should().Be("Amy2");
+            ShellCharacterCloneService.ImportFolderName("Amy Rose", "Amy_Rose").Should().Be("Amy Rose");
         }
 
         [Fact]
@@ -1249,6 +1374,35 @@ namespace SSF2ModManager.Tests.Services
                 .Should().BeTrue();
             CharacterCloneService.IdentifierMatchesAt("battlefield_bg".AsSpan(), 0, "battlefield", null)
                 .Should().BeTrue();
+        }
+
+        [Fact]
+        public void IdentifierMatchesAt_TrailingUnderscoreIsOwnToken()
+        {
+            const string leaf = "cristiano_";
+            CharacterCloneService.IdentifierMatchesAt(leaf.AsSpan(), 0, "cristiano", null)
+                .Should().BeFalse();
+            CharacterCloneService.RewriteTextWithPairs(leaf, new[] { ("cristiano", "Captain_Cristiano") })
+                .Should().Be("cristiano_");
+            CharacterCloneService.TryRewriteIdPrefix(leaf, "cristiano", "Captain_Cristiano", out var prefixed)
+                .Should().BeTrue();
+            prefixed.Should().Be("Captain_Cristiano_");
+        }
+
+        [Fact]
+        public void IdentifierMatchesAt_AllowsLetterTokenAfterDigit()
+        {
+            const string glued = "REPLACEME157cristiano_fla/frame1";
+            var flaAt = glued.IndexOf("cristiano_fla", StringComparison.Ordinal);
+            CharacterCloneService.IdentifierMatchesAt(glued.AsSpan(), flaAt, "cristiano_fla", null)
+                .Should().BeTrue();
+            var plan = new List<(string From, string To)>
+            {
+                ("cristiano_fla", "Captain_cristiano_fla"),
+                ("cristiano", "Captain_cristiano")
+            };
+            CharacterCloneService.RewriteTextWithPairs(glued, plan)
+                .Should().Be("REPLACEME157Captain_cristiano_fla/frame1");
         }
 
         [Fact]

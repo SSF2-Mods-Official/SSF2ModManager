@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
 
 namespace SSF2ModManager.Services
@@ -230,27 +232,28 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>Every class name in SymbolClass tags. These are the names a loaded SWF exports.</summary>
-        public static IReadOnlyList<string> SymbolClassNames(byte[] raw)
+        public static IReadOnlyList<string> SymbolClassNames(byte[] raw) =>
+            SymbolClassMap(raw).Keys.ToList();
+
+        /// <summary>
+        /// Bare / dotted SymbolClass name → character id. Binary parse (no JPEXS).
+        /// Later tags win when the same name appears twice.
+        /// </summary>
+        public static Dictionary<string, int> SymbolClassMap(byte[] raw)
         {
-            var names = new List<string>();
+            var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             byte[] swf;
-            try
-            {
-                swf = ToSwf(raw);
-            }
-            catch
-            {
-                return names;
-            }
+            try { swf = ToSwf(raw); }
+            catch { return map; }
             if (swf.Length < 12 || swf[0] != (byte)'F')
-                return names;
+                return map;
 
             var pos = 8;
             if (!SkipRect(swf, ref pos))
-                return names;
+                return map;
             pos += 4;
             if (pos > swf.Length)
-                return names;
+                return map;
 
             while (pos + 2 <= swf.Length)
             {
@@ -261,7 +264,7 @@ namespace SSF2ModManager.Services
                 if (length == 0x3F)
                 {
                     if (pos + 4 > swf.Length)
-                        return names;
+                        return map;
                     length = swf[pos]
                         | (swf[pos + 1] << 8)
                         | (swf[pos + 2] << 16)
@@ -269,14 +272,20 @@ namespace SSF2ModManager.Services
                     pos += 4;
                 }
                 if (length < 0 || pos + length > swf.Length)
-                    return names;
+                    return map;
                 if (type == 0)
                     break;
                 if (type == 76)
-                    names.AddRange(ReadSymbolClassNames(swf, pos, length));
+                {
+                    foreach (var pair in ReadSymbolClassPairs(swf, pos, length))
+                    {
+                        if (!string.IsNullOrWhiteSpace(pair.Name))
+                            map[pair.Name] = pair.Id;
+                    }
+                }
                 pos += length;
             }
-            return names;
+            return map;
         }
 
         /// <summary>
@@ -422,6 +431,38 @@ namespace SSF2ModManager.Services
             && (documentClass.Equals("MainTimeline", StringComparison.Ordinal)
                 || documentClass.EndsWith(".MainTimeline", StringComparison.Ordinal));
 
+        /// <summary>
+        /// <c>knuckles</c> from <c>knuckles_fla.MainTimeline</c>. Null when the document is not a timeline fla.
+        /// </summary>
+        public static string? TimelineFlaRoot(string? documentClass)
+        {
+            if (string.IsNullOrEmpty(documentClass))
+                return null;
+            const string suffix = "_fla.MainTimeline";
+            if (!documentClass.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                return null;
+            var root = documentClass[..^suffix.Length];
+            var dot = root.LastIndexOf('.');
+            if (dot >= 0)
+                root = root[(dot + 1)..];
+            return string.IsNullOrWhiteSpace(root) ? null : root;
+        }
+
+        /// <summary>
+        /// Timeline packages that are never a 1-Click character or stage (CSS misc, menus, audio).
+        /// </summary>
+        public static bool IsIgnoredTimelineRoot(string? flaRoot)
+        {
+            if (string.IsNullOrWhiteSpace(flaRoot))
+                return false;
+            if (flaRoot.Equals("misc", StringComparison.OrdinalIgnoreCase)
+                || flaRoot.Equals("misc2", StringComparison.OrdinalIgnoreCase)
+                || flaRoot.Equals("ssf2_audio", StringComparison.OrdinalIgnoreCase)
+                || flaRoot.Equals("mappings", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return flaRoot.StartsWith("menu_", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static bool SkipRect(byte[] swf, ref int pos)
         {
             if (pos >= swf.Length)
@@ -519,6 +560,231 @@ namespace SSF2ModManager.Services
                     return i;
             }
             return -1;
+        }
+
+        /// <summary>
+        /// Every SymbolClass (character id, export name) pair, in tag order. Duplicates are kept.
+        /// </summary>
+        public static IReadOnlyList<(int Id, string Name)> SymbolClassEntries(byte[] raw)
+        {
+            var list = new List<(int, string)>();
+            byte[] swf;
+            try { swf = ToSwf(raw); }
+            catch { return list; }
+            if (swf.Length < 12 || swf[0] != (byte)'F')
+                return list;
+            foreach (var tag in ReadTags(swf))
+            {
+                if (tag.Type != 76)
+                    continue;
+                foreach (var pair in ReadSymbolClassPairs(swf, tag.PayloadOffset, tag.Length))
+                    list.Add(pair);
+            }
+            return list;
+        }
+
+        /// <summary>Character ids that have a DefineSound tag.</summary>
+        public static HashSet<int> DefineSoundIds(byte[] raw)
+        {
+            var ids = new HashSet<int>();
+            byte[] swf;
+            try { swf = ToSwf(raw); }
+            catch { return ids; }
+            if (swf.Length < 12 || swf[0] != (byte)'F')
+                return ids;
+            foreach (var tag in ReadTags(swf))
+            {
+                if (tag.Type != 14 || tag.Length < 2)
+                    continue;
+                ids.Add(swf[tag.PayloadOffset] | (swf[tag.PayloadOffset + 1] << 8));
+            }
+            return ids;
+        }
+
+        /// <summary>
+        /// When a Sound and a non-Sound share one SymbolClass name (common after a fighter rename),
+        /// rename the Sound export to <c>{name}_snd</c> so <c>getLibraryMC</c> binds the document,
+        /// not the Sound (Error #2136).
+        /// </summary>
+        public static (byte[] Swf, int Renamed) DisambiguateDuplicateDocumentSounds(byte[] raw)
+        {
+            var swf = ToSwf(raw);
+            if (swf.Length < 12 || swf[0] != (byte)'F')
+                return (raw, 0);
+
+            var sounds = DefineSoundIds(swf);
+            var entries = SymbolClassEntries(swf);
+            if (entries.Count == 0 || sounds.Count == 0)
+                return (swf, 0);
+
+            var byName = entries
+                .GroupBy(e => e.Name, StringComparer.Ordinal)
+                .Where(g => g.Count() > 1)
+                .ToList();
+            if (byName.Count == 0)
+                return (swf, 0);
+
+            var renameId = new Dictionary<int, string>();
+            foreach (var group in byName)
+            {
+                var soundIds = group.Where(e => sounds.Contains(e.Id)).Select(e => e.Id).Distinct().ToList();
+                var otherIds = group.Where(e => !sounds.Contains(e.Id)).Select(e => e.Id).Distinct().ToList();
+                if (soundIds.Count == 0 || otherIds.Count == 0)
+                    continue;
+                var next = group.Key + "_snd";
+                var used = new HashSet<string>(entries.Select(e => e.Name), StringComparer.Ordinal);
+                foreach (var id in renameId.Values)
+                    used.Add(id);
+                var n = 2;
+                while (used.Contains(next))
+                {
+                    next = group.Key + "_snd" + n;
+                    n++;
+                }
+                foreach (var id in soundIds)
+                {
+                    renameId[id] = next;
+                    used.Add(next);
+                }
+            }
+            if (renameId.Count == 0)
+                return (swf, 0);
+
+            var tags = ReadTags(swf).ToList();
+            using var body = new MemoryStream();
+            body.Write(swf, 0, 8);
+            var pos = 8;
+            if (!SkipRect(swf, ref pos))
+                return (swf, 0);
+            body.Write(swf, 8, pos - 8);
+            body.Write(swf, pos, 4);
+
+            var renamed = 0;
+            foreach (var tag in tags)
+            {
+                if (tag.Type == 76)
+                {
+                    var pairs = ReadSymbolClassPairs(swf, tag.PayloadOffset, tag.Length);
+                    var changed = false;
+                    for (var i = 0; i < pairs.Count; i++)
+                    {
+                        if (!renameId.TryGetValue(pairs[i].Id, out var to) || to == pairs[i].Name)
+                            continue;
+                        pairs[i] = (pairs[i].Id, to);
+                        changed = true;
+                        renamed++;
+                    }
+                    if (changed)
+                    {
+                        WriteSymbolClassTag(body, pairs);
+                        continue;
+                    }
+                }
+                WriteRawTag(body, tag.Type, swf, tag.PayloadOffset, tag.Length);
+            }
+
+            var data = body.ToArray();
+            var length = data.Length;
+            data[4] = (byte)length;
+            data[5] = (byte)(length >> 8);
+            data[6] = (byte)(length >> 16);
+            data[7] = (byte)(length >> 24);
+            return (data, renamed);
+        }
+
+        /// <summary>Writes <paramref name="bytes"/> through <see cref="DisambiguateDuplicateDocumentSounds"/> when needed.</summary>
+        public static int DisambiguateDuplicateDocumentSoundsInFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return 0;
+            var raw = File.ReadAllBytes(path);
+            var (swf, renamed) = DisambiguateDuplicateDocumentSounds(raw);
+            if (renamed <= 0)
+                return 0;
+            File.WriteAllBytes(path, swf);
+            return renamed;
+        }
+
+        private readonly struct SwfTag
+        {
+            public int Type { get; init; }
+            public int PayloadOffset { get; init; }
+            public int Length { get; init; }
+        }
+
+        private static IEnumerable<SwfTag> ReadTags(byte[] swf)
+        {
+            var pos = 8;
+            if (!SkipRect(swf, ref pos))
+                yield break;
+            pos += 4;
+            while (pos + 2 <= swf.Length)
+            {
+                var code = swf[pos] | (swf[pos + 1] << 8);
+                var type = code >> 6;
+                var length = code & 0x3F;
+                var header = 2;
+                if (length == 0x3F)
+                {
+                    if (pos + 6 > swf.Length)
+                        yield break;
+                    length = swf[pos + 2]
+                        | (swf[pos + 3] << 8)
+                        | (swf[pos + 4] << 16)
+                        | (swf[pos + 5] << 24);
+                    header = 6;
+                }
+                if (length < 0 || pos + header + length > swf.Length)
+                    yield break;
+                yield return new SwfTag
+                {
+                    Type = type,
+                    PayloadOffset = pos + header,
+                    Length = length
+                };
+                pos += header + length;
+                if (type == 0)
+                    yield break;
+            }
+        }
+
+        private static void WriteRawTag(MemoryStream body, int type, byte[] swf, int payloadOffset, int length)
+        {
+            if (length < 0x3F)
+            {
+                var code = (type << 6) | length;
+                body.WriteByte((byte)code);
+                body.WriteByte((byte)(code >> 8));
+            }
+            else
+            {
+                var code = (type << 6) | 0x3F;
+                body.WriteByte((byte)code);
+                body.WriteByte((byte)(code >> 8));
+                body.WriteByte((byte)length);
+                body.WriteByte((byte)(length >> 8));
+                body.WriteByte((byte)(length >> 16));
+                body.WriteByte((byte)(length >> 24));
+            }
+            if (length > 0)
+                body.Write(swf, payloadOffset, length);
+        }
+
+        private static void WriteSymbolClassTag(MemoryStream body, IReadOnlyList<(int Id, string Name)> pairs)
+        {
+            using var payload = new MemoryStream();
+            payload.WriteByte((byte)pairs.Count);
+            payload.WriteByte((byte)(pairs.Count >> 8));
+            foreach (var (id, name) in pairs)
+            {
+                payload.WriteByte((byte)id);
+                payload.WriteByte((byte)(id >> 8));
+                var bytes = Encoding.UTF8.GetBytes(name ?? "");
+                payload.Write(bytes, 0, bytes.Length);
+                payload.WriteByte(0);
+            }
+            var data = payload.ToArray();
+            WriteRawTag(body, 76, data, 0, data.Length);
         }
     }
 }

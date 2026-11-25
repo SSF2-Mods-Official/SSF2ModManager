@@ -140,6 +140,17 @@ namespace SSF2ModManager.Services
         public static string DebugLogFile => Path.Combine(AppDataDir, "ssf2mm-debug.log");
         public static string ModDatabaseFile => Path.Combine(AppDataDir, "mods.json");
 
+        /// <summary>Downloads and extracts for 1-Click: <c>%AppData%\SSF2ModManager\temp</c>.</summary>
+        public static string TempDir
+        {
+            get
+            {
+                var dir = Path.Combine(AppDataDir, "temp");
+                Directory.CreateDirectory(dir);
+                return dir;
+            }
+        }
+
         /// <summary>Bundled news articles under runtime (or legacy root).</summary>
         public static bool IsNext2FlashRoot(string? path) => LooksLikeNext2Flash(path);
 
@@ -313,5 +324,16 @@ namespace SSF2ModManager.Services
 
         public static string ArchiveModsCacheIndex =>
             Path.Combine(ArchiveModsCacheFolder, "archive-mods-index.json");
+
+        /// <summary>Cached GameBanana browse index + mod details for Download Mods.</summary>
+        public static string BrowseModsCacheFolder
+        {
+            get
+            {
+                var dir = Path.Combine(AppDataDir, "BrowseMods");
+                Directory.CreateDirectory(dir);
+                return dir;
+            }
+        }
     }
 }

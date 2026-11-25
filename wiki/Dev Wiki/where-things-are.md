@@ -76,7 +76,7 @@ One mod: `tools/build-mod.ps1 <id>` compiles `shell/src/mods/<id>` with that fol
 | `menu_editor` | `MenuEditorMod` | `CssEditorMod`, `StageEditorMod` |
 | `manager_bridge` | `ManagerBridgeMod` | `Ssf2StreamMod` |
 | `debug` | `DebugMod` | `DebugConsoleMod`, `DebugHitboxMod` |
-| `menu_background`, `mod_menu`, `music_player`, `palette_maker`, `rumble` | one class each | — |
+| `menu_background`, `mod_menu`, `music_player`, `palette_maker`, `rumble`, `css_sprite_preview`, `classic_clear_preview` | one class each | — |
 
 A merged entry calls `onBoot`, `onBootStart` and `onBootEnd` on each part in order. The log is `[expansions] boot parts=3` (the same for each merged pack). Event names such as `css_editor.open` and patch keys such as `expansion_loader.vectorIcon` are not pack ids, so they kept their names.
 

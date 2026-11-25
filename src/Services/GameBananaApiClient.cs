@@ -95,7 +95,7 @@ namespace SSF2ModManager.Services
         /// <summary>Description (<c>_sText</c>), download count and files for one mod.</summary>
         public async Task<GameBananaMod?> GetModDetailsAsync(int modId)
         {
-            var url = $"{API_BASE}/Mod/{modId}?_csvProperties=_sName,_sText,_nDownloadCount,_aFiles,_aPreviewMedia";
+            var url = $"{API_BASE}/Mod/{modId}?_csvProperties=_sName,_sText,_nDownloadCount,_aFiles,_aPreviewMedia,_aEmbeddedMedia,_aSubmitter,_sProfileUrl";
             var response = await _httpClient.GetStringAsync(url);
             return JsonConvert.DeserializeObject<GameBananaMod>(response);
         }

@@ -11,7 +11,7 @@ group: Characters
 
 | Win screen stamp |
 | --- |
-| When | Soft extract after CSS hydrate; normal boot via `stampFromBootFlag` |
+| When | Soft extract after CSS hydrate; normal boot **after** CSS hydrate via `stampFromBootFlag` (needs `charselect` / `select_src`) |
 | Output | `assets/classic.png`, `assets/allstar.png` — **640×360** |
 | Function | `ExpansionWinStamp.stampAllPacks` / `stampFromBootFlag` |
 | Force | `expansions/state/win_stamp_force.flag` → overwrite all, then delete flag |
@@ -28,12 +28,12 @@ Live match Snap shots are **not** used — they looked bad. The win-screen slot 
 
 ## How it works
 
-`stampAllPacks` walks every `expansions/character/*` folder. Soft extract and normal boot both call it (soft extract only for job ids). Load PA → sample colors → 640×360 gradient + PA. Default skips existing files; `force=1` overwrites.
+`stampAllPacks` walks every `expansions/character/*` folder. Soft extract and normal boot both call it **after** `hydrateAndExtractExpansionCss` (soft extract only for job ids). Early boot had no PA for wiped packs (`packs=0`). Load PA → sample colors → 640×360 gradient + PA. Default skips existing files; `force=1` overwrites.
 
 | Function | What it does | Log |
 | --- | --- | --- |
 | `ExpansionWinStamp.startExtract` | Soft extract: stamp job chars then continue | `[win_stamp] done packs=` |
-| `ExpansionWinStamp.stampFromBootFlag` | Boot: force-overwrite when flag exists, else fill missing | `[win_stamp] done packs= force=` |
+| `ExpansionWinStamp.stampFromBootFlag` | After hydrate: force-overwrite when flag exists, else fill missing | `[win_stamp] done packs= force=` |
 | `ExpansionWinStamp.stampAllPacks` | All packs (or soft-extract filter); optional force | `[win_stamp] done packs= force=` |
 | `ExpansionWinStamp.stampFolder` | PA + PA-sampled gradient → classic/allstar | `[win_stamp] id= via=png\|clip classic=1 allstar=1 colors=` |
 | `ExpansionWinStamp.samplePaColors` | Average opaque PA pixels → top/bottom | — |
@@ -49,6 +49,16 @@ Touch `expansions/state/win_stamp_force.flag`, launch. Log `[win_stamp] done pac
 Symptom: In-match snaps were terrible (tags, lame crops).
 
 Function: Stop arming `ExpansionWinShotCapture`; soft extract PA gradient is the placeholder again, colors from PA.
+
+### Wipe assets/ → classic.png / allstar.png never return
+
+Symptom: Delete pack `assets/`, boot. Select rebakes but no `classic.png` / `allstar.png`. Log `[win_stamp] done packs=0` before `select_from_head`.
+
+Cause: Normal boot called `stampFromBootFlag` before hydrate, so `loadSourcePng` had no charselect yet and `drawLibraryPose` had no loaded SWF.
+
+Fix: Run `stampFromBootFlag` from hydrate `onDone` (same order as soft extract). Trophy bake follows there too.
+
+Log: `[win_stamp] id=Spider_Man via=png classic=1 allstar=1` after select files exist.
 
 ## References
 

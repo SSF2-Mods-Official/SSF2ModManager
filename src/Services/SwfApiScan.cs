@@ -12,6 +12,8 @@ namespace SSF2ModManager.Services
     /// </summary>
     public static class SwfApiScan
     {
+        // getDefinitionByName alone is allowed — stock fighters use it for filters /
+        // linkages. Abuse that loads a refused API still trips on that API's name.
         public static readonly string[] Refused =
         [
             "URLLoader",
@@ -21,7 +23,6 @@ namespace SSF2ModManager.Services
             "Socket",
             "ExternalInterface",
             "FileReference",
-            "getDefinitionByName",
             "ApplicationDomain",
             "loadBytes",
             "FileStream",
@@ -40,22 +41,56 @@ namespace SSF2ModManager.Services
         public static IReadOnlyList<string> RefusedIn(byte[] bytes)
         {
             var found = new List<string>();
-            Scan(bytes, found, 0);
+            Scan(bytes, found, 0, requireReadable: true);
             return found.Distinct(StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>
+        /// Throws when <paramref name="path"/> contains a refused API.
+        /// Used on download/import before an expansion folder is written.
+        /// </summary>
+        public static void EnsureClean(string path, string? label = null)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                throw new FileNotFoundException("SWF was not found for the security audit.", path);
+            var hits = RefusedIn(path);
+            if (hits.Count == 0)
+                return;
+            var who = string.IsNullOrWhiteSpace(label) ? Path.GetFileName(path) : label.Trim();
+            throw new InvalidDataException(
+                "Security audit refused " + who + ": " + string.Join(", ", hits));
+        }
+
+        /// <summary>
+        /// Throws when <paramref name="bytes"/> contain a refused API.
+        /// </summary>
+        public static void EnsureClean(byte[] bytes, string? label = null)
+        {
+            var hits = RefusedIn(bytes);
+            if (hits.Count == 0)
+                return;
+            var who = string.IsNullOrWhiteSpace(label) ? "SWF" : label.Trim();
+            throw new InvalidDataException(
+                "Security audit refused " + who + ": " + string.Join(", ", hits));
         }
 
         public static byte[] Decompress(byte[] bytes)
         {
-            if (!TryPlain(bytes, out var plain))
+            try { return SwfPackage.ToSwf(bytes); }
+            catch
+            {
+                if (TryPlain(bytes, out var plain))
+                    return plain;
                 return bytes;
-            return plain;
+            }
         }
 
-        private static void Scan(byte[] bytes, List<string> found, int depth)
+        private static void Scan(byte[] bytes, List<string> found, int depth, bool requireReadable)
         {
-            if (!TryPlain(bytes, out var plain))
+            if (!TryUnwrap(bytes, out var plain))
             {
-                found.Add("unreadable");
+                if (requireReadable)
+                    found.Add("unreadable");
                 return;
             }
             Note(plain, found);
@@ -67,10 +102,27 @@ namespace SSF2ModManager.Services
                     continue;
                 var nested = new byte[plain.Length - i];
                 Buffer.BlockCopy(plain, i, nested, 0, nested.Length);
-                var before = found.Count;
-                Scan(nested, found, depth + 1);
-                if (found.Count > before)
-                    return;
+                var nestedHits = new List<string>();
+                // Nested false CWS marks must not poison the outer file with "unreadable".
+                Scan(nested, nestedHits, depth + 1, requireReadable: false);
+                var refused = nestedHits.Where(h => h != "unreadable").ToList();
+                if (refused.Count == 0)
+                    continue;
+                found.AddRange(refused);
+                return;
+            }
+        }
+
+        private static bool TryUnwrap(byte[] bytes, out byte[] plain)
+        {
+            try
+            {
+                plain = SwfPackage.ToSwf(bytes);
+                return plain.Length > 0;
+            }
+            catch
+            {
+                return TryPlain(bytes, out plain);
             }
         }
 
@@ -109,12 +161,39 @@ namespace SSF2ModManager.Services
                 return true;
             if (kind == "ZWS" || bytes.Length < 8 || kind != "CWS")
                 return false;
+            if (TryZlib(bytes, 8, out plain))
+                return true;
+            // Some payloads inflate when the 2-byte zlib wrapper is skipped.
+            return bytes.Length > 10 && TryDeflate(bytes, 10, out plain);
+        }
+
+        private static bool TryZlib(byte[] bytes, int offset, out byte[] plain)
+        {
+            plain = Array.Empty<byte>();
             try
             {
-                using var input = new MemoryStream(bytes, 8, bytes.Length - 8);
+                using var input = new MemoryStream(bytes, offset, bytes.Length - offset);
                 using var zlib = new ZLibStream(input, CompressionMode.Decompress);
                 using var output = new MemoryStream();
                 zlib.CopyTo(output);
+                plain = output.ToArray();
+                return plain.Length > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool TryDeflate(byte[] bytes, int offset, out byte[] plain)
+        {
+            plain = Array.Empty<byte>();
+            try
+            {
+                using var input = new MemoryStream(bytes, offset, bytes.Length - offset);
+                using var deflate = new DeflateStream(input, CompressionMode.Decompress);
+                using var output = new MemoryStream();
+                deflate.CopyTo(output);
                 plain = output.ToArray();
                 return plain.Length > 0;
             }

@@ -64,7 +64,7 @@ When a replay ends, the next screen is this menu. **Space BG** on the stage sele
 | `ReplayFiles.sanitizePlayersForImport` | Drops player keys that are not fields on `PlayerSetting`. A slot with no character, or a character id `ResourceManager` does not know, is `exist` false. | `[replay_browser] drop empty player` |
 | `ReplayFiles.sanitizeMatchSettingsForImport` | Drops unknown match keys. An empty, `null`, or missing stage becomes `battlefield`. A `musicOverride` that is not a resource is removed. | `[replay_browser] drop missing stage` |
 | `ReplaySelectMenu.launchReplayFile` | Starts the replay after sanitize. If no slot has a character, it stays on this menu. | `[replay_browser] replay has no characters` |
-| `MenuBackgroundMod.ensureAndPaint` | Skips a menu backdrop id `ResourceManager` does not know, logs that id once, clears the saved id, and paints the stock backdrop. | `[menu_background] skip unknown stage` |
+| `MenuBackgroundMod.ensureAndPaint` | Drops trailing digits until the id is a resource. An id that is still unknown is logged once, the save is cleared, and the stock backdrop is painted. | `[menu_background] skip unknown stage` |
 
 ## Files
 

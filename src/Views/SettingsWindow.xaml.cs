@@ -329,6 +329,18 @@ namespace SSF2ModManager.Views
             RefreshPathBoxes();
         }
 
+        private void BtnTempFolder_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                ManagerTemp.Open();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Temp folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
         private void BtnSetup_Click(object sender, RoutedEventArgs e)
         {
             if (Owner is LauncherWindow launcher)

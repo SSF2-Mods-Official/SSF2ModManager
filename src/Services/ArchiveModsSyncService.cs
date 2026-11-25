@@ -38,6 +38,10 @@ namespace SSF2ModManager.Services
                     var local = ArchiveModsCatalog.Load();
                     if (local.Entries.Count > 0)
                     {
+                        // Soft-check remote Updated; only rewrite cache when the stamp changed.
+                        var refreshed = await TryRemoteRefreshIfNewerAsync(local.Updated, ct);
+                        if (refreshed.Success && refreshed.EntryCount > 0)
+                            return refreshed;
                         result.Success = true;
                         result.EntryCount = local.Entries.Count;
                         result.Source = "local";
@@ -68,6 +72,49 @@ namespace SSF2ModManager.Services
                 result.ErrorMessage = ex.Message;
                 return result;
             }
+        }
+
+        private static async Task<ArchiveModsSyncResult> TryRemoteRefreshIfNewerAsync(
+            string? localUpdated, CancellationToken ct)
+        {
+            var result = new ArchiveModsSyncResult { Source = "remote" };
+            try
+            {
+                using var http = CreateClient();
+                var json = await http.GetStringAsync(AppInfo.ArchiveModsIndexUrl, ct);
+                var index = JsonConvert.DeserializeObject<ArchiveModIndex>(json);
+                var count = index?.Entries?.Count ?? 0;
+                if (count == 0)
+                {
+                    result.Success = false;
+                    return result;
+                }
+                var updated = index!.Updated?.Trim() ?? "";
+                var marker = Path.Combine(AppPaths.ArchiveModsCacheFolder, ".sync-updated");
+                var known = localUpdated?.Trim() ?? "";
+                if (File.Exists(marker))
+                {
+                    try { known = (await File.ReadAllTextAsync(marker, ct)).Trim(); } catch { /* keep */ }
+                }
+                if (!string.IsNullOrEmpty(updated) && string.Equals(updated, known, StringComparison.Ordinal))
+                {
+                    result.Success = false;
+                    DebugLogger.Log("[archive] sync remote unchanged");
+                    return result;
+                }
+                await File.WriteAllTextAsync(AppPaths.ArchiveModsCacheIndex, json, ct);
+                await File.WriteAllTextAsync(marker, updated, ct);
+                result.Success = true;
+                result.EntryCount = count;
+                DebugLogger.Log($"[archive] sync remote entries={count} updated={updated}");
+            }
+            catch (Exception ex)
+            {
+                result.Success = false;
+                result.ErrorMessage = ex.Message;
+                DebugLogger.Log("[archive] sync remote skip " + ex.Message);
+            }
+            return result;
         }
 
         private static async Task<ArchiveModsSyncResult> TryRemoteRefreshAsync(CancellationToken ct)

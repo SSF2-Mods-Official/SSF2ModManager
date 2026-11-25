@@ -87,6 +87,11 @@ namespace SSF2ModManager.Tests.Services
             stages.Count.Should().BeGreaterThan(40);
             characters.Should().OnlyContain(row => !string.IsNullOrWhiteSpace(row.Id));
             stages.Should().OnlyContain(row => !string.IsNullOrWhiteSpace(row.Id));
+            var nineBattlefield = stages.Single(row => row.Id == "battlefield");
+            nineBattlefield.DisplayName.Should().Be("Battlefield");
+            var ninePortrait = Path.Combine(Path.GetTempPath(), "ssf2mm-nine-battlefield.png");
+            BuilderImportService.WriteStagePortrait(nineBattlefield, ninePortrait).Should().BeTrue();
+            new FileInfo(ninePortrait).Length.Should().BeGreaterThan(100);
 
             var fmc9 = @"C:\Users\glwex\Downloads\temp\Public-FMC-main\Public-FMC-main";
             if (Directory.Exists(fmc9))
@@ -94,7 +99,14 @@ namespace SSF2ModManager.Tests.Services
                 var fmc = BuilderImportService.Match(fmc9, BuilderKind.FmcNineB);
                 fmc.Should().NotBeNull();
                 BuilderImportService.List(fmc!, true).Count.Should().BeGreaterThan(0);
-                BuilderImportService.List(fmc!, false).Count.Should().BeGreaterThan(0);
+                var fmcStages = BuilderImportService.List(fmc!, false);
+                fmcStages.Count.Should().BeGreaterThan(0);
+                var fmcBattlefield = fmcStages.Single(row => row.Id == "battlefield");
+                fmcBattlefield.DisplayName.Should().Be("Battlefield");
+                fmcBattlefield.PortraitSymbol.Should().Be("battlefield_stage_select");
+                var fmcPortrait = Path.Combine(Path.GetTempPath(), "ssf2mm-fmc-battlefield.png");
+                BuilderImportService.WriteStagePortrait(fmcBattlefield, fmcPortrait).Should().BeTrue();
+                new FileInfo(fmcPortrait).Length.Should().BeGreaterThan(100);
             }
 
             var fmcBeta = @"C:\Users\glwex\Downloads\temp\SSF2 Beta FMC v1";
@@ -114,6 +126,20 @@ namespace SSF2ModManager.Tests.Services
                 BuilderImportService.List(box!, true).Count.Should().BeGreaterThan(0);
                 BuilderImportService.List(box!, false).Count.Should().BeGreaterThan(0);
             }
+        }
+
+        [Fact]
+        public void Portrait_Keeps_The_Stage_Picture()
+        {
+            var menu = @"C:\Users\glwex\Downloads\temp\Public-FMC-main\Public-FMC-main\FMC\data\menu\menu_modes.swf";
+            File.Exists(menu).Should().BeTrue();
+            var bytes = File.ReadAllBytes(menu);
+            var bomb = StageBackdrop.ComposeSymbol(bytes, "bombfactory_stage_select");
+            bomb.Should().NotBeNull();
+            bomb!.Value.Width.Should().BeGreaterThan(300);
+            var bus = StageBackdrop.ComposeSymbol(bytes, "fortnitebus_stage_select");
+            bus.Should().NotBeNull();
+            bus!.Value.Width.Should().BeGreaterThan(300);
         }
     }
 }

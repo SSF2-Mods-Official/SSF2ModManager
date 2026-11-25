@@ -29,9 +29,18 @@ A stage's camera backgrounds are the art behind the menus. A stored id that is n
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `ensureAndPaint` | `trimKnownStageId` drops trailing digits until the id is a resource (`battlefield22` becomes `battlefield2`) and keeps that id. An id that is still unknown is logged once, the save is cleared, and `menu_bg_space` is painted. A known id loads the stage file and paints again on the next frame when that file had to load | `[menu_background] stage id ` |
+| `paintStageBackgrounds` | Beta: `camera.backgrounds` linkages. 0.9b: when that array is empty, `v09b.backgroundClips` from the stage MC (no stage stub — stub can #1010). | `[menu_background] stage id <id>` / `via=v09b n=` |
 | `onMatchEnd` | Ends the match suspension and paints menus that are still on screen | — |
 
 ## Fixed
+
+### 0.9b camera BG not previewed on Stage Select
+
+Symptom: SHIELD on a 0.9b stage locked the flag, but the menu stayed on space/beta art (beta stages previewed).
+
+Function: `paintStageBackgrounds` — fall through to `v09b.backgroundClips` when `camera.backgrounds` is empty.
+
+Log line: `[menu_background] stage id <id> via=v09b n=`
 
 ### MENU_SHOW re-ensures the same stage over and over
 

@@ -1,0 +1,66 @@
+---
+title: Expansion announcer
+summary: Pack-root announcer.mp3, or the shared narrator_expansion clip when a pack has none.
+order: 41
+group: Characters
+---
+
+# Expansion announcer
+
+## Info
+
+| Expansion announcer |
+| --- |
+| Pack file | Pack-root `announcer.mp3` |
+| Shared fallback | `data/ssf2mm/expansions/narrator_expansion.mp3` (from idk FLA `narrator_expansion.wav`, linkage `narrator_expansion`) |
+| Id | `narrator_<statsName>` when pack/fallback is loaded; CSS chip also plays `narrator_expansion` when no pack id |
+| Related | [Expansion character folder](expansion-character-folder.md), [Chip CSS](character-select-portrait.md) |
+
+Vanilla CSS `cxp` already calls `playVoiceEffect("narrator_expansion")`. That linkage sits in the idk `ssf2_audio.fla` library, but shipped `ssf2_audio.swf` / `sound/Main.as` never registered it — so the call was a miss. Shell ships the clip under `data/ssf2mm/expansions/` and the expansions mod loads it.
+
+## Contents
+
+1. [How it works](#how-it-works)
+2. [Files](#files)
+3. [Rebuild](#rebuild)
+4. [Check](#check)
+5. [References](#references)
+
+## How it works
+
+| Function | What it does | Log line |
+| --- | --- | --- |
+| `ExpansionAudioResources.ensureFallbackAnnouncer` | Load shared `narrator_expansion.mp3` once | `[ResourceManager] Loaded narrator_expansion fallback` |
+| `loadExpansionAnnouncer` / `tryLoadExpansionAnnouncerFromFolder` | Pack `announcer.mp3` → `m_expansionAnnouncerSound[statsName]` | `Loaded expansion announcer.mp3 for <id>` |
+| `ensurePackAnnouncer` | If pack has no mp3, assign the shared fallback Sound to that statsName | `announcer fallback id=<id> via=narrator_expansion` |
+| `getExpansionAnnouncerId` | `narrator_<id>` when a Sound is registered for that pack | — |
+| `tryGetExpansionAnnouncerSound` | Serves pack Sound, or shared Sound for `narrator_expansion` | — |
+| `Chip.playExpansionAnnouncer` | Pack id, else `narrator_expansion` | — |
+
+Classic / results call `narrator_<StatsName>` through `getLibrarySound` → `tryGetExpansionAnnouncerSound`. Without a pack file, the fallback Sound under that statsName prevents a silent miss (and avoids feeling like `narrator_failure`).
+
+## Files
+
+| What | Path |
+| --- | --- |
+| Shared mp3 | `SSF2 Shell Base/shell/data/ssf2mm/expansions/narrator_expansion.mp3` → Build `data/ssf2mm/expansions/` |
+| Source wav (idk) | `ssf2-idk-…/src/sound/ssf2_audio.fla` → `LIBRARY/.../narrator_expansion.wav` |
+| Loader | `ExpansionAudioResources.as` |
+| Template | `_Template Character/announcer.mp3` (same clip) |
+
+## Rebuild
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build-mod.ps1" expansions
+```
+
+Copy `shell/data/ssf2mm/expansions/narrator_expansion.mp3` into Build `data/ssf2mm/expansions/` when the data sync does not.
+
+## Check
+
+Pick an expansion with no `announcer.mp3` on CSS and in Classic. Log: `announcer fallback id=<id> via=narrator_expansion`. Hear the expansion callout, not silence / failure.
+
+## References
+
+1. [Expansion character folder](expansion-character-folder.md) — pack-root `announcer.mp3`
+2. [Soft extract](soft-extract.md) — post-install bake (does not cover announcer)

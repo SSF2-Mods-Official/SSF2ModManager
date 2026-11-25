@@ -55,6 +55,52 @@ namespace SSF2ModManager.Services
             return ids;
         }
 
+        /// <summary>
+        /// Archive (YouTube) id that recorded this expansion item id.
+        /// </summary>
+        public static string? TryFindArchiveIdForItem(string? shellRoot, string? kind, string? itemId)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(itemId))
+                return null;
+            if (Load(shellRoot)["mods"] is not JObject mods)
+                return null;
+            foreach (var prop in mods.Properties())
+            {
+                foreach (var row in (prop.Value["items"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
+                {
+                    var id = (string?)row["id"];
+                    if (!string.Equals(id, itemId, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!string.IsNullOrWhiteSpace(kind)
+                        && !string.Equals((string?)row["kind"], kind, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    return prop.Name;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Deletes recorded items for this archive mod and drops the record.
+        /// Log: <c>[archive] uninstall id=</c>
+        /// </summary>
+        public static int Uninstall(string shellRoot, string archiveId)
+        {
+            if (string.IsNullOrWhiteSpace(archiveId) || string.IsNullOrWhiteSpace(shellRoot))
+                return 0;
+            var doc = Load(shellRoot);
+            if (doc["mods"] is not JObject mods)
+                return 0;
+            if (mods[archiveId] is not JObject entry)
+                return 0;
+            var removed = UninstallItems.DeleteRecorded(shellRoot, entry["items"] as JArray);
+            mods.Remove(archiveId);
+            Directory.CreateDirectory(Path.GetDirectoryName(PathFor(shellRoot))!);
+            File.WriteAllText(PathFor(shellRoot), doc.ToString(Formatting.Indented));
+            DebugLogger.Log($"[archive] uninstall id={archiveId} items={removed}");
+            return removed;
+        }
+
         private static JObject Load(string shellRoot)
         {
             var path = PathFor(shellRoot);
