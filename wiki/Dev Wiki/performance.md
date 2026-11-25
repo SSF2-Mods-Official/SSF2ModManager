@@ -72,6 +72,7 @@ The engine calls into the mod host from code that runs every frame for every fig
 | Boot discovery (~1000 packs) | Once at boot | `folderInfoEnabled` caches `info.json` per folder. `UI_LINK_DEBUG` is false. Per-resource Added/Queued/Loaded GameLog is gated. |
 | `hydrateAndExtractExpansionCss` | Boot / CSS UI load | Stamped packs with `series_icon.png` never force-load the fighter SWF. Only missing stamps or missing series icons enter `needSwf`. Log: `select_from_head ensure n=` |
 | CSS enter/exit | Load (before 100%) + each open/leave | Hook `CSS_LOAD_BAKE` **before** preloader 100%: append costumes, sync-warm PNGs, bake fit, touch `vsMenu`+`trainingMenu`. Leave via `backMain` must not `disposeAllMenus(true)`-null those menus — only `removeSelf`. `updateIcons` on show must not rebuild a full hash that already exists. Log: `load bake ms=` / `show ms … via=park` / `compact detach off=1` |
+| CSS first open incomplete | `CssEditorMod.onCssLoadBake` + `timeCssShowWork` | Bake can run while mappings `character_select_screen` still has stock-only rows (`liveIds≈49`). `m_loadBaked` stays false until `m_rosterLive`; first CSS show re-`applySaved` + `updateIcons` when the parked hash is short. Log: `load bake … live=0` then later `show … hash=` matching saved ids. |
 | `CssEditorMod.compactFrame` | Every `EXIT_FRAME` while CSS armed | Not editing: on-screen check; detach immediately when off. Editing: `layoutLiveCss` + chrome/hands. |
 
 ## Fixed
@@ -93,6 +94,10 @@ Symptom: Versus/Training CSS took about two seconds to open and two seconds to l
 ### CSS grid split into player boxes
 
 Symptom: Stock rows looked fine on top; expansion rows sat inside the four player boxes. Function: `bakeFitIntoMappings` wrote `icon_size` ~23 while `DisplayObjectTable` still spaced at 42, and park skipped `layoutLiveCss`. Cause: seven rows × 42px pitch landed on the HUD/player-box band; shrunk art made them look like four box clusters. Fix: recreate `DisplayObjectTable` from live `icon_size`/`position` in `updateIcons`; always run `layoutLiveCss` on show so place matches the fitted cell. Log: `grid … cell=` matches icon pitch; lower rows stay above `hud=`.
+
+### CSS empty / buggy until second visit
+
+Symptom: First Versus CSS looks sparse or wrong; leaving and opening again fills the grid. Log: `applySaved … liveIds=49` then `load bake … hash=49 live=0`, later `applySaved … liveIds=80`, first `show … hash=49`, second `show … hash=80`. Cause: `CSS_LOAD_BAKE` built `CharMCHash` before expansions finished writing mappings rows; `m_rosterLive` flipped true on a later `applySaved` without `updateIcons`. Fix: `m_loadBaked` only when `m_rosterLive`; show / `BEFORE_MENU` refresh parked icons when the bake was incomplete. Check: first `show … hash=` matches the saved roster size.
 
 ## Check
 
