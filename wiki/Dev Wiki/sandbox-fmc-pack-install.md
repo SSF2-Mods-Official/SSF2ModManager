@@ -45,7 +45,7 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 | `FindMappingsDatName` | Manifest `misc.mappings.file_pub`, or constant-pool `mappings.ssf` + `DAT###.ssf` (matz → `DAT326.ssf`) | (feeds `via=manifest+DAT…`) |
 | `SandboxFmcPackService.TryDetect` | Zip/folder → `Sandbox` / `FmcNineB` / `FmcBeta` / null | `[pack_install] detect kind=` |
 | `SandboxFmcPackService.InstallAsync` | Compare pack vs Shell mappings; install unique/changed only; skip runtime junk | `[pack_install] start` / `done chars= stages= songs= ms=` |
-| `InstallCharactersFromDats` | Pack mappings `file_pub` → decompress DAT → full alt with `alts` + `default:true` | `[pack_install] alt id=` |
+| `InstallCharactersFromDats` | Pack map row → DAT; stock id with new guid → default full alt; FMC-only new id → expansion. Sandbox skips vanilla roster gaps (`sora`) and non-roster (`masterhand`, `dummies`) | `[pack_install] alt id=` / `skip vanilla-gap` / `skip non-roster` |
 | `InstallFmcCharacters` | `data/character` / `workshop/character` → alt if id taken, else expansion | `[pack_install] char id=` |
 | `CharacterAlts.apply` | `default:true` alt is active when Jump has not picked stock | `[alts] apply mode=full … via=default` |
 | Classify short-circuit | `ClassifyArchive` / install-folder scan emits one pack item, not hundreds of DATs | `[oneclick] pack kind=Sandbox` |

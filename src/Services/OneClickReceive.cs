@@ -182,6 +182,35 @@ namespace SSF2ModManager.Services
 
         public static OneClickReceipt ClassifyArchive(string archivePath)
         {
+            // Sandbox/FMC client zips — one pack row; do not explode every DAT.
+            var packKind = SandboxFmcPackService.TryDetect(archivePath);
+            if (packKind != null && !IsSwfOrSsfFile(archivePath))
+            {
+                var id = SandboxFmcPackService.ItemIdFor(packKind.Value);
+                DebugLogger.Log($"[oneclick] pack kind={packKind} id={id}");
+                return new OneClickReceipt
+                {
+                    ExtractedRoot = archivePath,
+                    DeleteExtractOnCleanup = false,
+                    IsPack = true,
+                    PackRoot = archivePath,
+                    Items =
+                    {
+                        new OneClickItem
+                        {
+                            Kind = OneClickKind.Pack,
+                            RelativePath = Path.GetFileName(archivePath),
+                            FullPath = archivePath,
+                            Id = id,
+                            Note = SandboxFmcPackService.NoteFor(packKind.Value),
+                            Selected = true,
+                            OriginalName = Path.GetFileName(archivePath),
+                            DisplayName = Path.GetFileNameWithoutExtension(archivePath)
+                        }
+                    }
+                };
+            }
+
             var temp = ManagerTemp.NewJob("oneclick");
             try
             {
@@ -229,6 +258,27 @@ namespace SSF2ModManager.Services
             var receipt = new OneClickReceipt { ExtractedRoot = extractedRoot };
             if (!Directory.Exists(extractedRoot))
                 return receipt;
+
+            var packKind = SandboxFmcPackService.TryDetect(extractedRoot);
+            if (packKind != null)
+            {
+                var id = SandboxFmcPackService.ItemIdFor(packKind.Value);
+                receipt.IsPack = true;
+                receipt.PackRoot = extractedRoot;
+                receipt.Items.Add(new OneClickItem
+                {
+                    Kind = OneClickKind.Pack,
+                    RelativePath = Path.GetFileName(extractedRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
+                    FullPath = extractedRoot,
+                    Id = id,
+                    Note = SandboxFmcPackService.NoteFor(packKind.Value),
+                    Selected = true,
+                    OriginalName = Path.GetFileName(extractedRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
+                    DisplayName = Path.GetFileName(extractedRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+                });
+                DebugLogger.Log($"[oneclick] pack kind={packKind} id={id}");
+                return receipt;
+            }
 
             var manifest = FindManifest(extractedRoot);
             if (manifest != null)
@@ -918,6 +968,30 @@ namespace SSF2ModManager.Services
 
             if (selected.Any(i => i.Kind == OneClickKind.Pack))
             {
+                var sandboxItems = selected
+                    .Where(i => i.Kind == OneClickKind.Pack && SandboxFmcPackService.IsPackItemId(i.Id))
+                    .ToList();
+                if (sandboxItems.Count > 0)
+                {
+                    foreach (var packItem in sandboxItems)
+                    {
+                        var src = !string.IsNullOrWhiteSpace(packItem.FullPath) && (File.Exists(packItem.FullPath) || Directory.Exists(packItem.FullPath))
+                            ? packItem.FullPath
+                            : receipt.PackRoot ?? receipt.ExtractedRoot;
+                        progress?.Report("Installing " + (packItem.DisplayName ?? packItem.Id) + "…");
+                        var result = await SandboxFmcPackService.InstallAsync(
+                            shellRoot, src, progress, cancellationToken);
+                        packItem.InstalledId = packItem.Id;
+                        installed.Add((OneClickKind.Pack, packItem.Id ?? "sandbox-pack"));
+                        DebugLogger.Log(
+                            $"[oneclick] pack kind={result.Kind} chars={result.Characters} stages={result.Stages} " +
+                            $"songs={result.Songs} skip={result.SkippedVanilla} ms={result.ElapsedMs}");
+                    }
+                    GameBananaInstalls.Record(shellRoot, gameBananaModId, gameBananaFileId, modName, installed);
+                    ArchiveInstalls.Record(shellRoot, archiveId ?? "", modName, installed);
+                    return installed;
+                }
+
                 var root = receipt.PackRoot ?? receipt.ExtractedRoot;
                 progress?.Report("Installing pack…");
                 var placed = ModPackageService.DeployExtracted(shellRoot, root, includeSingleGenericMod: true);
