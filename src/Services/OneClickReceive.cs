@@ -42,6 +42,10 @@ namespace SSF2ModManager.Services
         public List<string>? ClassicPartners { get; set; }
         /// <summary>Folder / song id written by soft-install (Keep dialog uses this for thumbs and remove).</summary>
         public string? InstalledId { get; set; }
+        /// <summary>Make Mods builder folder — <see cref="BuilderImportService.CopyCharacterSidecars"/> after place.</summary>
+        public string? SidecarDirectory { get; set; }
+        /// <summary>Make Mods name-list game id when it differs from <see cref="Id"/>.</summary>
+        public string? LinkageOverride { get; set; }
 
         public string Label
         {
@@ -1072,7 +1076,8 @@ namespace SSF2ModManager.Services
                 var path = rewritten.TryGetValue(character, out var swapped) ? swapped : character.FullPath;
                 var result = await characterImport.ImportIntoShellAsync(
                     shellRoot, path, progress, cancellationToken, skipFla: true, skipAssets: true,
-                    displayNameOverride: character.DisplayName);
+                    displayNameOverride: character.DisplayName,
+                    linkageOverride: character.LinkageOverride);
                 var charStamp = stamp;
                 if (!string.IsNullOrWhiteSpace(character.DisplayName))
                     charStamp = CloneStamp(stamp, name: character.DisplayName, displayName: character.DisplayName);
@@ -1080,6 +1085,13 @@ namespace SSF2ModManager.Services
                 StampInfo(charFolder, charStamp);
                 // Folder / info.id / <id>.swf from chip name (ImportFolderName already preferred display).
                 CharacterFolderNormalize.AlignFromDisplayName(charFolder, out charFolder);
+                if (!string.IsNullOrWhiteSpace(character.SidecarDirectory))
+                {
+                    var copied = BuilderImportService.CopyCharacterSidecars(
+                        character.SidecarDirectory, charFolder);
+                    if (copied > 0)
+                        DebugLogger.Log($"[oneclick] sidecars id={character.Id} n={copied}");
+                }
                 ApplyCharacterClassicMode(shellRoot, charFolder, character);
                 character.InstalledId = Path.GetFileName(charFolder);
                 installed.Add((OneClickKind.Character, character.InstalledId));

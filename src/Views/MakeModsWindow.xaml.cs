@@ -28,7 +28,7 @@ namespace SSF2ModManager.Views
         private bool _charLinkageEdited;
         private bool _stageLinkageEdited;
         private readonly List<ImportCharPendingRow> _importCharPending = new();
-        private List<string> _importStageFiles = new();
+        private readonly List<ImportStagePendingRow> _importStagePending = new();
         private string? _stageBgFile;
         private string? _stageAssetFolder;
         private int _stageAssetPreview;
@@ -2714,136 +2714,146 @@ namespace SSF2ModManager.Views
             Show("importCharacter", "Import a character");
         }
 
-        private async void BtnBuilderImport_Click(object sender, RoutedEventArgs e)
+        private LauncherWindow? ResolveLauncher() =>
+            Window.GetWindow(this) as LauncherWindow
+            ?? System.Windows.Application.Current?.Windows.OfType<LauncherWindow>().FirstOrDefault();
+
+        private async void BtnBrowseStageFile_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not FrameworkElement element || element.Tag is not string tag)
+            var paths = PickSwfs("Stage files");
+            if (paths == null)
                 return;
-            var characters = tag.EndsWith("-character", StringComparison.Ordinal);
-            var key = tag.Split('-')[0];
-            BuilderKind? kind = key switch
-            {
-                "nineb" => BuilderKind.NineB,
-                "fmc9b" => BuilderKind.FmcNineB,
-                "fmcbeta" => BuilderKind.FmcBeta,
-                "sandbox" => BuilderKind.Sandbox,
-                _ => null
-            };
-            if (kind == null)
-                return;
-            var noun = characters ? "characters" : "stages";
-            var title = "Import " + noun + " from " + BuilderImportService.Label(kind.Value);
+            await AddImportStagePathsAsync(ShellCharacterCloneService.SelectedImportPaths(paths));
+        }
+
+        private async void BtnBrowseStageFolder_Click(object sender, RoutedEventArgs e)
+        {
             using var browse = new System.Windows.Forms.FolderBrowserDialog
             {
-                Description = title,
+                Description = "Stage folder (game install or loose SWFs)",
                 ShowNewFolderButton = false
             };
             if (browse.ShowDialog() != System.Windows.Forms.DialogResult.OK)
                 return;
-            var match = BuilderImportService.Match(browse.SelectedPath, kind.Value);
-            if (match == null)
-            {
-                MessageBox.Show(
-                    BuilderImportService.RejectMessage(browse.SelectedPath, kind.Value),
-                    title, MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            List<BuilderFile> files;
+            var folder = browse.SelectedPath;
             try
             {
                 System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
-                files = await Task.Run(() => BuilderImportService.List(match, characters));
+                var kind = BuilderImportService.Detect(folder);
+                if (kind != null)
+                {
+                    var match = BuilderImportService.Match(folder, kind.Value)
+                                ?? new BuilderMatch { Kind = kind.Value, Root = folder };
+                    var files = await Task.Run(() => BuilderImportService.List(match, characters: false));
+                    if (files.Count == 0)
+                    {
+                        MessageBox.Show("No stages were found in that " + BuilderImportService.Label(kind.Value) + " folder.",
+                            "Import a stage", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    var title = "Import stages from " + BuilderImportService.Label(kind.Value);
+                    var pick = new BuilderPickWindow(files, title,
+                        "Check the stages to import. " + files.Count + " found.");
+                    var owner = KeepCloneAssetsWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
+                    if (owner != null) pick.Owner = owner;
+                    else pick.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                    if (pick.ShowDialog() != true)
+                        return;
+                    await AddImportStageBuilderFilesAsync(pick.Selected().ToList());
+                    return;
+                }
+
+                var loose = Directory.GetFiles(folder, "*.*")
+                    .Where(p =>
+                    {
+                        var ext = Path.GetExtension(p);
+                        return ext.Equals(".swf", StringComparison.OrdinalIgnoreCase)
+                               || ext.Equals(".ssf", StringComparison.OrdinalIgnoreCase);
+                    })
+                    .ToList();
+                if (loose.Count == 0)
+                {
+                    MessageBox.Show(
+                        "That folder is not a known game install and has no .swf / .ssf files.",
+                        "Import a stage", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                await AddImportStagePathsAsync(ShellCharacterCloneService.SelectedImportPaths(loose));
             }
             finally
             {
                 System.Windows.Input.Mouse.OverrideCursor = null;
             }
-            if (files.Count == 0)
-            {
-                MessageBox.Show("No " + noun + " were found in that folder.", title,
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            var pick = new BuilderPickWindow(files, title, "Check the " + noun + " to import. " + files.Count + " found.");
-            var owner = KeepCloneAssetsWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
-            if (owner != null)
-                pick.Owner = owner;
-            else
-                pick.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            if (pick.ShowDialog() != true)
-                return;
-            var selected = pick.Selected().ToList();
-            await RunLogged(title, async () =>
-            {
-                var folders = new List<string>();
-                for (var i = 0; i < selected.Count; i++)
-                {
-                    var file = selected[i];
-                    Log("Importing " + (i + 1) + "/" + selected.Count + ": " + file.DisplayName);
-                    if (characters)
-                    {
-                        var result = await _characters.ImportIntoShellAsync(
-                            _shell, file.Path, LogProgress(), default, skipFla: true, skipAssets: true);
-                        var copied = BuilderImportService.CopyCharacterSidecars(file.SidecarDirectory, result.ExpansionFolder);
-                        if (copied > 0)
-                            Log("Copied " + copied + " sidecar file(s).");
-                        folders.Add(result.ExpansionFolder);
-                    }
-                    else
-                    {
-                        string? preview = null;
-                        var previewPath = Path.Combine(Path.GetTempPath(), "ssf2mm-stagepreview-" + file.Id + ".png");
-                        if (BuilderImportService.WriteStagePortrait(file, previewPath))
-                            preview = previewPath;
-                        var folder = await _stages.ImportIntoShellAsync(
-                            _shell, file.Path, preview, LogProgress(), default, skipFla: true,
-                            displayName: file.DisplayName);
-                        if (!string.IsNullOrWhiteSpace(file.DisplayName)
-                            && !file.DisplayName.Equals(file.Id, StringComparison.OrdinalIgnoreCase))
-                            Log("Stage name " + file.DisplayName + (preview == null ? "." : ", with portrait."));
-                        var stageId = Path.GetFileName(folder);
-                        if (StageSongStore.Write(_shell, stageId, file.DisplayName, file.Path))
-                            Log("Stage song " + file.DisplayName + ".");
-                        folders.Add(folder);
-                    }
-                }
-                if (!characters && folders.Count > 0)
-                {
-                    try
-                    {
-                        var mappings = await _mappings.LoadDocumentAsync(_shell, exportIfMissing: false);
-                        var named = 0;
-                        for (var i = 0; i < folders.Count; i++)
-                        {
-                            var folderName = Path.GetFileName(folders[i]);
-                            var name = selected[i].DisplayName;
-                            if (string.IsNullOrWhiteSpace(folderName) || string.IsNullOrWhiteSpace(name)
-                                || name.Equals(folderName, StringComparison.OrdinalIgnoreCase))
-                                continue;
-                            var linkage = ExpansionInfo.Load(folders[i])["id"]?.ToString();
-                            if (string.IsNullOrWhiteSpace(linkage))
-                                linkage = ShellCharacterCloneService.ExpansionGameId(folderName);
-                            OneClickReceive.NameStage(mappings, folderName, linkage!, name, selected[i].Path);
-                            named++;
-                        }
-                        if (named > 0)
-                            await _mappings.CommitAsync(_shell, mappings, progress: LogProgress());
-                    }
-                    catch (Exception ex)
-                    {
-                        Log("Stage names stayed in info.json. " + ex.Message);
-                    }
-                }
-                return string.Join(Environment.NewLine, folders);
-            });
         }
 
-        private void BtnBrowseStageFile_Click(object sender, RoutedEventArgs e)
+        private async Task AddImportStagePathsAsync(IReadOnlyList<string> paths)
         {
-            var paths = PickSwfs("Stage SWF");
-            if (paths == null)
-                return;
-            _importStageFiles = ShellCharacterCloneService.SelectedImportPaths(paths);
-            TxtImportStageFile.Text = string.Join(Environment.NewLine, _importStageFiles);
+            var errors = new List<string>();
+            foreach (var path in paths)
+            {
+                if (!File.Exists(path))
+                    continue;
+                if (_importStagePending.Any(r => r.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                try
+                {
+                    var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(path));
+                    if (!SwfPackage.IsStage(bytes))
+                    {
+                        errors.Add(Path.GetFileName(path) + " is not a stage.");
+                        continue;
+                    }
+                    var (linkage, display) = ShellStageCloneService.ReadStageImportIdentity(bytes);
+                    if (string.IsNullOrWhiteSpace(linkage))
+                    {
+                        errors.Add(Path.GetFileName(path) + ": could not read identity.");
+                        continue;
+                    }
+                    var shown = string.IsNullOrWhiteSpace(display) ? linkage! : display!.Trim();
+                    _importStagePending.Add(new ImportStagePendingRow(
+                        path, Path.GetFileName(path), shown, linkage!));
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(Path.GetFileName(path) + ": " + ex.Message);
+                }
+            }
+            RefreshImportStagePending();
+            if (errors.Count > 0)
+            {
+                TxtImportStageError.Text = string.Join(Environment.NewLine, errors);
+                TxtImportStageError.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                TxtImportStageError.Text = "";
+                TxtImportStageError.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private Task AddImportStageBuilderFilesAsync(IReadOnlyList<BuilderFile> files)
+        {
+            foreach (var file in files)
+            {
+                if (!File.Exists(file.Path))
+                    continue;
+                if (_importStagePending.Any(r => r.Path.Equals(file.Path, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                var shown = !string.IsNullOrWhiteSpace(file.DisplayName)
+                    ? file.DisplayName.Trim()
+                    : file.Id;
+                _importStagePending.Add(new ImportStagePendingRow(
+                    file.Path, Path.GetFileName(file.Path), shown, file.Id));
+            }
+            RefreshImportStagePending();
+            TxtImportStageError.Visibility = Visibility.Collapsed;
+            return Task.CompletedTask;
+        }
+
+        private void RefreshImportStagePending()
+        {
+            LstImportStagePending.ItemsSource = null;
+            LstImportStagePending.ItemsSource = _importStagePending.ToList();
         }
 
         private async void BtnBrowseCharacterFile_Click(object sender, RoutedEventArgs e)
@@ -3033,76 +3043,45 @@ namespace SSF2ModManager.Views
 
         private async void BtnRunImportStage_Click(object sender, RoutedEventArgs e)
         {
-            var files = ShellCharacterCloneService.SelectedImportPaths(_importStageFiles)
-                .Where(File.Exists)
-                .ToList();
-            if (files.Count == 0)
+            var rows = _importStagePending.Where(r => File.Exists(r.Path)).ToList();
+            if (rows.Count == 0)
             {
-                MessageBox.Show("Pick one or more stage files (.swf or .ssf).", "Import stage", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("Browse for stage files or a game folder first.", "Import a stage",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            await LoadRosterAsync();
-            var taken = ShellStageCloneService.TakenStageIds(_shell, _doc ?? new JObject());
-            var pending = new List<ImportCloneAssetChoice>();
-            foreach (var path in files)
+            var launcher = ResolveLauncher();
+            if (launcher == null)
             {
-                try
-                {
-                    var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(path));
-                    var (linkage, display) = ShellStageCloneService.ReadStageImportIdentity(bytes);
-                    if (string.IsNullOrWhiteSpace(linkage))
-                        continue;
-                    pending.Add(new ImportCloneAssetChoice
-                    {
-                        Path = path,
-                        FileName = Path.GetFileName(path),
-                        DisplayName = display ?? "",
-                        SourceId = linkage
-                    });
-                }
-                catch
-                {
-                    // Import reports a file that is not a stage.
-                }
+                MessageBox.Show("Open Make Mods from the launcher to import stages.", "Import a stage",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
             }
-            var clones = ShellCharacterCloneService.CloneAssetChoices(pending, taken);
-            var keep = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            if (clones.Count > 0)
+
+            var items = new List<OneClickItem>();
+            foreach (var row in rows)
             {
-                var dlg = new KeepCloneAssetsWindow(
-                    clones,
-                    "These files are clones. Check the ones that should keep the original stage's preview.");
-                var owner = KeepCloneAssetsWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
-                if (owner != null)
-                    dlg.Owner = owner;
-                else
-                    dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                if (dlg.ShowDialog() != true)
-                    return;
-                foreach (var choice in clones)
-                    keep[choice.Path] = choice.KeepOldAssets;
-            }
-            await RunLogged("Import stage", async () =>
-            {
-                var folders = new List<string>();
-                for (var i = 0; i < files.Count; i++)
+                items.Add(new OneClickItem
                 {
-                    Log($"Importing {i + 1}/{files.Count}: {Path.GetFileName(files[i])}");
-                    var useOld = keep.TryGetValue(files[i], out var yes) && yes;
-                    string? preview = null;
-                    if (!useOld)
-                    {
-                        var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(files[i]));
-                        var (_, display) = ShellStageCloneService.ReadStageImportIdentity(bytes);
-                        preview = WritePreviewPng(string.IsNullOrWhiteSpace(display) ? "Stage" : display);
-                    }
-                    var folder = await _stages.ImportIntoShellAsync(
-                        _shell, files[i], preview, LogProgress(), default,
-                        skipFla: ChkImportStageWantFla.IsChecked != true, useOld);
-                    folders.Add(folder);
-                }
-                return string.Join(Environment.NewLine, folders);
-            });
+                    Kind = OneClickKind.Stage,
+                    RelativePath = row.FileName,
+                    FullPath = row.Path,
+                    Id = row.SourceId,
+                    OriginalName = row.SourceId,
+                    DisplayName = string.IsNullOrWhiteSpace(row.DisplayName) ? row.SourceId : row.DisplayName.Trim(),
+                    Selected = true
+                });
+            }
+            var receipt = new OneClickReceipt { ExtractedRoot = "", DeleteExtractOnCleanup = false, Items = items };
+            Log("Soft-installing " + items.Count + " stage(s)…");
+            var kept = await launcher.SoftInstallAndKeepAsync(receipt, "Import a stage");
+            if (kept == null)
+                return;
+            _importStagePending.Clear();
+            RefreshImportStagePending();
+            Log(kept.Count == 0
+                ? "Nothing kept."
+                : "Kept " + kept.Count + " stage(s).");
         }
 
         private async void BtnRunImportCharacter_Click(object sender, RoutedEventArgs e)
@@ -3114,109 +3093,46 @@ namespace SSF2ModManager.Views
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            await LoadRosterAsync();
-            var taken = ShellCharacterCloneService.TakenLinkageIds(_shell, _doc ?? new JObject());
-            var pendingClones = new List<ImportCloneAssetChoice>();
+            var launcher = ResolveLauncher();
+            if (launcher == null)
+            {
+                MessageBox.Show("Open Make Mods from the launcher to import characters.", "Import character",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var items = new List<OneClickItem>();
             foreach (var row in rows)
             {
-                pendingClones.Add(new ImportCloneAssetChoice
+                items.Add(new OneClickItem
                 {
-                    Path = row.Path,
-                    FileName = row.FileName,
-                    DisplayName = row.DisplayName,
-                    SourceId = row.SourceLinkage
+                    Kind = OneClickKind.Character,
+                    RelativePath = row.FileName,
+                    FullPath = row.Path,
+                    Id = row.SourceLinkage,
+                    OriginalName = row.SourceLinkage,
+                    DisplayName = string.IsNullOrWhiteSpace(row.DisplayName) ? row.SourceLinkage : row.DisplayName.Trim(),
+                    LinkageOverride = string.IsNullOrWhiteSpace(row.Linkage) ? null : row.Linkage.Trim(),
+                    SidecarDirectory = row.SidecarDirectory,
+                    Selected = true
                 });
             }
-            var clones = ShellCharacterCloneService.CloneAssetChoices(pendingClones, taken);
-            var keep = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            if (clones.Count > 0)
-            {
-                var dlg = new KeepCloneAssetsWindow(clones);
-                var owner = KeepCloneAssetsWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
-                if (owner != null)
-                    dlg.Owner = owner;
-                else
-                    dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                if (dlg.ShowDialog() != true)
-                    return;
-                foreach (var choice in clones)
-                    keep[choice.Path] = choice.KeepOldAssets;
-            }
-
-            var applyCostume = true;
-            string? costumePath = null;
-            {
-                // Suggest Misc.as beside the first source when present.
-                string? suggest = null;
-                foreach (var row in rows)
-                {
-                    var dir = row.SidecarDirectory ?? Path.GetDirectoryName(row.Path);
-                    if (string.IsNullOrWhiteSpace(dir)) continue;
-                    foreach (var name in new[] { "Misc.as", "misc.as", "costumes.json", "costume.json" })
-                    {
-                        var hit = Path.Combine(dir, name);
-                        if (File.Exists(hit)) { suggest = hit; break; }
-                    }
-                    if (suggest != null) break;
-                    var nested = Directory.Exists(dir)
-                        ? Directory.GetFiles(dir, "Misc.as", SearchOption.AllDirectories).FirstOrDefault()
-                        : null;
-                    if (nested != null) { suggest = nested; break; }
-                }
-                var cosDlg = new ImportCostumeWindow(suggest);
-                var cosOwner = ImportCostumeWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
-                if (cosOwner != null)
-                    cosDlg.Owner = cosOwner;
-                else
-                    cosDlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                // Skip / Continue both set DialogResult true; X closes without — treat as skip.
-                if (cosDlg.ShowDialog() == true)
-                {
-                    applyCostume = cosDlg.ApplyBaseRecolor;
-                    costumePath = cosDlg.CostumeSourcePath;
-                }
-                else
-                {
-                    applyCostume = false;
-                    costumePath = null;
-                }
-            }
-
-            List<string>? imported = null;
-            await RunLogged("Import character", async () =>
-            {
-                var folders = new List<string>();
-                for (var i = 0; i < rows.Count; i++)
-                {
-                    var row = rows[i];
-                    Log($"Importing {i + 1}/{rows.Count}: {row.DisplayName} ({row.Linkage})");
-                    var useOld = keep.TryGetValue(row.Path, out var yes) && yes;
-                    var result = await _characters.ImportIntoShellAsync(
-                        _shell, row.Path,
-                        LogProgress(), default, skipFla: ChkImportCharWantFla.IsChecked != true, useOld,
-                        displayNameOverride: row.DisplayName,
-                        linkageOverride: row.Linkage,
-                        applyBaseCostumeRecolor: applyCostume,
-                        costumeSourcePath: costumePath,
-                        skipAssets: true);
-                    if (!string.IsNullOrWhiteSpace(row.SidecarDirectory))
-                    {
-                        var copied = BuilderImportService.CopyCharacterSidecars(
-                            row.SidecarDirectory, result.ExpansionFolder);
-                        if (copied > 0)
-                            Log("Copied " + copied + " sidecar file(s).");
-                    }
-                    folders.Add(result.ExpansionFolder);
-                }
-                imported = folders;
-                return string.Join(Environment.NewLine, folders);
-            });
-            if (imported != null && imported.Count > 0)
-            {
-                ShowImportCharResults(imported);
-                _importCharPending.Clear();
-                RefreshImportCharPending();
-            }
+            var receipt = new OneClickReceipt { ExtractedRoot = "", DeleteExtractOnCleanup = false, Items = items };
+            Log("Soft-installing " + items.Count + " character(s)…");
+            var kept = await launcher.SoftInstallAndKeepAsync(receipt, "Import a character");
+            if (kept == null)
+                return;
+            var folders = kept
+                .Where(k => k.Kind == OneClickKind.Character && !string.IsNullOrWhiteSpace(k.InstalledId))
+                .Select(k => Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(_shell), k.InstalledId!))
+                .Where(Directory.Exists)
+                .ToList();
+            ShowImportCharResults(folders);
+            _importCharPending.Clear();
+            RefreshImportCharPending();
+            Log(kept.Count == 0
+                ? "Nothing kept."
+                : "Kept " + kept.Count + " character(s).");
         }
 
         private void ShowImportCharResults(IReadOnlyList<string> folders)
@@ -3462,6 +3378,37 @@ namespace SSF2ModManager.Views
             string.IsNullOrWhiteSpace(DisplayName) || DisplayName.Equals(Id, StringComparison.OrdinalIgnoreCase)
                 ? Id + (HasAssets ? "" : " (no assets.swf)")
                 : DisplayName + " (" + Id + ")" + (HasAssets ? "" : " — no assets.swf");
+    }
+
+    public sealed class ImportStagePendingRow : System.ComponentModel.INotifyPropertyChanged
+    {
+        private string _displayName;
+
+        public ImportStagePendingRow(string path, string fileName, string displayName, string sourceId)
+        {
+            Path = path;
+            FileName = fileName;
+            _displayName = displayName;
+            SourceId = sourceId;
+        }
+
+        public string Path { get; }
+        public string FileName { get; }
+        public string SourceId { get; }
+
+        public string DisplayName
+        {
+            get => _displayName;
+            set
+            {
+                var next = value ?? "";
+                if (_displayName == next) return;
+                _displayName = next;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(DisplayName)));
+            }
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     }
 
     public sealed class ImportCharPendingRow : System.ComponentModel.INotifyPropertyChanged

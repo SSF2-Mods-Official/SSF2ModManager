@@ -72,8 +72,20 @@ namespace SSF2ModManager.Tests.Services
             Assert.Contains("12 file(s) are made for SSF2 0.9b", nine);
             Assert.Contains("3 file(s) aren't", nine);
             Assert.Contains("no SSF2 game files", OneClickReceive.NothingToInstallMessage(new OneClickReceipt()));
-            Assert.Contains("ssf2mm-oneclick-", nine);
+            Assert.Contains(ManagerTemp.Root, nine);
             Assert.Contains("has been deleted", nine);
+        }
+
+        [Fact]
+        public void InstallFolder_Empty_UsesDropHint_NotDownloadError()
+        {
+            var msg = InstallFolderService.NothingToInstallMessage(
+                @"C:\shell\expansions\install", new OneClickReceipt());
+            Assert.Contains("Nothing installable in:", msg);
+            Assert.Contains(@"C:\shell\expansions\install", msg);
+            Assert.Contains("Drop .swf", msg);
+            Assert.DoesNotContain("can't be installed", msg);
+            Assert.DoesNotContain("has been deleted", msg);
         }
 
         [Fact]

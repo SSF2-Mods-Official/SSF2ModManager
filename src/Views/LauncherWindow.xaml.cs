@@ -1007,40 +1007,71 @@ namespace SSF2ModManager.Views
 
             if (receipt.Items.Count == 0)
             {
-                var nothing = OneClickReceive.NothingToInstallMessage(receipt)
-                    ?? $"Nothing installable in:\n{folder}\n\nDrop .swf / .ssf / zip / rar files there, then check again.";
+                // Not NothingToInstallMessage — that copy is for GameBanana downloads (temp deleted).
+                var nothing = InstallFolderService.NothingToInstallMessage(folder, receipt);
                 MessageBox.Show(nothing, "Check install folder", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
+            var keep = await SoftInstallAndKeepAsync(receipt, "Install folder");
+            if (keep == null)
+                return;
+            var sources = receipt.Items
+                .Where(i => !string.IsNullOrWhiteSpace(i.FullPath)
+                    && i.FullPath.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+                .Select(i => i.FullPath)
+                .ToList();
+            InstallFolderService.MoveProcessed(shell, sources);
+            MessageBox.Show(
+                keep.Count == 0 ? "Nothing kept — imports were removed." : $"Kept {keep.Count} item(s) from the install folder.",
+                "Check install folder",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+
+        /// <summary>
+        /// Soft-install → soft extract → Keep. Same path as a GameBanana download (no download step).
+        /// Returns kept items, empty list when nothing kept, or null when canceled / failed / nothing selected.
+        /// </summary>
+        public async System.Threading.Tasks.Task<IReadOnlyList<OneClickItem>?> SoftInstallAndKeepAsync(
+            OneClickReceipt receipt, string title)
+        {
+            var shell = ResolveShellRoot();
+            if (string.IsNullOrWhiteSpace(shell) || !Directory.Exists(shell))
+            {
+                MessageBox.Show("SSF2 Shell build folder was not found.", title,
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
+            }
+
             try
             {
-                OneClickReceive.FillDefaultDisplayNames(receipt, "Install folder");
+                OneClickReceive.FillDefaultDisplayNames(receipt, title);
                 var softItems = receipt.Items.Where(i => i.Selected).ToList();
                 if (softItems.Count == 0)
                 {
-                    MessageBox.Show("Nothing was selected to import.", "Check install folder",
+                    MessageBox.Show("Nothing was selected to import.", title,
                         MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
+                    return null;
                 }
 
                 LockForWork(true, "Importing…");
                 var progress = new Progress<string>(message => TxtBusy.Text = message);
-                DebugLogger.Log($"[install_folder] soft-install items={softItems.Count}");
+                DebugLogger.Log($"[oneclick] soft-keep title={title} items={softItems.Count}");
                 var placed = await OneClickReceive.InstallAsync(
-                    shell, receipt, softItems, progress, modName: "Install folder");
+                    shell, receipt, softItems, progress, modName: title);
                 await SoftExtractService.RunAsync(shell, placed, progress);
                 OneClickReceive.RefreshKeepPresentation(shell, softItems);
                 LockForWork(false, "");
 
-                var dlg = new OneClickReceiveWindow(receipt, shell, "Install folder", keepMode: true) { Owner = this };
+                var dlg = new OneClickReceiveWindow(receipt, shell, title, keepMode: true) { Owner = this };
                 if (dlg.ShowDialog() != true)
                 {
                     LockForWork(true, "Undoing import…");
                     OneClickReceive.RemoveInstalled(shell, softItems);
                     LockForWork(false, "");
-                    SetStatus("Install folder", "Canceled — import undone.");
-                    return;
+                    SetStatus(title, "Canceled — import undone.");
+                    return null;
                 }
 
                 LockForWork(true, "Applying choices…");
@@ -1049,25 +1080,16 @@ namespace SSF2ModManager.Views
                 var keep = choices.Where(c => c.Selected).ToList();
                 OneClickReceive.RemoveInstalled(shell, drop);
                 await OneClickReceive.ApplyKeepEditsAsync(shell, keep, progress);
-                var sources = softItems
-                    .Where(i => !string.IsNullOrWhiteSpace(i.FullPath)
-                        && i.FullPath.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
-                    .Select(i => i.FullPath)
-                    .ToList();
-                InstallFolderService.MoveProcessed(shell, sources);
                 LockForWork(false, "");
-                SetStatus("Install folder", "Import finished");
-                MessageBox.Show(
-                    keep.Count == 0 ? "Nothing kept — imports were removed." : $"Kept {keep.Count} item(s) from the install folder.",
-                    "Check install folder",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                SetStatus(title, "Import finished");
+                return keep;
             }
             catch (Exception ex)
             {
                 LockForWork(false, "");
-                DebugLogger.Error("Install folder check failed", ex);
-                MessageBox.Show(ex.Message, "Check install folder", MessageBoxButton.OK, MessageBoxImage.Error);
+                DebugLogger.Error("Soft install + Keep failed (" + title + ")", ex);
+                MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+                return null;
             }
             finally
             {

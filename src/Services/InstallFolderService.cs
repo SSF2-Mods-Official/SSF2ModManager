@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 
 namespace SSF2ModManager.Services
@@ -20,6 +21,28 @@ namespace SSF2ModManager.Services
             Directory.CreateDirectory(path);
             DebugLogger.Log("[install_folder] ensure path=" + path);
             return path;
+        }
+
+        /// <summary>
+        /// Empty / unsupported drop-folder copy. Never uses download "temp deleted" wording.
+        /// </summary>
+        public static string NothingToInstallMessage(string folder, OneClickReceipt receipt)
+        {
+            var lines = new List<string>
+            {
+                "Nothing installable in:",
+                folder,
+                ""
+            };
+            if (receipt.LeftOutNineB > 0)
+                lines.Add($"• {receipt.LeftOutNineB} file(s) are made for SSF2 0.9b and were left out.");
+            if (receipt.LeftOutUnknown > 0)
+                lines.Add($"• {receipt.LeftOutUnknown} file(s) aren't a character, stage or song the manager recognizes.");
+            if (receipt.LeftOutNineB == 0 && receipt.LeftOutUnknown == 0)
+                lines.Add("Drop .swf / .ssf / zip / rar files there, then check again.");
+            DebugLogger.Log(
+                $"[install_folder] empty nineb={receipt.LeftOutNineB} unknown={receipt.LeftOutUnknown}");
+            return string.Join("\n", lines);
         }
 
         /// <summary>
