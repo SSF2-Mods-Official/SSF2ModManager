@@ -36,10 +36,10 @@ namespace SSF2ModManager.Tests.Services
             Directory.CreateDirectory(dest);
             try
             {
-                SandboxRenderPa.InstallFromWorkshop(zeroWs, dest).Should().BeGreaterThanOrEqualTo(2);
+                SandboxRenderPa.InstallFromWorkshop(zeroWs, dest).Should().BeGreaterThanOrEqualTo(1);
                 File.Exists(Path.Combine(dest, "assets", "render.png")).Should().BeFalse();
                 File.Exists(Path.Combine(dest, "assets", "charselect.png")).Should().BeTrue();
-                File.Exists(Path.Combine(dest, "assets", "select_src.png")).Should().BeTrue();
+                File.Exists(Path.Combine(dest, "assets", "select_src.png")).Should().BeFalse();
             }
             finally
             {

@@ -14,8 +14,8 @@ namespace SSF2ModManager.Services
         public const string RenderFileName = "render.png";
 
         /// <summary>
-        /// Read workshop <c>render.png</c>, trim near-black gaps, write <c>assets/charselect.png</c> + <c>select_src.png</c>.
-        /// Does not leave <c>render.png</c> in the expansion folder (workshop-only source).
+        /// Read workshop <c>render.png</c>, trim near-black gaps, write <c>assets/charselect.png</c> only.
+        /// <c>select.png</c> / <c>select_src</c> stay SWF-baked. Does not leave <c>render.png</c> in the expansion.
         /// </summary>
         public static int InstallFromWorkshop(string sourceDir, string destDir)
         {
@@ -45,12 +45,6 @@ namespace SSF2ModManager.Services
             try
             {
                 File.WriteAllBytes(Path.Combine(assets, "charselect.png"), trimmed);
-                n++;
-            }
-            catch { /* locked */ }
-            try
-            {
-                File.WriteAllBytes(Path.Combine(assets, "select_src.png"), trimmed);
                 n++;
             }
             catch { /* locked */ }

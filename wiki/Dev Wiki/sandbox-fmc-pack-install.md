@@ -45,12 +45,17 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 | `EnsureAirMainSwfAlias` | AIR Sandbox hides main SWF as `META-INF/AIR/version.xml` (CWS); copy to `SSF2.swf` for key lookup | `[pack_map] air main alias` |
 | `FindMappingsDatName` | Manifest `misc.mappings.file_pub`, or constant-pool `mappings.ssf` + `DAT###.ssf` (matz → `DAT326.ssf`) | (feeds `via=manifest+DAT…`) |
 | `SandboxFmcPackService.TryDetect` | Zip/folder → `Sandbox` / `FmcNineB` / `FmcBeta` / null | `[pack_install] detect kind=` |
-| `SandboxFmcPackService.InstallAsync` | Compare pack vs Shell mappings; install unique/changed only; skip runtime junk | `[pack_install] start` / `done chars= stages= songs= ms=` |
+| `SandboxFmcPackService.InstallAsync` | Compare pack vs Shell mappings; install unique/changed only; skip runtime junk. Returns `PlacedCharacters` / `PlacedStages` (folder names) so [Soft extract](soft-extract.md) launches | `[pack_install] start` / `done chars= stages= songs= ms=` |
 | `InstallCharactersFromDats` | Pack map row → DAT; stock id with new guid → default full alt; FMC-only new id → expansion. Sandbox skips vanilla roster gaps (`sora`) and non-roster (`masterhand`, `dummies`) | `[pack_install] alt id=` / `skip vanilla-gap` / `skip non-roster` |
-| `InstallFmcCharacters` | `workshop/character` → fighter SWF + **usable** sidecars via `InstallUsableCharacterSidecars` | `[pack_install] char id=` / `sidecars n=` |
-| `InstallUsableCharacterSidecars` | `portrait.png`→`PA.png` + `assets/select_src.png`; `costumes.as` + `metal.as`→one `costumes.json` with `metal`; `announcer.mp3`. Skips `render.png` (Shell never loads it) | `[pack_install] sidecars` |
+| `InstallFmcCharacters` / `InstallTreeCharacters` | `workshop/character` → fighter SWF + **usable** sidecars via `InstallUsableCharacterSidecars`. Pack id = SWF `register("id")` (e.g. Black Len → `len`); never invent `Black_Len` from the folder when the SWF still says `len` | `[pack_install] char id=` / `sidecars n=` |
+| `GuessId` | Prefer non-generic `info.id`, else SWF `ReadImportIdentity` linkage, else `ExpansionGameId(folder)`; ignore stems `data` / `character` / `main` / `fighter` | (feeds `PlaceNewCharacter`) |
+| `InstallUsableCharacterSidecars` | Optional root `PA.png` / `portrait.png` (not select art). Sandbox `render.png` → trimmed `assets/charselect.png` only ([CSS select from head PA](css-select-from-head.md); select/select_src stay SWF). `costumes.as` + `metal.as`→one `costumes.json` with `metal`; `announcer.mp3`. Do **not** seed select from `PA.png` | `[pack_install] sidecars` / `[render_pa] id=` |
+| `InstallFmcCharCostume` | After every FMC character place: `assets/char_costume/<id>.as` (or `<id>_*.as`, e.g. `gohan_chickenz.as`) → pack `costumes.json`; optional `!MetalPalette.as` → `metal`. Prefer this over hue backfill | `[pack_install] costumes id= via=char_costume file=` |
+| `PlaceNewStage` | Pack stage place: copy SWF + `info.json` + optional `stagepreview.png`. Keeps the SWF linkage as the pack id (no `CloneAsync` rename, no `SwfApiScan`) | `[pack_install] stage id= via=place` |
+| `PlaceSong` | Copy song SWF to `data/sound`, sync mappings `guid` from the SWF (or pack row), register music pack | `[pack_install] song id=` |
 | `InstallWorkshopMusic` | `workshop/music/<Stage Name>/*.mp3` → Uploaded Songs + stage playlist (`playlists.json` / `songcache.json`) | `[pack_install] music stage= tracks=` |
 | `InstallLooseDataSwfs` | Sandbox extras sitting beside DATs (`V9BKnuckles.swf`, `SBXWindyHill.swf`, …): classify SWF → char/stage/song; skip unmapped / non-roster | `[pack_install] loose kind= id=` |
+| Soft extract wire | `OneClickReceive.InstallAsync` pack branch adds each placed character/stage folder to the install list (not only `sandbox-pack`) | `[soft_extract] start chars= stages=` |
 | `CharacterAlts.apply` | `default:true` alt is active when Jump has not picked stock | `[alts] apply mode=full … via=default` |
 | Classify short-circuit | `ClassifyArchive` / install-folder scan emits one pack item, not hundreds of DATs | `[oneclick] pack kind=Sandbox` |
 
@@ -83,6 +88,21 @@ Symptom: `PackMappingsFinder.Find` returned null on `matz-sandbox.zip`. Cause: m
 
 ### Matz V9B/SBX SWFs skipped as “nothing new”
 Symptom: `data/V9B*.swf` and `data/SBX*.swf` never installed; pack reported `chars=0`. Cause: those files are not mapping `file` / `file_pub` targets, so the DAT delta ignored them. Fix: `InstallLooseDataSwfs` classifies every non-`DAT##` top-level `data` SWF. Log: `[pack_install] loose kind=Character id=knuckles`.
+
+### Pack install skipped soft extract / hung on stage rename
+Symptom: Install folder finished Keep with three pack rows and never launched SSF2 for CSS/`stagepreview.png`; FMC spent minutes on `mariocircuit` (`mushroomkingdom3` → rename clone). Cause: pack branch only returned `sandbox-pack` / `fmc-beta-pack` ids (Soft extract early-out), and stages called `ImportIntoShellAsync` (scan + linkage rewrite). Fix: return placed character/stage folders; `PlaceNewStage` copies without rename. Log: `[soft_extract] start chars=` / `[pack_install] stage id= via=place`.
+
+### Pack songs drop with ERROR in validation / guid
+Symptom: Soft extract / boot logs `ERROR in validation for bgm_… with key …` then `[ResourceManager] drop id=bgm_…`. Cause: `PlaceSong` / repair took the stock ABC `guid` string (e.g. cellgames `7b4bbeec-…`) while the game validates the document-class PassKey (`Main.as$28$ce603df1-…cell` or `Main_bgm_*$key`). Fix: `ReadSongGuid` prefers `Main.as$N$key` then `Main_bgm_*$key`; commit into `mappings.swf` (JSON alone is not enough). Stage preview also sets `DISABLE_MUSIC_AUTO_LOAD` when the engine build includes that flag. Log: `[pack_install] song id= … guid=1` / no `ERROR in validation for bgm_cellgames`.
+
+### Workshop costumes.as became hue swaps
+Symptom: Dio (and other Sandbox workshop chars) showed AdjustColor hue alts; `costumes.json` was ~1.5KB empty-palette slots. Cause: `InstallUsableCharacterSidecars` did write palette `costumes.json` + `assets/select_src.png`, then soft extract `ensureHueCostumesBackfill` keyed memory as `Dio_Brando` while the file was for `diobrando`, decided `needsHueCostumes`, and overwrote. Fix: skip hue backfill when on-disk `costumes.json` already has `paletteSwap.colors`; load under info `id` alias too. Log: `costumes id= keep=palette` (not `via=adjust-beta`).
+
+### Workshop `data.swf` / folder rename broke GUID (Black Len missing)
+Symptom: CSS never showed Black Len after folder/id rename to `Black_Len`; `onAcceptCharacterGuid` requires `register("id") == mapped.ID`. Cause: `GuessId` / `AlignFromDisplayName` invented `Black_Len` from the folder while the SWF still registers `len`. Fix: pack id follows SWF linkage (`len`); folder/`name` keep `Black Len`; ignore generic stems only. Log: `[pack_install] char id=len` / `[charfolder] align id=len via=swf`.
+
+### FMC characters got hue-only costumes (Gohan)
+Symptom: Gohan (and other FMC packs) only had AdjustColor alts; real palettes lived in `assets/char_costume/gohan_chickenz.as`. Cause: pack install never read `char_costume`. Fix: `InstallFmcCharCostume` after each character place. Log: `[pack_install] costumes id=gohan via=char_costume file=gohan_chickenz.as`.
 
 ## References
 
