@@ -55,7 +55,7 @@ Live Stage Select uses `stage_editor_grid`, not mappings `stage_select_screen` r
 | `placeMissingExpansionStages` | Places each expansion that is not already on the grid (page 2+), then persists `stage_editor_seen_expansions` | `auto-placed expansion <id>` / `auto-place full id=` |
 | `syncMissingExpansions` | Same place pass without reloading the save; Stage Select show in edit mode calls this after expansions have registered | `auto-placed expansion <id>` |
 | `GridRows.placeOnFirstOpenPage` | Puts the id on the first page with room from `startPage` (expansions use `1` = page 2). Full pages open a new page up to `MAX_PAGES` | — |
-| `ExpansionStageResources.uniqueExpansionId` | Skips stock ids and ids already claimed by another expansion folder; bumps `emeraldcave2` → `emeraldcave3` | `[ResourceManager] Stage folder id bump from=… to=…` |
+| `ExpansionStageResources.uniqueExpansionId` | Ids already claimed by another **expansion** folder bump (`emeraldcave2` → `emeraldcave3`). A stock Beta id is kept: discovery **UrlOverride**s that Resource to the expansion SWF (`override stock id=`). Before bump, a folder named like the id can replace a prior display-name claim | `[ResourceManager] Stage folder id bump from=… to=…` / `override stock id=` |
 | `StageAddPopup.rebuildAddPopup` | Lists unused stages; does not call `getLibraryMC` for every candidate (that would sync-decode expansion `stagepreview.png`) | `add popup unused=… shown=… ms=…` |
 
 Expansions skip page 1 so they do not fill holes among stock stages. Boot may run before expansion discovery; Stage Select show runs the place pass again. The check is `[stage_editor] auto-placed expansion <id>`. Add popup check: `[stage_editor] add popup unused=… ms=…`.

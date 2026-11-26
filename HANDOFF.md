@@ -1,24 +1,24 @@
-﻿# Handoff — pack mappings stage/char names — 2026-11-25
+﻿# Handoff — stage preview stock remasters — 2026-11-25
 
 ## Goal
-Use pack `mappings.json` row `name` (and `character` / `character_9b` buckets) for Keep / SSS labels instead of the resource id.
+Fill missing `stagepreview.png` for pack remasters of stock stages (Battlefield, arkmaxim, …).
 
 ## Done
-- Pack install reads `character` + `character_9b` + `stage`; `PackRowDisplayName` → `info.json` + `NameStage`
-- Stage folder stays linkage id (`preferredFolder`); live `trainingroompm` info/mappings name repaired to `Training Room (Project M)`
-- Wiki `sandbox-fmc-pack-install` + unit test; SandboxFmcPack tests green
+- Discovery **UrlOverride**s stock stage Resources and keeps preferred id (`override stock id=`)
+- Soft extract allow matches folder name in `entry.file` when id was bumped
+- Replace-before-bump so `innerworld` folder wins over `Hueco Mundo`
+- Expansions `mod.swf` rebuilt + copied to Build; soft extract captured all 9 missing → **0 missing** of 43
+- Wiki: stage-preview-capture, stage-import, v09b-compat, soft-extract
 
 ## Not Done / Next
-- Missing `stagepreview.png` still on ~9 folders (`Battlefield`, `Final Destination`, `arkmaxim`, …) — separate from names
-- In-game SSS may still need a mappings.swf commit (next Check install / pack install `map commit stages=`)
+- None for this bug. Optional: dedupe `Hueco Mundo` vs `innerworld` folders on disk
 
 ## Key Decisions & Context
-- Pack mappings already split beta vs 0.9b; do not invent labels when `name` is on the row
-- Soft extract preview gaps are a different bug (id/folder collisions + load-timeouts)
+- Bumping `battlefield` → `battlefield3` broke SWF linkage + extract allow; UrlOverride keeps `stage_battlefield`
 
 ## How to Verify
-- Keep / stage list: `trainingroompm` shows **Training Room (Project M)**
-- Log on next pack pass: `[pack_install] stage id=… name=…` / `[oneclick] stage name id=`
+- Log: `[ResourceManager] override stock id=battlefield via=expansion` then `[stage_preview] capture id=battlefield via=match bg=1`
+- Every `expansions/stages/*/stagepreview.png` exists
 
 ## Open Questions
-- Whether missing previews are leftover duplicate folders vs real capture failures
+- None

@@ -34,7 +34,7 @@ After stage expansion discovery, an idle queue walks `getStageExpansions()`. Sto
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `ExpansionStagePreviewCapture.start` | Queue expansion ids missing `stagepreview.png` | `[stage_preview] queue n=` |
-| `ExpansionStagePreviewCapture.startExtract` | Queue only [Soft extract](soft-extract.md) job stage ids (recapture overwrites PNG on success; does not delete first) | `[stage_preview] queue n= via=extract` / `recapture id=` |
+| `ExpansionStagePreviewCapture.startExtract` | Queue only [Soft extract](soft-extract.md) job stage ids **or folder names** (job may list `Battlefield` while discovery id was bumped; match `entry.file` folder). Recapture overwrites PNG on success; does not delete first | `[stage_preview] queue n= via=extract` / `recapture id=` |
 | `ExpansionStagePreviewCapture.captureOne` | Silent match → screenshot → teardown; keep sandbag when more ids remain. Soft extract: hide progress HUD; set `ResourceManager.DISABLE_MUSIC_AUTO_LOAD` (engine early-return in `checkMusicToLoad`) + empty LevelData music so BGM PassKey cannot hang load | `[stage_preview] capture id= via=match reuse=0\|1` / `unload id=` |
 | `muteAudioSession` / `muteSounds` | Queue start sets `SoundMixer` volume 0; every `onPump` frame `stopAll` + SoundQueue stop; restore volume on disarm | `[stage_preview] audio mute=1` / `audio mute=0` |
 | `onPump` load timeout | If `RM.load` never completes (~20s wall clock) **or** the stage SoftFails/drops (`windyhill` missing, bad PassKey), abort that id, flush RM queue, continue | `[stage_preview] fail id= reason=load-timeout\|soft-fail` / `abort rm-flush` / `abort resume` |
@@ -89,6 +89,14 @@ Symptom: Stage Pack soft extract queued `n=3` but only captured two; Keep showed
 Function: leftover `Downtown Highrise` folder still claimed id `centralhighway2` with a stale `stagepreview.png`; `captureOne` skipped silently. Fix: discovery prefers the folder named like the id; soft extract clears stale previews for job ids.
 
 Log line: `[stage_preview] stale preview cleared id=` / `Skipped stage folder (id already claimed)` / `Replaced stage folder for id=`
+
+### Stock remaster folders never got stagepreview.png
+
+Symptom: Keep / SSS had no preview for `Battlefield`, `arkmaxim`, `Waiting Room`, etc. Soft extract job listed folder + info id (`battlefield`); discovery bumped to `battlefield3` (stock collision) so extract allow skipped them; boot capture looked for `stage_battlefield3` and got an empty clip.
+
+Function: `uniqueExpansionId` / `isUsableExpansionId` — expansion remaster **UrlOverride**s the stock stage Resource and keeps the preferred id (SWF linkage). Folder named like the id can reclaim from a display-name pack (`innerworld` vs `Hueco Mundo`). Extract allow also matches the folder segment of `entry.file`.
+
+Log line: `[ResourceManager] override stock id=battlefield via=expansion` / `[stage_preview] capture id=battlefield via=match bg=1`
 
 ### Clip-compose capture showed collision art
 
