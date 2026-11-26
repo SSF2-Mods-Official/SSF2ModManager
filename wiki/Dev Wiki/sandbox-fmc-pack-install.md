@@ -26,10 +26,11 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 1. [How to use it](#how-to-use-it)
 2. [How it works](#how-it-works)
 3. [Where each client reads mappings](#where-each-client-reads-mappings)
-4. [Files](#files)
-5. [Check](#check)
-6. [Fixed](#fixed)
-7. [References](#references)
+4. [Shell mappings overlay](#shell-mappings-overlay)
+5. [Files](#files)
+6. [Check](#check)
+7. [Fixed](#fixed)
+8. [References](#references)
 
 ## How to use it
 
@@ -46,7 +47,7 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 | `EnsureAirMainSwfAlias` | AIR Sandbox hides main SWF as `META-INF/AIR/version.xml` (CWS); copy to `SSF2.swf` for key lookup | `[pack_map] air main alias` |
 | `FindMappingsDatName` | Manifest `misc.mappings.file_pub`, or constant-pool `mappings.ssf` + `DAT###.ssf` (matz → `DAT326.ssf`) | (feeds `via=manifest+DAT…`) |
 | `SandboxFmcPackService.TryDetect` | Zip/folder → `Sandbox` / `FmcNineB` / `FmcBeta` / null | `[pack_install] detect kind=` |
-| `SandboxFmcPackService.InstallAsync` | Compare pack vs Shell mappings (`character` + `character_9b`, `stage`, `music`); install unique/changed only; skip runtime junk. Pack row `name` is the Keep / SSS label. Returns `PlacedCharacters` / `PlacedStages` / `PlacedAlts` so [Soft extract](soft-extract.md) and Keep list each folder | `[pack_install] start` / `done chars= stages= songs= ms=` / `map commit stages=` |
+| `SandboxFmcPackService.InstallAsync` | Compare pack vs Shell mappings (`character` + `character_9b`, `stage`, `music`); install unique/changed only; skip runtime junk. Pack row `name` is the Keep / SSS label. Returns `PlacedCharacters` / `PlacedStages` / `PlacedAlts` so [Soft extract](soft-extract.md) and Keep list each folder. Map edits save JSON only | `[pack_install] start` / `done chars= stages= songs= ms=` / `map save stages=` |
 | `InstallCharactersFromDats` | Pack map row → DAT; stock id with new guid → default full alt; FMC-only / `character_9b` new id → expansion with pack `name`. Sandbox skips vanilla roster gaps (`sora`) and non-roster (`masterhand`, `dummies`) | `[pack_install] alt id= name=` / `char id= name=` / `skip vanilla-gap` / `skip non-roster` |
 | `InstallFmcCharacters` / `InstallTreeCharacters` | `workshop/character` → fighter SWF + **usable** sidecars via `InstallUsableCharacterSidecars`. Pack id = SWF `register("id")` (e.g. Black Len → `len`); never invent `Black_Len` from the folder when the SWF still says `len` | `[pack_install] char id=` / `sidecars n=` |
 | `GuessId` | Prefer non-generic `info.id`, else SWF `ReadImportIdentity` linkage, else `ExpansionGameId(folder)`; ignore stems `data` / `character` / `main` / `fighter` | (feeds `PlaceNewCharacter`) |
@@ -68,10 +69,15 @@ Stock CSS chips stay; sandbox art/moves show because the default full alt UrlOve
 | --- | --- | --- |
 | **FMC Beta** | Plaintext `assets/config/mappings.json` (source path `./assets/mappings.json`) **plus** stock `data/misc/mappings.ssf` | `MappingResource.loadData` → `loadJSON`. `Resource.getProp(metadata)` for id `mappings` merges: stock SWF → `misc_fmc` → external JSON (`appendMappings`). Live `mappings.ssf` does **not** contain `character_9b` or pack stage names like `Training Room (Project M)` — those live only in the JSON. |
 | **Sandbox** | Embedded `mappingsJSON` inside a DAT (`mappings.ssf` / e.g. `DAT326.ssf`) | Same shape as stock Beta; no loose `mappings.json` in the client tree. [PackMappingsFinder](sandbox-fmc-pack-install.md) prefers JSON when a zip ships one, else decrypts the DAT. |
-| **SSF2 Shell (today)** | `data/misc/mappings.swf` (`mappingsJSON` tag) | `data/misc/mappings.json` is an edit sidecar only. Manager `CommitAsync` encrypts JSON back into the SWF. Shell has no FMC `MappingResource` JSON loader. |
-| **SSF2 Shell (target)** | Stock `mappings.swf` **plus** overlay `data/misc/mappings.json` | Same merge idea as FMC: folder/`info.json` discovery stays; pack install / names / song guids write the JSON only. No `CommitAsync` on every pack. Pressor / explicit Apply still may rewrite the SWF. |
+| **SSF2 Shell** | Stock `mappings.swf` **plus** overlay `data/misc/mappings.json` | `ExpansionMappingsOverlay.apply` merges JSON onto live metadata (FMC-style). Folder scan under `expansions/character` / `expansions/stages` still registers SWFs; scan **write-back** upserts names/files/guids into the JSON. Pack install / `NameStage` / `PlaceSong` call `SaveDocumentAsync` only — no `CommitAsync`. Pressor / explicit Apply mappings UI may still rewrite the SWF. |
 
-**Main change:** stop rewriting `mappings.swf` on each pack install. Names and new rows go to `mappings.json` + expansion `info.json`; the running Shell must load that overlay (FMC-style `appendMappings`). Until that loader ships, installs still need one `CommitAsync` for the game to see map edits.
+### Shell mappings overlay
+
+| Function | What it does | Log line |
+| --- | --- | --- |
+| `ExpansionMappingsOverlay.apply` | Read `data/misc/mappings.json`; merge `character` / `character_9b` / `stage` / `music` onto `mappings` metadata; retarget PassKeys on pooled songs; register only pack songs that exist under `data/sound` and are absent from the stock manifest (never mass-add the whole export) | `[mappings_overlay] apply chars= stages= songs= passKeys=` |
+| `ExpansionMappingsOverlay.syncFromDiskScan` | After character/stage folder scan, upsert expansion ids/names/files into the JSON | `[mappings_overlay] sync chars= stages= wrote=1` |
+| `SandboxFmcPackService.InstallAsync` | Stage names + song guids → JSON only (`SaveDocumentAsync`) | `[pack_install] map save stages= songs=` |
 
 ## Files
 
@@ -80,6 +86,7 @@ Stock CSS chips stay; sandbox art/moves show because the default full alt UrlOve
 | Mappings finder | `src/Services/PackMappingsFinder.cs` |
 | Pack install | `src/Services/SandboxFmcPackService.cs` |
 | Alts default | `CharacterAltsService.WriteAltInfo` (`default`), `CharacterAlts.as` |
+| Overlay | `ExpansionMappingsOverlay.as` (`data/misc/mappings.json`) |
 | Drop folder | `expansions/install/` |
 
 ## Check
@@ -105,7 +112,7 @@ Symptom: `data/V9B*.swf` and `data/SBX*.swf` never installed; pack reported `cha
 Symptom: Install folder finished Keep with three pack rows and never launched SSF2 for CSS/`stagepreview.png`; FMC spent minutes on `mariocircuit` (`mushroomkingdom3` → rename clone). Cause: pack branch only returned `sandbox-pack` / `fmc-beta-pack` ids (Soft extract early-out), and stages called `ImportIntoShellAsync` (scan + linkage rewrite). Fix: return placed character/stage folders; `PlaceNewStage` copies without rename. Log: `[soft_extract] start chars=` / `[pack_install] stage id= via=place`.
 
 ### Pack songs drop with ERROR in validation / guid
-Symptom: Soft extract / boot logs `ERROR in validation for bgm_… with key …` then `[ResourceManager] drop id=bgm_…`. Cause: `PlaceSong` / repair took the stock ABC `guid` string (e.g. cellgames `7b4bbeec-…`) while the game validates the document-class PassKey (`Main.as$28$ce603df1-…cell` or `Main_bgm_*$key`). Fix: `ReadSongGuid` prefers `Main.as$N$key` then `Main_bgm_*$key`; commit into `mappings.swf` (JSON alone is not enough). Stage preview also sets `DISABLE_MUSIC_AUTO_LOAD` when the engine build includes that flag. Log: `[pack_install] song id= … guid=1` / no `ERROR in validation for bgm_cellgames`.
+Symptom: Soft extract / boot logs `ERROR in validation for bgm_… with key …` then `[ResourceManager] drop id=bgm_…`. Cause: `PlaceSong` / repair took the stock ABC `guid` string (e.g. cellgames `7b4bbeec-…`) while the game validates the document-class PassKey (`Main.as$28$ce603df1-…cell` or `Main_bgm_*$key`). Fix: `ReadSongGuid` prefers `Main.as$N$key` then `Main_bgm_*$key`; write that `guid` into `mappings.json`. `ExpansionMappingsOverlay.apply` registers the music Resource with that PassKey (no `mappings.swf` rewrite). Stage preview also sets `DISABLE_MUSIC_AUTO_LOAD` when the engine build includes that flag. Log: `[pack_install] song id= … guid=1` / `[mappings_overlay] apply … songs=` / no `ERROR in validation for bgm_cellgames`.
 
 ### Workshop costumes.as became hue swaps
 Symptom: Dio (and other Sandbox workshop chars) showed AdjustColor hue alts; `costumes.json` was ~1.5KB empty-palette slots. Cause: `InstallUsableCharacterSidecars` did write palette `costumes.json` + `assets/select_src.png`, then soft extract `ensureHueCostumesBackfill` keyed memory as `Dio_Brando` while the file was for `diobrando`, decided `needsHueCostumes`, and overwrote. Fix: skip hue backfill when on-disk `costumes.json` already has `paletteSwap.colors`; load under info `id` alias too. Log: `costumes id= keep=palette` (not `via=adjust-beta`).
@@ -117,10 +124,13 @@ Symptom: CSS never showed Black Len after folder/id rename to `Black_Len`; `onAc
 Symptom: Gohan (and other FMC packs) only had AdjustColor alts; real palettes lived in `assets/char_costume/gohan_chickenz.as`. Cause: pack install never read `char_costume`. Fix: `InstallFmcCharCostume` after each character place. Log: `[pack_install] costumes id=gohan via=char_costume file=gohan_chickenz.as`.
 
 ### Check install folder stuck on one DAT / song
-Symptom: Manage Mods **Check install folder** on `matz-sandbox.zip` froze after `Extracting 1 changed DAT(s)…` (or the first song); `ffdec`/`javaw` sat idle and the manager never reached `[pack_install] done`. Cause: `PlaceSong` called `CommitAsync` (full JPEXS mappings.swf rewrite) **per song**, often from the UI thread via `GetResult`, so one BGM DAT blocked the whole pack. Fix: upsert every song into one mappings document, then a single `CommitAsync`. Log: `[pack_install] songs map commit n=`.
+Symptom: Manage Mods **Check install folder** on `matz-sandbox.zip` froze after `Extracting 1 changed DAT(s)…` (or the first song); `ffdec`/`javaw` sat idle and the manager never reached `[pack_install] done`. Cause: `PlaceSong` called `CommitAsync` (full JPEXS mappings.swf rewrite) **per song**, often from the UI thread via `GetResult`, so one BGM DAT blocked the whole pack. Fix: upsert every song into one mappings document, then one `SaveDocumentAsync` (JSON only; game overlay loads it). Log: `[pack_install] map save stages= songs=`.
 
 ### Pack stage Keep / SSS showed the id, not the mappings name
 Symptom: pack `mappings.json` had `trainingroompm.name` = `Training Room (Project M)`, but Keep and Stage Select still showed `trainingroompm`. Cause: pack install called `PlaceNewStage(..., row.Id)` and never wrote Shell `stage[id].name`; `character_9b` was ignored for the delta. Fix: read `character` + `character_9b` + `stage` from pack mappings; row `name` → `info.json` + `OneClickReceive.NameStage` (folder stays the linkage). Log: `[pack_install] stage id= name=` / `[oneclick] stage name id=trainingroompm`.
+
+### Overlay boot OOM (Error #1000)
+Symptom: first boot after overlay merge showed `SSF2 Error #1000 Out of memory` during stage preview / `MODE_START`. Cause: `apply` treated the full manager `mappings.json` export like a lean delta and `addResource`’d every missing `music` row into the pool; preview then loaded those SWFs. Fix: merge metadata + PassKey retarget only; register music only when the id is absent from stock `manifestJSONData.music` and `data/sound/<file>` exists. Log: `[mappings_overlay] apply … passKeys=` / `musicRes=` (small).
 
 ## References
 

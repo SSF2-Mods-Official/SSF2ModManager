@@ -280,11 +280,11 @@ namespace SSF2ModManager.Services
                 if (mapsDoc != null && mapsEdit != null)
                 {
                     progress?.Report("Writing pack mappings…");
-                    await mapsEdit.CommitAsync(
-                        shellRoot, mapsDoc, null, progress, cancellationToken)
+                    // Shell loads data/misc/mappings.json at boot — no mappings.swf rewrite.
+                    await mapsEdit.SaveDocumentAsync(shellRoot, mapsDoc, cancellationToken)
                         .ConfigureAwait(false);
                     DebugLogger.Log(
-                        $"[pack_install] map commit stages={stageNames} songs={songs}");
+                        $"[pack_install] map save stages={stageNames} songs={songs}");
                 }
 
                 var treeChars = InstallTreeCharacters(shellRoot, workRoot, progress, placedChars, placedAlts);
@@ -743,7 +743,7 @@ namespace SSF2ModManager.Services
         }
 
         /// <param name="mapsDoc">
-        /// When set, only upsert into this document (caller commits once). When null, load + commit
+        /// When set, only upsert into this document (caller saves JSON once). When null, load + save
         /// immediately — used by loose SWF installs that place a single song.
         /// </param>
         private static void PlaceSong(
@@ -754,7 +754,7 @@ namespace SSF2ModManager.Services
             var dest = Path.Combine(sound, id + ".swf");
             var bytes = SwfPackage.ToSwf(File.ReadAllBytes(swfPath));
             File.WriteAllBytes(dest, bytes);
-            // Shell validates register("guid") against mappings PassKey — must match the file we just wrote.
+            // Shell validates register("guid") against Resource PassKey — overlay registers music from JSON.
             var guid = OneClickReceive.ReadSongGuid(bytes)
                        ?? (!string.IsNullOrWhiteSpace(packGuid) ? packGuid!.Trim() : null);
             try
@@ -776,7 +776,7 @@ namespace SSF2ModManager.Services
                         guid = MappingsEditService.AllocateUniqueGuid(doc);
                     MappingsEditService.UpsertEntry(
                         doc, "music", id, id + ".swf", name: id, guid: guid);
-                    maps.CommitAsync(shellRoot, doc, null, null)
+                    maps.SaveDocumentAsync(shellRoot, doc)
                         .ConfigureAwait(false).GetAwaiter().GetResult();
                     DebugLogger.Log($"[pack_install] song id={id} guid=1");
                 }

@@ -1,26 +1,27 @@
-﻿# Handoff — mappings.json overlay (no per-pack SWF) — 2026-11-26
+﻿# Handoff — mappings.json overlay — 2026-11-26
 
 ## Goal
-Pack install / stage names / song guids must **not** rewrite `mappings.swf` each time. Shell reads stock SWF + overlay JSON (FMC-style).
+Pack install / names / songs update `mappings.json` only; Shell merges it at boot (FMC + Sandbox). No per-pack `mappings.swf` CommitAsync.
 
 ## Done
-- Confirmed: FMC already merges plaintext `mappings.json`; Shell today only reads `mappings.swf`
-- Wiki: sandbox-fmc-pack-install **Where each client reads mappings** — Shell (target) row
+- `ExpansionMappingsOverlay.as` — apply merge + PassKey retarget; scan write-back for char/stage folders
+- Pack install / OneClick / PlaceSong → `SaveDocumentAsync` only
+- OOM fix: do not mass-`addResource` every music row from a full JSON export
+- Built expansions `mod.swf` into Shell Base Build; boot log `[mappings_overlay] apply chars=50 stages=107 songs=425 passKeys=0` then Title/CSS OK
 
 ## Not Done / Next
-1. Engine: load `data/misc/mappings.json` and `appendMappings` onto stock metadata (ssfpatch / expansions mod — same role as FMC `MappingResource`)
-2. Manager: `SandboxFmcPackService` / `NameStage` / `PlaceSong` update JSON + `info.json` only; drop routine `CommitAsync`
-3. Keep `CommitAsync` for pressor / explicit Apply mappings UI
-4. Verify: install pack → no JPEXS rewrite; game shows pack `name` / song guid from JSON
+- Optional: lean overlay file (pack deltas only) so apply does not re-merge full stock export every boot
+- Confirm pack song PassKeys in a match after JSON-only install (musicRes path)
 
 ## Key Decisions & Context
-- User ask: fusion is fine; **the main change is no mappings.swf write each time**
-- Folder discovery stays; JSON is for names / order / guids overlay, not for finding SWFs
-- CSS/SSS order can stay in editor grids; overlay need not own full `character_select_screen` unless we want FMC parity
+- Overlay path: `data/misc/mappings.json`
+- Music: retarget PassKey on pooled ids; register only non-manifest songs that exist under `data/sound`
+- `CommitAsync` remains for pressor / explicit Apply UI
 
 ## How to Verify
-- Pack install log has no `CommitAsync` / no long mappings.swf rewrite
-- Game shows Training Room (Project M) etc. from overlay + `info.json`
+- Boot: `[mappings_overlay] apply` in `Build/expansions/state/game.log`
+- Pack install log: `[pack_install] map save` (not `map commit`)
+- No Error #1000 on title / CSS
 
 ## Open Questions
-- Exact overlay path: keep `data/misc/mappings.json` vs FMC `assets/config/mappings.json`
+- None

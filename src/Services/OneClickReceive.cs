@@ -676,8 +676,8 @@ namespace SSF2ModManager.Services
             }
             if (mappings != null && mappingsEdit != null)
             {
-                try { await mappingsEdit.CommitAsync(shellRoot, mappings, null, progress, cancellationToken); }
-                catch { await mappingsEdit.SaveDocumentAsync(shellRoot, mappings, cancellationToken); }
+                // Shell merges data/misc/mappings.json at boot — no mappings.swf CommitAsync.
+                await mappingsEdit.SaveDocumentAsync(shellRoot, mappings, cancellationToken);
             }
         }
 
@@ -1247,15 +1247,8 @@ namespace SSF2ModManager.Services
 
             if (mappings != null && (songs.Count > 0 || named > 0))
             {
-                try
-                {
-                    await mappingsEdit.CommitAsync(shellRoot, mappings, null, progress, cancellationToken);
-                }
-                catch (Exception ex)
-                {
-                    DebugLogger.Log("[oneclick] mappings commit skip " + ex.Message);
-                    await mappingsEdit.SaveDocumentAsync(shellRoot, mappings, cancellationToken);
-                }
+                await mappingsEdit.SaveDocumentAsync(shellRoot, mappings, cancellationToken);
+                DebugLogger.Log($"[oneclick] map save songs={songs.Count} stages={named}");
             }
 
             var characterImport = new ShellCharacterCloneService();

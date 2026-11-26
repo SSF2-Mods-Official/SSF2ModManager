@@ -50,7 +50,8 @@ namespace SSF2ModManager.Services
     }
 
     /// <summary>
-    /// Plaintext mappings.json sidecar + apply back into data/misc/mappings.swf.
+    /// Plaintext mappings.json overlay (Shell merges at boot) + optional apply into mappings.swf.
+    /// Pack install / one-click save the JSON only; CommitAsync is for pressor / explicit Apply UI.
     /// </summary>
     public class MappingsEditService
     {
@@ -559,7 +560,7 @@ namespace SSF2ModManager.Services
 
         /// <summary>
         /// Drops character and stage entries whose file is not on disk, and takes those ids off the select screens.
-        /// The game reads mappings.json, so a deleted SWF left in this file is still loaded and then crashes stats import.
+        /// Shell merges mappings.json at boot, so a deleted SWF left in this file is still loaded and then crashes stats import.
         /// </summary>
         public static List<string> DropMissingFiles(JObject doc, string installRoot)
         {
