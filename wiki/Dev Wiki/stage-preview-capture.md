@@ -34,10 +34,10 @@ After stage expansion discovery, an idle queue walks `getStageExpansions()`. Sto
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `ExpansionStagePreviewCapture.start` | Queue expansion ids missing `stagepreview.png` | `[stage_preview] queue n=` |
-| `ExpansionStagePreviewCapture.startExtract` | Queue only [Soft extract](soft-extract.md) job stage ids | `[stage_preview] queue n= via=extract` |
-| `ExpansionStagePreviewCapture.captureOne` | Silent match → screenshot → teardown; keep sandbag when more ids remain. Soft extract: hide progress HUD; try `DISABLE_MUSIC_AUTO_LOAD` + empty LevelData music so BGM PassKey cannot hang load | `[stage_preview] capture id= via=match reuse=0\|1` / `unload id=` |
+| `ExpansionStagePreviewCapture.startExtract` | Queue only [Soft extract](soft-extract.md) job stage ids (recapture overwrites PNG on success; does not delete first) | `[stage_preview] queue n= via=extract` / `recapture id=` |
+| `ExpansionStagePreviewCapture.captureOne` | Silent match → screenshot → teardown; keep sandbag when more ids remain. Soft extract: hide progress HUD; set `ResourceManager.DISABLE_MUSIC_AUTO_LOAD` (engine early-return in `checkMusicToLoad`) + empty LevelData music so BGM PassKey cannot hang load | `[stage_preview] capture id= via=match reuse=0\|1` / `unload id=` |
 | `muteAudioSession` / `muteSounds` | Queue start sets `SoundMixer` volume 0; every `onPump` frame `stopAll` + SoundQueue stop; restore volume on disarm | `[stage_preview] audio mute=1` / `audio mute=0` |
-| `onPump` load timeout | If `RM.load` never completes (~5s), abort that id, flush RM queue, continue | `[stage_preview] fail id= reason=load-timeout` / `abort rm-flush` / `abort resume` |
+| `onPump` load timeout | If `RM.load` never completes (~20s wall clock) **or** the stage SoftFails/drops (`windyhill` missing, bad PassKey), abort that id, flush RM queue, continue | `[stage_preview] fail id= reason=load-timeout\|soft-fail` / `abort rm-flush` / `abort resume` |
 | `abortBusyCapture` / `resetRmLoad` | Clear `_isFinishedInterval`, SoftFail+unload hung id, `flushLoadQueue`, `bootWait=12` | `abort rm-flush id=` |
 | `ExpansionSoftExtract.hideForCapture` | Hide soft-extract HUD so `rasterRoot` is the live stage | (paired with `showAfterCapture`) |
 | `ExpansionStageResources.makeStageSelectClip` | Slot icon uses the PNG when present; `ensurePreviewBorder` draws a black 2px frame on top | — |
@@ -124,9 +124,9 @@ Log line: `capture id= via=match` (PNG is the live stage, not the soft-extract H
 
 Symptom: Soft extract / first-boot preview capture blasted stage BGM and SFX while cycling matches. Cause: `muteSounds` only stopped SoundQueue once after `startMatch`; mixer volume stayed up and music restarted. Fix: `muteAudioSession(true)` at queue arm (`SoundTransform(0)`), re-mute every `onPump` frame, restore on disarm. Log: `[stage_preview] audio mute=1`.
 
-### Soft extract stuck on one stage (brawldestin)
+### Soft extract stuck on one stage (brawldestin / hyrulecastle2)
 
-Symptom: HUD stayed on `brawldestin` with no further `settle` / `capture` lines. Cause: `RM.load` never fired `oncomplete`, `s_busy` stayed true, queue froze. Fix: ~5s load timeout aborts that id and continues. Log: `[stage_preview] fail id= reason=load-timeout`.
+Symptom: HUD stayed on one id with no further `settle` / `capture` lines. Cause: `RM.load` never fired `oncomplete` after SoftFail/drop (e.g. hyrulecastle2 → `ERROR, no matching ID for global windyhill`), and frame-counted timeouts stall when Flash is blocked. Fix: abort on SoftFail/drop + **wall-clock** `LOAD_TIMEOUT_MS=20000`. Log: `[stage_preview] fail id= reason=soft-fail` / `load-timeout`.
 
 ### Load-timeout cascaded to every later stage
 

@@ -29,6 +29,7 @@ namespace SSF2ModManager.Services
                 return;
 
             var characters = new List<string>();
+            var stageFolders = new List<string>();
             var stages = new List<string>();
             foreach (var item in installed)
             {
@@ -41,7 +42,7 @@ namespace SSF2ModManager.Services
                 }
                 if (item.Kind == OneClickKind.Stage)
                 {
-                    stages.Add(ResolveStageResourceId(installRoot, item.Id));
+                    AddStageIds(installRoot, item.Id, stageFolders, stages);
                     continue;
                 }
                 if (item.Kind != OneClickKind.Pack)
@@ -56,10 +57,21 @@ namespace SSF2ModManager.Services
                     characters.Add(leaf);
                 else if (parts[0].Equals("stages", StringComparison.OrdinalIgnoreCase)
                     || parts[0].Equals("stage", StringComparison.OrdinalIgnoreCase))
-                    stages.Add(ResolveStageResourceId(installRoot, leaf));
+                    AddStageIds(installRoot, leaf, stageFolders, stages);
             }
-            characters = characters.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            // Include folder name + sanitized id so Flash wantsCharacter matches Dio_Brando ↔ "Dio Brando".
+            characters = characters
+                .SelectMany(id =>
+                {
+                    var leaf = id.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)[^1];
+                    var sanitized = System.Text.RegularExpressions.Regex.Replace(leaf, @"[^a-zA-Z0-9_]", "_");
+                    return new[] { leaf, sanitized };
+                })
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
             stages = stages.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            stageFolders = stageFolders.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (characters.Count == 0 && stages.Count == 0)
                 return;
 
@@ -71,39 +83,134 @@ namespace SSF2ModManager.Services
                 return;
             }
 
+            await RunJobAsync(installRoot, characters, stages, progress, cancellationToken)
+                .ConfigureAwait(false);
+
+            // Soft extract can exit after load-timeouts / id misses while PNGs are still absent.
+            // One retry for those folders so Keep / next Play is not a via=boot flood.
+            var missing = MissingStagePreviewIds(installRoot, stageFolders);
+            if (missing.Count > 0)
+            {
+                DebugLogger.Log($"[soft_extract] incomplete stages={missing.Count}");
+                progress?.Report($"Retrying {missing.Count} stage preview(s)…");
+                await RunJobAsync(installRoot, Array.Empty<string>(), missing, progress, cancellationToken)
+                    .ConfigureAwait(false);
+                var still = MissingStagePreviewIds(installRoot, stageFolders);
+                if (still.Count > 0)
+                    DebugLogger.Log($"[soft_extract] still missing stages={still.Count}");
+            }
+
+            DebugLogger.Log("[soft_extract] done");
+            progress?.Report("CSS art and stage previews ready.");
+        }
+
+        private static void AddStageIds(
+            string installRoot, string folderOrId, List<string> folders, List<string> jobIds)
+        {
+            var leaf = folderOrId.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)[^1];
+            folders.Add(leaf);
+            jobIds.Add(leaf);
+            var resourceId = ResolveStageResourceId(installRoot, leaf);
+            if (!string.IsNullOrWhiteSpace(resourceId))
+                jobIds.Add(resourceId.Trim());
+        }
+
+        /// <summary>Job ids (folder + resource id) for stage folders still missing stagepreview.png.</summary>
+        public static List<string> MissingStagePreviewIds(
+            string installRoot, IReadOnlyList<string> stageFolders)
+        {
+            var missing = new List<string>();
+            var root = ShellWorkspaceService.StageExpansionsDirectory(installRoot);
+            foreach (var folder in stageFolders)
+            {
+                if (string.IsNullOrWhiteSpace(folder))
+                    continue;
+                var dir = Path.Combine(root, folder);
+                if (!Directory.Exists(dir))
+                    continue;
+                if (File.Exists(Path.Combine(dir, "stagepreview.png")))
+                    continue;
+                missing.Add(folder);
+                var id = ResolveStageResourceId(installRoot, folder);
+                // Always add the resource id too — case can differ (folder Beta vs id beta).
+                if (!string.IsNullOrWhiteSpace(id))
+                    missing.Add(id.Trim());
+            }
+            return missing.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private static async Task RunJobAsync(
+            string installRoot,
+            IReadOnlyList<string> characters,
+            IReadOnlyList<string> stages,
+            IProgress<string>? progress,
+            CancellationToken cancellationToken)
+        {
+            if (characters.Count == 0 && stages.Count == 0)
+                return;
+
             ClearDone(installRoot);
-            WriteJob(installRoot, characters, stages);
+            ClearProgress(installRoot);
+            WriteJob(installRoot, characters.ToList(), stages.ToList());
             WriteQuietBoot(installRoot);
             DebugLogger.Log($"[soft_extract] start chars={characters.Count} stages={stages.Count}");
-            progress?.Report("Preparing CSS art and stage previews…");
+            progress?.Report(
+                $"Preparing CSS art and stage previews ({characters.Count} chars, {stages.Count} stages)…");
 
             Process? proc = null;
             try
             {
-                proc = ShellDirectLaunchService.Launch(installRoot);
+                // Do not use ShellDirectLaunchService.Launch — DropMissingFiles / Credits after a
+                // Sandbox pack install can hang for minutes with no SSF2 process.
+                proc = LaunchExtractGame(installRoot);
             }
             catch (Exception ex)
             {
                 DebugLogger.Log("[soft_extract] launch fail " + ex.Message);
                 ClearJob(installRoot);
                 ClearQuietBoot(installRoot);
+                ClearProgress(installRoot);
                 return;
             }
+            if (proc == null)
+            {
+                DebugLogger.Log("[soft_extract] launch fail reason=null-process");
+                ClearJob(installRoot);
+                ClearQuietBoot(installRoot);
+                ClearProgress(installRoot);
+                progress?.Report("Could not start SSF2 for previews.");
+                return;
+            }
+            DebugLogger.Log("[soft_extract] launch pid=" + proc.Id);
 
-            var deadline = DateTime.UtcNow.AddMinutes(8);
+            // Pack installs can queue dozens of stages — 8 minutes was too short.
+            var waitMinutes = Math.Clamp(
+                3.0 + characters.Count * 0.25 + stages.Count * (25.0 / 60.0),
+                3.0,
+                45.0);
+            var deadline = DateTime.UtcNow.AddMinutes(waitMinutes);
+            DebugLogger.Log(
+                $"[soft_extract] wait_min={waitMinutes:0.#} chars={characters.Count} stages={stages.Count}");
+            string? lastBusy = null;
             while (DateTime.UtcNow < deadline)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (File.Exists(DonePath(installRoot)))
                     break;
-                if (proc != null && proc.HasExited)
+                if (proc.HasExited)
                     break;
+                var busy = ReadProgressBusy(installRoot);
+                if (!string.IsNullOrWhiteSpace(busy) && !string.Equals(busy, lastBusy, StringComparison.Ordinal))
+                {
+                    lastBusy = busy;
+                    progress?.Report(busy);
+                }
                 await Task.Delay(400, cancellationToken);
             }
 
             try
             {
-                if (proc != null && !proc.HasExited)
+                if (!proc.HasExited)
                 {
                     proc.CloseMainWindow();
                     if (!proc.WaitForExit(4000))
@@ -117,9 +224,71 @@ namespace SSF2ModManager.Services
 
             ClearJob(installRoot);
             ClearDone(installRoot);
+            ClearProgress(installRoot);
             ClearQuietBoot(installRoot);
-            DebugLogger.Log("[soft_extract] done");
-            progress?.Report("CSS art and stage previews ready.");
+        }
+
+        /// <summary>Start SSF2 for soft extract without mappings drop / credits work.</summary>
+        private static Process LaunchExtractGame(string installRoot)
+        {
+            ShellDirectLaunchService.ClearCommand(installRoot);
+            ShellSwfGuard.Ensure(installRoot);
+            var exe = ShellWorkspaceService.FindGameExecutable(installRoot)
+                      ?? throw new FileNotFoundException(
+                          "Could not find SSF2.exe in the SSF2 Shell build folder.",
+                          installRoot);
+            ShellDirectLaunchService.RaiseGameStarting();
+            return Process.Start(new ProcessStartInfo(exe)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot
+            }) ?? throw new InvalidOperationException("SSF2.exe did not start.");
+        }
+
+        public static string ProgressPath(string installRoot) =>
+            Path.Combine(ShellWorkspaceService.StateDirectory(installRoot), "extract.progress.json");
+
+        private static string? ReadProgressBusy(string installRoot)
+        {
+            try
+            {
+                var path = ProgressPath(installRoot);
+                if (!File.Exists(path))
+                    return null;
+                var tok = JObject.Parse(File.ReadAllText(path));
+                var phase = tok["phase"]?.ToString() ?? "";
+                var current = tok["current"]?.Value<int>() ?? 0;
+                var total = tok["total"]?.Value<int>() ?? 0;
+                var detail = tok["detail"]?.ToString() ?? "";
+                if (phase.Equals("characters", StringComparison.OrdinalIgnoreCase))
+                    return string.IsNullOrWhiteSpace(detail)
+                        ? $"CSS portraits {current}/{total}…"
+                        : $"CSS portraits {current}/{total}: {detail}";
+                if (phase.Equals("stages", StringComparison.OrdinalIgnoreCase))
+                    return string.IsNullOrWhiteSpace(detail)
+                        ? $"Stage previews {current}/{total}…"
+                        : $"Stage previews {current}/{total}: {detail}";
+                if (phase.Equals("done", StringComparison.OrdinalIgnoreCase))
+                    return "Finishing preview bake…";
+                return total > 0
+                    ? $"Starting preview bake ({total} items)…"
+                    : "Starting preview bake…";
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static void ClearProgress(string installRoot)
+        {
+            try
+            {
+                var path = ProgressPath(installRoot);
+                if (File.Exists(path))
+                    File.Delete(path);
+            }
+            catch { /* ignore */ }
         }
 
         private static void WriteJob(string installRoot, List<string> characters, List<string> stages)
@@ -174,6 +343,20 @@ namespace SSF2ModManager.Services
                     File.Delete(path);
             }
             catch { /* ignore */ }
+        }
+
+        /// <summary>
+        /// Call before every normal Play. Leftover <c>extract.json</c> / quiet boot from a manual
+        /// or crashed soft extract would otherwise re-enter preview bake and look like a freeze.
+        /// </summary>
+        public static void EnsureNormalBoot(string installRoot)
+        {
+            if (string.IsNullOrWhiteSpace(installRoot))
+                return;
+            ClearJob(installRoot);
+            ClearDone(installRoot);
+            ClearProgress(installRoot);
+            ClearQuietBoot(installRoot);
         }
 
         /// <summary>Remove extract/skip flags so the next Play is a normal boot.</summary>

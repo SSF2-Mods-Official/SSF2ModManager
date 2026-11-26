@@ -36,7 +36,7 @@ Soft extract runs right after soft-install (`InstallAsync`) and **before** the K
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `SoftExtractService.RunAsync` | Write job, **direct** `SSF2.exe` start (no `DropMissingFiles` / credits — those hang after pack installs), poll progress, wait. Deadline scales (~25s/stage, floor 3 min, cap 45) | `[soft_extract] start` / `launch pid=` / `done` |
+| `SoftExtractService.RunAsync` | Write job, **direct** `SSF2.exe` start (no `DropMissingFiles` / credits — those hang after pack installs), poll progress, wait. Deadline scales (~25s/stage, floor 3 min, cap 45). After exit, scan placed stages for missing `stagepreview.png` and **one** retry job for those ids only | `[soft_extract] start` / `launch pid=` / `incomplete stages=` / `done` |
 | `ExpansionSoftExtract.load` | Read `extract.json`; show progress HUD; skip title | `[soft_extract] load chars= stages=` |
 | `ExpansionSoftExtract.report` | Update HUD + `extract.progress.json` (`phase`, `current`, `total`, `detail`, `busyMs`) | `[soft_extract] progress phase= …` |
 | `ExpansionSoftExtract.noteCharItem` | Tick character count **after** each CSS bake finishes (not at queue) | `[soft_extract] progress phase=characters` |
@@ -91,9 +91,7 @@ Log line: `[soft_extract] exit chars=1 stages=1`
 
 ### Quiet boot flags stuck after extract
 
-Symptom: next Play logged `soft extract — intro=skip attract=0` with no `extract.json`.
-
-Function: `SoftExtractService.ClearQuietBoot` removes `extract`, restores `bootIntro=default` and `attractMode=true` after the job.
+Symptom: next Play logged `soft extract — intro=skip attract=0` with no `extract.json`, or Play looked frozen because a leftover `extract.json` re-ran stage capture (null `StageData` / #1009). Cause: soft extract launched outside `SoftExtractService.RunAsync` (manual SSF2) never called cleanup. Fix: `EnsureNormalBoot` clears job + quiet boot; every `ShellDirectLaunchService.Launch` / configure Play calls it first.
 
 Log line: `[soft_extract] boot cleared`
 
@@ -112,6 +110,10 @@ Symptom: Job listed 29 folders (`Dio Brando`, …) but log only queued `megamanx
 ### Progress HUD stuck on one character count
 
 Symptom: Soft-extract overlay stayed at e.g. `27/33` with the same id and no elapsed time while CSS still baked. Cause: `noteCharItem` fired at queue time (race) and the HUD only redrew on count changes. Fix: tick after bake; `noteCharQueue` sets total at SWF ensure; `onHudFrame` rewrites progress ~4×/sec with `(Ns)` / `busyMs`. Log: `progress phase=characters` advances; detail shows seconds.
+
+### Soft extract “done” then Play kept capturing stage previews
+
+Symptom: After Check install folder / three packs, soft extract logged `stages done` / `done`, Keep appeared, then a normal Play ran `[stage_preview] queue n= via=boot` for more stages. Cause: soft extract deleted `stagepreview.png` before capture and counted load-timeouts as finished; job stage ids that did not match discovery were never queued; `EnsureNormalBoot` cleared the job so the next boot hydrated every still-missing PNG. Fix: do not delete previews until a successful write (overwrite in place); job lists folder name + resource id; manager retries once for folders still missing a PNG. Log: `[soft_extract] incomplete stages=` / no surprise `via=boot` flood after Keep.
 
 ## References
 

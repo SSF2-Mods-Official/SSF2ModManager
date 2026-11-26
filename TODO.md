@@ -1,8 +1,8 @@
-﻿# TODO — Keep pack expand — 2026-11-25
+﻿# TODO — Soft extract leftovers — 2026-11-25
 
 ## Next
-- User: restart Mod Manager Debug, Check install folder, confirm Keep lists chars/stages/alts
+- User: restart manager + full quit game; Confirm next pack Keep then Play is not a stage-preview marathon
 
 ## Done
-- ExpandKeepItemsFromPlaced + PlacedAlts
-- Song mappings batch commit (prior)
+- Soft extract PNG retry + no early delete
+- Keep expand for pack contents

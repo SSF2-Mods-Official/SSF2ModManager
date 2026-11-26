@@ -89,6 +89,31 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void MissingStagePreviewIds_Lists_Folders_Without_Png()
+        {
+            var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-soft-" + Guid.NewGuid().ToString("N"));
+            var stages = Path.Combine(shell, "expansions", "stages");
+            var a = Path.Combine(stages, "Alpha");
+            var b = Path.Combine(stages, "Beta");
+            Directory.CreateDirectory(a);
+            Directory.CreateDirectory(b);
+            File.WriteAllText(Path.Combine(a, "info.json"), "{\"id\":\"alpha\"}");
+            File.WriteAllText(Path.Combine(b, "info.json"), "{\"id\":\"beta\"}");
+            File.WriteAllBytes(Path.Combine(a, "stagepreview.png"), new byte[] { 1, 2, 3 });
+            try
+            {
+                var missing = SoftExtractService.MissingStagePreviewIds(shell, new[] { "Alpha", "Beta" });
+                missing.Should().Contain(s => s.Equals("Beta", StringComparison.OrdinalIgnoreCase));
+                missing.Should().NotContain(s => s.Equals("Alpha", StringComparison.OrdinalIgnoreCase));
+                SoftExtractService.ResolveStageResourceId(shell, "Beta").Should().Be("beta");
+            }
+            finally
+            {
+                try { Directory.Delete(shell, true); } catch { }
+            }
+        }
+
+        [Fact]
         public void ExpandKeepItemsFromPlaced_Replaces_Pack_Rows()
         {
             var receipt = new OneClickReceipt

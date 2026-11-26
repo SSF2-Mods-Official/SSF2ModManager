@@ -1,17 +1,16 @@
-﻿# Handoff — Keep lists pack contents — 2026-11-25
+﻿# Handoff — soft extract stage preview leftovers — 2026-11-25
 
 ## Goal
-After Check install folder / Sandbox·FMC pack install, Keep should list every character, stage, and alt — not bare pack rows.
+Stop Play from running a long `via=boot` stage-preview queue after soft extract claimed the three packs were done.
 
 ## Done
-- `ExpandKeepItemsFromPlaced` rebuilds Keep from placed Character/Stage/Alt folders
-- Pack install tracks `PlacedAlts`; soft-keep / 1-click / queue use expand + cancel removes real folders
-- Alt Keep rows can show select.png; unit test green
-- Wiki: expansions-install Fixed, one-click SoftInstall, sandbox PlacedAlts
+- Soft extract no longer deletes `stagepreview.png` before capture (overwrite on success only)
+- Job lists folder + resource id; manager retries once for folders still missing PNG (`incomplete stages=`)
+- Expansions `mod.swf` rebuilt + copied to Build; unit tests green
 
 ## Not Done / Next
-- Relaunch Debug manager → Check install folder → confirm Keep shows Character/Stage/Alt rows with thumbs
-- Log: `[oneclick] keep expand chars= stages= alts=`
+- Restart Mod Manager Debug; next Check install folder / pack install should log `incomplete stages=` only when needed, then `done`
+- Full quit SSF2 before Play — expect no big `queue n= via=boot` right after Keep
 
 ## How to Verify
-`dotnet test --filter ExpandKeepItemsFromPlaced` → Passed. In-app: Keep is not three `Pack: sandbox-pack` lines.
+Log: `[soft_extract] incomplete stages=` (optional retry) then `done`. Next Play: no multi-stage `via=boot` flood for the just-installed packs.
