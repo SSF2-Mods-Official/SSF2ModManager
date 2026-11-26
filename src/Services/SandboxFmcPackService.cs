@@ -279,7 +279,7 @@ namespace SSF2ModManager.Services
                 }
                 if (mapsDoc != null && mapsEdit != null)
                 {
-                    progress?.Report("Writing pack mappings…");
+                    progress?.Report("Saving pack names…");
                     // Shell loads data/misc/mappings.json at boot — no mappings.swf rewrite.
                     await mapsEdit.SaveDocumentAsync(shellRoot, mapsDoc, cancellationToken)
                         .ConfigureAwait(false);

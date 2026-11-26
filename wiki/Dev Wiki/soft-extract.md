@@ -115,6 +115,10 @@ Symptom: Soft-extract overlay stayed at e.g. `27/33` with the same id and no ela
 
 Symptom: After Check install folder / three packs, soft extract logged `stages done` / `done`, Keep appeared, then a normal Play ran `[stage_preview] queue n= via=boot` for more stages. Cause: soft extract deleted `stagepreview.png` before capture and counted load-timeouts as finished; job stage ids that did not match discovery were never queued; `EnsureNormalBoot` cleared the job so the next boot hydrated every still-missing PNG. Fix: do not delete previews until a successful write (overwrite in place); job lists folder name + resource id; manager retries once for folders still missing a PNG. Log: `[soft_extract] incomplete stages=` / no surprise `via=boot` flood after Keep.
 
+### Check install folder skipped soft extract (security check)
+
+Symptom: After pack install, Keep opened with no SSF2 bake; debug log `[soft_extract] launch fail … expansions/ssf2mm/expansions/mod.swf`. Cause: [SWF security audit](swf-security-audit.md) treated a leftover built-in mod under legacy `expansions/ssf2mm` as a hostile expansion. Fix: skip that tree in the audit; remove stray `mod.swf` on layout ensure. Log: `[soft_extract] launch pid=`.
+
 ### Stock remaster stages skipped in extract queue
 
 Symptom: Soft extract left `Battlefield` / `arkmaxim` / `Waiting Room` without `stagepreview.png` while other pack stages captured. Cause: discovery bumped stock-colliding ids (`battlefield` → `battlefield3`) so extract allow (folder + info id) never matched. Fix: [stage preview capture](stage-preview-capture.md) keeps preferred id via stock UrlOverride; extract allow also matches the folder in `entry.file`. Log: `override stock id=` / extract `queue n=` includes those stages.

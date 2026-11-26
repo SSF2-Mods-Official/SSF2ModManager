@@ -1,27 +1,22 @@
-﻿# Handoff — mappings.json overlay — 2026-11-26
+﻿# Handoff — soft extract unblock + mappings overlay — 2026-11-26
 
 ## Goal
-Pack install / names / songs update `mappings.json` only; Shell merges it at boot (FMC + Sandbox). No per-pack `mappings.swf` CommitAsync.
+Check install folder must launch soft extract before Keep; pack install must not rewrite mappings.swf.
 
 ## Done
-- `ExpansionMappingsOverlay.as` — apply merge + PassKey retarget; scan write-back for char/stage folders
-- Pack install / OneClick / PlaceSong → `SaveDocumentAsync` only
-- OOM fix: do not mass-`addResource` every music row from a full JSON export
-- Built expansions `mod.swf` into Shell Base Build; boot log `[mappings_overlay] apply chars=50 stages=107 songs=425 passKeys=0` then Title/CSS OK
+- Soft extract was failing `ShellSwfGuard` on leftover `expansions/ssf2mm/expansions/mod.swf` (built-in FileStream APIs)
+- `BuildTrust` skips `expansions/ssf2mm`; layout ensure deletes stray `mod.swf` there
+- Pack progress text: **Saving pack names…** (JSON only)
+- Mappings.json overlay (prior): apply at boot, SaveDocumentAsync on pack install
 
 ## Not Done / Next
-- Optional: lean overlay file (pack deltas only) so apply does not re-merge full stock export every boot
-- Confirm pack song PassKeys in a match after JSON-only install (musicRes path)
-
-## Key Decisions & Context
-- Overlay path: `data/misc/mappings.json`
-- Music: retarget PassKey on pooled ids; register only non-manifest songs that exist under `data/sound`
-- `CommitAsync` remains for pressor / explicit Apply UI
+- Re-run Check install folder with SSF2 quit; confirm `[soft_extract] launch pid=` then Keep
+- Optional: lean mappings.json deltas
 
 ## How to Verify
-- Boot: `[mappings_overlay] apply` in `Build/expansions/state/game.log`
-- Pack install log: `[pack_install] map save` (not `map commit`)
-- No Error #1000 on title / CSS
+- `dotnet test … --filter SwfSneakTests` includes `LegacySsf2mmModSwf_IsNotAudited`
+- Check install folder → soft extract HUD → Keep; no “Writing pack mappings”
+- Debug log: `[soft_extract] launch pid=` (not `launch fail … expansions/ssf2mm`)
 
 ## Open Questions
 - None

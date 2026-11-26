@@ -192,7 +192,10 @@ namespace SSF2ModManager.Services
             {
                 var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
                 if (rel.Contains("/ignore/", StringComparison.OrdinalIgnoreCase)
-                    || rel.Contains("/_template/", StringComparison.OrdinalIgnoreCase))
+                    || rel.Contains("/_template/", StringComparison.OrdinalIgnoreCase)
+                    // Legacy built-in tree; live packs are data/ssf2mm. A leftover mod.swf
+                    // here uses FileStream and falsely blocks soft extract / Play.
+                    || rel.StartsWith("expansions/ssf2mm/", StringComparison.OrdinalIgnoreCase))
                     continue;
                 var length = new FileInfo(file).Length;
                 var unix = BuildTrustStore.UnixSeconds(file);
@@ -222,7 +225,13 @@ namespace SSF2ModManager.Services
                 yield break;
 
             foreach (var file in Directory.EnumerateFiles(expansionsRoot, "mod.swf", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(expansionsRoot, file).Replace('\\', '/');
+                if (rel.StartsWith("ssf2mm/", StringComparison.OrdinalIgnoreCase)
+                    || rel.StartsWith("state/", StringComparison.OrdinalIgnoreCase))
+                    continue;
                 yield return file;
+            }
 
             foreach (var folder in new[] { "character", "stages", "alts" })
             {

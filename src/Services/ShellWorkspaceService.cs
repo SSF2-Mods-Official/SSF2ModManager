@@ -287,11 +287,30 @@ namespace SSF2ModManager.Services
             TryMigrateEssentials(
                 Path.Combine(installRoot, "expansions", "essentials"),
                 Ssf2mmDirectory(installRoot));
+            // data/ssf2mm already existed so migrate left expansions/ssf2mm behind —
+            // a nested built-in mod.swf there fails the expansion security audit.
+            RemoveLegacySsf2mmModSwfs(installRoot);
 
             Directory.CreateDirectory(CharacterExpansionsDirectory(installRoot));
             Directory.CreateDirectory(ModsDirectory(installRoot));
             Directory.CreateDirectory(Ssf2mmDirectory(installRoot));
             Directory.CreateDirectory(EngineDirectory(installRoot));
+        }
+
+        private static void RemoveLegacySsf2mmModSwfs(string installRoot)
+        {
+            var legacy = Path.Combine(ExpansionsRoot(installRoot), "ssf2mm");
+            if (!Directory.Exists(legacy))
+                return;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(legacy, "mod.swf", SearchOption.AllDirectories))
+                {
+                    try { File.Delete(file); }
+                    catch { /* locked — BuildTrust also skips this tree */ }
+                }
+            }
+            catch { /* ignore */ }
         }
 
         private static void TryMigrateEssentials(string legacyPath, string ssf2mmPath)

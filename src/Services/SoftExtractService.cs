@@ -231,6 +231,7 @@ namespace SSF2ModManager.Services
         /// <summary>Start SSF2 for soft extract without mappings drop / credits work.</summary>
         private static Process LaunchExtractGame(string installRoot)
         {
+            ShellWorkspaceService.EnsureExpansionsLayout(installRoot);
             ShellDirectLaunchService.ClearCommand(installRoot);
             ShellSwfGuard.Ensure(installRoot);
             var exe = ShellWorkspaceService.FindGameExecutable(installRoot)

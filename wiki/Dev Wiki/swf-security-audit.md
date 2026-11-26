@@ -34,7 +34,7 @@ A downloaded expansion SWF is scanned for Flash APIs that should not ship in a c
 | --- | --- | --- |
 | `SwfApiScan.RefusedIn` | Unwraps then returns refused API names | Empty list = pass; `unreadable` only when the top-level file cannot unwrap |
 | `SwfApiScan.EnsureClean` | Throws when the file has any refused name | Exception text lists the hits |
-| `BuildTrust.ScanExpansions` | Audits `expansions/character/**/*.swf`, `expansions/stages/**/*.swf`, `expansions/alts/**/*.swf`, and `**/mod.swf`; skips `.bak` and `_template` / `ignore` | `[shell] trust … block=<n>` |
+| `BuildTrust.ScanExpansions` | Audits `expansions/character/**/*.swf`, `expansions/stages/**/*.swf`, `expansions/alts/**/*.swf`, and `**/mod.swf`; skips `.bak`, `_template` / `ignore`, and legacy `expansions/ssf2mm/` (built-ins live under `data/ssf2mm`) | `[shell] trust … block=<n>` |
 | `ImportIntoShellAsync` (character / stage) | Calls `EnsureClean` on the source before copy/clone | Import fails with the hit list |
 
 Refused names: `URLLoader`, `URLRequest`, `URLStream`, `navigateToURL`, `Socket`, `ExternalInterface`, `FileReference`, `ApplicationDomain`, `loadBytes`, `FileStream`, `FileMode`, `flash.filesystem`, `fromCharCode`. `getDefinitionByName` alone is allowed (filter / linkage reflection); a call that names a refused API still fails on that API string.
@@ -61,6 +61,9 @@ Install or import a clean fighter: trust `block=0`. A SWF that contains `FileStr
 
 ### Large CWS / 0.9b DAT reported unreadable
 Symptom: Knuckles `DAT100.ssf` and other valid CWS files returned `unreadable` from `RefusedIn`. Function: `SwfApiScan.Scan`. Cause: false nested `CWS` marks inside the inflated body failed a local inflate and added `unreadable` for the whole file; top-level also did not use `SwfPackage.ToSwf`. Fix: unwrap with `ToSwf` first; nested inflate failures are skipped, not counted as `unreadable`.
+
+### Soft extract blocked by legacy `expansions/ssf2mm/.../mod.swf`
+Symptom: Check install folder never showed soft-extract HUD; log `[soft_extract] launch fail … security check: expansions/ssf2mm/expansions/mod.swf` then Keep with missing previews. Cause: leftover built-in `mod.swf` under legacy `expansions/ssf2mm` (FileStream APIs) was audited like a user expansion. Fix: skip `expansions/ssf2mm` in `EnumerateAuditedSwfs`; `EnsureExpansionsLayout` removes stray `mod.swf` there. Log: `[shell] trust … block=0` / `[soft_extract] launch pid=`.
 
 ## References
 

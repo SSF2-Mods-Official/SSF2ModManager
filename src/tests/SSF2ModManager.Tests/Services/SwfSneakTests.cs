@@ -130,6 +130,29 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void LegacySsf2mmModSwf_IsNotAudited()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "sneak-" + Guid.NewGuid().ToString("N"));
+            var trust = Path.Combine(root, "trust.json");
+            var legacy = Path.Combine(root, "expansions", "ssf2mm", "expansions", "mod.swf");
+            Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+            File.WriteAllBytes(legacy, Fws("FileStream"));
+            File.WriteAllBytes(Path.Combine(root, "SSF2.swf"), Fws("booter"));
+            var previous = BuildTrustStore.FilePath;
+            try
+            {
+                BuildTrustStore.FilePath = trust;
+                var report = BuildTrust.Check(root);
+                report.DoNotRun.Should().BeEmpty();
+            }
+            finally
+            {
+                BuildTrustStore.FilePath = previous;
+                Directory.Delete(root, true);
+            }
+        }
+
+        [Fact]
         public void PassedScan_IsRemembered()
         {
             var root = Path.Combine(Path.GetTempPath(), "sneak-" + Guid.NewGuid().ToString("N"));
