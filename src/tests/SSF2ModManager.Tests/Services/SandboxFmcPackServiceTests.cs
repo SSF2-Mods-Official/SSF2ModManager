@@ -50,5 +50,74 @@ namespace SSF2ModManager.Tests.Services
             item!.Kind.Should().Be(OneClickKind.Character);
             item.Id.Should().Be("knuckles");
         }
+
+        [Fact]
+        public void FindFmcCharCostumeAs_Matches_Gohan_Chickenz()
+        {
+            var pack = @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\install\SSF2 Beta FMC v1";
+            if (!Directory.Exists(Path.Combine(pack, "assets", "char_costume")))
+                return;
+            var hit = BuilderImportService.FindFmcCharCostumeAs(pack, "gohan", "gohan_ChickenZ.swf");
+            hit.Should().NotBeNull();
+            Path.GetFileName(hit!).Should().Be("gohan_chickenz.as");
+            var exact = BuilderImportService.FindFmcCharCostumeAs(pack, "mmzero", null);
+            exact.Should().NotBeNull();
+            Path.GetFileName(exact!).Should().Be("mmzero.as");
+        }
+
+        [Fact]
+        public void InstallFmcCharCostume_Writes_Palette_CostumesJson()
+        {
+            var pack = @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\install\SSF2 Beta FMC v1";
+            if (!Directory.Exists(Path.Combine(pack, "assets", "char_costume")))
+                return;
+            var dest = Path.Combine(Path.GetTempPath(), "ssf2mm-fmc-cos-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dest);
+            try
+            {
+                BuilderImportService.InstallFmcCharCostume(pack, "gohan", dest, "gohan_ChickenZ.swf")
+                    .Should().BeTrue();
+                var json = File.ReadAllText(Path.Combine(dest, "costumes.json"));
+                json.Length.Should().BeGreaterThan(5000);
+                json.Should().Contain("paletteSwap");
+                json.Should().NotContain("\"info\"");
+            }
+            finally
+            {
+                try { Directory.Delete(dest, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void ExpandKeepItemsFromPlaced_Replaces_Pack_Rows()
+        {
+            var receipt = new OneClickReceipt
+            {
+                Items =
+                {
+                    new OneClickItem
+                    {
+                        Kind = OneClickKind.Pack,
+                        Id = "sandbox-pack",
+                        InstalledId = "sandbox-pack",
+                        Selected = true
+                    }
+                }
+            };
+            var placed = new List<(OneClickKind Kind, string Id)>
+            {
+                (OneClickKind.Character, "Knuckles"),
+                (OneClickKind.Stage, "Windy Hill"),
+                (OneClickKind.Alt, "character/Mario (pack)"),
+                (OneClickKind.Pack, "sandbox-pack")
+            };
+            var keep = OneClickReceive.ExpandKeepItemsFromPlaced(@"C:\no-shell", receipt, placed);
+            keep.Should().HaveCount(3);
+            keep.Select(i => i.Kind).Should().Equal(
+                OneClickKind.Character, OneClickKind.Stage, OneClickKind.Alt);
+            keep.Should().OnlyContain(i => !string.IsNullOrWhiteSpace(i.InstalledId));
+            receipt.Items.Should().HaveCount(3);
+            receipt.Items.Should().NotContain(i => i.Kind == OneClickKind.Pack);
+        }
     }
 }

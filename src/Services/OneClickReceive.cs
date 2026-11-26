@@ -476,9 +476,109 @@ namespace SSF2ModManager.Services
                 }
                 else if (item.Kind == OneClickKind.Alt)
                 {
-                    item.PreviewPath = null;
+                    var folder = Path.IsPathRooted(item.InstalledId)
+                        ? item.InstalledId
+                        : Path.Combine(
+                            ShellWorkspaceService.ExpansionsRoot(shellRoot),
+                            item.InstalledId.Replace('/', Path.DirectorySeparatorChar));
+                    TryApplyPackName(item, folder);
+                    var select = Path.Combine(folder, "assets", "select.png");
+                    item.PreviewPath = File.Exists(select)
+                        ? select
+                        : CharacterSelectPreviewService.TryGetCachedPreview(folder);
                 }
             }
+        }
+
+        /// <summary>
+        /// Sandbox/FMC pack install returns placed folders for soft extract; Keep must list those
+        /// (and alts), not the bare pack row. Replaces <paramref name="receipt"/>.Items when content exists.
+        /// </summary>
+        public static List<OneClickItem> ExpandKeepItemsFromPlaced(
+            string shellRoot,
+            OneClickReceipt receipt,
+            IReadOnlyList<(OneClickKind Kind, string Id)> placed)
+        {
+            var chars = placed
+                .Where(p => p.Kind == OneClickKind.Character && !string.IsNullOrWhiteSpace(p.Id))
+                .Select(p => p.Id)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var stages = placed
+                .Where(p => p.Kind == OneClickKind.Stage && !string.IsNullOrWhiteSpace(p.Id))
+                .Select(p => p.Id)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var alts = placed
+                .Where(p => p.Kind == OneClickKind.Alt && !string.IsNullOrWhiteSpace(p.Id))
+                .Select(p => p.Id)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (chars.Count == 0 && stages.Count == 0 && alts.Count == 0)
+                return receipt.Items.ToList();
+
+            var items = new List<OneClickItem>();
+            foreach (var folder in chars)
+            {
+                items.Add(new OneClickItem
+                {
+                    Kind = OneClickKind.Character,
+                    Id = folder,
+                    RelativePath = folder,
+                    InstalledId = folder,
+                    DisplayName = folder,
+                    Selected = true
+                });
+            }
+            foreach (var folder in stages)
+            {
+                items.Add(new OneClickItem
+                {
+                    Kind = OneClickKind.Stage,
+                    Id = folder,
+                    RelativePath = folder,
+                    InstalledId = folder,
+                    DisplayName = folder,
+                    Selected = true
+                });
+            }
+            foreach (var rel in alts)
+            {
+                var leaf = Path.GetFileName(rel.Replace('/', Path.DirectorySeparatorChar));
+                var owner = leaf;
+                try
+                {
+                    var folder = Path.IsPathRooted(rel)
+                        ? rel
+                        : Path.Combine(
+                            ShellWorkspaceService.ExpansionsRoot(shellRoot),
+                            rel.Replace('/', Path.DirectorySeparatorChar));
+                    var parent = ExpansionInfo.Load(folder)["alts"]?.ToString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(parent))
+                        owner = parent!;
+                }
+                catch { /* keep leaf */ }
+                items.Add(new OneClickItem
+                {
+                    Kind = OneClickKind.Alt,
+                    Id = owner,
+                    RelativePath = rel,
+                    InstalledId = rel,
+                    DisplayName = leaf,
+                    OriginalName = leaf,
+                    Selected = true,
+                    Note = "pack alt"
+                });
+            }
+
+            receipt.Items.Clear();
+            receipt.Items.AddRange(items);
+            DebugLogger.Log(
+                $"[oneclick] keep expand chars={chars.Count} stages={stages.Count} alts={alts.Count}");
+            return items;
         }
 
         private static void TryApplyPackName(OneClickItem item, string folder)
@@ -983,9 +1083,18 @@ namespace SSF2ModManager.Services
                             shellRoot, src, progress, cancellationToken);
                         packItem.InstalledId = packItem.Id;
                         installed.Add((OneClickKind.Pack, packItem.Id ?? "sandbox-pack"));
+                        // Soft extract needs real expansion folders — pack row ids alone early-out.
+                        foreach (var folder in result.PlacedCharacters)
+                            installed.Add((OneClickKind.Character, folder));
+                        foreach (var folder in result.PlacedStages)
+                            installed.Add((OneClickKind.Stage, folder));
+                        foreach (var folder in result.PlacedAlts)
+                            installed.Add((OneClickKind.Alt, folder));
                         DebugLogger.Log(
                             $"[oneclick] pack kind={result.Kind} chars={result.Characters} stages={result.Stages} " +
-                            $"songs={result.Songs} skip={result.SkippedVanilla} ms={result.ElapsedMs}");
+                            $"songs={result.Songs} skip={result.SkippedVanilla} ms={result.ElapsedMs} " +
+                            $"soft_chars={result.PlacedCharacters.Count} soft_stages={result.PlacedStages.Count} " +
+                            $"soft_alts={result.PlacedAlts.Count}");
                     }
                     GameBananaInstalls.Record(shellRoot, gameBananaModId, gameBananaFileId, modName, installed);
                     ArchiveInstalls.Record(shellRoot, archiveId ?? "", modName, installed);
@@ -2110,13 +2219,20 @@ namespace SSF2ModManager.Services
             segment.Contains("sandbox", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
-        /// The guid stored after the ABC key <c>guid</c>. The game checks this against mappings.
+        /// Guid the game validates against mappings PassKey.
+        /// Sandbox/FMC songs often keep a stock ABC <c>guid</c> string and the real key on
+        /// <c>Main_bgm_*$&lt;key&gt;</c> — prefer that document-class form when present.
+        /// Scans bytes only (no full-file string) so large BGM SWFs stay cheap.
         /// </summary>
         public static string? ReadSongGuid(byte[] swf)
         {
             if (swf == null || swf.Length < 8)
                 return null;
+            var fromMain = TryReadMainDocumentGuid(swf);
+            if (!string.IsNullOrWhiteSpace(fromMain))
+                return fromMain;
             var key = Encoding.ASCII.GetBytes("guid");
+            string? last = null;
             for (var i = 0; i < swf.Length - key.Length - 2; i++)
             {
                 if (swf[i] != key.Length)
@@ -2131,9 +2247,104 @@ namespace SSF2ModManager.Services
                     continue;
                 var text = Encoding.ASCII.GetString(swf, p + 1, len);
                 if (text.All(c => c >= 32 && c < 127))
-                    return text;
+                    last = text;
             }
-            return null;
+            return last;
+        }
+
+        /// <summary>
+        /// PassKey on pack songs: <c>Main.as$N$key</c> (e.g. cellgames) or <c>Main_bgm_*$key</c>.
+        /// Never prefer a bare ABC <c>guid</c> string when a document-class key exists.
+        /// </summary>
+        private static string? TryReadMainDocumentGuid(byte[] swf)
+        {
+            // Main.as$28$ce603df1-… — document-class PassKey (bgm_cellgames).
+            var fromAs = TryReadAfterNeedle(swf, Encoding.ASCII.GetBytes("Main.as$"), afterDigitsThenDollar: true);
+            if (!string.IsNullOrWhiteSpace(fromAs))
+                return fromAs;
+            // Main_bgm_name$key
+            return TryReadAfterNeedle(swf, Encoding.ASCII.GetBytes("Main_bgm_"), afterDigitsThenDollar: false);
+        }
+
+        private static string? TryReadAfterNeedle(byte[] swf, byte[] needle, bool afterDigitsThenDollar)
+        {
+            string? last = null;
+            for (var i = 0; i <= swf.Length - needle.Length - 10; i++)
+            {
+                if (!swf.AsSpan(i, needle.Length).SequenceEqual(needle))
+                    continue;
+                var j = i + needle.Length;
+                if (afterDigitsThenDollar)
+                {
+                    // skip frame/script digits then '$'
+                    while (j < swf.Length && swf[j] is (>= (byte)'0' and <= (byte)'9'))
+                        j++;
+                    if (j >= swf.Length || swf[j] != (byte)'$')
+                        continue;
+                    j++;
+                }
+                else
+                {
+                    while (j < swf.Length)
+                    {
+                        var c = swf[j];
+                        if (c == (byte)'$')
+                            break;
+                        if (!(c is (>= (byte)'A' and <= (byte)'Z')
+                            or (>= (byte)'a' and <= (byte)'z')
+                            or (>= (byte)'0' and <= (byte)'9')
+                            or (byte)'_'))
+                        {
+                            j = -1;
+                            break;
+                        }
+                        j++;
+                    }
+                    if (j < 0 || j >= swf.Length || swf[j] != (byte)'$')
+                        continue;
+                    j++;
+                }
+                var start = j;
+                var end = start;
+                while (end < swf.Length && end - start < 80)
+                {
+                    var c = swf[end];
+                    if (c is (>= (byte)'A' and <= (byte)'Z')
+                        or (>= (byte)'a' and <= (byte)'z')
+                        or (>= (byte)'0' and <= (byte)'9')
+                        or (byte)'-')
+                    {
+                        end++;
+                        continue;
+                    }
+                    break;
+                }
+                if (end - start >= 8)
+                    last = TrimAbcPassKey(Encoding.ASCII.GetString(swf, start, end - start));
+            }
+            return last;
+        }
+
+        /// <summary>
+        /// Document-class keys sit next to the following ABC string's length byte
+        /// (e.g. <c>…edbcell6The Final…</c> → <c>…edbcell</c>).
+        /// </summary>
+        private static string TrimAbcPassKey(string key)
+        {
+            if (string.IsNullOrEmpty(key) || key.Length < 8)
+                return key;
+            // digit + Uppercase = length byte + next string title
+            for (var i = 8; i < key.Length - 1; i++)
+            {
+                if (key[i] is >= '1' and <= '9'
+                    && key[i + 1] is >= 'A' and <= 'Z'
+                    && i > 0
+                    && char.IsLetter(key[i - 1]))
+                {
+                    return key.Substring(0, i);
+                }
+            }
+            return key;
         }
 
         private static bool IsNineBSegment(string segment)

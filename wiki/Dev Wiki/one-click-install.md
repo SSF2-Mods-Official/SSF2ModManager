@@ -49,7 +49,8 @@ A song is a beta file whose id starts with `bgm` (`bgm_…` or compact `bgm…`)
 | `DownloadAsync` | Reads that file and reports bytes received. | `[oneclick] download total=9211095` |
 | `FormatDownload` | The overlay text for those bytes. | — |
 | `ReceiveOneClick` | Download → soft-install every default-selected item → [Soft extract](soft-extract.md) → **Keep** dialog with real `select.png` / `stagepreview.png` and pack display names. Unchecked rows are removed. Cancel undoes the soft install. | `[oneclick] receive` / `[oneclick] soft-install` / `[oneclick] keep` |
-| `SoftInstallAndKeepAsync` | Shared soft-install → soft extract → Keep for [Expansions install folder](expansions-install.md) and Make Mods [Character import](character-import.md) / [Stage import](stage-import.md). | `[oneclick] soft-keep title=` |
+| `SoftInstallAndKeepAsync` | Shared soft-install → soft extract → Keep for [Expansions install folder](expansions-install.md) and Make Mods [Character import](character-import.md) / [Stage import](stage-import.md). Sandbox/FMC packs call `ExpandKeepItemsFromPlaced` so Keep lists each character / stage / alt. | `[oneclick] soft-keep title=` / `keep expand chars=` |
+| `ExpandKeepItemsFromPlaced` | When `InstallAsync` returned placed character/stage/alt folders, replace pack-only receipt rows with those Keep items (previews via `RefreshKeepPresentation`). | `[oneclick] keep expand chars= stages= alts=` |
 | `BtnDownload_Click` / `DrainOneClickQueueAsync` | Multi-file Download Mods: soft-install every package, soft extract once, then one Keep dialog for all. | `[browse] download batch mod=<id> queued=<n>` |
 | `ReceiptIntro` / `KeepIntro` | Soft-install uses `KeepIntro`: "Imported. Uncheck anything you do not want to keep." Name boxes use the pack `info.name` / file display name. | — |
 | `NothingToInstallMessage` | When a download is not a pack and has no listed item, the launcher shows this error instead of an empty confirm list. It counts the 0.9b files and the unrecognized files and says the Shell needs a Beta 1.4.0.1 version of the mod. | `[oneclick] nothing to install nineb=<n> unknown=<n>` |
@@ -59,7 +60,7 @@ A song is a beta file whose id starts with `bgm` (`bgm_…` or compact `bgm…`)
 | `ClassifyFile` | A beta file with a non-`Main` document class (`MenuStages`, `Misc2`, `Mappings`) replaces a game file and is not listed. Otherwise `register("stage")` is a stage, `register("music")` a song, `register("characters")` a character, and the id is `register("id")`; the old string heuristics run only when a file has no `register` calls. See [One-click identity](one-click-identity.md). | `[oneclick] kind=stage id=draculascastle selected=1` |
 | `DecodeDisplayLabel` / `DefaultDisplayName` | Turns URL-encoded labels (`Captain%20Chris`) into spaces for the confirm name box. A lone character/stage still prefers a short GameBanana name; a YouTube Archive listing title (`[SSF2 Mods v0.9b]: … Mod Release!`) is cleaned or replaced by the SWF `OriginalName`. | — |
 | `ClassifyAlts` | After `ClassifyArchive`, the launcher passes the build's character ids (`TakenCharacterIdsAsync`). Files for a character the build already has become one **Alt** item per folder; `Vanilla` and `Announcer` folders are left out. See [Character alts](character-alts.md). | `[oneclick] alts groups=<n> vanilla=<n> announcer=<n>` |
-| Alt install | `IsFullCharacterAlt` → full `Install` (unshrunk). Else voice `InstallVoicePackAsync`. Owner id file only. | `[oneclick] alt kind=full\|voice` |
+| Alt install | `IsFullCharacterAlt` → full `Install` under `expansions/character` + `info.json` `alts`. Else voice `InstallVoicePackAsync` (SWF copy only). See [Character alts](character-alts.md). | `[oneclick] alt kind=full\|voice` |
 | `ClassifyDirectory` | Pack, stage, character, or song. Leaves out a 9b folder and prefers sandbox. | `[oneclick] kind=stage id=triplebaka selected=1` |
 | `ClassifyArchive` | Zip/rar/7z extract, nested archives unwrapped, or a bare Flash file (`FWS`/`CWS`/`ZWS`) copied as `mod.swf` then classified | `[oneclick] classify bare-swf name=mod.swf` / `[oneclick] nested archive=` |
 | `AttachCostumeSidecars` / Costume install | `register("misc")` or nearby `costume.as` / `costumes.json` / `misc.swf` → `costumes.json` on the character pack | `[oneclick] kind=costume` / `costume place id=` |
@@ -73,7 +74,7 @@ A song is a beta file whose id starts with `bgm` (`bgm_…` or compact `bgm…`)
 | Classic pickers | Character rows without `classicMode.series` / `teammates` show Universe + Partners. Stage rows without `classicUniverse` show Universe (+ New…). Fields already in the pack’s `info.json` are hidden. Writes [Classic Mode XP](classic-mode-xp.md) shapes on Import. | `[oneclick] classic char=` / `classic stage=` |
 | `SoftExtractService.RunAsync` | Quiet boot that stamps CSS select and captures `stagepreview.png` for those ids, then quits | `[soft_extract] start` / `done` |
 | `IsTimelineDocument` | `MainTimeline` or a name ending in `.MainTimeline` is left out. | `[oneclick]` does not list Olympus Coliseum. |
-| `ReadSongGuid` | The string stored after the `guid` key in the song file. | — |
+| `ReadSongGuid` | Prefer `Main_bgm_*$&lt;key&gt;` (Sandbox/FMC); else last ABC `guid` pool string. | — |
 | `RunFfdecAsync` | Starts the FFDec worker with `n2f ffdec -- --worker`. | Without `--`, n2f logs `unrecognized arguments: --worker`. |
 
 ## Files

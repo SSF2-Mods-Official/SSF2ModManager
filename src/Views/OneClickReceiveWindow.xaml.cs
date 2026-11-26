@@ -153,22 +153,23 @@ namespace SSF2ModManager.Views
                 }
 
                 // Soft-install Keep: real select.png / stagepreview.png. Legacy: listing shots only.
-                if (_keepMode && item.Kind is OneClickKind.Character or OneClickKind.Stage)
+                if (_keepMode && item.Kind is OneClickKind.Character or OneClickKind.Stage or OneClickKind.Alt)
                 {
                     var shot = Load(item.PreviewPath);
                     if (shot != null)
                     {
+                        var chip = item.Kind is OneClickKind.Character or OneClickKind.Alt;
                         var line = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
                         line.Children.Add(new TextBlock
                         {
-                            Text = item.Kind == OneClickKind.Character ? "Select:" : "Preview:",
+                            Text = chip ? "Select:" : "Preview:",
                             Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Top
                         });
                         line.Children.Add(new Image
                         {
                             Source = shot,
-                            Width = item.Kind == OneClickKind.Character ? 88 : 160,
-                            Height = item.Kind == OneClickKind.Character ? 88 : 90,
+                            Width = chip ? 88 : 160,
+                            Height = chip ? 88 : 90,
                             Stretch = System.Windows.Media.Stretch.Uniform,
                             Opacity = 0.95
                         });

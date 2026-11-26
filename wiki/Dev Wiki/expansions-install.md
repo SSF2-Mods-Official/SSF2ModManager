@@ -25,14 +25,15 @@ Sandbox-style drop folder: put loose `.swf` / `.ssf` / `.dat` / zip / rar files 
 2. [How it works](#how-it-works)
 3. [Files](#files)
 4. [Check](#check)
-5. [References](#references)
+5. [Fixed](#fixed)
+6. [References](#references)
 
 ## How to use it
 
 1. Drop files into `expansions/install/` (created on first check if missing).
 2. Open Manage Mods → **Check install folder**.
 3. Confirm the same 1-Click list as a download (display names from the file, alts grouped).
-4. After install, soft extract bakes `select.png` / `stagepreview.png`. Processed files move to `expansions/install/_done/`.
+4. After install, soft extract bakes `select.png` / `stagepreview.png`. **Keep** lists every placed character, stage, and default alt (not only the Sandbox/FMC pack row). Processed files move to `expansions/install/_done/`.
 
 ## How it works
 
@@ -43,6 +44,7 @@ Sandbox-style drop folder: put loose `.swf` / `.ssf` / `.dat` / zip / rar files 
 | `InstallFolderService.Scan` | Classifies each loose file / archive; merges into one receipt | `[install_folder] scan files=<n> items=<n>` |
 | `ClassifyArchive` / `ClassifyDirectory` | Same register() classifier as downloads | `[oneclick] kind=` |
 | Manage Mods button | Opens the 1-Click confirm, then soft extract | `[install_folder] check` |
+| `ExpandKeepItemsFromPlaced` | After a Sandbox/FMC pack install, Keep rows become each placed character / stage / alt folder with previews | `[oneclick] keep expand chars= stages= alts=` |
 | Empty folder | `CheckInstallFolderAsync` shows a drop hint with the folder path. It does not use `NothingToInstallMessage` (that copy is for GameBanana downloads). | Message: `Nothing installable in:` + path |
 
 ## Files
@@ -56,6 +58,13 @@ Sandbox-style drop folder: put loose `.swf` / `.ssf` / `.dat` / zip / rar files 
 ## Check
 
 With an empty `expansions/install`, **Check install folder** says `Nothing installable in:` and the folder path — not “This mod can’t be installed” / temp deleted. Drop a beta character SWF into that folder. **Check install folder** lists `Character` with the file’s display name. After install, Manage Mods shows `assets/select.png` once soft extract finishes. Log: `[install_folder] scan` then `[soft_extract] start`.
+
+Sandbox/FMC zip → Keep shows `Character:` / `Stage:` / `Alt of` rows with select/preview thumbs, not three bare `Pack: sandbox-pack` lines. Log: `[oneclick] keep expand chars=`.
+
+## Fixed
+
+### Keep only showed pack rows after Check install folder
+Symptom: Keep imported mods listed `Pack: sandbox-pack` / `fmc-beta-pack` three times with no character or stage rows. Cause: soft-install left the receipt as pack ids only; soft extract used placed folders but Keep still bound the pack rows. Fix: `ExpandKeepItemsFromPlaced` rebuilds Keep from placed character / stage / alt folders. Log: `[oneclick] keep expand chars=`.
 
 ## References
 

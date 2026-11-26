@@ -1061,14 +1061,15 @@ namespace SSF2ModManager.Views
                 var placed = await OneClickReceive.InstallAsync(
                     shell, receipt, softItems, progress, modName: title);
                 await SoftExtractService.RunAsync(shell, placed, progress);
-                OneClickReceive.RefreshKeepPresentation(shell, softItems);
+                var keepItems = OneClickReceive.ExpandKeepItemsFromPlaced(shell, receipt, placed);
+                OneClickReceive.RefreshKeepPresentation(shell, keepItems);
                 LockForWork(false, "");
 
                 var dlg = new OneClickReceiveWindow(receipt, shell, title, keepMode: true) { Owner = this };
                 if (dlg.ShowDialog() != true)
                 {
                     LockForWork(true, "Undoing import…");
-                    OneClickReceive.RemoveInstalled(shell, softItems);
+                    OneClickReceive.RemoveInstalled(shell, keepItems);
                     LockForWork(false, "");
                     SetStatus(title, "Canceled — import undone.");
                     return null;
@@ -1294,7 +1295,7 @@ namespace SSF2ModManager.Views
                         downloadUrl: job.DownloadUrl,
                         youtubeId: job.YoutubeId);
                     installed.AddRange(placed);
-                    softAll.AddRange(softItems);
+                    softAll.AddRange(OneClickReceive.ExpandKeepItemsFromPlaced(shell, job.Receipt, placed));
                 }
                 await SoftExtractService.RunAsync(shell, installed, progress);
                 foreach (var job in packages)
@@ -1664,7 +1665,8 @@ namespace SSF2ModManager.Views
                     downloadUrl: meta.DownloadUrl,
                     youtubeId: meta.YoutubeId);
                 await SoftExtractService.RunAsync(shell, placed, progress);
-                OneClickReceive.RefreshKeepPresentation(shell, softItems);
+                var keepItems = OneClickReceive.ExpandKeepItemsFromPlaced(shell, receipt, placed);
+                OneClickReceive.RefreshKeepPresentation(shell, keepItems);
                 LockForWork(false, "");
 
                 var keepJob = new OneClickReceiveWindow.PackageJob
@@ -1683,7 +1685,7 @@ namespace SSF2ModManager.Views
                 if (dlg.ShowDialog() != true)
                 {
                     LockForWork(true, "Undoing import…");
-                    OneClickReceive.RemoveInstalled(shell, softItems);
+                    OneClickReceive.RemoveInstalled(shell, keepItems);
                     if ((req.ModId ?? 0) > 0)
                         GameBananaInstalls.Clear(shell, req.ModId!.Value);
                     LockForWork(false, "");

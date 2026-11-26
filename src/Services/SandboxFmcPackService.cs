@@ -33,6 +33,8 @@ namespace SSF2ModManager.Services
             public IReadOnlyList<string> PlacedCharacters { get; init; } = Array.Empty<string>();
             /// <summary>Expansion folder names for Soft extract stagepreview capture.</summary>
             public IReadOnlyList<string> PlacedStages { get; init; } = Array.Empty<string>();
+            /// <summary>Alt pack paths relative to expansions/ (Keep + uninstall).</summary>
+            public IReadOnlyList<string> PlacedAlts { get; init; } = Array.Empty<string>();
         }
 
         public static bool IsPackItemId(string? id) =>
@@ -147,6 +149,7 @@ namespace SSF2ModManager.Services
                 var songs = 0;
                 var placedChars = new List<string>();
                 var placedStages = new List<string>();
+                var placedAlts = new List<string>();
                 var pressor = new PressorService();
 
                 foreach (var row in charDelta.Where(r => !r.Same))
@@ -182,6 +185,7 @@ namespace SSF2ModManager.Services
                             new[] { (row.Id, swf) }, sourceFolderName: row.Id, altDefault: true);
                         var altDest = Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), folder);
                         BuilderImportService.InstallFmcCharCostume(workRoot, row.Id, altDest, swf);
+                        placedAlts.Add(folder);
                         DebugLogger.Log($"[pack_install] alt id={row.Id} folder={folder}");
                     }
                     else
@@ -250,7 +254,7 @@ namespace SSF2ModManager.Services
                     DebugLogger.Log($"[pack_install] songs map commit n={mapN}");
                 }
 
-                var treeChars = InstallTreeCharacters(shellRoot, workRoot, progress, placedChars);
+                var treeChars = InstallTreeCharacters(shellRoot, workRoot, progress, placedChars, placedAlts);
                 chars += treeChars;
                 stages += InstallTreeStages(shellRoot, workRoot, progress, placedStages);
                 songs += InstallWorkshopMusic(shellRoot, workRoot, shellMap, progress);
@@ -263,11 +267,13 @@ namespace SSF2ModManager.Services
                 skipped += loose.Skipped;
                 placedChars.AddRange(loose.PlacedCharacters);
                 placedStages.AddRange(loose.PlacedStages);
+                placedAlts.AddRange(loose.PlacedAlts);
 
                 sw.Stop();
                 DebugLogger.Log(
                     $"[pack_install] done kind={kind} chars={chars} stages={stages} songs={songs} " +
-                    $"skip={skipped} ms={sw.ElapsedMilliseconds} soft_chars={placedChars.Count} soft_stages={placedStages.Count}");
+                    $"skip={skipped} ms={sw.ElapsedMilliseconds} soft_chars={placedChars.Count} " +
+                    $"soft_stages={placedStages.Count} soft_alts={placedAlts.Count}");
                 progress?.Report($"Pack done — {chars} chars, {stages} stages, {songs} songs.");
                 return new InstallResult
                 {
@@ -278,7 +284,8 @@ namespace SSF2ModManager.Services
                     SkippedVanilla = skipped,
                     ElapsedMs = sw.ElapsedMilliseconds,
                     PlacedCharacters = placedChars.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-                    PlacedStages = placedStages.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                    PlacedStages = placedStages.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                    PlacedAlts = placedAlts.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                 };
             }
             finally
@@ -699,7 +706,8 @@ namespace SSF2ModManager.Services
         }
 
         private static int InstallTreeCharacters(
-            string shellRoot, string workRoot, IProgress<string>? progress, List<string> placedChars)
+            string shellRoot, string workRoot, IProgress<string>? progress,
+            List<string> placedChars, List<string> placedAlts)
         {
             var n = 0;
             foreach (var tree in new[]
@@ -732,6 +740,7 @@ namespace SSF2ModManager.Services
                             shellRoot, 0, id, name,
                             new[] { (id, swf) }, sourceFolderName: name, altDefault: true);
                         dest = Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), rel);
+                        placedAlts.Add(rel);
                         DebugLogger.Log($"[pack_install] alt id={id} via=tree");
                     }
                     else
@@ -1041,14 +1050,14 @@ namespace SSF2ModManager.Services
                    || parent.Equals("data", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static Task<(int Chars, int Stages, int Songs, int Skipped, List<string> PlacedCharacters, List<string> PlacedStages)> InstallLooseDataSwfs(
+        private static Task<(int Chars, int Stages, int Songs, int Skipped, List<string> PlacedCharacters, List<string> PlacedStages, List<string> PlacedAlts)> InstallLooseDataSwfs(
             string shellRoot,
             string workRoot,
             JObject shellMap,
             IProgress<string>? progress,
             CancellationToken ct)
         {
-            var empty = (0, 0, 0, 0, new List<string>(), new List<string>());
+            var empty = (0, 0, 0, 0, new List<string>(), new List<string>(), new List<string>());
             var data = FindDataDir(workRoot);
             if (string.IsNullOrWhiteSpace(data) || !Directory.Exists(data))
                 return Task.FromResult(empty);
@@ -1067,6 +1076,7 @@ namespace SSF2ModManager.Services
             var skipped = 0;
             var placedChars = new List<string>();
             var placedStages = new List<string>();
+            var placedAlts = new List<string>();
             var shellChars = shellMap["character"] as JObject ?? new JObject();
             var shellMusic = shellMap["music"] as JObject ?? new JObject();
 
@@ -1116,6 +1126,7 @@ namespace SSF2ModManager.Services
                                 new[] { (id, path) }, sourceFolderName: display, altDefault: true);
                             var altDest = Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), rel);
                             BuilderImportService.InstallFmcCharCostume(workRoot, id, altDest, path);
+                            placedAlts.Add(rel);
                             DebugLogger.Log($"[pack_install] loose kind=Character id={id} via=alt");
                         }
                         else
@@ -1167,7 +1178,7 @@ namespace SSF2ModManager.Services
                 }
             }
 
-            return Task.FromResult((chars, stages, songs, skipped, placedChars, placedStages));
+            return Task.FromResult((chars, stages, songs, skipped, placedChars, placedStages, placedAlts));
         }
 
         private static void ExtractMatching(string archivePath, string dest, Func<string, long, bool> want)

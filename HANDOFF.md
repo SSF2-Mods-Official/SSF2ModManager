@@ -1,16 +1,17 @@
-﻿# Handoff — pack install song commit hang — 2026-11-25
+﻿# Handoff — Keep lists pack contents — 2026-11-25
 
 ## Goal
-Unstick Manage Mods **Check install folder** when it freezes on “Extracting 1 changed DAT(s)…” / first song.
+After Check install folder / Sandbox·FMC pack install, Keep should list every character, stage, and alt — not bare pack rows.
 
 ## Done
-- Root cause: `PlaceSong` ran full JPEXS `CommitAsync` per BGM (UI blocked on `GetResult`); hung on `bgm_fairyfountain` / DAT134
-- Pack music loop upserts into one mappings doc, then one `CommitAsync`; log `[pack_install] songs map commit n=`
-- Wiki Fixed on `sandbox-fmc-pack-install.md`; killed stuck manager/JPEXS; Debug build OK
+- `ExpandKeepItemsFromPlaced` rebuilds Keep from placed Character/Stage/Alt folders
+- Pack install tracks `PlacedAlts`; soft-keep / 1-click / queue use expand + cancel removes real folders
+- Alt Keep rows can show select.png; unit test green
+- Wiki: expansions-install Fixed, one-click SoftInstall, sandbox PlacedAlts
 
 ## Not Done / Next
-- Relaunch Mod Manager Debug, Check install folder on `matz-sandbox.zip` again
-- Confirm log: `extract dats done` → song lines → `songs map commit n=` → `pack_install] done`
+- Relaunch Debug manager → Check install folder → confirm Keep shows Character/Stage/Alt rows with thumbs
+- Log: `[oneclick] keep expand chars= stages= alts=`
 
 ## How to Verify
-Log `[pack_install] songs map commit n=` then `done` without a multi-minute freeze after one DAT.
+`dotnet test --filter ExpandKeepItemsFromPlaced` → Passed. In-app: Keep is not three `Pack: sandbox-pack` lines.
