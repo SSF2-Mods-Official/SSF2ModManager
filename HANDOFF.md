@@ -1,30 +1,25 @@
-﻿# Handoff — Three-pack 100% checklist — 2026-11-25
+﻿# Handoff — Gohan base asset recolor — 2026-11-25
 
 ## Goal
-**100%** on `work/THREE-PACK-PORT-CHECKLIST.md` via `scripts/verify-three-pack-port.ps1`.
+Bake base costume palette into expansion `select.png`, `classic.png`, and `allstar.png` (charselect/select_src stay natural).
 
 ## Done
-- Soft-extract HUD: post-bake `noteCharItem`, `noteCharQueue`, `(Ns)` / `busyMs` heartbeat (~4×/sec)
-- Stage preview queue muted: `muteAudioSession` → `SoundMixer` vol 0 for whole queue; log `audio mute=1` / `0`
-- Soft extract run finished (`exit chars=1 stages=1`); verify script Join-Path PS5.1 fix
-- Checklist last run: **91.2%** (310/340)
+- Wiki: css-select-from-head, win-screen-stamp, costume-recolor (+ beta-select rule)
+- `ExpansionWinStamp.stampFolder` calls `ExpansionSelectBake.paintChipExactMap` before stamp (`via=png+base`)
+- Cleared gohan stamp + `win_stamp_force.flag`; rebuilt expansions mod; relaunched
+- Verified log: `pa_recolor id=gohan pairs=163 hits=12057 via=map-hs`; `[win_stamp] id=gohan via=png+base classic=1 allstar=1 force=1` (win PA hits=193092)
 
 ## Not Done / Next
-1. Stages still missing PNG after `load-timeout` (cellgames, cybersworld, mmzerostage, arkmaxim, Battlefield, …)
-2. Workshop costumes B6/B7 not ported
-3. `casinonightzone3` missing info/swf
-4. Verify until exit 0 / 100%
+1. User eye-check gohan CSS chip + Classic/All-Star stamps in-game
+2. Optional: other packs stamped before FMC costumes still need clear stamp / force flag
 
 ## Key Decisions & Context
-- HUD ticks after bake, not at queue (was why 27/33 looked frozen)
-- Mute is session-wide on stagepreview pump, not one-shot after `startMatch`
+- `select_src` / `charselect` stay natural (magenta map colors OK on disk)
+- Win stamp force flag overwrites every missing-or-forced pack once then deletes
 
 ## How to Verify
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-three-pack-port.ps1
-```
-Mute: `[stage_preview] audio mute=1` then `audio mute=0` on exit.
-HUD: `extract.progress.json` detail shows `(Ns)` while busy.
+Log after CSS hydrate: `pa_recolor id=gohan … via=map-hs` and `[win_stamp] id=gohan via=png+base`.
+Assets: `Build/expansions/character/gohan/assets/{select,classic,allstar}.png`
 
 ## Open Questions
-- Whether remaining load-timeouts need engine DISABLE_MUSIC early-return vs longer timeout
+- None for this bake path

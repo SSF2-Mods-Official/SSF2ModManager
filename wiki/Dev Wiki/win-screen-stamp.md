@@ -17,7 +17,7 @@ group: Characters
 | Force | `expansions/state/win_stamp_force.flag` → overwrite all, then delete flag |
 | Related | [Expansion character folder](expansion-character-folder.md), [CSS select from head PA](css-select-from-head.md) |
 
-Live match Snap shots are **not** used — they looked bad. The win-screen slot is a placeholder: fighter PA (charselect / select_src / cssp) centered on a vertical gradient whose top/bottom colors are sampled from that PA. Classic and All-Star get the same art layout; only the sample bias differs slightly (cooler vs warmer picks from the same PA).
+Live match Snap shots are **not** used — they looked bad. The win-screen slot is a placeholder: fighter PA (charselect / select_src / cssp) recolored with the base costume (`ExpansionSelectBake.paintChipExactMap`), then centered on a vertical gradient whose top/bottom colors are sampled from that recolored PA. Classic and All-Star get the same art layout; only the sample bias differs slightly (cooler vs warmer picks from the same PA).
 
 ## Contents
 
@@ -28,14 +28,15 @@ Live match Snap shots are **not** used — they looked bad. The win-screen slot 
 
 ## How it works
 
-`stampAllPacks` walks every `expansions/character/*` folder. Soft extract and normal boot both call it **after** `hydrateAndExtractExpansionCss` (soft extract only for job ids). Early boot had no PA for wiped packs (`packs=0`). Load PA → sample colors → 640×360 gradient + PA. Default skips existing files; `force=1` overwrites.
+`stampAllPacks` walks every `expansions/character/*` folder. Soft extract and normal boot both call it **after** `hydrateAndExtractExpansionCss` (soft extract only for job ids). Early boot had no PA for wiped packs (`packs=0`). Load PA → base-costume map (`paintChipExactMap`) → sample colors → 640×360 gradient + PA. Default skips existing files; `force=1` overwrites.
 
 | Function | What it does | Log |
 | --- | --- | --- |
 | `ExpansionWinStamp.startExtract` | Soft extract: stamp job chars then continue | `[win_stamp] done packs=` |
 | `ExpansionWinStamp.stampFromBootFlag` | After hydrate: force-overwrite when flag exists, else fill missing | `[win_stamp] done packs= force=` |
 | `ExpansionWinStamp.stampAllPacks` | All packs (or soft-extract filter); optional force | `[win_stamp] done packs= force=` |
-| `ExpansionWinStamp.stampFolder` | PA + PA-sampled gradient → classic/allstar | `[win_stamp] id= via=png\|clip classic=1 allstar=1 colors=` |
+| `ExpansionWinStamp.stampFolder` | Natural PA → base map → PA-sampled gradient → classic/allstar | `[win_stamp] id= via=png+base\|clip+base classic=1 allstar=1 colors=` |
+| `ExpansionSelectBake.paintChipExactMap` | Exact-RGB base `paletteSwapPA` (+ AdjustColor) on stamp PA | `pa_recolor … via=map-hs` |
 | `ExpansionWinStamp.samplePaColors` | Average opaque PA pixels → top/bottom | — |
 
 ## Check
@@ -43,6 +44,14 @@ Live match Snap shots are **not** used — they looked bad. The win-screen slot 
 Touch `expansions/state/win_stamp_force.flag`, launch. Log `[win_stamp] done packs=<n> force=1` and per-id `colors=`. PNG is 640×360 with PA on a gradient that matches the portrait hues.
 
 ## Fixed
+
+### classic.png / allstar.png stayed natural while select got base
+
+Symptom: Gohan (and other FMC packs) `assets/classic.png` / `allstar.png` matched natural PA; `select.png` was also natural when stamped before `costumes.json` had palettes.
+
+Function: `ExpansionWinStamp.stampFolder` runs `ExpansionSelectBake.paintChipExactMap` on the loaded PA before sampling colors / writing. Clear `selectFromHead` + delete those three PNGs (or touch `win_stamp_force.flag`) to rebake after costumes exist.
+
+Log: `[win_stamp] id=gohan via=png+base classic=1 allstar=1` and `pa_recolor id=gohan … hits=` / `via=map-hs`.
 
 ### Live Snap shots abandoned
 

@@ -14,7 +14,7 @@ group: Characters
 | Ensure | `ExpansionSelectFromHead.ensureFromResource` |
 | Pack folder | Real folder via `s_packFolders` / sanitized-name scan (not only `character/<packId>`) |
 | PA linkage | Beta `Main.getProp("characters")[0].cData.thumbnail`; 0.9b `getChar1().cData.thumbnail`; else `_head` fallbacks |
-| Beta recolor | `select.png` only: clone natural PA → exact-RGB `paletteSwapPA` → costume AdjustColor (`hue`/`saturation`/…) via `Utils.setColorFilter`. Disk `select_src` stays natural |
+| Beta recolor | `select.png`, `classic.png`, `allstar.png`: clone natural PA → exact-RGB `paletteSwapPA` → costume AdjustColor (`hue`/`saturation`/…) via `Utils.setColorFilter`. Disk `select_src` / `charselect` stay natural |
 | 0.9b costumes | Missing `costumes.json` → ~10 AdjustColor slots (`hue` / `saturation` / `contrast`; no paletteSwap) |
 | PA raster | `drawDisplay` at `PA_DRAW_SCALE` (8) — high-res `select_src.png` |
 | PA frame | `trimSparseEdges` drops low-density strips (swords); opaque art **cover**-fits the plate (fills sides; centered; no extra `PA_ZOOM`) |
@@ -51,7 +51,7 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `ExpansionSelectFromHead.drawDisplayChip` | Masked head raster for `select_src` (hex crop). clipDepth → `rasterWithoutClipDepth`. | `via=chip` / `via=chip-noclip` |
 | `ExpansionSelectFromHead.cropBustFromCharselect` | Template-match `select_src` onto `charselect` and crop that unmasked rect for `select.png`. Reject `scale < 0.5` or crop area &lt; 35% of chip (false local hit → huge pixels) → fall back to chip PA | `bust via=charselect …` / `bust via=fail …` |
 | `ExpansionSelectFromHead.bustFromFolder` | Same match from disk PNGs; [0.9b FS cutin](v09b-compat.md) frames that bust in the triangle | `bust via=charselect …` / `fs cutin … via=bust` |
-| `ExpansionSelectBake.paintChipExactMap` | Clone natural bust → exact-RGB `paletteSwapPA` → `Utils.setColorFilter` hue/sat bake → composite (called from `ExpansionSelectFromHead`). | `pa_recolor … via=map-hs` / `via=chip-map-hs` |
+| `ExpansionSelectBake.paintChipExactMap` | Clone natural bust → exact-RGB `paletteSwapPA` → `Utils.setColorFilter` hue/sat bake. Used for `select.png` (`ExpansionSelectFromHead`) and for `classic.png` / `allstar.png` (`ExpansionWinStamp`). | `pa_recolor … via=map-hs` / `via=chip-map-hs` / `[win_stamp] … via=png+base` |
 | `ExpansionSelectFromHead.drawDisplayCharselect` | Try layer-delete raster first (usual winner). Only if that fails the size/art check, run masked + flat fallbacks. Same pixels when layer wins; fewer 8× draws when it does. | `layer-delete …` / `via=charselect-unmask-layer` / `via=charselect-unmask-flat` / `via=charselect-fast-layer` |
 | `ExpansionSelectFromHead.trimSparseEdges` | Shrink low-density edge strips (weapon tips) | — |
 | `ExpansionSelectFromHead.resolveDisplayName` | Label for chip + `Stats.DisplayName`: `info.json` `name` when it is not just the pack id; else SWF `cData.displayName` (URL-decoded); else Stats; else id. Upgrades placeholder `info.json` `name` and `Stats.writeStats`. | `select_from_head … label=` |
@@ -61,7 +61,7 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `ExpansionPortraitResources.bitmapDataToFittedMC` | Fit PNG to target; thin PA ×1.25 | — |
 | `ExpansionSelectFromHead.readThumbnailLinkage` | Beta: `Main` / Resource `getProp("characters")`; 0.9b: `getChar1()` | `[real_expansions] select_from_head thumbnail … via=getProp\|getChar1\|main` |
 | `ExpansionSelectFromHead.resolvePortraitClip` | Prefer that thumbnail linkage, then `_head` fallbacks; skip names already empty | `[real_expansions] select_from_head pa_src … via=thumbnail` |
-| `ExpansionSelectFromHead.ensureHueCostumesBackfill` | 0.9b packs missing `costumes.json` (including already-stamped) | `[real_expansions] select_from_head costumes id=… n=10 via=adjust` |
+| `ExpansionSelectFromHead.ensureHueCostumesBackfill` | Write AdjustColor slots only when no usable list; **keep** on-disk palette `costumes.json` (Sandbox workshop) | `costumes id= keep=palette` / `via=adjust` |
 | `queueHueCostumeMissingFromDisk` | Hydrate queues those packs even when select stamp exists | `[real_expansions] select_from_head queue id=… via=hue` |
 | `ExpansionSelectFromHead.hasStamp` | True only when `info.json` `selectFromHead` (or legacy `assets/select_from_head.ok`) **and** `assets/select.png` exist. Missing PNG → rebake even if the stamp string remains | — |
 | `ExpansionSelectFromHead.ensureFromResource` | Draw each candidate until non-empty PA; chip + name + stamp | `[real_expansions] select_from_head id=<id> pa=…` / `empty-pa try` |
@@ -90,6 +90,20 @@ Full quit the game so `Build/data/ssf2mm/expansions/mod.swf` reloads. Delete `as
 Delete `assets/select_from_head.ok` under Amy / hero / fox4 / Mordecai. Full quit → Character Select. Log: `select_from_head id=Amy pa=` with pa side ≫ 54. Mordecai gets `expansions/character/Mordecai & Rigby/assets/`. Hero face fills the plate without the sword dominating.
 
 ## Fixed
+
+### select.png natural when costumes arrived after stamp
+
+Symptom: Gohan `assets/select.png` stayed natural after FMC `costumes.json` landed. Cause: stamp ran before base palette existed; `hasStamp` skipped rebake. Fix: clear `selectFromHead` and delete `assets/select.png` so `ensureFromResource` runs `paintChipExactMap` with `getCostume(id, null, -1)`. Classic/allstar use the same helper in [Win screen stamp](win-screen-stamp.md).
+
+Log: `pa_recolor id=gohan pairs=… hits=… via=map-hs`.
+
+### Workshop PA.png seeded bad select / fs_bust / trophy
+
+Symptom: Zero / X select chips and busts looked wrong; `assets/select_src.png` matched workshop `PA.png` instead of the SWF head. Cause: pack install copied PA into `select_src` and soft extract stamped from that. Fix: `InstallUsableCharacterSidecars` no longer seeds `select_src` from PA; ensure always rasters the fighter SWF head. Clear `selectFromHead` + `assets/` to rebake. Log: `select_from_head id=… pa=` / `pa_draw … via=chip`.
+
+### Hue backfill wiped workshop palette costumes.json
+
+Symptom: Zero / X / Black Len `costumes.json` shrank to ~1.5KB empty-palette AdjustColor slots after CSS hydrate. Cause: `writeAdjustColorCostumes` ran when `costumesFileHasPalettes` missed (large color arrays). Fix: write guard skips when the file has palettes or size &gt; 2048. Log: `costumes id= keep=palette via=write-guard`.
 
 ### Hex corners on select.png (Buu / Little Mac)
 
@@ -162,6 +176,14 @@ Symptom: Amy `select_src` ~54×52; Luminary face tiny beside sword.
 Function: `drawDisplay` ×8; `trimSparseEdges`; cover ×1.25
 
 Log line: `[real_expansions] select_from_head id=<id> pa=`
+
+### Soft extract replaced workshop palette costumes with hue
+
+Symptom: Sandbox Dio `costumes.json` became 10 empty-palette AdjustColor slots (`via=adjust-beta`); real `costumes.as` palettes were gone.
+
+Function: `ensureHueCostumesBackfill` — if on-disk JSON already has `paletteSwap.colors`, keep it and load under info `id` alias; do not write hue.
+
+Log line: `costumes id= keep=palette`
 
 ### Buu select.png bake recolor looked like a hue shift / stayed unrecolored
 

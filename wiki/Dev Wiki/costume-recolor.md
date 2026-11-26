@@ -42,6 +42,9 @@ The base costume is the palette used when no alternate is selected. An active co
 | Function | What it does | Log |
 | --- | --- | --- |
 | `getCostume(name, null, -1)` | Returns the costume flagged `base`. | None yet. |
+| `ExpansionCostumeResources` boot scan | Loads each pack `costumes.json` under `info.id` (and folder-sanitize alias). Folder `Black Len` with `id=len` keys costumes as `len` so `getCostume("len")` hits. | `[ResourceManager] Loaded costumes (N) for len from costumes.json` |
+| `WriteUsableCostumesJson` | Merges workshop `costumes.as` + `metal.as`; strips `info`/`profile`/`author` so alts stay on the CSS strip | — |
+| `PaletteDeep.setColorFilterCharacter` | Applies hue/sat filter then deep palette remap | `[palette] apply stats= costume= hue= pal=` |
 | `updateColorFilter` | Loads that costume and calls `setPaletteSwap(paletteSwap, paletteSwapPA)`. | None yet. |
 | `leftoverBaseRecolor` | After the clone, `getCostume` asks this patch to fill the costume. With the pack off, the costume is unchanged. | `[leftover_base] name= swap= pa=` |
 | `applyPalette` | Copies `m_sprite.filters` onto the clip. | None yet. |
@@ -69,7 +72,7 @@ If `paletteSwapPA` is missing and `paletteSwap` is set, `getCostume` copies `pal
 
 ## Beta select_from_head recolor
 
-[CSS select from head PA](css-select-from-head.md) bakes base costume into `select.png` only: clone the natural chip `BitmapData`, prefer `paletteSwapPA` from `getCostume(id, null, -1)` (body if PA empty), exact-RGB remap (same rules as [Import select recolor](#import-select-recolor) `CostumePaletteRecolor.ApplyToBgra`), then bake costume `hue` / `saturation` / `brightness` / `contrast` with `Utils.setColorFilter` into the pixels. Disk `select_src` / `charselect` stay natural. Log: `pa_recolor … via=map-hs`.
+[CSS select from head PA](css-select-from-head.md) and [Win screen stamp](win-screen-stamp.md) bake base costume into `select.png`, `classic.png`, and `allstar.png`: clone the natural chip `BitmapData`, prefer `paletteSwapPA` from `getCostume(id, null, -1)` (body if PA empty), exact-RGB remap (same rules as [Import select recolor](#import-select-recolor) `CostumePaletteRecolor.ApplyToBgra`), then bake costume `hue` / `saturation` / `brightness` / `contrast` with `Utils.setColorFilter` into the pixels. Disk `select_src` / `charselect` stay natural. Log: `pa_recolor … via=map-hs` / `[win_stamp] … via=png+base`.
 
 ## Generated costumes (beta and 0.9b)
 
@@ -131,6 +134,14 @@ For a beta pack with no SWF `costume_data` and no `costumes.json` (even with a l
 ### Shadow isMephiles #1009 with no costumes
 
 Shadow's SWF registers characters only (no `costume_data`). Backfill used to write `costumes.hue.skip` `not-9b` and skip the list. `getCostume` then left `paletteSwapPA` null, so `shadowExt/isMephiles()` died on `replacements[1]` during dsmash / uair / side-B. Function: `ensureHueCostumesBackfill`. Log: `costumes id=shadow n=10 via=adjust-beta`.
+
+### Workshop `info` labels hid alts on the CSS strip
+
+Symptom: Zero (and other Sandbox) palette alts never showed next to the chip; only base/team. Cause: `costumes.as` sets `info` ("og costume", …); Palette Maker `isCustomCostume` treats `info`/`profile`/`author` as vault customs and drops them from the stock strip. Fix: `WriteUsableCostumesJson` strips those keys from non-metal slots. Log: still `Loaded costumes (N) for mmzero`; strip shows alts without opening customs.
+
+### Zero costumes on the wrong fighter SWF
+
+Symptom: Zero alts picked but body/PA did not recolor. Cause: palette `costumes.json` came from workshop `Zero/data.ssf` while the pack kept a different `mmzero.swf` (other SHA). Exact-RGB remap hit 0 pixels. Fix: install the workshop fighter that matches the costumes (`data.ssf` → `mmzero.swf`). Log: `pa_recolor … hits=` &gt; 0 on a non-base costume.
 
 ## References
 
