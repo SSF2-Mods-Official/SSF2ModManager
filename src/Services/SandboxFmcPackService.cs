@@ -303,6 +303,17 @@ namespace SSF2ModManager.Services
                 placedStages.AddRange(loose.PlacedStages);
                 placedAlts.AddRange(loose.PlacedAlts);
 
+                placedChars = placedChars.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                placedStages = placedStages.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                placedAlts = placedAlts.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+                if (kind == PackKind.FmcBeta || kind == PackKind.FmcNineB)
+                {
+                    progress?.Report("Stamping FMC misc art…");
+                    FmcMiscArt.StampFromPack(
+                        workRoot, shellRoot, placedChars.Concat(placedAlts).ToList(), placedStages, progress);
+                }
+
                 sw.Stop();
                 DebugLogger.Log(
                     $"[pack_install] done kind={kind} chars={chars} stages={stages} songs={songs} " +
@@ -317,9 +328,9 @@ namespace SSF2ModManager.Services
                     Songs = songs,
                     SkippedVanilla = skipped,
                     ElapsedMs = sw.ElapsedMilliseconds,
-                    PlacedCharacters = placedChars.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-                    PlacedStages = placedStages.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-                    PlacedAlts = placedAlts.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                    PlacedCharacters = placedChars,
+                    PlacedStages = placedStages,
+                    PlacedAlts = placedAlts
                 };
             }
             finally

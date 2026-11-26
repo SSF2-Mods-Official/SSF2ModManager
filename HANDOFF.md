@@ -1,27 +1,31 @@
-﻿# Handoff — soft extract stall skip — 2026-11-26
+﻿# Handoff — FMC misc art + install issues — 2026-11-26
 
 ## Goal
-Hung stage preview (e.g. Mario Circuit) must timeout/skip without a manual SSF2 close; busy bar keeps moving through incomplete retry.
+Stop FMC Check-install from soft-extract capturing stage/CSS art; stamp from `misc_fmc_*.ssf`. Track remaining install/CSS/SSS bugs.
 
 ## Done
-- Wiki: soft-extract + stage-preview-capture Fixed (stall / capture-timeout / `stagepreview.skip`)
-- `SoftExtractService`: 45s stall watchdog (`busyMs` / silent progress) → kill SSF2, `MarkStagePreviewSkipped`, heartbeat report every poll
-- `MissingStagePreviewIds` ignores folders with `stagepreview.skip`
-- Flash `ExpansionStagePreviewCapture`: `CAPTURE_TIMEOUT_MS=40000`, match-stuck idle, honor/write `stagepreview.skip`
-- Expansions `mod.swf` rebuilt and copied to `Build/data/ssf2mm/expansions/`
+- Cleared `expansions/character` + `expansions/stages` (earlier); partial Check-install E2E ran (pack place + CSS soft extract); killed hung Mario Circuit capture
+- **FmcMiscArt.StampFromPack**: peels `{id}_select` / `{id}_charselect` from `misc_fmc_character.ssf` (+ `misc_fmc.ssf`) and `{id}_stage_select` from `misc_fmc_stage.ssf` (+ `menu_stages.ssf`) after FMC pack place
+- Soft extract skips folders that already have `assets/select.png` / `stagepreview.png` (`[soft_extract] skip stamped`)
+- Builder `FindMenu` prefers richest `_stage_select` source (misc_fmc_stage over stock menu_stages)
+- Wiki: sandbox-fmc-pack-install + builder-import; tests `FmcMiscArtTests` green
+- Live stamp on current Build: **56 chars / 30 stages** from FMC misc (Mario Circuit preview now on disk)
 
 ## Not Done / Next
-- Rebuild/run Mod Manager with the C# stall changes
-- Re-run Check install folder (or 1-click with many stages); confirm hung stage logs `[soft_extract] stall id=` / `skip stage=` then retry continues
-- Or Flash-side: `[stage_preview] fail id= reason=capture-timeout` / `skip id=` without manager kill
+1. Rebuild/sync **Release** Mod Manager (`scripts/release/sync-release-exe.ps1`) so UI Check-install uses FmcMiscArt
+2. Re-run Check install clean (or only SoftExtract for still-missing) — soft extract should skip FMC-stamped rows
+3. Work remaining TODO issues below (Manage Mods lag, vanilla stage id, CSS misses, Future Gohan hair, Sandbox stages without misc art)
 
 ## Key Decisions & Context
-- Flash load-timeout (20s) cannot fire when ENTER_FRAME is frozen — manager stall is the safety net
-- `stagepreview.skip` prevents incomplete retry from re-hanging the same id
+- FMC does **not** need in-game stage preview capture when misc SSFs export the tiles — that was why Mario Circuit hung
+- Sandbox stages still need soft extract / workshop previews when not in FMC misc
+- `Battlefield` expansion still has `info.id=battlefield` (vanilla conflict) — separate fix
 
 ## How to Verify
-- Log: `[soft_extract] stall id=` → `skip stage=` → `incomplete stages=` (without the skipped id) → `done`
-- Busy overlay keeps updating (`Stage previews n/m: id (Ns)`) through retry
+- `dotnet test … --filter FmcMiscArt` → 3 passed
+- Log on next FMC install: `[pack_install] fmc_art chars= stages=` then `[soft_extract] skip stamped …`
+- Mario Circuit: `expansions/stages/Mario Circuit/stagepreview.png` exists without soft extract hang
 
 ## Open Questions
-- None
+- Should Sandbox pack also stamp from workshop preview files before soft extract?
+- Manage Mods virtualization strategy for 1000 mods (see TODO)

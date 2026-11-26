@@ -75,6 +75,25 @@ namespace SSF2ModManager.Services
                 .ToList();
             stages = stages.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             stageFolders = stageFolders.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+            // FMC misc stamp (and Builder portraits) already wrote PNGs — do not re-capture in SSF2.
+            var beforeChars = characters.Count;
+            var beforeStages = stages.Count;
+            characters = characters
+                .Where(id => NeedsCharacterSelectBake(installRoot, id))
+                .ToList();
+            var missingStageFolders = stageFolders
+                .Where(f => StageNeedsPreviewBake(installRoot, f))
+                .ToList();
+            stages = MissingStagePreviewIds(installRoot, missingStageFolders);
+            stageFolders = missingStageFolders;
+            if (beforeChars != characters.Count || beforeStages != stages.Count)
+            {
+                DebugLogger.Log(
+                    $"[soft_extract] skip stamped chars={beforeChars - characters.Count} " +
+                    $"stages={beforeStages - stages.Count}");
+            }
+
             if (characters.Count == 0 && stages.Count == 0)
                 return;
 
@@ -116,6 +135,47 @@ namespace SSF2ModManager.Services
             var resourceId = ResolveStageResourceId(installRoot, leaf);
             if (!string.IsNullOrWhiteSpace(resourceId))
                 jobIds.Add(resourceId.Trim());
+        }
+
+        /// <summary>True when soft extract still needs to bake CSS select for this folder/id.</summary>
+        public static bool NeedsCharacterSelectBake(string installRoot, string folderOrId)
+        {
+            if (string.IsNullOrWhiteSpace(folderOrId))
+                return false;
+            var leaf = folderOrId.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)[^1];
+            var root = ShellWorkspaceService.CharacterExpansionsDirectory(installRoot);
+            var dir = Path.Combine(root, leaf);
+            if (!Directory.Exists(dir))
+            {
+                // Job may list sanitized linkage; try a case-insensitive folder match.
+                if (!Directory.Exists(root))
+                    return true;
+                dir = Directory.GetDirectories(root)
+                    .FirstOrDefault(d =>
+                    {
+                        var name = Path.GetFileName(d);
+                        var san = System.Text.RegularExpressions.Regex.Replace(name, @"[^a-zA-Z0-9_]", "_");
+                        return name.Equals(leaf, StringComparison.OrdinalIgnoreCase)
+                            || san.Equals(leaf, StringComparison.OrdinalIgnoreCase);
+                    }) ?? dir;
+            }
+            if (!Directory.Exists(dir))
+                return true;
+            var select = Path.Combine(dir, "assets", "select.png");
+            return !File.Exists(select) || new FileInfo(select).Length < 500;
+        }
+
+        private static bool StageNeedsPreviewBake(string installRoot, string folder)
+        {
+            if (string.IsNullOrWhiteSpace(folder))
+                return false;
+            var dir = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(installRoot), folder);
+            if (!Directory.Exists(dir))
+                return false;
+            if (File.Exists(Path.Combine(dir, StagePreviewSkipFileName)))
+                return false;
+            var preview = Path.Combine(dir, "stagepreview.png");
+            return !File.Exists(preview) || new FileInfo(preview).Length < 1000;
         }
 
         /// <summary>Job ids (folder + resource id) for stage folders still missing stagepreview.png (not skipped).</summary>

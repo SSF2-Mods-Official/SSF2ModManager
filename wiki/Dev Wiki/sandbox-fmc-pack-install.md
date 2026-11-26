@@ -57,7 +57,8 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 | `PlaceSong` | Copy song SWF to `data/sound`, upsert mappings `guid` from the SWF (or pack row), register music pack. Pack install loads mappings once and **one** `CommitAsync` after all songs (not per DAT) | `[pack_install] song id=` / `songs map commit n=` |
 | `InstallWorkshopMusic` | `workshop/music/<Stage Name>/*.mp3` → Uploaded Songs + stage playlist (`playlists.json` / `songcache.json`) | `[pack_install] music stage= tracks=` |
 | `InstallLooseDataSwfs` | Sandbox extras sitting beside DATs (`V9BKnuckles.swf`, `SBXWindyHill.swf`, …): classify SWF → char/stage/song; skip unmapped / non-roster | `[pack_install] loose kind= id=` |
-| Soft extract wire | `OneClickReceive.InstallAsync` pack branch adds each placed character/stage folder to the install list (not only `sandbox-pack`) | `[soft_extract] start chars= stages=` |
+| Soft extract wire | `OneClickReceive.InstallAsync` pack branch adds each placed character/stage folder to the install list (not only `sandbox-pack`). Soft extract skips folders that already have `assets/select.png` / `stagepreview.png` | `[soft_extract] start chars= stages=` / `skip stamped` |
+| `FmcMiscArt.StampFromPack` | FMC only: peel `{id}_select` / `{id}_charselect` from `data/misc/misc_fmc_character.ssf` (then `misc_fmc.ssf`) into `assets/select.png` + `assets/charselect.png`; peel `{id}_stage_select` from `misc_fmc_stage.ssf` (then `data/menu/menu_stages.ssf`) into `stagepreview.png`. No SSF2 soft-extract capture for those. | `[pack_install] fmc_art chars= stages=` |
 | `CharacterAlts.apply` | `default:true` alt is active when Jump has not picked stock | `[alts] apply mode=full … via=default` |
 | Classify short-circuit | `ClassifyArchive` / install-folder scan emits one pack item, not hundreds of DATs | `[oneclick] pack kind=Sandbox` |
 
@@ -110,6 +111,9 @@ Symptom: `data/V9B*.swf` and `data/SBX*.swf` never installed; pack reported `cha
 
 ### Pack install skipped soft extract / hung on stage rename
 Symptom: Install folder finished Keep with three pack rows and never launched SSF2 for CSS/`stagepreview.png`; FMC spent minutes on `mariocircuit` (`mushroomkingdom3` → rename clone). Cause: pack branch only returned `sandbox-pack` / `fmc-beta-pack` ids (Soft extract early-out), and stages called `ImportIntoShellAsync` (scan + linkage rewrite). Fix: return placed character/stage folders; `PlaceNewStage` copies without rename. Log: `[soft_extract] start chars=` / `[pack_install] stage id= via=place`.
+
+### FMC needed soft-extract stage capture (misc SSFs ignored)
+Symptom: After Check install on FMC Beta, soft extract hung capturing stage previews (e.g. Mario Circuit) and CSS chips; Keep thumbs were blank. Cause: pack install never read `data/misc/misc_fmc_character.ssf` / `misc_fmc_stage.ssf` / `misc_fmc.ssf`, which already export `{id}_select`, `{id}_charselect`, and `{id}_stage_select`. Fix: `FmcMiscArt.StampFromPack` after place; soft extract skips stamped PNGs. Log: `[pack_install] fmc_art chars= stages=`.
 
 ### Pack songs drop with ERROR in validation / guid
 Symptom: Soft extract / boot logs `ERROR in validation for bgm_… with key …` then `[ResourceManager] drop id=bgm_…`. Cause: `PlaceSong` / repair took the stock ABC `guid` string (e.g. cellgames `7b4bbeec-…`) while the game validates the document-class PassKey (`Main.as$28$ce603df1-…cell` or `Main_bgm_*$key`). Fix: `ReadSongGuid` prefers `Main.as$N$key` then `Main_bgm_*$key`; write that `guid` into `mappings.json`. `ExpansionMappingsOverlay.apply` registers the music Resource with that PassKey (no `mappings.swf` rewrite). Stage preview also sets `DISABLE_MUSIC_AUTO_LOAD` when the engine build includes that flag. Log: `[pack_install] song id= … guid=1` / `[mappings_overlay] apply … songs=` / no `ERROR in validation for bgm_cellgames`.

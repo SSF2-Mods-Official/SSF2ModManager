@@ -148,8 +148,7 @@ namespace SSF2ModManager.Services
 
         /// <summary>
         /// Copies Shell-usable sidecars: <c>PA.png</c>, <c>stock.png</c>, costumes, announcer.
-        /// Does not copy Sandbox <c>render.png</c> (Shell never loads it) or a lone <c>metal.as</c>
-        /// (metal belongs inside <c>costumes.json</c> — see <see cref="InstallUsableCharacterSidecars"/>).
+        /// Sandbox <c>render.png</c> is installed via <see cref="InstallUsableCharacterSidecars"/> (trimmed PA).
         /// </summary>
         public static int CopyCharacterSidecars(string sourceDir, string destDir)
         {
@@ -160,29 +159,26 @@ namespace SSF2ModManager.Services
             copied += CopyFirst(sourceDir, destDir, new[] { "stock.png" }, "stock.png");
             copied += CopyFirst(sourceDir, destDir, new[] { "costumes.json", "costumes.as" }, null);
             copied += CopyFirst(sourceDir, destDir, new[] { "announcer.mp3", "annuncer.mp3" }, "announcer.mp3");
+            copied += SandboxRenderPa.InstallFromWorkshop(sourceDir, destDir);
             return copied;
         }
 
         /// <summary>
         /// Workshop / Sandbox folder → expansion files Shell actually reads.
-        /// Portrait → <c>PA.png</c> + <c>assets/select_src.png</c>; costumes.as + metal.as → one <c>costumes.json</c>
-        /// with a <c>metal</c> object; announcer.mp3. Skips dead <c>render.png</c>.
+        /// <c>render.png</c> → trimmed <c>assets/charselect.png</c> + <c>select_src.png</c> (Sandbox PA).
+        /// Optional root <c>PA.png</c> / <c>portrait.png</c> for other tools only — do not seed select from PA.
+        /// costumes.as + metal.as → one <c>costumes.json</c>; announcer.mp3.
         /// </summary>
         public static int InstallUsableCharacterSidecars(string sourceDir, string destDir)
         {
             if (!Directory.Exists(sourceDir) || !Directory.Exists(destDir))
                 return 0;
             var n = 0;
+            // Optional root PA for other tools — do not seed assets/select_src from PA.png.
             n += CopyFirst(sourceDir, destDir, new[] { "PA.png", "pa.png", "portrait.png" }, "PA.png");
             var assets = Path.Combine(destDir, "assets");
             Directory.CreateDirectory(assets);
-            // Natural PA for select-from-head / stock temp (same pixels as PA.png).
-            if (File.Exists(Path.Combine(destDir, "PA.png")))
-            {
-                var selectSrc = Path.Combine(assets, "select_src.png");
-                File.Copy(Path.Combine(destDir, "PA.png"), selectSrc, overwrite: true);
-                n++;
-            }
+            n += SandboxRenderPa.InstallFromWorkshop(sourceDir, destDir);
             n += CopyFirst(sourceDir, destDir, new[] { "stock.png" }, "stock.png");
             n += CopyFirst(sourceDir, destDir, new[] { "announcer.mp3", "annuncer.mp3" }, "announcer.mp3");
             if (WriteUsableCostumesJson(sourceDir, destDir))
@@ -251,6 +247,10 @@ namespace SSF2ModManager.Services
             if ((list == null || list.Count == 0) && metal == null)
                 return false;
 
+            // Sandbox costumes.as sets info="og costume" etc. Palette Maker isCustomCostume
+            // treats info/profile/author as vault customs and hides them from the CSS strip.
+            StripCostumeVaultLabels(list);
+
             var dest = Path.Combine(destDir, "costumes.json");
             if (metal != null)
             {
@@ -276,6 +276,152 @@ namespace SSF2ModManager.Services
             }
             catch { /* ignore */ }
             return true;
+        }
+
+        /// <summary>
+        /// Removes <c>info</c>/<c>profile</c>/<c>author</c> so alts stay on the stock CSS strip
+        /// (<c>PaletteMakerUtils.isCustomCostume</c>). Keeps <c>team</c>/<c>base</c>/<c>metal</c>.
+        /// </summary>
+        public static void StripCostumeVaultLabels(JArray? list)
+        {
+            if (list == null)
+                return;
+            foreach (var tok in list)
+            {
+                if (tok is not JObject entry)
+                    continue;
+                entry.Remove("info");
+                entry.Remove("profile");
+                entry.Remove("author");
+            }
+        }
+
+        /// <summary>
+        /// FMC Beta ships palettes under <c>assets/char_costume/&lt;id&gt;.as</c>
+        /// (or <c>&lt;id&gt;_*.as</c>, e.g. <c>gohan_chickenz.as</c>).
+        /// </summary>
+        public static string? FindFmcCharCostumeAs(string packRoot, string id, string? swfStem = null)
+        {
+            if (string.IsNullOrWhiteSpace(packRoot) || string.IsNullOrWhiteSpace(id))
+                return null;
+            var dir = Path.Combine(packRoot, "assets", "char_costume");
+            if (!Directory.Exists(dir))
+                return null;
+
+            var keys = new List<string> { id.Trim() };
+            if (!string.IsNullOrWhiteSpace(swfStem))
+                keys.Add(Path.GetFileNameWithoutExtension(swfStem)!);
+            // gohan_ChickenZ.swf / gohan_chickenz.as → also try gohan
+            foreach (var k in keys.ToArray())
+            {
+                var cut = k.IndexOf('_');
+                if (cut > 0)
+                    keys.Add(k[..cut]);
+            }
+
+            string? best = null;
+            var bestScore = -1;
+            foreach (var file in Directory.EnumerateFiles(dir, "*.as"))
+            {
+                var stem = Path.GetFileNameWithoutExtension(file)!;
+                if (stem.StartsWith('!') || stem.Equals("null", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (new FileInfo(file).Length < 32)
+                    continue;
+                var score = ScoreFmcCostumeStem(stem, keys);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = file;
+                }
+            }
+            return bestScore > 0 ? best : null;
+        }
+
+        private static int ScoreFmcCostumeStem(string stem, List<string> keys)
+        {
+            foreach (var key in keys)
+            {
+                if (string.IsNullOrWhiteSpace(key))
+                    continue;
+                if (stem.Equals(key, StringComparison.OrdinalIgnoreCase))
+                    return 100;
+                if (stem.StartsWith(key + "_", StringComparison.OrdinalIgnoreCase)
+                    || stem.StartsWith(key + "-", StringComparison.OrdinalIgnoreCase))
+                    return 80;
+                // gohan_ChickenZ vs gohan_chickenz
+                if (stem.Replace("_", "", StringComparison.Ordinal)
+                        .Equals(key.Replace("_", "", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase))
+                    return 70;
+            }
+            return 0;
+        }
+
+        /// <summary>
+        /// Writes pack <c>costumes.json</c> from FMC <c>assets/char_costume</c>.
+        /// Optional <c>!MetalPalette.as</c> becomes the <c>metal</c> object.
+        /// When <paramref name="overwriteExistingPalette"/> is false, skips packs that already
+        /// have a real palette <c>costumes.json</c> (repair / Sandbox packs).
+        /// </summary>
+        public static bool InstallFmcCharCostume(
+            string packRoot, string id, string destDir, string? swfPath = null,
+            bool overwriteExistingPalette = true)
+        {
+            if (string.IsNullOrWhiteSpace(destDir) || !Directory.Exists(destDir))
+                return false;
+            var existing = Path.Combine(destDir, "costumes.json");
+            if (!overwriteExistingPalette && CostumesJsonHasPalettes(existing))
+                return false;
+            var stem = !string.IsNullOrWhiteSpace(swfPath)
+                ? Path.GetFileNameWithoutExtension(swfPath)
+                : null;
+            var asPath = FindFmcCharCostumeAs(packRoot, id, stem);
+            if (asPath == null || !File.Exists(asPath))
+                return false;
+
+            var tmp = Path.Combine(Path.GetTempPath(), "ssf2mm-fmc-cos-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                File.Copy(asPath, Path.Combine(tmp, "costumes.as"), overwrite: true);
+                var metal = Path.Combine(packRoot, "assets", "char_costume", "!MetalPalette.as");
+                if (File.Exists(metal) && new FileInfo(metal).Length > 32)
+                    File.Copy(metal, Path.Combine(tmp, "metal.as"), overwrite: true);
+                if (!WriteUsableCostumesJson(tmp, destDir))
+                    return false;
+                DebugLogger.Log(
+                    $"[pack_install] costumes id={id} via=char_costume file={Path.GetFileName(asPath)}");
+                return true;
+            }
+            finally
+            {
+                try { Directory.Delete(tmp, recursive: true); } catch { /* ignore */ }
+            }
+        }
+
+        /// <summary>True when on-disk costumes.json has at least one non-empty paletteSwap.colors.</summary>
+        public static bool CostumesJsonHasPalettes(string costumesJsonPath)
+        {
+            if (string.IsNullOrWhiteSpace(costumesJsonPath) || !File.Exists(costumesJsonPath))
+                return false;
+            if (new FileInfo(costumesJsonPath).Length <= 2048)
+                return false;
+            try
+            {
+                var tok = JToken.Parse(File.ReadAllText(costumesJsonPath));
+                var list = tok as JArray
+                           ?? (tok as JObject)?["costumes"] as JArray;
+                if (list == null)
+                    return false;
+                foreach (var entry in list.OfType<JObject>())
+                {
+                    var colors = entry["paletteSwap"]?["colors"] as JArray;
+                    if (colors != null && colors.Count > 0)
+                        return true;
+                }
+            }
+            catch { /* ignore */ }
+            return false;
         }
 
         /// <summary>
@@ -698,15 +844,31 @@ namespace SSF2ModManager.Services
 
             private static string? FindMenu(string root)
             {
+                // FMC pack stages: misc_fmc_stage has expansion *_stage_select; menu_stages is mostly stock.
+                string? best = null;
+                var bestCount = -1;
+                void Consider(string file)
+                {
+                    if (!File.Exists(file) || !IsMenu(file))
+                        return;
+                    var n = CountStageSelect(file);
+                    if (n > bestCount)
+                    {
+                        bestCount = n;
+                        best = file;
+                    }
+                }
+
+                Consider(Path.Combine(root, "data", "misc", "misc_fmc_stage.ssf"));
+                Consider(Path.Combine(root, "data", "misc", "misc_fmc.ssf"));
                 var menu = Path.Combine(root, "data", "menu");
                 if (Directory.Exists(menu))
                 {
                     foreach (var file in Directory.EnumerateFiles(menu))
-                    {
-                        if (IsMenu(file))
-                            return file;
-                    }
+                        Consider(file);
                 }
+                if (best != null)
+                    return best;
                 var data = Path.Combine(root, "data");
                 if (!Directory.Exists(data))
                     return null;
@@ -714,10 +876,27 @@ namespace SSF2ModManager.Services
                 {
                     if (new FileInfo(file).Length > 12_000_000)
                         continue;
-                    if (IsMenu(file))
-                        return file;
+                    Consider(file);
                 }
-                return null;
+                return best;
+            }
+
+            private static int CountStageSelect(string path)
+            {
+                try
+                {
+                    var n = 0;
+                    foreach (var name in SwfPackage.SymbolClassNames(File.ReadAllBytes(path)))
+                    {
+                        if (name.Contains("_stage_select", StringComparison.OrdinalIgnoreCase))
+                            n++;
+                    }
+                    return n;
+                }
+                catch
+                {
+                    return 0;
+                }
             }
 
             private static bool IsMenu(string path)
