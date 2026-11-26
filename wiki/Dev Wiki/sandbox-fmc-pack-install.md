@@ -25,10 +25,11 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 
 1. [How to use it](#how-to-use-it)
 2. [How it works](#how-it-works)
-3. [Files](#files)
-4. [Check](#check)
-5. [Fixed](#fixed)
-6. [References](#references)
+3. [Where each client reads mappings](#where-each-client-reads-mappings)
+4. [Files](#files)
+5. [Check](#check)
+6. [Fixed](#fixed)
+7. [References](#references)
 
 ## How to use it
 
@@ -60,6 +61,16 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 | Classify short-circuit | `ClassifyArchive` / install-folder scan emits one pack item, not hundreds of DATs | `[oneclick] pack kind=Sandbox` |
 
 Stock CSS chips stay; sandbox art/moves show because the default full alt UrlOverrides the stock SWF. Jump still returns to stock.
+
+### Where each client reads mappings
+
+| Client | On-disk source the **running game** uses | Notes |
+| --- | --- | --- |
+| **FMC Beta** | Plaintext `assets/config/mappings.json` (source path `./assets/mappings.json`) **plus** stock `data/misc/mappings.ssf` | `MappingResource.loadData` → `loadJSON`. `Resource.getProp(metadata)` for id `mappings` merges: stock SWF → `misc_fmc` → external JSON (`appendMappings`). Live `mappings.ssf` does **not** contain `character_9b` or pack stage names like `Training Room (Project M)` — those live only in the JSON. |
+| **Sandbox** | Embedded `mappingsJSON` inside a DAT (`mappings.ssf` / e.g. `DAT326.ssf`) | Same shape as stock Beta; no loose `mappings.json` in the client tree. [PackMappingsFinder](sandbox-fmc-pack-install.md) prefers JSON when a zip ships one, else decrypts the DAT. |
+| **SSF2 Shell** | `data/misc/mappings.swf` (`mappingsJSON` tag) | `data/misc/mappings.json` is an edit sidecar only. Manager `CommitAsync` encrypts JSON back into the SWF. Shell has no FMC `MappingResource` JSON loader. |
+
+So: editing JSON is enough **inside FMC**. Installing that pack **into Shell** still needs a mappings.swf commit (and `info.json` names) because Shell never opens `assets/config/mappings.json`.
 
 ## Files
 

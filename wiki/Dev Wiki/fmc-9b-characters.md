@@ -337,8 +337,9 @@ A 9b SWF can also ship internal CSS art (`useInternalAsset`). External PNG packi
 
 | Path | Role |
 | --- | --- |
-| Live: `assets/config/mappings.json` → `character_9b` | Roster ids, file names, guids, series icons, CSS rows for 9b |
+| Live: `assets/config/mappings.json` → `character_9b` | Roster ids, file names, guids, series icons, CSS rows for 9b. FMC loads this file via `MappingResource` (`loadJSON`), then merges it onto stock `mappings.ssf` metadata — the SWF alone is not the full roster |
 | Source: `fmc-resources/mappings.json` → `fmc_character` | Same role under the older key name |
+| `MappingResource.as` | `MAPPINGS_PATH = "./assets/mappings.json"`; `appendMappings` into `Resource.getProp("metadata")` for id `mappings` |
 | Live: `data/character/<file>.ssf` | 9b character SWFs (e.g. `knuckles.ssf`) |
 | Source: `assets/character/<file>.ssf` | Source-tree copies for `FMC_CHARACTER` |
 | `assets/misc/SSF2Ext9B.swf` / `fmc-manager/res/SSF2Ext9B.as` | `misc_fmc_ext` metadata + Ext class exports |

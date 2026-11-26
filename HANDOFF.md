@@ -1,24 +1,24 @@
-﻿# Handoff — stage preview stock remasters — 2026-11-25
+﻿# Handoff — mappings JSON vs SWF research — 2026-11-25
 
 ## Goal
-Fill missing `stagepreview.png` for pack remasters of stock stages (Battlefield, arkmaxim, …).
+Clarify whether FMC/Sandbox use plaintext `mappings.json` (so Shell’s mappings.swf commit looks redundant).
 
 ## Done
-- Discovery **UrlOverride**s stock stage Resources and keeps preferred id (`override stock id=`)
-- Soft extract allow matches folder name in `entry.file` when id was bumped
-- Replace-before-bump so `innerworld` folder wins over `Hueco Mundo`
-- Expansions `mod.swf` rebuilt + copied to Build; soft extract captured all 9 missing → **0 missing** of 43
-- Wiki: stage-preview-capture, stage-import, v09b-compat, soft-extract
+- Researched: FMC loads `assets/config/mappings.json` via `MappingResource` and merges onto stock `mappings.ssf`
+- Sandbox uses DAT-embedded mappings (no loose JSON in the client)
+- Shell only reads `mappings.swf` — JSON sidecar must be committed
+- Wiki: sandbox-fmc-pack-install **Where each client reads mappings**; fmc-9b-characters MappingResource note
 
 ## Not Done / Next
-- None for this bug. Optional: dedupe `Hueco Mundo` vs `innerworld` folders on disk
+- None unless we want Shell to optionally read a JSON overlay like FMC
 
 ## Key Decisions & Context
-- Bumping `battlefield` → `battlefield3` broke SWF linkage + extract allow; UrlOverride keeps `stage_battlefield`
+- Pack install into Shell still needs `CommitAsync` → mappings.swf
+- Editing JSON alone is enough only when running **inside FMC**
 
 ## How to Verify
-- Log: `[ResourceManager] override stock id=battlefield via=expansion` then `[stage_preview] capture id=battlefield via=match bg=1`
-- Every `expansions/stages/*/stagepreview.png` exists
+- FMC `mappings.ssf` lacks `character_9b` / `Training Room`; JSON has them
+- `MappingResource.MAPPINGS_PATH` = `./assets/mappings.json`
 
 ## Open Questions
 - None
