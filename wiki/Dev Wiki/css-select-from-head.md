@@ -55,6 +55,8 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `ExpansionSelectFromHead.drawDisplayCharselect` | Try layer-delete raster first (usual winner). Only if that fails the size/art check, run masked + flat fallbacks. Same pixels when layer wins; fewer 8× draws when it does. | `layer-delete …` / `via=charselect-unmask-layer` / `via=charselect-unmask-flat` / `via=charselect-fast-layer` |
 | `ExpansionSelectFromHead.trimSparseEdges` | Shrink low-density edge strips (weapon tips) | — |
 | `ExpansionSelectFromHead.resolveDisplayName` | Label for chip + `Stats.DisplayName`: `info.json` `name` when it is not just the pack id; else SWF `cData.displayName` (URL-decoded); else Stats; else id. Upgrades placeholder `info.json` `name` and `Stats.writeStats`. | `select_from_head … label=` |
+| `ExpansionSelectFromHead.ensureDisplayName` | Same resolve on every CSS hydrate load (not only hue backfill) so stamped packs get `Gohan` without rebaking select. | — |
+| `CharacterFolderNormalize.UpgradePlaceholderNameFromSwf` | Manage Mods / import normalize: disk `info.json` `name` from SWF when it was the linkage id. | `[charfolder] name id= via=swf` |
 | `ExpansionSelectFromHead.isPlaceholderDisplayName` | Same string as pack id (incl. case) is a placeholder. Alnum-equal with only casing change keeps (`Gohan` vs `gohan`). Space or hyphen keeps (`Spider-Man`). Underscored same letters drop (`Spider_Man`) | — |
 | `ExpansionSelectFromHead.paintNameplate` | Uppercase; `_` → space; wrap long two-word names | — |
 | `ExpansionSelectFromHead.compositeChip` | Cover opaque PA bounds in plate, centered (fills sides; no `PA_ZOOM`) | `frame cover plate=… art=…` |

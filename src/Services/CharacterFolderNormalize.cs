@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -52,6 +54,7 @@ namespace SSF2ModManager.Services
                 changed |= DropExtraAssetPngs(characterFolder);
                 changed |= DropAssetsSwf(characterFolder);
                 changed |= ExpansionInfo.FillMissing(characterFolder);
+                changed |= UpgradePlaceholderNameFromSwf(characterFolder);
                 changed |= AlignFromDisplayName(characterFolder, out _);
                 if (changed)
                     DebugLogger.Log($"[charfolder] normalize id={folderName}");
@@ -84,7 +87,92 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Folder + <c>info.id</c> + fighter <c>&lt;id&gt;.swf</c> from chip <c>name</c>.
+        /// When <c>info.name</c> is missing or exactly the pack id, set it from the fighter SWF
+        /// <c>displayName</c> (e.g. id <c>gohan</c> → name <c>Gohan</c>).
+        /// Log: <c>[charfolder] name id= via=swf</c>
+        /// </summary>
+        public static bool UpgradePlaceholderNameFromSwf(string characterFolder)
+        {
+            if (string.IsNullOrWhiteSpace(characterFolder) || !Directory.Exists(characterFolder))
+                return false;
+            var info = LoadInfo(characterFolder);
+            var id = info["id"]?.ToString()?.Trim();
+            if (string.IsNullOrWhiteSpace(id))
+                id = Path.GetFileName(characterFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (string.IsNullOrWhiteSpace(id))
+                return false;
+            var cur = info["name"]?.ToString()?.Trim() ?? "";
+            if (!IsExactPackIdPlaceholder(cur, id))
+                return false;
+            var swf = FindPrimarySwfOnDisk(characterFolder);
+            string? fromSwf = null;
+            if (!string.IsNullOrEmpty(swf))
+            {
+                try
+                {
+                    fromSwf = ExpansionArtIdentity.ResolveFile(swf, id).DisplayName?.Trim();
+                }
+                catch
+                {
+                    fromSwf = null;
+                }
+            }
+            var via = "swf";
+            if (string.IsNullOrWhiteSpace(fromSwf) || fromSwf == id)
+            {
+                // Only auto-title all-lowercase ids (gohan/jotaro). Leave Black_Len alone.
+                if (id.Any(char.IsUpper))
+                    return false;
+                fromSwf = TitleCasePackLabel(id);
+                via = "title";
+            }
+            if (string.IsNullOrWhiteSpace(fromSwf) || fromSwf == id)
+                return false;
+            if (fromSwf.Equals(id, StringComparison.OrdinalIgnoreCase) || !IsExactPackIdPlaceholder(fromSwf, id))
+            {
+                info["name"] = fromSwf;
+                info.Remove("displayName");
+                SaveInfo(characterFolder, info);
+                DebugLogger.Log($"[charfolder] name id={id} name={fromSwf} via={via}");
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>gohan → Gohan; metal_sonic → Metal Sonic; leaves mixed-case ids alone.</summary>
+        public static string TitleCasePackLabel(string? packId)
+        {
+            if (string.IsNullOrWhiteSpace(packId))
+                return "";
+            var parts = packId.Replace('-', '_').Split('_', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0)
+                return packId;
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var p = parts[i];
+                if (p.Length == 0)
+                    continue;
+                // Already mixed / Title Case — keep.
+                if (p.Any(char.IsUpper) && p.Any(char.IsLower))
+                    continue;
+                parts[i] = char.ToUpperInvariant(p[0]) + (p.Length > 1 ? p[1..].ToLowerInvariant() : "");
+            }
+            return string.Join(packId.Contains(' ') ? " " : (packId.Contains('-') ? "-" : (packId.Contains('_') ? " " : "")), parts);
+        }
+
+        /// <summary>True when name is empty or the exact pack id string (not Title Case).</summary>
+        public static bool IsExactPackIdPlaceholder(string? name, string? packId)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return true;
+            if (string.IsNullOrWhiteSpace(packId))
+                return false;
+            return name == packId;
+        }
+
+        /// <summary>
+        /// Folder from chip <c>name</c>. <c>info.id</c> + fighter <c>&lt;id&gt;.swf</c> from SWF
+        /// <c>register("id")</c> when that linkage is real (not <c>data</c>); otherwise from the name.
         /// Skips folder rename on collision or reserved <c>metal</c>.
         /// </summary>
         public static bool AlignFromDisplayName(string characterFolder, out string alignedFolder)
@@ -99,10 +187,22 @@ namespace SSF2ModManager.Services
 
             string wantFolder;
             string wantId;
+            string via;
             try
             {
                 wantFolder = ShellCharacterCloneService.ExpansionFolderName(display, display);
-                wantId = ShellCharacterCloneService.ExpansionGameId(wantFolder);
+                var fromName = ShellCharacterCloneService.ExpansionGameId(wantFolder);
+                var fromSwf = ReadSwfRegisterId(characterFolder);
+                if (!string.IsNullOrWhiteSpace(fromSwf))
+                {
+                    wantId = fromSwf!;
+                    via = "swf";
+                }
+                else
+                {
+                    wantId = fromName;
+                    via = "name";
+                }
             }
             catch (Exception ex)
             {
@@ -123,7 +223,7 @@ namespace SSF2ModManager.Services
                 info["id"] = wantId;
                 SaveInfo(characterFolder, info);
                 dirty = true;
-                DebugLogger.Log($"[charfolder] align id={wantId} name={display}");
+                DebugLogger.Log($"[charfolder] align id={wantId} name={display} via={via}");
             }
 
             var swf = FindPrimarySwfOnDisk(characterFolder);
@@ -597,11 +697,39 @@ namespace SSF2ModManager.Services
             return removed;
         }
 
+        private static readonly HashSet<string> GenericSwfStems = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "data", "character", "main", "fighter", "char", "pack", "swf"
+        };
+
+        /// <summary>SWF <c>register("id")</c> when that linkage is a real pack id (not <c>data</c>).</summary>
+        private static string? ReadSwfRegisterId(string characterFolder)
+        {
+            var swf = FindPrimarySwfOnDisk(characterFolder);
+            if (string.IsNullOrEmpty(swf) || !File.Exists(swf))
+                return null;
+            try
+            {
+                var bytes = SwfPackage.ToSwf(File.ReadAllBytes(swf));
+                var (linkage, _) = CharacterCloneService.ReadImportIdentity(bytes);
+                if (string.IsNullOrWhiteSpace(linkage)
+                    || !CharacterCloneService.IsPlainLinkage(linkage)
+                    || GenericSwfStems.Contains(linkage))
+                    return null;
+                return linkage;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         /// <summary>Primary fighter SWF with the casing NTFS actually stores (not a constructed path).</summary>
         private static string? FindPrimarySwfOnDisk(string characterFolder)
         {
             if (!Directory.Exists(characterFolder))
                 return null;
+            string? fallback = null;
             foreach (var file in Directory.GetFiles(characterFolder, "*.swf"))
             {
                 var name = Path.GetFileName(file);
@@ -611,9 +739,15 @@ namespace SSF2ModManager.Services
                     continue;
                 if (name.EndsWith(".ssf2mm.bak", StringComparison.OrdinalIgnoreCase))
                     continue;
+                var stem = Path.GetFileNameWithoutExtension(name);
+                if (GenericSwfStems.Contains(stem))
+                {
+                    fallback ??= file;
+                    continue;
+                }
                 return file;
             }
-            return null;
+            return fallback;
         }
 
         private static JObject LoadInfo(string characterFolder)

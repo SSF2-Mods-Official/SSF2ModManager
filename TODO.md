@@ -1,7 +1,7 @@
-﻿# TODO — CSS PA issues — 2026-11-25
+﻿# TODO — Display names + CSS — 2026-11-25
 
-## In progress
-- Confirm Gohan PA is Gohan (not Mario) after win-stamp cache dispose fix
+## Done
+- Display name fix for all packs + import/normalize path
 
 ## Next
 - Metal Sonic select.png didn't update (PA OK)

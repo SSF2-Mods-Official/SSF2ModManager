@@ -90,8 +90,10 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 
 | Function | What it does | Log |
 | --- | --- | --- |
-| `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art, fills missing PNGs, deletes litter, drops `assets.swf` when select exists. Then **AlignFromDisplayName**: set `info.id` / rename fighter to `<id>.swf` / rename folder from `name` (skip on collision or reserved `metal`). | `[charfolder] normalize id=` / `[charfolder] rename from= to=` / `[charfolder] align id=` |
+| `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art, fills missing PNGs, deletes litter, drops `assets.swf` when select exists. **UpgradePlaceholderNameFromSwf**: when `name` is missing or exactly the pack id (`gohan`), set `name` from fighter SWF `displayName` (`Gohan`). Then **AlignFromDisplayName**: folder from `name`; `info.id` + fighter basename = SWF `register("id")` when that linkage is real (not `data`); only fall back to `ExpansionGameId(name)` when the SWF id is missing/generic. Never invent `Black_Len` while the SWF still says `len`. | `[charfolder] normalize id=` / `[charfolder] name id= via=swf` / `[charfolder] align id=` `via=swf\|name` |
 | `ExpansionFolderUi.tryFolderAssetMC` (`stock`) | `stock.png` wins; else `select_src.png` as stock temp (cached as `stock_temp`, never as `stock`). Never plated `select.png`. `select`/`charselect` decode also warms `select_src` so match HUD does not miss. | `via=stock.png` / `via=select_src.png (stock temp)` |
+| `ExpansionFolderUi.tryFolderAssetMC` (`classic` / PA slots) | Map / All-Star / results / cssp / trophy reuse `charselect`; if that file is still decoding, warm `select_src` interim. Never plated `select.png`. | `via=charselect.png` / `via=select_src.png (classic warm)` |
+| `ExpansionPortraitResources.refreshClassicMapPa` | After `charselect`/`select_src` COMPLETE, re-`updateCharPA` on live `menu_classic_mode` slots for that id (clears sad `placeholder_classic`). | `[real_expansions] map pa refresh id=` |
 | `ExpansionPortraitResources.refreshMatchStockIcons` | After `select_src` lands, re-`updateCharacterStats({seriesIcon})` so `redrawHealthBox` / `updateLivesDisplay` fetch `_stock` again. | `stock refresh id=` |
 | `wrapStockBitmapData` / `bitmapDataToStockTempMC` | Target box is `FALLBACK_STOCK_SIZE` (60 ≈ 2.5× old 24). Do not take `random_stock` getBounds (~empty 80 or tiny 24). Real `stock.png` and stock temp copy into a transparent `BitmapData` (alpha stays clear, not black). Large `select_src` stock temp: opaque-trim, head square, cover-fit. | `stock temp via=select_src size=60x60` |
 | `ExpansionInfo.FillMissing` | Writes empty fields only — shipped `info.json` wins. Keys: `name`, `creator`, `description`, `download`, `hash`, `gamebanana`, `youtube`, `id`, `seriesIcon`, `credits`, `selectFromHead`. Never writes `displayName`. | `[expinfo] fill id=` |
@@ -147,6 +149,19 @@ After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.png`
 - Function: `wrapStockBitmapData` kept `random_stock`’s ~24px box instead of `STOCK_BOX_SIZE` 60 (expansions inlines old `ResourceManager` consts). Loader `bitmapData` for PNG was used without copying into a `transparent` buffer before fit.
 - Log: `stock temp via=select_src size=60x60`; real stock `via=stock.png` with no black fringe in the HUD.
 
+### Classic map showed select.png chip for expansions
+
+- Symptom: Live Classic map / JUMP map PA for expansion chars used the plated CSS chip instead of the full PA.
+- Function: `tryFolderAssetMC` — when the `classic` slot cache was cold it fell back to warm `select.png`.
+- Log: `folder UI HIT <id>_classic via=assets/charselect.png` (not `via=assets/select.png`).
+
+### Classic map sad face for expansion foes not yet warmed
+
+- Symptom: Map theme PA for expansion characters that have not been on CSS yet shows `placeholder_classic` (sad face).
+- Function: `resolveLibraryMC` waited on cold `charselect` and returned null; `updateCharPA` caught that and parked the placeholder; COMPLETE never refilled the slot.
+- Fix: interim `select_src` while `charselect` decodes; `refreshClassicMapPa` on COMPLETE re-runs `updateCharPA`.
+- Log: `map pa refresh id=<id> n=` / `via=select_src.png (classic warm)` then `via=charselect.png`.
+
 ### Classic map question marks (`Variable flash is not defined`)
 
 - Symptom: Classic map foes showed `?` stock; log `stock.png decode failed … Error #1065: Variable flash is not defined`.
@@ -164,6 +179,12 @@ After normalize, `assets/` has `select.png`, `charselect.png`, `series_icon.png`
 - Symptom: Packs with `assets/select_src.png` and no `stock.png` (e.g. Doctor Eggman) showed lives text / smash symbol instead of a face stock.
 - Function: Without boot `preloadPack`, `select_src` was never decoded until a stock request; that request missed (`loadBytes` async) and `updateLivesDisplay` returned early. `tryRealExpansionFolderStockMC` also looked under `expansions/character/<id>` with underscores (`Doctor_Eggman`) instead of the spaced folder. Warm `select_src` when select/charselect decode; on COMPLETE call `refreshMatchStockIcons`; folder stock goes through `tryFolderAssetMC`.
 - Log: `folder UI HIT <id>_stock via=assets/select_src.png (stock temp)` then `stock refresh id=<id>` when a match was already up.
+
+### Align invented id away from SWF register (Black Len)
+
+- Symptom: Folder rename / `info.id=Black_Len` / `Black_Len.swf` but CSS never listed Len; GUID sync requires `register("id") == mapped.ID` (`len`).
+- Function: `AlignFromDisplayName` — pack id from SWF linkage when non-generic; folder still follows display `name`.
+- Log: `[charfolder] align id=len via=swf` / `[real_expansions] auto-register len`.
 
 ## References
 

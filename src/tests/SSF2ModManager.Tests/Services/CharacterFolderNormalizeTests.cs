@@ -65,6 +65,41 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void IsExactPackIdPlaceholder_OnlyExactId()
+        {
+            Assert.True(CharacterFolderNormalize.IsExactPackIdPlaceholder("gohan", "gohan"));
+            Assert.True(CharacterFolderNormalize.IsExactPackIdPlaceholder("", "gohan"));
+            Assert.False(CharacterFolderNormalize.IsExactPackIdPlaceholder("Gohan", "gohan"));
+            Assert.False(CharacterFolderNormalize.IsExactPackIdPlaceholder("Captain cristiano", "cristiano"));
+        }
+
+        [Fact]
+        public void UpgradePlaceholderNameFromSwf_UsesSwfDisplayName()
+        {
+            var gohanSwf = @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\character\gohan\gohan.swf";
+            if (!File.Exists(gohanSwf))
+                return; // local Build only
+            var parent = Path.Combine(Path.GetTempPath(), "ssf2mm-charfolder-name-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(parent, "gohan");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.Copy(gohanSwf, Path.Combine(dir, "gohan.swf"));
+                File.WriteAllText(Path.Combine(dir, "info.json"),
+                    "{\"name\":\"gohan\",\"id\":\"gohan\",\"enabled\":true}");
+                Assert.True(CharacterFolderNormalize.UpgradePlaceholderNameFromSwf(dir));
+                var info = JObject.Parse(File.ReadAllText(Path.Combine(dir, "info.json")));
+                Assert.Equal("Gohan", (string?)info["name"]);
+                Assert.Equal("gohan", (string?)info["id"]);
+                Assert.False(CharacterFolderNormalize.UpgradePlaceholderNameFromSwf(dir));
+            }
+            finally
+            {
+                try { Directory.Delete(parent, true); } catch { }
+            }
+        }
+
+        [Fact]
         public void AlignFromDisplayName_RenamesSwfAndIdToMatchName()
         {
             var parent = Path.Combine(Path.GetTempPath(), "ssf2mm-charfolder-" + Guid.NewGuid().ToString("N"));

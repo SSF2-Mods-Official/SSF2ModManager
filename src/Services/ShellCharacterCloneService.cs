@@ -670,6 +670,18 @@ namespace SSF2ModManager.Services
                 : fileDisplay!.Trim();
             if (string.IsNullOrWhiteSpace(shown))
                 shown = fileLinkage!;
+            // Prefer SWF Title Case when the import identity still matches the bare linkage.
+            if (CharacterFolderNormalize.IsExactPackIdPlaceholder(shown, fileLinkage))
+            {
+                try
+                {
+                    var fromArt = ExpansionArtIdentity.Resolve(swfBytes, fileLinkage).DisplayName?.Trim();
+                    if (!string.IsNullOrWhiteSpace(fromArt)
+                        && !CharacterFolderNormalize.IsExactPackIdPlaceholder(fromArt, fileLinkage))
+                        shown = fromArt!;
+                }
+                catch { /* keep shown */ }
+            }
 
             var mappings = await LoadMappingsAsync(installRoot, cancellationToken);
             var sourceLinkage = fileLinkage!;
@@ -892,6 +904,7 @@ namespace SSF2ModManager.Services
             File.Copy(clonedSwfPath, destSwf, overwrite: true);
 
             ExpansionInfo.WriteCssFields(destFolder, shown, id, oldAssetId: oldAssetId);
+            CharacterFolderNormalize.UpgradePlaceholderNameFromSwf(destFolder);
             return destFolder;
         }
 

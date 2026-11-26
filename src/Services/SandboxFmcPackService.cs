@@ -29,6 +29,10 @@ namespace SSF2ModManager.Services
             public int Songs { get; init; }
             public int SkippedVanilla { get; init; }
             public long ElapsedMs { get; init; }
+            /// <summary>Expansion folder names for Soft extract (new characters only — not alts).</summary>
+            public IReadOnlyList<string> PlacedCharacters { get; init; } = Array.Empty<string>();
+            /// <summary>Expansion folder names for Soft extract stagepreview capture.</summary>
+            public IReadOnlyList<string> PlacedStages { get; init; } = Array.Empty<string>();
         }
 
         public static bool IsPackItemId(string? id) =>
@@ -138,6 +142,8 @@ namespace SSF2ModManager.Services
                 var chars = 0;
                 var stages = 0;
                 var songs = 0;
+                var placedChars = new List<string>();
+                var placedStages = new List<string>();
                 var pressor = new PressorService();
 
                 foreach (var row in charDelta.Where(r => !r.Same))
@@ -171,17 +177,20 @@ namespace SSF2ModManager.Services
                         var folder = CharacterAltsService.Install(
                             shellRoot, 0, row.Id, row.Id + " (pack)",
                             new[] { (row.Id, swf) }, sourceFolderName: row.Id, altDefault: true);
+                        var altDest = Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), folder);
+                        BuilderImportService.InstallFmcCharCostume(workRoot, row.Id, altDest, swf);
                         DebugLogger.Log($"[pack_install] alt id={row.Id} folder={folder}");
                     }
                     else
                     {
-                        PlaceNewCharacter(shellRoot, row.Id, swf);
+                        var dest = PlaceNewCharacter(shellRoot, row.Id, swf);
+                        BuilderImportService.InstallFmcCharCostume(workRoot, row.Id, dest, swf);
+                        placedChars.Add(Path.GetFileName(dest));
                         DebugLogger.Log($"[pack_install] char id={row.Id}");
                     }
                     chars++;
                 }
 
-                var stageImport = new ShellStageCloneService();
                 foreach (var row in stageDelta.Where(r => !r.Same))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -193,11 +202,13 @@ namespace SSF2ModManager.Services
                         DebugLogger.Log("[pack_install] stage miss id=" + row.Id);
                         continue;
                     }
-                    await stageImport.ImportIntoShellAsync(
-                        shellRoot, swf, null, progress, cancellationToken, skipFla: true,
-                        displayName: row.Id);
-                    DebugLogger.Log($"[pack_install] stage id={row.Id}");
-                    stages++;
+                    var stageDest = PlaceNewStage(shellRoot, swf, row.Id);
+                    if (stageDest != null)
+                    {
+                        placedStages.Add(Path.GetFileName(stageDest));
+                        DebugLogger.Log($"[pack_install] stage id={row.Id} via=place folder={Path.GetFileName(stageDest)}");
+                        stages++;
+                    }
                 }
 
                 foreach (var row in musicDelta.Where(r => !r.Same))
@@ -211,13 +222,15 @@ namespace SSF2ModManager.Services
                         DebugLogger.Log("[pack_install] song miss id=" + row.Id);
                         continue;
                     }
-                    PlaceSong(shellRoot, row.Id, swf);
+                    var packGuid = row.PackRow["guid"]?.ToString();
+                    PlaceSong(shellRoot, row.Id, swf, packGuid);
                     DebugLogger.Log($"[pack_install] song id={row.Id}");
                     songs++;
                 }
 
-                chars += InstallTreeCharacters(shellRoot, workRoot, progress);
-                stages += await InstallTreeStages(shellRoot, workRoot, progress, cancellationToken);
+                var treeChars = InstallTreeCharacters(shellRoot, workRoot, progress, placedChars);
+                chars += treeChars;
+                stages += InstallTreeStages(shellRoot, workRoot, progress, placedStages);
                 songs += InstallWorkshopMusic(shellRoot, workRoot, shellMap, progress);
 
                 var loose = await InstallLooseDataSwfs(
@@ -226,11 +239,13 @@ namespace SSF2ModManager.Services
                 stages += loose.Stages;
                 songs += loose.Songs;
                 skipped += loose.Skipped;
+                placedChars.AddRange(loose.PlacedCharacters);
+                placedStages.AddRange(loose.PlacedStages);
 
                 sw.Stop();
                 DebugLogger.Log(
                     $"[pack_install] done kind={kind} chars={chars} stages={stages} songs={songs} " +
-                    $"skip={skipped} ms={sw.ElapsedMilliseconds}");
+                    $"skip={skipped} ms={sw.ElapsedMilliseconds} soft_chars={placedChars.Count} soft_stages={placedStages.Count}");
                 progress?.Report($"Pack done — {chars} chars, {stages} stages, {songs} songs.");
                 return new InstallResult
                 {
@@ -239,7 +254,9 @@ namespace SSF2ModManager.Services
                     Stages = stages,
                     Songs = songs,
                     SkippedVanilla = skipped,
-                    ElapsedMs = sw.ElapsedMilliseconds
+                    ElapsedMs = sw.ElapsedMilliseconds,
+                    PlacedCharacters = placedChars.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                    PlacedStages = placedStages.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                 };
             }
             finally
@@ -509,7 +526,21 @@ namespace SSF2ModManager.Services
         {
             var root = ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot);
             Directory.CreateDirectory(root);
-            var shown = !string.IsNullOrWhiteSpace(displayName) ? displayName! : id;
+            // Prefer caller label, else SWF displayName (Gohan), else linkage id.
+            var shown = !string.IsNullOrWhiteSpace(displayName) ? displayName!.Trim() : "";
+            if (CharacterFolderNormalize.IsExactPackIdPlaceholder(shown, id))
+            {
+                try
+                {
+                    var fromSwf = ExpansionArtIdentity.ResolveFile(swfPath, id).DisplayName?.Trim();
+                    if (!string.IsNullOrWhiteSpace(fromSwf)
+                        && !CharacterFolderNormalize.IsExactPackIdPlaceholder(fromSwf, id))
+                        shown = fromSwf!;
+                }
+                catch { /* keep shown */ }
+            }
+            if (string.IsNullOrWhiteSpace(shown))
+                shown = id;
             var folderName = CharacterCloneService.SanitizeExpansionFolderName(shown);
             if (string.IsNullOrWhiteSpace(folderName))
                 folderName = CharacterCloneService.SanitizeExpansionFolderName(id);
@@ -522,18 +553,100 @@ namespace SSF2ModManager.Services
             var info = ExpansionInfo.Load(dest);
             info["id"] = id;
             info["name"] = shown;
-            info["displayName"] = shown;
+            info.Remove("displayName");
             ExpansionInfo.Save(dest, info);
             return dest;
         }
 
-        private static void PlaceSong(string shellRoot, string id, string swfPath)
+        /// <summary>
+        /// Fast pack stage place: keep SWF linkage as id (no clone rename / API scan).
+        /// Returns null when the file is not a stage or already installed.
+        /// </summary>
+        public static string? PlaceNewStage(string shellRoot, string swfPath, string? displayName = null)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot) || !Directory.Exists(shellRoot))
+                return null;
+            if (string.IsNullOrWhiteSpace(swfPath) || !File.Exists(swfPath))
+                return null;
+            var bytes = SwfPackage.ToSwf(File.ReadAllBytes(swfPath));
+            if (SwfPackage.IsCharacter(bytes))
+                return null;
+            var (linkage, shownFromSwf) = ShellStageCloneService.ReadStageImportIdentity(bytes);
+            if (string.IsNullOrWhiteSpace(linkage) || !CharacterCloneService.IsPlainLinkage(linkage))
+                return null;
+            var shown = !string.IsNullOrWhiteSpace(displayName)
+                ? displayName!.Trim()
+                : (!string.IsNullOrWhiteSpace(shownFromSwf) ? shownFromSwf! : linkage);
+            var folderName = CharacterCloneService.SanitizeExpansionFolderName(shown);
+            if (string.IsNullOrWhiteSpace(folderName))
+                folderName = CharacterCloneService.SanitizeExpansionFolderName(linkage);
+            if (string.IsNullOrWhiteSpace(folderName))
+                folderName = linkage;
+            var root = ShellWorkspaceService.StageExpansionsDirectory(shellRoot);
+            Directory.CreateDirectory(root);
+            var dest = Path.Combine(root, folderName!);
+            if (Directory.Exists(dest))
+            {
+                string? existingId = null;
+                try { existingId = ExpansionInfo.Load(dest)["id"]?.ToString(); }
+                catch { /* ignore */ }
+                if (string.IsNullOrWhiteSpace(existingId)
+                    || !existingId.Equals(linkage, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Different stage already owns this folder name — pick a free leaf.
+                    var n = 2;
+                    while (Directory.Exists(dest))
+                    {
+                        dest = Path.Combine(root, folderName + " " + n);
+                        n++;
+                    }
+                }
+                // Same linkage: overwrite in place so Soft extract still receives the folder.
+            }
+            Directory.CreateDirectory(dest);
+            var swfDest = Path.Combine(dest, Path.GetFileName(dest) + ".swf");
+            File.WriteAllBytes(swfDest, bytes);
+            var preview = ShellStageCloneService.PreviewBesideSwf(swfPath);
+            if (!string.IsNullOrWhiteSpace(preview) && File.Exists(preview))
+                File.Copy(preview, Path.Combine(dest, "stagepreview.png"), overwrite: true);
+            var info = new JObject
+            {
+                ["name"] = shown,
+                ["id"] = linkage,
+                ["type"] = "Stage",
+                ["enabled"] = true
+            };
+            File.WriteAllText(Path.Combine(dest, "info.json"), info.ToString(Newtonsoft.Json.Formatting.Indented));
+            return dest;
+        }
+
+        private static void PlaceSong(string shellRoot, string id, string swfPath, string? packGuid = null)
         {
             var sound = Path.Combine(shellRoot, "data", "sound");
             Directory.CreateDirectory(sound);
             var dest = Path.Combine(sound, id + ".swf");
             var bytes = SwfPackage.ToSwf(File.ReadAllBytes(swfPath));
             File.WriteAllBytes(dest, bytes);
+            // Shell validates register("guid") against mappings PassKey — must match the file we just wrote.
+            var guid = OneClickReceive.ReadSongGuid(bytes)
+                       ?? (!string.IsNullOrWhiteSpace(packGuid) ? packGuid!.Trim() : null);
+            try
+            {
+                var maps = new MappingsEditService();
+                var doc = maps.LoadDocumentAsync(shellRoot, exportIfMissing: true)
+                    .ConfigureAwait(false).GetAwaiter().GetResult();
+                if (string.IsNullOrWhiteSpace(guid))
+                    guid = MappingsEditService.AllocateUniqueGuid(doc);
+                MappingsEditService.UpsertEntry(
+                    doc, "music", id, id + ".swf", name: id, guid: guid);
+                maps.CommitAsync(shellRoot, doc, null, null)
+                    .ConfigureAwait(false).GetAwaiter().GetResult();
+                DebugLogger.Log($"[pack_install] song id={id} guid=1");
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[pack_install] song map skip " + ex.Message);
+            }
             try
             {
                 ContentPackService.EnsureRoot(shellRoot);
@@ -547,7 +660,8 @@ namespace SSF2ModManager.Services
             }
         }
 
-        private static int InstallTreeCharacters(string shellRoot, string workRoot, IProgress<string>? progress)
+        private static int InstallTreeCharacters(
+            string shellRoot, string workRoot, IProgress<string>? progress, List<string> placedChars)
         {
             var n = 0;
             foreach (var tree in new[]
@@ -585,9 +699,13 @@ namespace SSF2ModManager.Services
                     else
                     {
                         dest = PlaceNewCharacter(shellRoot, id, swf, name);
+                        placedChars.Add(Path.GetFileName(dest));
                         DebugLogger.Log($"[pack_install] char id={id} via=tree");
                     }
                     var sidecars = BuilderImportService.InstallUsableCharacterSidecars(dir, dest);
+                    // FMC Beta: assets/char_costume wins over missing/empty workshop costumes.as.
+                    if (BuilderImportService.InstallFmcCharCostume(workRoot, id, dest, swf))
+                        sidecars++;
                     DebugLogger.Log($"[pack_install] sidecars id={id} n={sidecars} folder={Path.GetFileName(dest)}");
                     n++;
                 }
@@ -688,11 +806,10 @@ namespace SSF2ModManager.Services
             return string.IsNullOrWhiteSpace(want) ? null : want;
         }
 
-        private static async Task<int> InstallTreeStages(
-            string shellRoot, string workRoot, IProgress<string>? progress, CancellationToken ct)
+        private static int InstallTreeStages(
+            string shellRoot, string workRoot, IProgress<string>? progress, List<string> placedStages)
         {
             var n = 0;
-            var stageImport = new ShellStageCloneService();
             foreach (var tree in new[]
                      {
                          Path.Combine(workRoot, "workshop", "stage"),
@@ -712,9 +829,11 @@ namespace SSF2ModManager.Services
                     if (swf == null)
                         continue;
                     progress?.Report("Workshop stage " + name + "…");
-                    await stageImport.ImportIntoShellAsync(
-                        shellRoot, swf, null, progress, ct, skipFla: true, displayName: name);
-                    DebugLogger.Log($"[pack_install] stage id={name} via=tree");
+                    var dest = PlaceNewStage(shellRoot, swf, name);
+                    if (dest == null)
+                        continue;
+                    placedStages.Add(Path.GetFileName(dest));
+                    DebugLogger.Log($"[pack_install] stage id={name} via=place folder={Path.GetFileName(dest)}");
                     n++;
                 }
             }
@@ -730,23 +849,59 @@ namespace SSF2ModManager.Services
             return false;
         }
 
+        private static readonly HashSet<string> GenericSwfStems = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "data", "character", "main", "fighter", "char", "pack", "swf"
+        };
+
+        /// <summary>
+        /// Pack id must match SWF <c>register("id")</c> or GUID sync fails.
+        /// Workshop folders ship <c>data.swf</c> — never use that stem; read linkage from the file.
+        /// Folder name is display only (<c>Black Len</c> → id <c>len</c>).
+        /// </summary>
         private static string GuessId(string folder, string folderName)
         {
             try
             {
                 var info = ExpansionInfo.Load(folder);
-                var id = info["id"]?.ToString();
-                if (!string.IsNullOrWhiteSpace(id))
-                    return id.Trim();
+                var id = info["id"]?.ToString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(id)
+                    && !GenericSwfStems.Contains(id)
+                    && !id.Equals("data", StringComparison.OrdinalIgnoreCase))
+                    return id;
             }
             catch { /* ignore */ }
-            var swf = ExpansionInfo.FindPrimarySwf(folder);
+
+            var swf = ExpansionInfo.FindPrimarySwf(folder)
+                ?? Directory.GetFiles(folder, "*.swf").FirstOrDefault()
+                ?? Directory.GetFiles(folder, "*.ssf").FirstOrDefault();
             if (swf != null)
             {
+                try
+                {
+                    var bytes = SwfPackage.ToSwf(File.ReadAllBytes(swf));
+                    var (linkage, _) = CharacterCloneService.ReadImportIdentity(bytes);
+                    if (!string.IsNullOrWhiteSpace(linkage)
+                        && CharacterCloneService.IsPlainLinkage(linkage)
+                        && !GenericSwfStems.Contains(linkage))
+                        return linkage!;
+                }
+                catch { /* fall through */ }
+
                 var stem = Path.GetFileNameWithoutExtension(swf);
-                if (!string.IsNullOrWhiteSpace(stem) && stem.Length < 40)
+                if (!string.IsNullOrWhiteSpace(stem) && stem.Length < 40 && !GenericSwfStems.Contains(stem))
                     return stem;
             }
+
+            try
+            {
+                var fromFolder = ShellCharacterCloneService.ExpansionGameId(
+                    CharacterCloneService.SanitizeExpansionFolderName(folderName));
+                if (!string.IsNullOrWhiteSpace(fromFolder) && !GenericSwfStems.Contains(fromFolder))
+                    return fromFolder;
+            }
+            catch { /* fall through */ }
+
             return MenuSlotService.SanitizeId(folderName);
         }
 
@@ -848,30 +1003,32 @@ namespace SSF2ModManager.Services
                    || parent.Equals("data", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static async Task<(int Chars, int Stages, int Songs, int Skipped)> InstallLooseDataSwfs(
+        private static Task<(int Chars, int Stages, int Songs, int Skipped, List<string> PlacedCharacters, List<string> PlacedStages)> InstallLooseDataSwfs(
             string shellRoot,
             string workRoot,
             JObject shellMap,
             IProgress<string>? progress,
             CancellationToken ct)
         {
+            var empty = (0, 0, 0, 0, new List<string>(), new List<string>());
             var data = FindDataDir(workRoot);
             if (string.IsNullOrWhiteSpace(data) || !Directory.Exists(data))
-                return (0, 0, 0, 0);
+                return Task.FromResult(empty);
 
             var files = Directory.EnumerateFiles(data)
                 .Where(p => IsLooseDataSwfName("data/" + Path.GetFileName(p), Path.GetFileName(p)))
                 .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
                 .ToList();
             if (files.Count == 0)
-                return (0, 0, 0, 0);
+                return Task.FromResult(empty);
 
             DebugLogger.Log($"[pack_install] loose scan n={files.Count}");
             var chars = 0;
             var stages = 0;
             var songs = 0;
             var skipped = 0;
-            var stageImport = new ShellStageCloneService();
+            var placedChars = new List<string>();
+            var placedStages = new List<string>();
             var shellChars = shellMap["character"] as JObject ?? new JObject();
             var shellMusic = shellMap["music"] as JObject ?? new JObject();
 
@@ -916,24 +1073,18 @@ namespace SSF2ModManager.Services
                             : Path.GetFileNameWithoutExtension(name);
                         if (shellChars[id] != null)
                         {
-                            CharacterAltsService.Install(
+                            var rel = CharacterAltsService.Install(
                                 shellRoot, 0, id, display,
                                 new[] { (id, path) }, sourceFolderName: display, altDefault: true);
+                            var altDest = Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), rel);
+                            BuilderImportService.InstallFmcCharCostume(workRoot, id, altDest, path);
                             DebugLogger.Log($"[pack_install] loose kind=Character id={id} via=alt");
                         }
                         else
                         {
-                            PlaceNewCharacter(shellRoot, id, path);
-                            var placed = Path.Combine(
-                                ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot),
-                                CharacterCloneService.SanitizeExpansionFolderName(id));
-                            if (Directory.Exists(placed))
-                            {
-                                var info = ExpansionInfo.Load(placed);
-                                info["name"] = display;
-                                info["displayName"] = display;
-                                ExpansionInfo.Save(placed, info);
-                            }
+                            var dest = PlaceNewCharacter(shellRoot, id, path, display);
+                            BuilderImportService.InstallFmcCharCostume(workRoot, id, dest, path);
+                            placedChars.Add(Path.GetFileName(dest));
                             DebugLogger.Log($"[pack_install] loose kind=Character id={id}");
                         }
                         chars++;
@@ -943,9 +1094,14 @@ namespace SSF2ModManager.Services
                         var display = !string.IsNullOrWhiteSpace(item.OriginalName)
                             ? item.OriginalName!
                             : Path.GetFileNameWithoutExtension(name);
-                        await stageImport.ImportIntoShellAsync(
-                            shellRoot, path, null, progress, ct, skipFla: true, displayName: display);
-                        DebugLogger.Log($"[pack_install] loose kind=Stage id={item.Id}");
+                        var dest = PlaceNewStage(shellRoot, path, display);
+                        if (dest == null)
+                        {
+                            skipped++;
+                            continue;
+                        }
+                        placedStages.Add(Path.GetFileName(dest));
+                        DebugLogger.Log($"[pack_install] loose kind=Stage id={item.Id} via=place");
                         stages++;
                     }
                     else if (item.Kind == OneClickKind.Song)
@@ -973,7 +1129,7 @@ namespace SSF2ModManager.Services
                 }
             }
 
-            return (chars, stages, songs, skipped);
+            return Task.FromResult((chars, stages, songs, skipped, placedChars, placedStages));
         }
 
         private static void ExtractMatching(string archivePath, string dest, Func<string, long, bool> want)
