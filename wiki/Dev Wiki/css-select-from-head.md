@@ -13,7 +13,8 @@ group: Characters
 | --- |
 | Ensure | `ExpansionSelectFromHead.ensureFromResource` |
 | Pack folder | Real folder via `s_packFolders` / sanitized-name scan (not only `character/<packId>`) |
-| PA linkage | Sandbox: pack/assets `render.png` (near-black gap trimmed via `trimToPortraitArt`) first; else Beta `Main.getProp("characters")[0].cData.thumbnail` / 0.9b `getChar1().cData.thumbnail` / `_head` |
+| PA linkage | Sandbox: existing `assets/charselect.png` first (authored / install-trimmed); else pack/assets `render.png` (near-black gap trimmed via `trimToPortraitArt`); else Beta `Main.getProp("characters")[0].cData.thumbnail` / 0.9b `getChar1().cData.thumbnail` / `_head` |
+| Keep charselect | If `assets/charselect.png` already exists, select bake **does not overwrite it**. Log: `charselect keep` |
 | Beta recolor | `select.png`, `classic.png`, `allstar.png`: clone natural PA → exact-RGB `paletteSwapPA` → costume AdjustColor (`hue`/`saturation`/…) via `Utils.setColorFilter`. Disk `select_src` / `charselect` stay natural |
 | 0.9b costumes | Missing `costumes.json` → ~10 AdjustColor slots (`hue` / `saturation` / `contrast`; no paletteSwap) |
 | PA raster | `drawDisplay` at `PA_DRAW_SCALE` (8) — high-res `select_src.png` |
@@ -68,7 +69,9 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `ExpansionSelectFromHead.hasStamp` | True only when `info.json` `selectFromHead` (or legacy `assets/select_from_head.ok`) **and** `assets/select.png` exist. Missing PNG → rebake even if the stamp string remains | — |
 | `ExpansionCostumeResources.ensureLoadedForPack` | Load pack `costumes.json` under `info.id` + folder alias **before** select bake so `getCostume` has palettes | `[ResourceManager] Loaded costumes (N) for <id>` |
 | `SandboxRenderPa.InstallFromWorkshop` | Workshop `render.png` → trimmed `assets/charselect.png` + `select_src.png` only (drops Peach-style black bottom gap; does not leave `render.png` in the expansion) | `[render_pa] id= files=` |
-| `ExpansionSelectFromHead.beginEnsureFromRender` | Prefer that PA over SWF head; log `src=render.png` | `select_from_head render schedule` / `src=render.png` |
+| `ExpansionSelectFromHead.findRenderPng` | Prefer existing `assets/charselect.png` (no `render.png` required); else workshop/pack `render.png` | — |
+| `ExpansionSelectFromHead.writeCharselectPng` | Skip write when `charselect.png` already exists | `charselect keep` |
+| `ExpansionSelectFromHead.beginEnsureFromRender` | Load that PA over SWF head; bake `select.png` with `paintChipExactMap` | `select_from_head render schedule` / `src=render.png` |
 | `ExpansionSelectFromHead.ensureFromResource` | Draw each candidate until non-empty PA; chip + name + stamp | `[real_expansions] select_from_head id=<id> pa=…` / `empty-pa try` |
 
 ## Files
@@ -95,6 +98,12 @@ Full quit the game so `Build/data/ssf2mm/expansions/mod.swf` reloads. Delete `as
 Delete `assets/select_from_head.ok` under Amy / hero / fox4 / Mordecai. Full quit → Character Select. Log: `select_from_head id=Amy pa=` with pa side ≫ 54. Mordecai gets `expansions/character/Mordecai & Rigby/assets/`. Hero face fills the plate without the sword dominating.
 
 ## Fixed
+
+### SWF head overwrote install-trimmed charselect; select stayed natural
+
+Symptom: Zero / Peach `assets/charselect.png` from workshop `render.png` was replaced by the SWF `_head` raster on rebake; `select.png` looked like the SWF PA (not base-costume mapped from the authored art). Cause: `findRenderPng` required `render.png` beside the folder, so after install stopped copying that file the bake fell through to SWF and `writePng` always replaced `charselect.png`. Fix: prefer existing `charselect.png` without `render.png`; `writeCharselectPng` keeps it. Clear `select.png` only to rebake the chip.
+
+Log: `render schedule … file=charselect.png` / `charselect keep` / `pa_recolor … via=map-hs` / `src=render.png`.
 
 ### select.png natural when costumes arrived after stamp
 

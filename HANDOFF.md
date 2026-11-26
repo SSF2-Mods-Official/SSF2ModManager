@@ -1,17 +1,19 @@
-﻿# Handoff — Sandbox render → PA trim — 2026-11-25
+﻿# Handoff — Keep folder charselect — 2026-11-25
 
 ## Goal
-Use workshop `render.png` as natural PA (trim Peach-style black gaps). Do not leave `render.png` in expansion `assets/`.
+Do not overwrite existing `assets/charselect.png`; bake `select.png` from that PA with base costume recolor.
 
 ## Done
-- `SandboxRenderPa.InstallFromWorkshop` writes trimmed `charselect.png` + `select_src.png` only (deletes stray `assets/render.png`)
-- Removed leftover `render.png` from live Build expansion folders (Zero, Peach, …)
-- Flash `beginEnsureFromRender` prefers existing `charselect` over raw render
-- Wiki: [CSS select from head PA](wiki/Dev Wiki/css-select-from-head.md)
+- `findRenderPng` prefers existing `charselect.png` (no `render.png` required)
+- `writeCharselectPng` skips write when file exists — log `charselect keep`
+- `finishEnsureFromPa` / SWF path call `ensureLoadedForPack` before `paintChipExactMap`
+- Verified Zero: charselect stayed 177×196; `src=render.png`; `pa_recolor … hits=7783 via=map-hs`; `select.png` rebaked
+- Peach charselect stayed 127×175 (`charselect keep`)
+- Wiki Fixed on [CSS select from head PA](wiki/Dev Wiki/css-select-from-head.md)
 
 ## Not Done / Next
-1. Open CSS once so missing `select.png` / `classic.png` / `allstar.png` rebake (`hasStamp` false when PNG missing). Log: `select_from_head … src=render.png` or chip bake lines
-2. Confirm Zero / Peach PA gap look; Peach was 207×255 → 127×175
+1. `(9b) Peach` still `pa_recolor err=no-pal` (no costumes for that pack id) — separate from keep-charselect
+2. User eyeball Zero CSS chip vs player-box PA
 
 ## How to Verify
-Zero `assets/` should have no `render.png`. After CSS: `assets/select.png` returns. Log `pa_recolor` / `select_from_head`.
+Full quit → CSS. Log: `render schedule … file=charselect.png` / `charselect keep` / `pa_recolor id=Zero … via=map-hs`. Disk `charselect.png` mtime/size unchanged across rebake.

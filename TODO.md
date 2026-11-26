@@ -1,9 +1,9 @@
-﻿# TODO — Sandbox render PA — 2026-11-25
+﻿# TODO — Keep charselect — 2026-11-25
 
 ## Done
-- Trim workshop render → charselect/select_src; no assets/render.png
-- Cleaned stray render.png from Build expansions
+- Keep on-disk charselect; select bake from it with base recolor
+- Zero verified in log + disk
 
 ## Check
-- CSS visit rebakes Zero (and others) select/classic/allstar
-- Peach / Zero PA framing OK in-game
+- User confirms Zero select looks base-recolored in CSS
+- Peach no-pal costumes (optional follow-up)
