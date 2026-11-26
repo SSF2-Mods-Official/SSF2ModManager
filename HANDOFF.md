@@ -1,17 +1,17 @@
-﻿# Handoff — Zero / Metal / Dio select recolor — 2026-11-25
+﻿# Handoff — Sandbox render → PA trim — 2026-11-25
 
 ## Goal
-Zero PA/select issues; Metal Sonic + Dio `select.png` not base-recolored.
+Use workshop `render.png` as natural PA (trim Peach-style black gaps). Do not leave `render.png` in expansion `assets/`.
 
 ## Done
-- Cause: soft extract / hydrate baked select before `costumes.json` was in `getCostume` (`err=no-pal`)
-- Fix: `ExpansionCostumeResources.ensureLoadedForPack` before `ensureFromResource`
-- Cleared stamps + rebaked Zero / Metal Sonic / Dio Brando (+ win stamps)
-- Log: `pa_recolor id=Zero … hits=653 via=map-hs`; `Metal_Sonic … hits=67168`; `Dio_Brando … hits=15341`
+- `SandboxRenderPa.InstallFromWorkshop` writes trimmed `charselect.png` + `select_src.png` only (deletes stray `assets/render.png`)
+- Removed leftover `render.png` from live Build expansion folders (Zero, Peach, …)
+- Flash `beginEnsureFromRender` prefers existing `charselect` over raw render
+- Wiki: [CSS select from head PA](wiki/Dev Wiki/css-select-from-head.md)
 
 ## Not Done / Next
-1. User confirm Zero CSS chip + costume-strip PA recolor look right (charselect stays natural on purpose)
-2. User confirm Metal Sonic + Dio select chips look base-recolored
+1. Open CSS once so missing `select.png` / `classic.png` / `allstar.png` rebake (`hasStamp` false when PNG missing). Log: `select_from_head … src=render.png` or chip bake lines
+2. Confirm Zero / Peach PA gap look; Peach was 207×255 → 127×175
 
 ## How to Verify
-CSS: Zero / Metal Sonic / Dio chips. Log `pa_recolor id=… via=map-hs` (not `err=no-pal`).
+Zero `assets/` should have no `render.png`. After CSS: `assets/select.png` returns. Log `pa_recolor` / `select_from_head`.

@@ -1,0 +1,50 @@
+using System.Drawing;
+using System.IO;
+using FluentAssertions;
+using SSF2ModManager.Services;
+using Xunit;
+
+namespace SSF2ModManager.Tests.Services
+{
+    public class SandboxRenderPaTests
+    {
+        private static readonly string PeachRender =
+            @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\install\ssf2-sandbox-overhaul\workshop\character\(9b) Peach\render.png";
+
+        [Fact]
+        public void TrimNearBlackPng_Removes_Peach_Bottom_Gap()
+        {
+            if (!File.Exists(PeachRender))
+                return;
+            var raw = File.ReadAllBytes(PeachRender);
+            using var before = new Bitmap(new MemoryStream(raw));
+            var trimmed = SandboxRenderPa.TrimNearBlackPng(raw);
+            using var after = new Bitmap(new MemoryStream(trimmed));
+            after.Height.Should().BeLessThan(before.Height);
+            after.Height.Should().BeLessThan(200);
+            after.Width.Should().BeLessThanOrEqualTo(before.Width);
+        }
+
+        [Fact]
+        public void InstallFromWorkshop_Writes_Trimmed_Charselect()
+        {
+            var zeroWs =
+                @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\install\ssf2-sandbox-overhaul\workshop\character\Zero";
+            if (!File.Exists(Path.Combine(zeroWs, "render.png")))
+                return;
+            var dest = Path.Combine(Path.GetTempPath(), "ssf2mm-render-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dest);
+            try
+            {
+                SandboxRenderPa.InstallFromWorkshop(zeroWs, dest).Should().BeGreaterThanOrEqualTo(2);
+                File.Exists(Path.Combine(dest, "assets", "render.png")).Should().BeFalse();
+                File.Exists(Path.Combine(dest, "assets", "charselect.png")).Should().BeTrue();
+                File.Exists(Path.Combine(dest, "assets", "select_src.png")).Should().BeTrue();
+            }
+            finally
+            {
+                try { Directory.Delete(dest, true); } catch { }
+            }
+        }
+    }
+}

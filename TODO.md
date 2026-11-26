@@ -1,8 +1,9 @@
-﻿# TODO — Zero / Metal / Dio select — 2026-11-25
+﻿# TODO — Sandbox render PA — 2026-11-25
 
 ## Done
-- Costumes load before select bake; Zero/Metal/Dio rebaked
+- Trim workshop render → charselect/select_src; no assets/render.png
+- Cleaned stray render.png from Build expansions
 
 ## Check
-- Zero chip + live costume PA look correct
-- Metal Sonic + Dio select.png base-recolored on CSS
+- CSS visit rebakes Zero (and others) select/classic/allstar
+- Peach / Zero PA framing OK in-game

@@ -13,7 +13,7 @@ group: Characters
 | --- |
 | Ensure | `ExpansionSelectFromHead.ensureFromResource` |
 | Pack folder | Real folder via `s_packFolders` / sanitized-name scan (not only `character/<packId>`) |
-| PA linkage | Beta `Main.getProp("characters")[0].cData.thumbnail`; 0.9b `getChar1().cData.thumbnail`; else `_head` fallbacks |
+| PA linkage | Sandbox: pack/assets `render.png` (near-black gap trimmed via `trimToPortraitArt`) first; else Beta `Main.getProp("characters")[0].cData.thumbnail` / 0.9b `getChar1().cData.thumbnail` / `_head` |
 | Beta recolor | `select.png`, `classic.png`, `allstar.png`: clone natural PA → exact-RGB `paletteSwapPA` → costume AdjustColor (`hue`/`saturation`/…) via `Utils.setColorFilter`. Disk `select_src` / `charselect` stay natural |
 | 0.9b costumes | Missing `costumes.json` → ~10 AdjustColor slots (`hue` / `saturation` / `contrast`; no paletteSwap) |
 | PA raster | `drawDisplay` at `PA_DRAW_SCALE` (8) — high-res `select_src.png` |
@@ -67,6 +67,8 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `queueHueCostumeMissingFromDisk` | Hydrate queues those packs even when select stamp exists | `[real_expansions] select_from_head queue id=… via=hue` |
 | `ExpansionSelectFromHead.hasStamp` | True only when `info.json` `selectFromHead` (or legacy `assets/select_from_head.ok`) **and** `assets/select.png` exist. Missing PNG → rebake even if the stamp string remains | — |
 | `ExpansionCostumeResources.ensureLoadedForPack` | Load pack `costumes.json` under `info.id` + folder alias **before** select bake so `getCostume` has palettes | `[ResourceManager] Loaded costumes (N) for <id>` |
+| `SandboxRenderPa.InstallFromWorkshop` | Workshop `render.png` → trimmed `assets/charselect.png` + `select_src.png` only (drops Peach-style black bottom gap; does not leave `render.png` in the expansion) | `[render_pa] id= files=` |
+| `ExpansionSelectFromHead.beginEnsureFromRender` | Prefer that PA over SWF head; log `src=render.png` | `select_from_head render schedule` / `src=render.png` |
 | `ExpansionSelectFromHead.ensureFromResource` | Draw each candidate until non-empty PA; chip + name + stamp | `[real_expansions] select_from_head id=<id> pa=…` / `empty-pa try` |
 
 ## Files
