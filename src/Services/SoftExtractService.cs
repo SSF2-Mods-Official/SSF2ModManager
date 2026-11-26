@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -62,13 +64,38 @@ namespace SSF2ModManager.Services
                     || parts[0].Equals("stage", StringComparison.OrdinalIgnoreCase))
                     AddStageIds(installRoot, leaf, stageFolders, stages);
             }
-            // Include folder name + sanitized id so Flash wantsCharacter matches Dio_Brando ↔ "Dio Brando".
+            // Folder name + sanitized + info.id so Flash matches Dio_Brando ↔ "Dio Brando" ↔ diojx.
+            var charRoot = ShellWorkspaceService.CharacterExpansionsDirectory(installRoot);
             characters = characters
                 .SelectMany(id =>
                 {
                     var leaf = id.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)[^1];
                     var sanitized = System.Text.RegularExpressions.Regex.Replace(leaf, @"[^a-zA-Z0-9_]", "_");
-                    return new[] { leaf, sanitized };
+                    var ids = new List<string> { leaf, sanitized };
+                    var dir = Path.Combine(charRoot, leaf);
+                    if (!Directory.Exists(dir) && Directory.Exists(charRoot))
+                    {
+                        dir = Directory.GetDirectories(charRoot).FirstOrDefault(d =>
+                        {
+                            var name = Path.GetFileName(d);
+                            var san = System.Text.RegularExpressions.Regex.Replace(name, @"[^a-zA-Z0-9_]", "_");
+                            return name.Equals(leaf, StringComparison.OrdinalIgnoreCase)
+                                || san.Equals(leaf, StringComparison.OrdinalIgnoreCase)
+                                || san.Equals(sanitized, StringComparison.OrdinalIgnoreCase);
+                        }) ?? dir;
+                    }
+                    if (Directory.Exists(dir))
+                    {
+                        try
+                        {
+                            var infoId = JObject.Parse(File.ReadAllText(Path.Combine(dir, "info.json")))
+                                ["id"]?.ToString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(infoId))
+                                ids.Add(infoId!);
+                        }
+                        catch { /* ignore */ }
+                    }
+                    return ids;
                 })
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -79,9 +106,18 @@ namespace SSF2ModManager.Services
             // FMC misc stamp (and Builder portraits) already wrote PNGs — do not re-capture in SSF2.
             var beforeChars = characters.Count;
             var beforeStages = stages.Count;
-            characters = characters
-                .Where(id => NeedsCharacterSelectBake(installRoot, id))
-                .ToList();
+            var keptChars = new List<string>();
+            foreach (var id in characters)
+            {
+                if (NeedsCharacterSelectBake(installRoot, id))
+                {
+                    keptChars.Add(id);
+                    continue;
+                }
+                // PNG already on disk (FMC misc / prior bake) — stamp selectFromHead so Play skips rebake.
+                StampExistingSelect(installRoot, id);
+            }
+            characters = keptChars;
             var missingStageFolders = stageFolders
                 .Where(f => StageNeedsPreviewBake(installRoot, f))
                 .ToList();
@@ -94,36 +130,275 @@ namespace SSF2ModManager.Services
                     $"stages={beforeStages - stages.Count}");
             }
 
-            if (characters.Count == 0 && stages.Count == 0)
-                return;
-
-            if (ShellConfigureLaunchService.IsGameRunning())
+            if (characters.Count > 0 || stages.Count > 0)
             {
-                // Do not leave extract.json — a leftover job would quit the next Play after stamp bake.
-                DebugLogger.Log($"[soft_extract] skip running chars={characters.Count} stages={stages.Count}");
-                progress?.Report("Game is open — CSS art and stage previews finish on the next cold boot.");
-                return;
+                if (ShellConfigureLaunchService.IsGameRunning())
+                {
+                    // Do not leave extract.json — a leftover job would quit the next Play after stamp bake.
+                    DebugLogger.Log($"[soft_extract] skip running chars={characters.Count} stages={stages.Count}");
+                    progress?.Report("Game is open — CSS art and stage previews finish on the next cold boot.");
+                }
+                else
+                {
+                    await RunJobAsync(installRoot, characters, stages, progress, cancellationToken)
+                        .ConfigureAwait(false);
+
+                    // Soft extract can exit after load-timeouts / id misses while PNGs are still absent.
+                    // One retry for those folders so Keep / next Play is not a via=boot flood.
+                    var missing = MissingStagePreviewIds(installRoot, stageFolders);
+                    if (missing.Count > 0)
+                    {
+                        DebugLogger.Log($"[soft_extract] incomplete stages={missing.Count}");
+                        progress?.Report($"Retrying {missing.Count} stage preview(s)…");
+                        await RunJobAsync(installRoot, Array.Empty<string>(), missing, progress, cancellationToken)
+                            .ConfigureAwait(false);
+                        var still = MissingStagePreviewIds(installRoot, stageFolders);
+                        if (still.Count > 0)
+                            DebugLogger.Log($"[soft_extract] still missing stages={still.Count}");
+                    }
+                }
             }
 
-            await RunJobAsync(installRoot, characters, stages, progress, cancellationToken)
-                .ConfigureAwait(false);
+            // Soft extract miss (unknown ModHost id): stamp select from charselect so Play skips rebake.
+            // Also runs when the bake job was empty/skipped so folders with only charselect get select.png.
+            var fallback = StampFallbackSelectFromCharselect(installRoot, folderOrIds: null);
+            if (fallback > 0)
+                DebugLogger.Log($"[soft_extract] fallback select n={fallback}");
 
-            // Soft extract can exit after load-timeouts / id misses while PNGs are still absent.
-            // One retry for those folders so Keep / next Play is not a via=boot flood.
-            var missing = MissingStagePreviewIds(installRoot, stageFolders);
-            if (missing.Count > 0)
-            {
-                DebugLogger.Log($"[soft_extract] incomplete stages={missing.Count}");
-                progress?.Report($"Retrying {missing.Count} stage preview(s)…");
-                await RunJobAsync(installRoot, Array.Empty<string>(), missing, progress, cancellationToken)
-                    .ConfigureAwait(false);
-                var still = MissingStagePreviewIds(installRoot, stageFolders);
-                if (still.Count > 0)
-                    DebugLogger.Log($"[soft_extract] still missing stages={still.Count}");
-            }
+            // FMC / prior stamp skips Flash bake — still write AdjustColor costumes.json so Play
+            // does not queue select_from_head via=hue for every pack without costumes.
+            var hue = WriteAdjustColorCostumesMissing(installRoot, folderOrIds: null);
+            if (hue > 0)
+                DebugLogger.Log($"[soft_extract] hue costumes n={hue}");
+
+            // Same for trophy.png — boot mass SWF load OOMs; charselect copy is enough for Stand.
+            var trophies = WriteTrophyFromCharselectMissing(installRoot, folderOrIds: null);
+            if (trophies > 0)
+                DebugLogger.Log($"[soft_extract] trophy n={trophies}");
 
             DebugLogger.Log("[soft_extract] done");
             progress?.Report("CSS art and stage previews ready.");
+        }
+
+        /// <summary>
+        /// When Soft extract could not bake (unknown id), copy <c>charselect.png</c> → <c>select.png</c>
+        /// and set <c>selectFromHead</c> so boot hydrate stays quiet.
+        /// </summary>
+        public static int StampFallbackSelectFromCharselect(
+            string installRoot, IEnumerable<string>? folderOrIds = null)
+        {
+            var root = ShellWorkspaceService.CharacterExpansionsDirectory(installRoot);
+            if (!Directory.Exists(root))
+                return 0;
+            IEnumerable<string> dirs;
+            if (folderOrIds != null)
+            {
+                dirs = folderOrIds
+                    .Select(id =>
+                    {
+                        var leaf = id.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)[^1];
+                        var direct = Path.Combine(root, leaf);
+                        if (Directory.Exists(direct))
+                            return direct;
+                        return Directory.GetDirectories(root).FirstOrDefault(d =>
+                        {
+                            var name = Path.GetFileName(d);
+                            var san = System.Text.RegularExpressions.Regex.Replace(name, @"[^a-zA-Z0-9_]", "_");
+                            return name.Equals(leaf, StringComparison.OrdinalIgnoreCase)
+                                || san.Equals(leaf, StringComparison.OrdinalIgnoreCase);
+                        });
+                    })
+                    .Where(d => !string.IsNullOrWhiteSpace(d))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)!;
+            }
+            else
+            {
+                dirs = Directory.GetDirectories(root);
+            }
+            var n = 0;
+            foreach (var dir in dirs)
+            {
+                if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                    continue;
+                if (!NeedsCharacterSelectBake(installRoot, Path.GetFileName(dir)!))
+                {
+                    StampExistingSelect(installRoot, Path.GetFileName(dir)!);
+                    continue;
+                }
+                var assets = Path.Combine(dir, "assets");
+                var select = Path.Combine(assets, "select.png");
+                var charselect = Path.Combine(assets, "charselect.png");
+                if (!File.Exists(charselect) || new FileInfo(charselect).Length < 500)
+                    continue;
+                try
+                {
+                    Directory.CreateDirectory(assets);
+                    File.Copy(charselect, select, overwrite: true);
+                    if (CharacterFolderNormalize.EnsureSelectFromHeadStamp(dir, "charselect-fallback"))
+                        DebugLogger.Log($"[soft_extract] fallback select id={Path.GetFileName(dir)}");
+                    n++;
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log($"[soft_extract] fallback fail id={Path.GetFileName(dir)} {ex.Message}");
+                }
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// Same AdjustColor slot list as Flash <c>writeAdjustColorCostumes</c> so Play hydrate
+        /// does not force-load stamped packs only to write <c>costumes.json</c>.
+        /// Skips folders that already have <c>costumes.json</c> / <c>costumes.as</c>.
+        /// </summary>
+        public static int WriteAdjustColorCostumesMissing(
+            string installRoot, IEnumerable<string>? folderOrIds = null)
+        {
+            var root = ShellWorkspaceService.CharacterExpansionsDirectory(installRoot);
+            if (!Directory.Exists(root))
+                return 0;
+            IEnumerable<string> dirs;
+            if (folderOrIds != null)
+            {
+                dirs = folderOrIds
+                    .Select(id =>
+                    {
+                        var leaf = id.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)[^1];
+                        var direct = Path.Combine(root, leaf);
+                        if (Directory.Exists(direct))
+                            return direct;
+                        return Directory.GetDirectories(root).FirstOrDefault(d =>
+                        {
+                            var name = Path.GetFileName(d);
+                            var san = System.Text.RegularExpressions.Regex.Replace(name, @"[^a-zA-Z0-9_]", "_");
+                            return name.Equals(leaf, StringComparison.OrdinalIgnoreCase)
+                                || san.Equals(leaf, StringComparison.OrdinalIgnoreCase);
+                        });
+                    })
+                    .Where(d => !string.IsNullOrWhiteSpace(d))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)!;
+            }
+            else
+            {
+                dirs = Directory.GetDirectories(root);
+            }
+
+            // Matches ExpansionSelectFromHead.writeAdjustColorCostumes presets.
+            var presets = new (int Hue, int Saturation, int Contrast, bool Base)[]
+            {
+                (0, 0, 0, true),
+                (40, 15, 5, false),
+                (75, 10, 0, false),
+                (110, 5, 5, false),
+                (160, 10, 0, false),
+                (200, 15, 5, false),
+                (265, 20, 0, false),
+                (310, 15, 5, false),
+                (0, -70, 20, false),
+                (25, 5, 30, false),
+            };
+            var n = 0;
+            foreach (var dir in dirs)
+            {
+                if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                    continue;
+                var jsonPath = Path.Combine(dir, "costumes.json");
+                var asPath = Path.Combine(dir, "costumes.as");
+                if (File.Exists(asPath))
+                    continue;
+                if (File.Exists(jsonPath) && new FileInfo(jsonPath).Length > 32)
+                    continue;
+                try
+                {
+                    var slots = new JArray();
+                    foreach (var p in presets)
+                    {
+                        var slot = new JObject
+                        {
+                            ["hue"] = p.Hue,
+                            ["saturation"] = p.Saturation,
+                            ["brightness"] = 0,
+                            ["contrast"] = p.Contrast,
+                            ["paletteSwap"] = new JObject
+                            {
+                                ["colors"] = new JArray(),
+                                ["replacements"] = new JArray(),
+                            },
+                            ["paletteSwapPA"] = new JObject
+                            {
+                                ["colors"] = new JArray(),
+                                ["replacements"] = new JArray(),
+                            },
+                        };
+                        if (p.Base)
+                            slot["base"] = true;
+                        slots.Add(slot);
+                    }
+                    File.WriteAllText(jsonPath, slots.ToString(Formatting.None));
+                    DebugLogger.Log($"[soft_extract] hue costumes id={Path.GetFileName(dir)} n={slots.Count}");
+                    n++;
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log($"[soft_extract] hue fail id={Path.GetFileName(dir)} {ex.Message}");
+                }
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// Copy <c>charselect.png</c> → <c>trophy.png</c> when missing so Play skips trophy SWF mass-load.
+        /// </summary>
+        public static int WriteTrophyFromCharselectMissing(
+            string installRoot, IEnumerable<string>? folderOrIds = null)
+        {
+            var root = ShellWorkspaceService.CharacterExpansionsDirectory(installRoot);
+            if (!Directory.Exists(root))
+                return 0;
+            IEnumerable<string> dirs = folderOrIds != null
+                ? folderOrIds
+                    .Select(id =>
+                    {
+                        var leaf = id.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)[^1];
+                        var direct = Path.Combine(root, leaf);
+                        if (Directory.Exists(direct))
+                            return direct;
+                        return Directory.GetDirectories(root).FirstOrDefault(d =>
+                        {
+                            var name = Path.GetFileName(d);
+                            var san = System.Text.RegularExpressions.Regex.Replace(name, @"[^a-zA-Z0-9_]", "_");
+                            return name.Equals(leaf, StringComparison.OrdinalIgnoreCase)
+                                || san.Equals(leaf, StringComparison.OrdinalIgnoreCase);
+                        });
+                    })
+                    .Where(d => !string.IsNullOrWhiteSpace(d))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)!
+                : Directory.GetDirectories(root);
+            var n = 0;
+            foreach (var dir in dirs)
+            {
+                if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                    continue;
+                var assets = Path.Combine(dir, "assets");
+                var trophy = Path.Combine(assets, "trophy.png");
+                if (File.Exists(trophy) && new FileInfo(trophy).Length >= 500)
+                    continue;
+                var charselect = Path.Combine(assets, "charselect.png");
+                if (!File.Exists(charselect) || new FileInfo(charselect).Length < 500)
+                    continue;
+                try
+                {
+                    Directory.CreateDirectory(assets);
+                    File.Copy(charselect, trophy, overwrite: true);
+                    DebugLogger.Log($"[soft_extract] trophy id={Path.GetFileName(dir)}");
+                    n++;
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log($"[soft_extract] trophy fail id={Path.GetFileName(dir)} {ex.Message}");
+                }
+            }
+            return n;
         }
 
         private static void AddStageIds(
@@ -163,6 +438,30 @@ namespace SSF2ModManager.Services
                 return true;
             var select = Path.Combine(dir, "assets", "select.png");
             return !File.Exists(select) || new FileInfo(select).Length < 500;
+        }
+
+        private static void StampExistingSelect(string installRoot, string folderOrId)
+        {
+            if (string.IsNullOrWhiteSpace(folderOrId))
+                return;
+            var leaf = folderOrId.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)[^1];
+            var root = ShellWorkspaceService.CharacterExpansionsDirectory(installRoot);
+            var dir = Path.Combine(root, leaf);
+            if (!Directory.Exists(dir) && Directory.Exists(root))
+            {
+                dir = Directory.GetDirectories(root)
+                    .FirstOrDefault(d =>
+                    {
+                        var name = Path.GetFileName(d);
+                        var san = System.Text.RegularExpressions.Regex.Replace(name, @"[^a-zA-Z0-9_]", "_");
+                        return name.Equals(leaf, StringComparison.OrdinalIgnoreCase)
+                            || san.Equals(leaf, StringComparison.OrdinalIgnoreCase);
+                    }) ?? dir;
+            }
+            if (!Directory.Exists(dir))
+                return;
+            if (CharacterFolderNormalize.EnsureSelectFromHeadStamp(dir, "soft_extract"))
+                DebugLogger.Log($"[soft_extract] stamp selectFromHead id={Path.GetFileName(dir)}");
         }
 
         private static bool StageNeedsPreviewBake(string installRoot, string folder)

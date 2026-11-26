@@ -58,7 +58,7 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 | `InstallWorkshopMusic` | `workshop/music/<Stage Name>/*.mp3` → Uploaded Songs + stage playlist (`playlists.json` / `songcache.json`) | `[pack_install] music stage= tracks=` |
 | `InstallLooseDataSwfs` | Sandbox extras sitting beside DATs (`V9BKnuckles.swf`, `SBXWindyHill.swf`, …): classify SWF → char/stage/song; skip unmapped / non-roster | `[pack_install] loose kind= id=` |
 | Soft extract wire | `OneClickReceive.InstallAsync` pack branch adds each placed character/stage folder to the install list (not only `sandbox-pack`). Soft extract skips folders that already have `assets/select.png` / `stagepreview.png` | `[soft_extract] start chars= stages=` / `skip stamped` |
-| `FmcMiscArt.StampFromPack` | FMC only: peel `{id}_select` / `{id}_charselect` from `data/misc/misc_fmc_character.ssf` (then `misc_fmc.ssf`) into `assets/select.png` + `assets/charselect.png`; peel `{id}_stage_select` from `misc_fmc_stage.ssf` (then `data/menu/menu_stages.ssf`) into `stagepreview.png`. No SSF2 soft-extract capture for those. | `[pack_install] fmc_art chars= stages=` |
+| `FmcMiscArt.StampFromPack` | FMC only: peel `{id}_select` / `{id}_charselect` from `data/misc/misc_fmc_character.ssf` (then `misc_fmc.ssf`) into `assets/select.png` + `assets/charselect.png`; set `info.json` `selectFromHead` so boot [CSS select from head](css-select-from-head.md) skips rebake; peel `{id}_stage_select` from `misc_fmc_stage.ssf` (then `data/menu/menu_stages.ssf`) into `stagepreview.png`. Tries `info.id` and folder alnum id for symbols. Soft extract skips those PNGs. | `[pack_install] fmc_art chars= stages=` |
 | `CharacterAlts.apply` | `default:true` alt is active when Jump has not picked stock | `[alts] apply mode=full … via=default` |
 | Classify short-circuit | `ClassifyArchive` / install-folder scan emits one pack item, not hundreds of DATs | `[oneclick] pack kind=Sandbox` |
 
@@ -77,7 +77,7 @@ Stock CSS chips stay; sandbox art/moves show because the default full alt UrlOve
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `ExpansionMappingsOverlay.apply` | Read `data/misc/mappings.json`; merge `character` / `character_9b` / `stage` / `music` onto `mappings` metadata; retarget PassKeys on pooled songs; register only pack songs that exist under `data/sound` and are absent from the stock manifest (never mass-add the whole export) | `[mappings_overlay] apply chars= stages= songs= passKeys=` |
-| `ExpansionMappingsOverlay.syncFromDiskScan` | After character/stage folder scan, upsert expansion ids/names/files into the JSON | `[mappings_overlay] sync chars= stages= wrote=1` |
+| `ExpansionMappingsOverlay.syncFromDiskScan` | After character/stage folder scan, upsert expansion ids/names/files into the JSON; re-register expansion characters on ModHost (covers packs auto-register missed) | `[mappings_overlay] sync chars= stages= wrote=1` |
 | `SandboxFmcPackService.InstallAsync` | Stage names + song guids → JSON only (`SaveDocumentAsync`) | `[pack_install] map save stages= songs=` |
 
 ## Files
@@ -114,6 +114,9 @@ Symptom: Install folder finished Keep with three pack rows and never launched SS
 
 ### FMC needed soft-extract stage capture (misc SSFs ignored)
 Symptom: After Check install on FMC Beta, soft extract hung capturing stage previews (e.g. Mario Circuit) and CSS chips; Keep thumbs were blank. Cause: pack install never read `data/misc/misc_fmc_character.ssf` / `misc_fmc_stage.ssf` / `misc_fmc.ssf`, which already export `{id}_select`, `{id}_charselect`, and `{id}_stage_select`. Fix: `FmcMiscArt.StampFromPack` after place; soft extract skips stamped PNGs. Log: `[pack_install] fmc_art chars= stages=`.
+
+### FMC select.png still rebaked every Play
+Symptom: After Check install, Play logged `select_from_head ensure n=60` and force-loaded every expansion fighter. Cause: `StampFromPack` wrote `assets/select.png` but not `info.json` `selectFromHead`, so `hasStamp` stayed false. Fix: write `selectFromHead` whenever select.png is stamped (and Soft extract stamps existing PNGs). Log: boot `select_from_head queue empty` / no `ensure n=`.
 
 ### Pack songs drop with ERROR in validation / guid
 Symptom: Soft extract / boot logs `ERROR in validation for bgm_… with key …` then `[ResourceManager] drop id=bgm_…`. Cause: `PlaceSong` / repair took the stock ABC `guid` string (e.g. cellgames `7b4bbeec-…`) while the game validates the document-class PassKey (`Main.as$28$ce603df1-…cell` or `Main_bgm_*$key`). Fix: `ReadSongGuid` prefers `Main.as$N$key` then `Main_bgm_*$key`; write that `guid` into `mappings.json`. `ExpansionMappingsOverlay.apply` registers the music Resource with that PassKey (no `mappings.swf` rewrite). Stage preview also sets `DISABLE_MUSIC_AUTO_LOAD` when the engine build includes that flag. Log: `[pack_install] song id= … guid=1` / `[mappings_overlay] apply … songs=` / no `ERROR in validation for bgm_cellgames`.

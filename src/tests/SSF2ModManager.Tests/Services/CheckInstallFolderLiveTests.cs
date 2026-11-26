@@ -68,6 +68,43 @@ namespace SSF2ModManager.Tests.Services
             Console.WriteLine("[check_install] report " + ReportPath);
         }
 
+        /// <summary>Opt-in: soft-extract only folders still missing assets/select.png.</summary>
+        [Fact]
+        public async Task Soft_Extract_Missing_Select()
+        {
+            if (!string.Equals(Environment.GetEnvironmentVariable("SSF2MM_E2E_SOFT_EXTRACT_MISSING"), "1",
+                    StringComparison.Ordinal))
+                return;
+
+            Directory.Exists(Shell).Should().BeTrue();
+            ShellConfigureLaunchService.IsGameRunning().Should().BeFalse("quit SSF2 first");
+            var charRoot = ShellWorkspaceService.CharacterExpansionsDirectory(Shell);
+            var missing = Directory.GetDirectories(charRoot)
+                .Select(Path.GetFileName)
+                .Where(n => n != null)
+                .Cast<string>()
+                .Where(n =>
+                {
+                    var sel = Path.Combine(charRoot, n, "assets", "select.png");
+                    return !File.Exists(sel) || new FileInfo(sel).Length < 500;
+                })
+                .Select(n => (OneClickKind.Character, n))
+                .ToList();
+            Console.WriteLine("[soft_missing] n=" + missing.Count + " " + string.Join(",", missing.Select(m => m.Item2)));
+            if (missing.Count > 0)
+            {
+                var progress = new Progress<string>(m => Console.WriteLine("[soft_missing] " + m));
+                await SoftExtractService.RunAsync(Shell, missing, progress);
+            }
+            // Stamped select still needs AdjustColor costumes.json or Play queues via=hue.
+            var hue = SoftExtractService.WriteAdjustColorCostumesMissing(Shell, folderOrIds: null);
+            Console.WriteLine("[soft_missing] hue costumes n=" + hue);
+            var trophies = SoftExtractService.WriteTrophyFromCharselectMissing(Shell, folderOrIds: null);
+            Console.WriteLine("[soft_missing] trophy n=" + trophies);
+            WriteIssuesReport(Shell, missing);
+            Console.WriteLine("[soft_missing] report " + ReportPath);
+        }
+
         private static void WriteIssuesReport(string shell, IReadOnlyList<(OneClickKind Kind, string Id)> placed)
         {
             var sb = new StringBuilder();
@@ -89,17 +126,30 @@ namespace SSF2ModManager.Tests.Services
             sb.AppendLine($"- placed_rows={placed.Count}");
             sb.AppendLine();
 
-            sb.AppendLine("## Characters missing assets/select.png or fighter SWF");
+            sb.AppendLine("## Characters missing assets/select.png, selectFromHead, or fighter SWF");
             foreach (var name in chars)
             {
                 var folder = Path.Combine(charRoot, name);
                 var swf = Directory.GetFiles(folder, "*.swf").Concat(Directory.GetFiles(folder, "*.ssf")).FirstOrDefault();
                 var select = Path.Combine(folder, "assets", "select.png");
-                var info = Path.Combine(folder, "info.json");
+                var infoPath = Path.Combine(folder, "info.json");
                 var issues = new List<string>();
                 if (swf == null) issues.Add("no fighter SWF/SSF");
-                if (!File.Exists(info)) issues.Add("no info.json");
+                if (!File.Exists(infoPath)) issues.Add("no info.json");
                 if (!File.Exists(select) || new FileInfo(select).Length < 500) issues.Add("missing/small assets/select.png");
+                else if (File.Exists(infoPath))
+                {
+                    try
+                    {
+                        var tok = JObject.Parse(File.ReadAllText(infoPath));
+                        var stamp = tok["selectFromHead"];
+                        if (stamp == null || stamp.Type == JTokenType.Null
+                            || (stamp.Type == JTokenType.Boolean && stamp.Value<bool>() == false)
+                            || string.IsNullOrWhiteSpace(stamp.ToString()))
+                            issues.Add("missing selectFromHead stamp");
+                    }
+                    catch { issues.Add("bad info.json"); }
+                }
                 var leftoverPa = Path.Combine(folder, "PA.png");
                 if (File.Exists(leftoverPa)) issues.Add("leftover root PA.png");
                 if (issues.Count > 0)

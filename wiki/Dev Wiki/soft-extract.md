@@ -37,7 +37,10 @@ Soft extract runs right after soft-install (`InstallAsync`) and **before** the K
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `SoftExtractService.RunAsync` | Write job, launch `SSF2.exe` on a **background** thread (`BuildTrust` must not freeze the Mod Manager UI), poll `extract.progress.json`, wait. Deadline scales (~25s/stage, floor 3 min, cap 45). Stall kill + `stagepreview.skip`, then one retry for missing PNG (not skipped) | `[soft_extract] start` / `launch pid=` / `stall id=` / `skip stage=` / `incomplete stages=` / `done` |
+| `SoftExtractService.RunAsync` | Write job, launch `SSF2.exe` on a **background** thread (`BuildTrust` must not freeze the Mod Manager UI), poll `extract.progress.json`, wait. Deadline scales (~25s/stage, floor 3 min, cap 45). Stall kill + `stagepreview.skip`, then one retry for missing PNG (not skipped). After bake: charselect→select fallback + AdjustColor `costumes.json` for stamped packs so Play does not queue `via=hue` | `[soft_extract] start` / `launch pid=` / `stall id=` / `skip stage=` / `incomplete stages=` / `fallback select` / `hue costumes` / `done` |
+| `StampFallbackSelectFromCharselect` | Unknown ModHost id left no `select.png`: copy `charselect.png` → `select.png` + `selectFromHead` | `[soft_extract] fallback select id=` |
+| `WriteAdjustColorCostumesMissing` | Same AdjustColor slot list as Flash `writeAdjustColorCostumes` when `costumes.json` / `.as` missing (FMC stamp skipped Flash bake) | `[soft_extract] hue costumes id=` |
+| `WriteTrophyFromCharselectMissing` | Copy `charselect.png` → `trophy.png` so Play does not mass-load fighters for Trophy Stand | `[soft_extract] trophy id=` |
 | `TryReadProgress` | Busy label + `current/total` fraction + `busyMs` for the Mod Manager busy bar; wait loop reports every poll so the bar keeps moving | — |
 | `MarkStagePreviewSkipped` | Write `stagepreview.skip` under the stage folder so retry / boot capture leave that id alone | `[soft_extract] skip stage=` |
 | `LockForWork` | Busy overlay: indeterminate bar until a fraction is known; soft extract sets `BusyProgress` from `TryReadProgress` | — |
@@ -132,6 +135,18 @@ Symptom: After pack install, Keep opened with no SSF2 bake; debug log `[soft_ext
 ### Soft extract OOM loading every fighter at once
 
 Symptom: Check install folder soft extract hit Error #1000 (`URLLoader/onComplete`) after queuing ~67 chars; crash recover → title. Cause: `hydrateAndExtractExpansionCss` called `ensureResourcesLoaded` with the full id list so Flash held dozens of fighter SWFs before any dispose. Fix: load one id, `captureAndDisposeExpansionCss`, then the next. Log: `select_from_head ensure batch id=` / `Disposed expansion fighter after CSS capture`.
+
+### Play still queued via=hue after Check install stamped select
+
+Symptom: All packs had `selectFromHead` + `select.png`, but Play logged `select_from_head ensure n=` with `via=hue` for dozens of folders. Cause: FMC / Soft extract skipped Flash bake when select PNG existed, so `writeAdjustColorCostumes` never ran; hydrate queued every pack without `costumes.json`. Fix: manager `WriteAdjustColorCostumesMissing` after soft extract; Flash `needsHueCostumes` also returns false when `costumes.json` / `.as` is on disk. Log: `[soft_extract] hue costumes n=` then boot `select_from_head queue empty`.
+
+### Play OOM on trophy bake after Check install
+
+Symptom: `select_from_head queue empty` then `[real_expansions] trophy bake need n=56` → Error #1000. Cause: boot `bakeAllMissingFromBoot` force-loaded every pack missing `trophy.png`. Fix: Soft extract writes trophy from charselect; boot copies charselect→trophy with no SWF load and defers the rest on demand. Log: `trophy bake … via=charselect-file` / `defer n=`.
+
+### Soft extract miss left Toon Link without select.png
+
+Symptom: Soft extract never baked `Toon Link` (unknown ModHost id); Play rebaked. Fix: `StampFallbackSelectFromCharselect` copies `charselect.png` → `select.png` + stamp. Log: `[soft_extract] fallback select id=Toon Link`.
 
 ### Stock remaster stages skipped in extract queue
 

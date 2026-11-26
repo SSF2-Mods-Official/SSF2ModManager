@@ -64,9 +64,10 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `ExpansionPortraitResources.bitmapDataToFittedMC` | Fit PNG to target; thin PA ×1.25 | — |
 | `ExpansionSelectFromHead.readThumbnailLinkage` | Beta: `Main` / Resource `getProp("characters")`; 0.9b: `getChar1()` | `[real_expansions] select_from_head thumbnail … via=getProp\|getChar1\|main` |
 | `ExpansionSelectFromHead.resolvePortraitClip` | Prefer that thumbnail linkage, then `_head` fallbacks; skip names already empty | `[real_expansions] select_from_head pa_src … via=thumbnail` |
-| `ExpansionSelectFromHead.ensureHueCostumesBackfill` | Write AdjustColor slots only when no usable list; **keep** on-disk palette `costumes.json` (Sandbox workshop) | `costumes id= keep=palette` / `via=adjust` |
+| `ExpansionSelectFromHead.needsHueCostumes` / `ensureHueCostumesBackfill` | Write AdjustColor slots only when no usable list in memory **and** no on-disk `costumes.json` / `.as`; **keep** on-disk palette `costumes.json` (Sandbox workshop). [Soft extract](soft-extract.md) writes the same AdjustColor JSON when Flash bake was skipped | `costumes id= keep=palette` / `via=adjust` / `[soft_extract] hue costumes` |
 | `queueHueCostumeMissingFromDisk` | Hydrate queues those packs even when select stamp exists | `[real_expansions] select_from_head queue id=… via=hue` |
-| `ExpansionSelectFromHead.hasStamp` | True only when `info.json` `selectFromHead` (or legacy `assets/select_from_head.ok`) **and** `assets/select.png` exist. Missing PNG → rebake even if the stamp string remains | — |
+| `ExpansionSelectFromHead.hasStamp` | True only when `info.json` `selectFromHead` (or legacy `assets/select_from_head.ok`) **and** `assets/select.png` exist. Missing PNG → rebake even if the stamp string remains. [FMC misc art](sandbox-fmc-pack-install.md) and Soft extract set `selectFromHead` when they write/keep `select.png`. | — |
+| Boot hydrate queue | Queue only packs **missing** the select stamp (or missing hue `costumes.json`). Stamped packs are **not** force-loaded only to capture `series_icon.png`. Queue id prefers the ModHost-registered name (folder sanitize / soft-extract job), not a mismatched SWF linkage in `info.id` (e.g. `Dio_Brando` not `diojx`). | `select_from_head queue empty` / `via=scan` / `via=hue` |
 | `ExpansionCostumeResources.ensureLoadedForPack` | Load pack `costumes.json` under `info.id` + folder alias **before** select bake so `getCostume` has palettes | `[ResourceManager] Loaded costumes (N) for <id>` |
 | `SandboxRenderPa.InstallFromWorkshop` | Workshop `render.png` → trimmed `assets/charselect.png` only | `[render_pa] id= files=` |
 | `ExpansionSelectFromHead.writeCharselectPng` | Skip write when file exists | `charselect keep` |
@@ -96,6 +97,12 @@ Full quit the game so `Build/data/ssf2mm/expansions/mod.swf` reloads. Delete `as
 Delete `assets/select_from_head.ok` under Amy / hero / fox4 / Mordecai. Full quit → Character Select. Log: `select_from_head id=Amy pa=` with pa side ≫ 54. Mordecai gets `expansions/character/Mordecai & Rigby/assets/`. Hero face fills the plate without the sword dominating.
 
 ## Fixed
+
+### FMC / install select.png rebaked every boot
+
+Symptom: Check install left `assets/select.png`, but Play still ran `select_from_head ensure n=60` and series_png loads. Cause: no `selectFromHead` on `info.json`; hydrate also force-loaded stamped packs missing `series_icon.png`. Fix: manager writes `selectFromHead` with the PNG; hydrate queues only missing select stamps (not series-only). Soft extract also writes missing AdjustColor `costumes.json` so Play does not queue `via=hue`.
+
+Log: `[pack_install] fmc_art char id=` / `[soft_extract] hue costumes n=` then boot `select_from_head queue empty`.
 
 ### Keep existing charselect; select never uses it
 
