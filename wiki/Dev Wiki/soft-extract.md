@@ -43,7 +43,7 @@ Soft extract runs right after soft-install (`InstallAsync`) and **before** the K
 | `ExpansionSoftExtract.noteCharQueue` | Set HUD total when SWF ensure starts | `[soft_extract] progress … id=loading SWFs…` |
 | `onHudFrame` | ~4×/sec rewrite progress file + show `(Ns)` on the current detail while a long bake runs | (file mtime advances during one id) |
 | `RealExpansionsMod.onCssLoadFinish` | Soft extract: skip `warmCssRosterAwait` / full CSS bake wait | `[soft_extract] css.loadFinish via=fast` |
-| `hydrateAndExtractExpansionCss` | Queue only job character ids; stages-only → `startExtract` immediately | `[real_expansions] select_from_head queue id= via=extract` / `[soft_extract] stages-only` |
+| `hydrateAndExtractExpansionCss` | Queue only job character ids; stages-only → `startExtract` immediately. Loads **one** fighter SWF at a time, stamps, unloads — never `ensureResourcesLoaded` the whole job list (OOM) | `[real_expansions] select_from_head queue id= via=extract` / `ensure batch id=` / `[soft_extract] stages-only` |
 | `ExpansionWinStamp.startExtract` | Fallback gradient only if classic/allstar still missing | `[win_stamp] fallback packs=` |
 | `ExpansionStagePreviewCapture.startExtract` | Queue only job stage ids missing PNG | `[stage_preview] queue n= via=extract` |
 | `StreamBootIntro.routeInitialMenu` | Soft extract: `cancel` disclaimer/intro and **do not** `showTitleAfterBootSkip` | `BEFORE_INITIAL_MENU soft extract — no title` |
@@ -118,6 +118,10 @@ Symptom: After Check install folder / three packs, soft extract logged `stages d
 ### Check install folder skipped soft extract (security check)
 
 Symptom: After pack install, Keep opened with no SSF2 bake; debug log `[soft_extract] launch fail … expansions/ssf2mm/expansions/mod.swf`. Cause: [SWF security audit](swf-security-audit.md) treated a leftover built-in mod under legacy `expansions/ssf2mm` as a hostile expansion. Fix: skip that tree in the audit; remove stray `mod.swf` on layout ensure. Log: `[soft_extract] launch pid=`.
+
+### Soft extract OOM loading every fighter at once
+
+Symptom: Check install folder soft extract hit Error #1000 (`URLLoader/onComplete`) after queuing ~67 chars; crash recover → title. Cause: `hydrateAndExtractExpansionCss` called `ensureResourcesLoaded` with the full id list so Flash held dozens of fighter SWFs before any dispose. Fix: load one id, `captureAndDisposeExpansionCss`, then the next. Log: `select_from_head ensure batch id=` / `Disposed expansion fighter after CSS capture`.
 
 ### Stock remaster stages skipped in extract queue
 
