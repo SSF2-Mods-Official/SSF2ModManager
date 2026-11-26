@@ -1,9 +1,8 @@
-﻿# TODO — Base asset recolor — 2026-11-25
+﻿# TODO — CSS PA issues — 2026-11-25
 
-## Done
-- select + classic + allstar base map (WinStamp + select bake)
-- Gohan rebaked; log hits confirmed
+## In progress
+- Confirm Gohan PA is Gohan (not Mario) after win-stamp cache dispose fix
 
 ## Next
-- Eye-check gohan in CSS / win screens
-- Rebake other FMC packs stamped before costumes.json if they still look natural
+- Metal Sonic select.png didn't update (PA OK)
+- Zero PA not base-recolored; CSS PA recolor weird

@@ -53,6 +53,16 @@ Function: `ExpansionWinStamp.stampFolder` runs `ExpansionSelectBake.paintChipExa
 
 Log: `[win_stamp] id=gohan via=png+base classic=1 allstar=1` and `pa_recolor id=gohan … hits=` / `via=map-hs`.
 
+### Win stamp disposed folder UI charselect → Mario in CSS
+
+Symptom: After force win stamp with base paint, Gohan player-box PA showed Mario. Log: `Error #2015` in `bitmapDataToFittedMC`, then `[palette_maker] tile pa via=rand id=gohan`.
+
+Cause: `loadSourcePng` returns the live `ExpansionFolderUi` cache BD; stamp then `dispose()`d it when swapping to the painted clone, leaving a disposed object in `s_bd`.
+
+Function: `stampFolder` never disposes a cache BD — only the painted / library-drawn copy it owns. `tryFolderAssetMC` drops a disposed cache entry and reloads from disk.
+
+Log: `[win_stamp] id=gohan via=png+base` then `[real_expansions] folder UI HIT gohan_charselect` / `tile pa via=charselect id=gohan` (not `via=rand`).
+
 ### Live Snap shots abandoned
 
 Symptom: In-match snaps were terrible (tags, lame crops).

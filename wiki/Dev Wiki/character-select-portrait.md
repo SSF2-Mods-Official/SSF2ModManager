@@ -136,6 +136,12 @@ Symptom: user still sees expansion CSS thumbnail in the wrong spot after `center
 
 Logs: grid `select` was already `box=-21,-21,42,42`. The miss was the **series badge** — see [Series icon](series-icon.md) (`blit=0,0` → center).
 
+### Disposed folder cache BD → Mario / rand_mc
+
+Symptom: Gohan CSS PA showed Mario after win-stamp base paint. Cause: stamp disposed the cached `charselect` BD. Fix: [Win screen stamp](win-screen-stamp.md) keeps the cache; `tryFolderAssetMC` reloads when `bd.width` throws `#2015`.
+
+Log: `tile pa via=charselect id=gohan` (not `via=rand`).
+
 ### Expansion PA empty until second pick
 
 Symptom: first CSS click on an expansion left the player box blank or wrong; second click showed `charselect.png`.
