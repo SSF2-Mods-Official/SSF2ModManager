@@ -1,9 +1,11 @@
-﻿# TODO — soft extract OOM — 2026-11-26
+﻿# TODO — Keep naming-only — 2026-11-26
 
 ## Next
-1. User confirms Check install folder full pack soft extract → Keep
+1. User confirms pack install → Name imported mods only for unnamed packs; stage folders use display names
+2. Optional: migrate existing id-folder stages to display-name folders
 
 ## Done
-- Soft extract one-fighter-at-a-time CSS bake
-- Soft extract security unblock (legacy ssf2mm)
-- Mappings.json overlay / SaveDocument pack install
+- Keep = naming-needed only (+ Choose what mods to keep)
+- PlaceNewStage display-name folders
+- Keep preview path fallbacks
+- Soft extract one-at-a-time / security / mappings overlay (prior)

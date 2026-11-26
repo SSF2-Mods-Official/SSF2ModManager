@@ -1,20 +1,27 @@
-﻿# Handoff — soft extract one-at-a-time chars — 2026-11-26
+﻿# Handoff — Keep = name-needed only — 2026-11-26
 
 ## Goal
-Check install folder soft extract must not OOM when baking dozens of CSS stamps.
+Keep list is for naming packs that still need a display name (not a keep-everything checklist). Stage/character folders use pack display names.
 
 ## Done
-- Soft extract was loading all job fighter SWFs in one `ensureResourcesLoaded` → Error #1000
-- `ExpansionCssSidecars.loadExtractCharsOneByOne` — load → stamp → unload per id
-- Verified: 32-char extract job → `ensure batch id=` through 32/32 → `select_from_head load done` → `extract.done` / `[soft_extract] exit` (no #1000)
-- Prior: security unblock for `expansions/ssf2mm`; mappings.json overlay
+- `PlaceNewStage` folder + SWF leaf from display name (`Chunin Exams Stage`), `info.id` stays linkage
+- `FilterKeepNeedsNaming` / `NameIntro`; soft-install skips dialog when nothing needs a name (`keep skip-dialog`)
+- Manage Mods home checkbox **Choose what mods to keep** → `Settings.ChooseWhatModsToKeep` (full Keep list when on)
+- Keep preview resolve: `assets/select.png`, charselect/select_src, stagepreview + beside-SWF fallbacks
+- Wiki: expansions-install, one-click-install, manage-mods; unit test `FilterKeepNeedsNaming_Drops_Proper_Display_Names`
 
 ## Not Done / Next
-- User re-run Check install folder (full pack job) once; expect soft-extract HUD then Keep
+- User: reinstall a Sandbox/FMC pack (or Check install folder) — expect few/no “Name imported mods” rows; stage folder = display name; optional checkbox for full Keep
+- Existing id-named stage folders (`chunin`) are not auto-renamed; new installs get display-name folders
+
+## Key Decisions & Context
+- Naming-mode cancel leaves imports (does not undo). Choose-keep cancel still undoes soft-install.
+- Auto-kept packs stay out of the dialog; GB install records still commit the full placed set.
 
 ## How to Verify
-- Log: `select_from_head ensure batch id=` advancing; no `Error #1000`
-- `[soft_extract] exit` / `extract.done`
+- Unit: `FilterKeepNeedsNaming|ExpandKeepItemsFromPlaced` (2 passed)
+- Log: `[oneclick] keep naming n=` or `keep skip-dialog`; pack install `folder=Chunin Exams Stage` (not `chunin`)
+- Manage Mods → checkbox toggles full Keep vs naming-only
 
 ## Open Questions
 - None

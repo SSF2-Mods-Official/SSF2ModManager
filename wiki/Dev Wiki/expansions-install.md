@@ -33,7 +33,7 @@ Sandbox-style drop folder: put loose `.swf` / `.ssf` / `.dat` / zip / rar files 
 1. Drop files into `expansions/install/` (created on first check if missing).
 2. Open Manage Mods → **Check install folder**.
 3. Confirm the same 1-Click list as a download (display names from the file, alts grouped).
-4. After install, soft extract bakes `select.png` / `stagepreview.png`. **Keep** lists every placed character, stage, and default alt (not only the Sandbox/FMC pack row). Processed files move to `expansions/install/_done/`.
+4. After install, soft extract bakes `select.png` / `stagepreview.png`. Pack folders use the mappings **display name** (e.g. `Chunin Exams Stage`, not `chunin`). The follow-up dialog only lists packs that still need a name; already-named packs stay. Optional Manage Mods checkbox **Choose what mods to keep** restores the full keep/uncheck list. Processed files move to `expansions/install/_done/`.
 
 ## How it works
 
@@ -44,7 +44,10 @@ Sandbox-style drop folder: put loose `.swf` / `.ssf` / `.dat` / zip / rar files 
 | `InstallFolderService.Scan` | Classifies each loose file / archive; merges into one receipt | `[install_folder] scan files=<n> items=<n>` |
 | `ClassifyArchive` / `ClassifyDirectory` | Same register() classifier as downloads | `[oneclick] kind=` |
 | Manage Mods button | Opens the 1-Click confirm, then soft extract | `[install_folder] check` |
-| `ExpandKeepItemsFromPlaced` | After a Sandbox/FMC pack install, Keep rows become each placed character / stage / alt folder with previews | `[oneclick] keep expand chars= stages= alts=` |
+| `ExpandKeepItemsFromPlaced` | After a Sandbox/FMC pack install, build Keep rows for each placed folder | `[oneclick] keep expand chars= stages= alts=` |
+| `FilterKeepNeedsNaming` | Default: keep dialog only for rows whose `info.name` is empty or the exact pack id | `[oneclick] keep naming n=` |
+| `PlaceNewStage` | Folder + SWF leaf from pack display name; `info.id` stays the linkage | `[pack_install] stage id= name= … folder=` |
+| Choose what mods to keep | Manage Mods checkbox → `Settings.ChooseWhatModsToKeep`; when on, Keep lists every placed pack again | — |
 | Empty folder | `CheckInstallFolderAsync` shows a drop hint with the folder path. It does not use `NothingToInstallMessage` (that copy is for GameBanana downloads). | Message: `Nothing installable in:` + path |
 
 ## Files
@@ -65,6 +68,9 @@ Sandbox/FMC zip → Keep shows `Character:` / `Stage:` / `Alt of` rows with sele
 
 ### Keep only showed pack rows after Check install folder
 Symptom: Keep imported mods listed `Pack: sandbox-pack` / `fmc-beta-pack` three times with no character or stage rows. Cause: soft-install left the receipt as pack ids only; soft extract used placed folders but Keep still bound the pack rows. Fix: `ExpandKeepItemsFromPlaced` rebuilds Keep from placed character / stage / alt folders. Log: `[oneclick] keep expand chars=`.
+
+### Keep listed every pack and used id folders
+Symptom: Keep imported mods showed dozens of already-named characters/stages with missing previews; stage folders were `chunin` instead of `Chunin Exams Stage`. Fix: `PlaceNewStage` uses the pack display name for folder/SWF; `FilterKeepNeedsNaming` shows only empty / exact-id names unless Manage Mods **Choose what mods to keep**. Log: `[oneclick] keep naming n=` / `keep skip-dialog`.
 
 ## References
 

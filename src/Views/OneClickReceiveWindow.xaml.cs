@@ -52,36 +52,53 @@ namespace SSF2ModManager.Views
         private readonly List<PackageJob> _jobs = new();
         private readonly string _shellRoot;
         private readonly bool _keepMode;
+        private readonly bool _namingMode;
 
         /// <summary>True when soft-install already ran; dialog decides what to keep.</summary>
         public bool KeepMode => _keepMode;
 
-        public OneClickReceiveWindow(OneClickReceipt receipt, string shellRoot, string? modName = null, bool keepMode = false)
+        /// <summary>True when the dialog only renames packs that still need a name (no uncheck-to-drop).</summary>
+        public bool NamingMode => _namingMode;
+
+        public OneClickReceiveWindow(
+            OneClickReceipt receipt, string shellRoot, string? modName = null,
+            bool keepMode = false, bool namingMode = false)
             : this(new[]
             {
                 new PackageJob { Receipt = receipt, ModName = modName }
-            }, shellRoot, keepMode)
+            }, shellRoot, keepMode, namingMode)
         {
         }
 
-        public OneClickReceiveWindow(IReadOnlyList<PackageJob> packages, string shellRoot, bool keepMode = false)
+        public OneClickReceiveWindow(
+            IReadOnlyList<PackageJob> packages, string shellRoot,
+            bool keepMode = false, bool namingMode = false)
         {
             InitializeComponent();
             if (packages == null || packages.Count == 0)
                 throw new ArgumentException("No packages.", nameof(packages));
             _shellRoot = shellRoot ?? throw new ArgumentNullException(nameof(shellRoot));
             _keepMode = keepMode;
+            _namingMode = keepMode && namingMode;
             _jobs.AddRange(packages);
 
-            Title = keepMode ? "Keep imported mods" : "1-Click Install";
-            BtnImport.Content = keepMode ? "Keep selected" : "Import";
-            IntroText.Text = keepMode
+            Title = _namingMode
+                ? "Name imported mods"
+                : (keepMode ? "Keep imported mods" : "1-Click Install");
+            BtnImport.Content = _namingMode
+                ? "Save names"
+                : (keepMode ? "Keep selected" : "Import");
+            IntroText.Text = _namingMode
                 ? (packages.Count == 1
-                    ? OneClickReceive.KeepIntro(packages[0].Receipt)
-                    : $"Imported {packages.Count} mods. Uncheck anything you do not want to keep.")
-                : (packages.Count == 1
-                    ? OneClickReceive.ReceiptIntro(packages[0].Receipt)
-                    : $"Downloaded {packages.Count} mods. Check what to import from each.");
+                    ? OneClickReceive.NameIntro(packages[0].Receipt)
+                    : $"Imported {packages.Count} mods. Name the packs that still need one.")
+                : keepMode
+                    ? (packages.Count == 1
+                        ? OneClickReceive.KeepIntro(packages[0].Receipt)
+                        : $"Imported {packages.Count} mods. Uncheck anything you do not want to keep.")
+                    : (packages.Count == 1
+                        ? OneClickReceive.ReceiptIntro(packages[0].Receipt)
+                        : $"Downloaded {packages.Count} mods. Check what to import from each.");
 
             var text = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush");
             foreach (var job in packages)
@@ -118,12 +135,33 @@ namespace SSF2ModManager.Views
                     continue;
                 var row = new Row { Item = item, Receipt = receipt, Job = job };
                 var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-                row.Box = new CheckBox { Content = item.Label, IsChecked = item.Selected, Foreground = text };
-                if (item.Kind == OneClickKind.Stage)
-                    row.Box.Checked += (_, _) => SyncCompanionSongs(receipt, selected: true);
-                if (item.Kind == OneClickKind.Stage)
-                    row.Box.Unchecked += (_, _) => SyncCompanionSongs(receipt, selected: false);
-                panel.Children.Add(row.Box);
+                row.Box = new CheckBox
+                {
+                    Content = item.Label,
+                    IsChecked = true,
+                    Foreground = text,
+                    // Naming mode: list is only for names — packs already stay.
+                    Visibility = _namingMode ? Visibility.Collapsed : Visibility.Visible
+                };
+                if (!_namingMode)
+                {
+                    row.Box.IsChecked = item.Selected;
+                    if (item.Kind == OneClickKind.Stage)
+                        row.Box.Checked += (_, _) => SyncCompanionSongs(receipt, selected: true);
+                    if (item.Kind == OneClickKind.Stage)
+                        row.Box.Unchecked += (_, _) => SyncCompanionSongs(receipt, selected: false);
+                }
+                if (_namingMode)
+                {
+                    panel.Children.Add(new TextBlock
+                    {
+                        Text = item.Label,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = text
+                    });
+                }
+                else
+                    panel.Children.Add(row.Box);
 
                 if (item.Kind is OneClickKind.Stage or OneClickKind.Character or OneClickKind.Alt)
                 {

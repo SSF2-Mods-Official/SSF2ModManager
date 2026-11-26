@@ -433,6 +433,88 @@ namespace SSF2ModManager.Services
             return string.Join("\n\n", lines);
         }
 
+        /// <summary>Text when the dialog is only for packs that still need a display name.</summary>
+        public static string NameIntro(OneClickReceipt receipt)
+        {
+            var lines = new List<string>
+            {
+                "These packs still need a name in game. Already-named imports stayed.",
+                "Previews are the real CSS select chip and stage camera shot."
+            };
+            if (receipt.LeftOutNineB > 0)
+                lines.Add($"{receipt.LeftOutNineB} 0.9b file(s) were skipped.");
+            if (receipt.LeftOutOtherVersions > 0)
+                lines.Add($"{receipt.LeftOutOtherVersions} other-version file(s) were skipped.");
+            return string.Join("\n\n", lines);
+        }
+
+        /// <summary>
+        /// True when <paramref name="displayName"/> is empty or the exact pack linkage id
+        /// (not a real Title Case / mappings name).
+        /// </summary>
+        public static bool NeedsNaming(string? displayName, string? packId) =>
+            CharacterFolderNormalize.IsExactPackIdPlaceholder(displayName, packId);
+
+        /// <summary>
+        /// Keep dialog default: only character / stage / alt rows that still need a name.
+        /// Mutates <paramref name="receipt"/>.Items when filtering. Returns the rows to show.
+        /// </summary>
+        public static List<OneClickItem> FilterKeepNeedsNaming(
+            string shellRoot, OneClickReceipt receipt, IEnumerable<OneClickItem> items)
+        {
+            var all = items.ToList();
+            var need = new List<OneClickItem>();
+            foreach (var item in all)
+            {
+                if (item.Kind is not (OneClickKind.Character or OneClickKind.Stage or OneClickKind.Alt))
+                    continue;
+                if (string.IsNullOrWhiteSpace(item.InstalledId))
+                    continue;
+                var folder = ResolveKeepFolder(shellRoot, item);
+                var packId = item.InstalledId;
+                try
+                {
+                    if (Directory.Exists(folder))
+                    {
+                        var info = ExpansionInfo.Load(folder);
+                        var id = info["id"]?.ToString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(id))
+                            packId = id!;
+                        var name = info["name"]?.ToString()?.Trim()
+                            ?? info["displayName"]?.ToString()?.Trim()
+                            ?? item.DisplayName;
+                        if (!NeedsNaming(name, packId))
+                            continue;
+                    }
+                    else if (!NeedsNaming(item.DisplayName, packId))
+                        continue;
+                }
+                catch
+                {
+                    if (!NeedsNaming(item.DisplayName, packId))
+                        continue;
+                }
+                need.Add(item);
+            }
+            receipt.Items.Clear();
+            receipt.Items.AddRange(need);
+            DebugLogger.Log($"[oneclick] keep naming n={need.Count} of={all.Count}");
+            return need;
+        }
+
+        private static string ResolveKeepFolder(string shellRoot, OneClickItem item)
+        {
+            if (item.Kind == OneClickKind.Character)
+                return Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), item.InstalledId!);
+            if (item.Kind == OneClickKind.Stage)
+                return Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(shellRoot), item.InstalledId!);
+            if (Path.IsPathRooted(item.InstalledId))
+                return item.InstalledId!;
+            return Path.Combine(
+                ShellWorkspaceService.ExpansionsRoot(shellRoot),
+                item.InstalledId!.Replace('/', Path.DirectorySeparatorChar));
+        }
+
         /// <summary>Fills <see cref="OneClickItem.DisplayName"/> from the file / mod title before soft-install.</summary>
         public static void FillDefaultDisplayNames(OneClickReceipt receipt, string? modName)
         {
@@ -458,21 +540,13 @@ namespace SSF2ModManager.Services
                 {
                     var folder = Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), item.InstalledId);
                     TryApplyPackName(item, folder);
-                    item.PreviewPath = CharacterSelectPreviewService.TryGetCachedPreview(folder)
-                        ?? Path.Combine(folder, "assets", "select.png");
+                    item.PreviewPath = ResolveCharacterPreview(folder);
                 }
                 else if (item.Kind == OneClickKind.Stage)
                 {
                     var folder = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(shellRoot), item.InstalledId);
                     TryApplyPackName(item, folder);
-                    var preview = Path.Combine(folder, "stagepreview.png");
-                    if (!File.Exists(preview) && Directory.Exists(folder))
-                    {
-                        var swf = Directory.GetFiles(folder, "*.swf").FirstOrDefault()
-                            ?? Directory.GetFiles(folder, "*.ssf").FirstOrDefault();
-                        preview = ShellStageCloneService.PreviewBesideSwf(swf) ?? preview;
-                    }
-                    item.PreviewPath = File.Exists(preview) ? preview : null;
+                    item.PreviewPath = ResolveStagePreview(folder);
                 }
                 else if (item.Kind == OneClickKind.Alt)
                 {
@@ -482,12 +556,56 @@ namespace SSF2ModManager.Services
                             ShellWorkspaceService.ExpansionsRoot(shellRoot),
                             item.InstalledId.Replace('/', Path.DirectorySeparatorChar));
                     TryApplyPackName(item, folder);
-                    var select = Path.Combine(folder, "assets", "select.png");
-                    item.PreviewPath = File.Exists(select)
-                        ? select
-                        : CharacterSelectPreviewService.TryGetCachedPreview(folder);
+                    item.PreviewPath = ResolveCharacterPreview(folder);
                 }
             }
+        }
+
+        private static string? ResolveCharacterPreview(string folder)
+        {
+            if (!Directory.Exists(folder))
+                return null;
+            var select = Path.Combine(folder, "assets", "select.png");
+            if (File.Exists(select))
+                return select;
+            var cached = CharacterSelectPreviewService.TryGetCachedPreview(folder);
+            if (!string.IsNullOrWhiteSpace(cached) && File.Exists(cached))
+                return cached;
+            // Soft extract may leave charselect / select_src before assets/select.png.
+            foreach (var rel in new[]
+            {
+                Path.Combine("assets", "charselect.png"),
+                Path.Combine("assets", "select_src.png"),
+                "select.png",
+                "charselect.png"
+            })
+            {
+                var p = Path.Combine(folder, rel);
+                if (File.Exists(p))
+                    return p;
+            }
+            return null;
+        }
+
+        private static string? ResolveStagePreview(string folder)
+        {
+            if (!Directory.Exists(folder))
+                return null;
+            var preview = Path.Combine(folder, "stagepreview.png");
+            if (File.Exists(preview))
+                return preview;
+            var swf = Directory.GetFiles(folder, "*.swf").FirstOrDefault()
+                ?? Directory.GetFiles(folder, "*.ssf").FirstOrDefault();
+            var beside = ShellStageCloneService.PreviewBesideSwf(swf);
+            if (!string.IsNullOrWhiteSpace(beside) && File.Exists(beside))
+                return beside;
+            foreach (var name in new[] { "preview.png", "stage.png", "thumb.png" })
+            {
+                var p = Path.Combine(folder, name);
+                if (File.Exists(p))
+                    return p;
+            }
+            return null;
         }
 
         /// <summary>

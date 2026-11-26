@@ -156,5 +156,52 @@ namespace SSF2ModManager.Tests.Services
             receipt.Items.Should().HaveCount(3);
             receipt.Items.Should().NotContain(i => i.Kind == OneClickKind.Pack);
         }
+
+        [Fact]
+        public void FilterKeepNeedsNaming_Drops_Proper_Display_Names()
+        {
+            var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-keep-name-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var stages = Path.Combine(shell, "expansions", "stages");
+                var named = Path.Combine(stages, "Chunin Exams Stage");
+                var placeholder = Path.Combine(stages, "chunin");
+                Directory.CreateDirectory(named);
+                Directory.CreateDirectory(placeholder);
+                File.WriteAllText(Path.Combine(named, "info.json"),
+                    """{"id":"chunin","name":"Chunin Exams Stage","type":"Stage"}""");
+                File.WriteAllText(Path.Combine(placeholder, "info.json"),
+                    """{"id":"chunin2","name":"chunin2","type":"Stage"}""");
+
+                var receipt = new OneClickReceipt();
+                var items = new List<OneClickItem>
+                {
+                    new()
+                    {
+                        Kind = OneClickKind.Stage,
+                        Id = "Chunin Exams Stage",
+                        InstalledId = "Chunin Exams Stage",
+                        DisplayName = "Chunin Exams Stage",
+                        Selected = true
+                    },
+                    new()
+                    {
+                        Kind = OneClickKind.Stage,
+                        Id = "chunin",
+                        InstalledId = "chunin",
+                        DisplayName = "chunin2",
+                        Selected = true
+                    }
+                };
+                var need = OneClickReceive.FilterKeepNeedsNaming(shell, receipt, items);
+                need.Should().HaveCount(1);
+                need[0].InstalledId.Should().Be("chunin");
+                receipt.Items.Should().HaveCount(1);
+            }
+            finally
+            {
+                try { Directory.Delete(shell, true); } catch { }
+            }
+        }
     }
 }

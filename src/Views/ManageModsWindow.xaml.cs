@@ -104,6 +104,17 @@ namespace SSF2ModManager.Views
                 AddLaunchTile(actions, "Open my jukebox", ShellDirectLaunchService.ScreenJukebox);
                 AddInstallFolderTile(actions);
                 SectionsHost.Children.Add(actions);
+                var settings = new SettingsService();
+                var chooseKeep = new CheckBox
+                {
+                    Content = "Choose what mods to keep",
+                    IsChecked = settings.GetChooseWhatModsToKeep(),
+                    Margin = new Thickness(4, 8, 4, 12),
+                    ToolTip = "After import, show the full keep/uncheck list. Off = only name packs that still need a display name."
+                };
+                chooseKeep.Checked += (_, _) => settings.SetChooseWhatModsToKeep(true);
+                chooseKeep.Unchecked += (_, _) => settings.SetChooseWhatModsToKeep(false);
+                SectionsHost.Children.Add(chooseKeep);
                 var tiles = new UniformGrid { Columns = 4 };
                 foreach (var (section, mods) in sections)
                 {

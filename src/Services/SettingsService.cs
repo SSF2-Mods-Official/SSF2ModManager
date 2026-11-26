@@ -69,6 +69,11 @@ namespace SSF2ModManager.Services
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Populate)]
         [System.ComponentModel.DefaultValue(true)]
         public bool WarnOnLooseMods { get; set; } = true;
+        /// <summary>
+        /// After soft install, show the full Keep list (uncheck to remove). Off = only prompt
+        /// for packs that still need a display name; named packs stay automatically.
+        /// </summary>
+        public bool ChooseWhatModsToKeep { get; set; }
         /// <summary>Pause the launcher mini player when SSF2 starts.</summary>
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Populate)]
         [System.ComponentModel.DefaultValue(true)]
@@ -404,6 +409,14 @@ namespace SSF2ModManager.Services
         public void SetWarnOnLooseMods(bool warn)
         {
             _settings.WarnOnLooseMods = warn;
+            Save();
+        }
+
+        public bool GetChooseWhatModsToKeep() => _settings.ChooseWhatModsToKeep;
+
+        public void SetChooseWhatModsToKeep(bool choose)
+        {
+            _settings.ChooseWhatModsToKeep = choose;
             Save();
         }
 

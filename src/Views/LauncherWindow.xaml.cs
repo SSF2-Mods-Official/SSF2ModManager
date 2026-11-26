@@ -1065,25 +1065,44 @@ namespace SSF2ModManager.Views
                 OneClickReceive.RefreshKeepPresentation(shell, keepItems);
                 LockForWork(false, "");
 
-                var dlg = new OneClickReceiveWindow(receipt, shell, title, keepMode: true) { Owner = this };
+                var chooseKeep = _settings.GetChooseWhatModsToKeep();
+                var namingItems = chooseKeep
+                    ? keepItems
+                    : OneClickReceive.FilterKeepNeedsNaming(shell, receipt, keepItems);
+                if (namingItems.Count == 0)
+                {
+                    DebugLogger.Log("[oneclick] keep skip-dialog n=0");
+                    SetStatus(title, "Import finished");
+                    return keepItems;
+                }
+
+                var dlg = new OneClickReceiveWindow(
+                    receipt, shell, title, keepMode: true, namingMode: !chooseKeep)
+                { Owner = this };
                 if (dlg.ShowDialog() != true)
                 {
-                    LockForWork(true, "Undoing import…");
-                    OneClickReceive.RemoveInstalled(shell, keepItems);
-                    LockForWork(false, "");
-                    SetStatus(title, "Canceled — import undone.");
-                    return null;
+                    if (chooseKeep)
+                    {
+                        LockForWork(true, "Undoing import…");
+                        OneClickReceive.RemoveInstalled(shell, keepItems);
+                        LockForWork(false, "");
+                        SetStatus(title, "Canceled — import undone.");
+                        return null;
+                    }
+                    // Naming cancel: leave imports (named + placeholder).
+                    SetStatus(title, "Import finished — names left as-is.");
+                    return keepItems;
                 }
 
                 LockForWork(true, "Applying choices…");
                 var choices = dlg.Chosen;
-                var drop = choices.Where(c => !c.Selected).ToList();
+                var drop = chooseKeep ? choices.Where(c => !c.Selected).ToList() : new List<OneClickItem>();
                 var keep = choices.Where(c => c.Selected).ToList();
                 OneClickReceive.RemoveInstalled(shell, drop);
                 await OneClickReceive.ApplyKeepEditsAsync(shell, keep, progress);
                 LockForWork(false, "");
                 SetStatus(title, "Import finished");
-                return keep;
+                return chooseKeep ? keep : keepItems;
             }
             catch (Exception ex)
             {
@@ -1310,35 +1329,92 @@ namespace SSF2ModManager.Views
                     return;
                 }
 
-                var dlg = new OneClickReceiveWindow(packages, shell, keepMode: true) { Owner = this };
-                if (dlg.ShowDialog() != true)
+                var chooseKeep = _settings.GetChooseWhatModsToKeep();
+                var keptSnapshot = packages
+                    .Select(p => (Job: p, Kept: p.Receipt.Items.ToList()))
+                    .ToList();
+                List<OneClickReceiveWindow.PackageJob> dialogPackages;
+                if (chooseKeep)
+                    dialogPackages = packages;
+                else
                 {
-                    LockForWork(true, "Undoing import…");
-                    OneClickReceive.RemoveInstalled(shell, softAll);
-                    foreach (var p in packages)
+                    foreach (var job in packages)
+                        OneClickReceive.FilterKeepNeedsNaming(shell, job.Receipt, job.Receipt.Items.ToList());
+                    dialogPackages = packages.Where(p => p.Receipt.Items.Count > 0).ToList();
+                }
+
+                OneClickReceiveWindow.PackageChoice KeptChoice(
+                    OneClickReceiveWindow.PackageJob job, IReadOnlyList<OneClickItem> items) =>
+                    new()
                     {
-                        if (p.GameBananaModId > 0)
-                            GameBananaInstalls.Clear(shell, p.GameBananaModId);
-                    }
-                    LockForWork(false, "");
+                        Job = job,
+                        Chosen = items.Select(i =>
+                        {
+                            i.Selected = true;
+                            return i;
+                        }).ToList()
+                    };
+
+                if (dialogPackages.Count == 0)
+                {
+                    DebugLogger.Log("[oneclick] keep skip-dialog n=0");
+                    CommitKeptGameBananaRecords(
+                        shell, keptSnapshot.Select(s => KeptChoice(s.Job, s.Kept)).ToList());
+                    SetStatus("Queue", "Import finished");
                     foreach (var p in packages)
                         p.Receipt.Cleanup();
-                    SetStatus("Queue", "Canceled — import undone.");
+                    (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
+                    return;
+                }
+
+                var dlg = new OneClickReceiveWindow(
+                    dialogPackages, shell, keepMode: true, namingMode: !chooseKeep)
+                { Owner = this };
+                if (dlg.ShowDialog() != true)
+                {
+                    if (chooseKeep)
+                    {
+                        LockForWork(true, "Undoing import…");
+                        OneClickReceive.RemoveInstalled(shell, softAll);
+                        foreach (var p in packages)
+                        {
+                            if (p.GameBananaModId > 0)
+                                GameBananaInstalls.Clear(shell, p.GameBananaModId);
+                        }
+                        LockForWork(false, "");
+                        foreach (var p in packages)
+                            p.Receipt.Cleanup();
+                        SetStatus("Queue", "Canceled — import undone.");
+                        return;
+                    }
+                    CommitKeptGameBananaRecords(
+                        shell, keptSnapshot.Select(s => KeptChoice(s.Job, s.Kept)).ToList());
+                    foreach (var p in packages)
+                        p.Receipt.Cleanup();
+                    SetStatus("Queue", "Import finished — names left as-is.");
+                    (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                     return;
                 }
 
                 LockForWork(true, "Applying choices…");
                 var packageChoices = dlg.CollectChoices();
-                var drop = packageChoices.SelectMany(c => c.Chosen).Where(c => !c.Selected).ToList();
-                var keep = packageChoices.SelectMany(c => c.Chosen).Where(c => c.Selected).ToList();
-                DebugLogger.Log($"[oneclick] keep queue keep={keep.Count} drop={drop.Count}");
+                var drop = chooseKeep
+                    ? packageChoices.SelectMany(c => c.Chosen).Where(c => !c.Selected).ToList()
+                    : new List<OneClickItem>();
+                var edited = packageChoices.SelectMany(c => c.Chosen).Where(c => c.Selected).ToList();
+                DebugLogger.Log($"[oneclick] keep queue keep={edited.Count} drop={drop.Count}");
                 OneClickReceive.RemoveInstalled(shell, drop);
-                await OneClickReceive.ApplyKeepEditsAsync(shell, keep, progress);
-                CommitKeptGameBananaRecords(shell, packageChoices);
+                await OneClickReceive.ApplyKeepEditsAsync(shell, edited, progress);
+                if (chooseKeep)
+                    CommitKeptGameBananaRecords(shell, packageChoices);
+                else
+                    CommitKeptGameBananaRecords(
+                        shell, keptSnapshot.Select(s => KeptChoice(s.Job, s.Kept)).ToList());
                 LockForWork(false, "");
                 (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                 SetStatus("Queue", "Import finished" + (errors.Count > 0 ? $" ({errors.Count} failed)" : ""));
-                var done = $"Kept {keep.Count} item(s) from {packages.Count} mod(s).";
+                var keptN = chooseKeep ? edited.Count : softAll.Count - drop.Count;
+                var done = $"Kept {keptN} item(s) from {packages.Count} mod(s).";
                 if (errors.Count > 0)
                     done += "\n\nSome downloads failed:\n" + string.Join("\n", errors.Take(6));
                 MessageBox.Show(done, "Download queue", MessageBoxButton.OK,
@@ -1681,34 +1757,81 @@ namespace SSF2ModManager.Views
                     DownloadUrl = meta.DownloadUrl,
                     YoutubeId = meta.YoutubeId
                 };
-                var dlg = new OneClickReceiveWindow(new[] { keepJob }, shell, keepMode: true) { Owner = this };
+                var chooseKeep = _settings.GetChooseWhatModsToKeep();
+                var namingItems = chooseKeep
+                    ? keepItems
+                    : OneClickReceive.FilterKeepNeedsNaming(shell, receipt, keepItems);
+                if (namingItems.Count == 0)
+                {
+                    DebugLogger.Log("[oneclick] keep skip-dialog n=0");
+                    foreach (var i in keepItems) i.Selected = true;
+                    CommitKeptGameBananaRecords(shell, new[]
+                    {
+                        new OneClickReceiveWindow.PackageChoice { Job = keepJob, Chosen = keepItems }
+                    });
+                    (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
+                    SetStatus("1-Click", "Import finished.");
+                    if (!quietFinish)
+                    {
+                        MessageBox.Show($"Kept {keepItems.Count} item(s).", "Name imported mods",
+                            MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                    return;
+                }
+
+                var dlg = new OneClickReceiveWindow(
+                    new[] { keepJob }, shell, keepMode: true, namingMode: !chooseKeep)
+                { Owner = this };
                 if (dlg.ShowDialog() != true)
                 {
-                    LockForWork(true, "Undoing import…");
-                    OneClickReceive.RemoveInstalled(shell, keepItems);
-                    if ((req.ModId ?? 0) > 0)
-                        GameBananaInstalls.Clear(shell, req.ModId!.Value);
-                    LockForWork(false, "");
-                    SetStatus("1-Click", "Canceled — import undone.");
+                    if (chooseKeep)
+                    {
+                        LockForWork(true, "Undoing import…");
+                        OneClickReceive.RemoveInstalled(shell, keepItems);
+                        if ((req.ModId ?? 0) > 0)
+                            GameBananaInstalls.Clear(shell, req.ModId!.Value);
+                        LockForWork(false, "");
+                        SetStatus("1-Click", "Canceled — import undone.");
+                        return;
+                    }
+                    foreach (var i in keepItems) i.Selected = true;
+                    CommitKeptGameBananaRecords(shell, new[]
+                    {
+                        new OneClickReceiveWindow.PackageChoice { Job = keepJob, Chosen = keepItems }
+                    });
+                    (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
+                    SetStatus("1-Click", "Import finished — names left as-is.");
                     return;
                 }
 
                 LockForWork(true, "Applying choices…");
                 var packageChoices = dlg.CollectChoices();
-                var drop = packageChoices.SelectMany(c => c.Chosen).Where(c => !c.Selected).ToList();
+                var drop = chooseKeep
+                    ? packageChoices.SelectMany(c => c.Chosen).Where(c => !c.Selected).ToList()
+                    : new List<OneClickItem>();
                 var keep = packageChoices.SelectMany(c => c.Chosen).Where(c => c.Selected).ToList();
                 DebugLogger.Log($"[oneclick] keep keep={keep.Count} drop={drop.Count}");
                 OneClickReceive.RemoveInstalled(shell, drop);
                 await OneClickReceive.ApplyKeepEditsAsync(shell, keep, progress);
-                CommitKeptGameBananaRecords(shell, packageChoices);
+                if (chooseKeep)
+                    CommitKeptGameBananaRecords(shell, packageChoices);
+                else
+                {
+                    foreach (var i in keepItems) i.Selected = true;
+                    CommitKeptGameBananaRecords(shell, new[]
+                    {
+                        new OneClickReceiveWindow.PackageChoice { Job = keepJob, Chosen = keepItems }
+                    });
+                }
                 LockForWork(false, "");
                 (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                 SetStatus("1-Click", "Import finished.");
                 if (!quietFinish)
                 {
+                    var n = chooseKeep ? keep.Count : keepItems.Count - drop.Count;
                     MessageBox.Show(
-                        keep.Count == 0 ? "Nothing kept — imports were removed." : $"Kept {keep.Count} item(s).",
-                        "Keep imported mods",
+                        n == 0 ? "Nothing kept — imports were removed." : $"Kept {n} item(s).",
+                        chooseKeep ? "Keep imported mods" : "Name imported mods",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }

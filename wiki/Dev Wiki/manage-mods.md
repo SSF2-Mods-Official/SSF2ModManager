@@ -35,6 +35,7 @@ Manage Mods lists characters, stages, and other expansion folders for the loaded
 | `CharacterSelectPreviewService.NeedsExport` | True only when no usable `assets/select.png` (or root) is newer than `assets.swf`. | — |
 | `ManageModsWindow.BuildCard` | Row: preview chip (character `assets/select.png` or stage `stagepreview.png`), title as `Name by Author`, Page / Share when a page URL resolves, Credits when [Expansion credits](expansion-credits.md) exist, enable/remove. Status uses the launcher bar when hosted (not a left-docked `TxtStatus`). | — |
 | `ManageModsWindow` Check install folder | Scans [Expansions install folder](expansions-install.md), opens 1-Click confirm via the launcher | `[install_folder] check` |
+| Choose what mods to keep | Home checkbox → `Settings.ChooseWhatModsToKeep`. On = full Keep list after import; off = only name packs that still need a display name | — |
 | `ExpansionModsService.PageUrlFromInfo` | Builds GameBanana / YouTube / explicit page URL from `info.json`. | — |
 | `ExpansionModsService.ResolvePageUrl` | `PageUrlFromInfo`, else `GameBananaInstalls` / `ArchiveInstalls` lookup by item id → GB mod page or `youtu.be/<archiveId>`. | — |
 

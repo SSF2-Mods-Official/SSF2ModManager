@@ -236,7 +236,8 @@ namespace SSF2ModManager.Services
                             continue;
                         }
                         sourceSwf = swf;
-                        stageDest = PlaceNewStage(shellRoot, swf, packName, preferredFolder: row.Id);
+                        // Folder + SWF leaf = display name; info.id stays the linkage.
+                        stageDest = PlaceNewStage(shellRoot, swf, packName);
                         if (stageDest != null)
                         {
                             placedStages.Add(Path.GetFileName(stageDest));
@@ -610,7 +611,7 @@ namespace SSF2ModManager.Services
                 folderName = id;
             var dest = Path.Combine(root, folderName);
             Directory.CreateDirectory(dest);
-            var target = Path.Combine(dest, id + ".swf");
+            var target = Path.Combine(dest, folderName + ".swf");
             File.Copy(swfPath, target, overwrite: true);
             var info = ExpansionInfo.Load(dest);
             info["id"] = id;
@@ -621,9 +622,8 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Fast pack stage place: keep SWF linkage as id (no clone rename / API scan).
-        /// <paramref name="displayName"/> is pack mappings <c>name</c> (Keep / SSS label).
-        /// <paramref name="preferredFolder"/> keeps the folder on the linkage id for pack DAT rows.
+        /// Fast pack stage place: keep SWF linkage as <c>info.id</c> (no clone rename / API scan).
+        /// Folder and SWF leaf use <paramref name="displayName"/> (pack mappings <c>name</c>).
         /// </summary>
         public static string? PlaceNewStage(
             string shellRoot,
@@ -644,6 +644,7 @@ namespace SSF2ModManager.Services
             var shown = !string.IsNullOrWhiteSpace(displayName)
                 ? displayName!.Trim()
                 : (!string.IsNullOrWhiteSpace(shownFromSwf) ? shownFromSwf! : linkage);
+            // preferredFolder only when caller must force a leaf; default is the display name.
             var folderSeed = !string.IsNullOrWhiteSpace(preferredFolder) ? preferredFolder!.Trim() : shown;
             var folderName = CharacterCloneService.SanitizeExpansionFolderName(folderSeed);
             if (string.IsNullOrWhiteSpace(folderName))
