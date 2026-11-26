@@ -294,6 +294,7 @@ namespace SSF2ModManager.Services
                 var snap = TryReadProgress(installRoot);
                 var busy = snap.Busy;
                 var detailKey = StripBusySeconds(snap.Detail);
+                var phase = snap.Phase ?? "";
                 if (!string.IsNullOrWhiteSpace(detailKey)
                     && !string.Equals(detailKey, lastDetailKey, StringComparison.OrdinalIgnoreCase))
                 {
@@ -305,18 +306,23 @@ namespace SSF2ModManager.Services
                 if (!string.IsNullOrWhiteSpace(busy))
                     progress?.Report(busy!);
 
-                var silentMs = (DateTime.UtcNow - lastProgressWrite).TotalMilliseconds;
-                var busyMs = snap.BusyMs ?? 0;
-                var hung = (busyMs >= StallMs)
-                    || (silentMs >= StallMs && !string.IsNullOrWhiteSpace(lastDetailKey));
-                if (hung && !string.IsNullOrWhiteSpace(lastDetailKey))
+                // Stall skip is stages-only — CSS portrait bakes can exceed 45s per id.
+                if (phase.Equals("stages", StringComparison.OrdinalIgnoreCase))
                 {
-                    DebugLogger.Log(
-                        $"[soft_extract] stall id={lastDetailKey} busyMs={busyMs} silentMs={(int)silentMs}");
-                    progress?.Report($"Stage preview stuck on {lastDetailKey} — skipping…");
-                    MarkStagePreviewSkipped(installRoot, lastDetailKey, "stall");
-                    stalled = true;
-                    break;
+                    var silentMs = (DateTime.UtcNow - lastProgressWrite).TotalMilliseconds;
+                    var busyMs = snap.BusyMs ?? 0;
+                    var hung = (busyMs >= StallMs)
+                        || (silentMs >= StallMs && !string.IsNullOrWhiteSpace(lastDetailKey));
+                    if (hung && !string.IsNullOrWhiteSpace(lastDetailKey)
+                        && !detailKeyLooksLikeQueueNoise(lastDetailKey))
+                    {
+                        DebugLogger.Log(
+                            $"[soft_extract] stall id={lastDetailKey} busyMs={busyMs} silentMs={(int)silentMs}");
+                        progress?.Report($"Stage preview stuck on {lastDetailKey} — skipping…");
+                        MarkStagePreviewSkipped(installRoot, lastDetailKey, "stall");
+                        stalled = true;
+                        break;
+                    }
                 }
 
                 await Task.Delay(400, cancellationToken).ConfigureAwait(false);
@@ -372,15 +378,24 @@ namespace SSF2ModManager.Services
         public static string ProgressPath(string installRoot) =>
             Path.Combine(ShellWorkspaceService.StateDirectory(installRoot), "extract.progress.json");
 
+        private static bool detailKeyLooksLikeQueueNoise(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                return true;
+            return key.Equals("starting…", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("queueing…", StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith("loading ", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>Busy label + 0..1 fraction + busyMs from <c>extract.progress.json</c>.</summary>
-        public static (string? Busy, double? Fraction, int? BusyMs, string? Detail) TryReadProgress(
-            string installRoot)
+        public static (string? Busy, double? Fraction, int? BusyMs, string? Detail, string? Phase)
+            TryReadProgress(string installRoot)
         {
             try
             {
                 var path = ProgressPath(installRoot);
                 if (!File.Exists(path))
-                    return (null, null, null, null);
+                    return (null, null, null, null, null);
                 var tok = JObject.Parse(File.ReadAllText(path));
                 var phase = tok["phase"]?.ToString() ?? "";
                 var current = tok["current"]?.Value<int>() ?? 0;
@@ -410,11 +425,11 @@ namespace SSF2ModManager.Services
                         : "Starting preview bake…";
                     fraction = null;
                 }
-                return (busy, fraction, busyMs, detail);
+                return (busy, fraction, busyMs, detail, phase);
             }
             catch
             {
-                return (null, null, null, null);
+                return (null, null, null, null, null);
             }
         }
 

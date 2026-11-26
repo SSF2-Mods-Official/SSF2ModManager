@@ -15,7 +15,7 @@ group: Mods
 | Job file | `expansions/state/extract.json` |
 | Progress | `expansions/state/extract.progress.json` — phase, current/total, detail id + elapsed seconds / `busyMs` (HUD ticks while a bake runs so the bar does not look frozen) |
 | Done file | `expansions/state/extract.done` |
-| Stall | Same stage `busyMs` ≥ 45s (or progress file silent ≥ 45s) → manager kills SSF2, writes `stagepreview.skip`, incomplete retry continues without that id |
+| Stall | Stages phase only: same id `busyMs` ≥ 45s (or progress file silent ≥ 45s) → manager kills SSF2, writes `stagepreview.skip`, incomplete retry continues without that id |
 | Boot | `bootIntro=skip`, attract off; `BEFORE_INITIAL_MENU` cancels disclaimer/title — only the soft-extract HUD stays on screen |
 | Skip | Game already running (next cold boot still hydrates missing stamps / previews) |
 | Related | [CSS select from head PA](css-select-from-head.md), [Expansion stage preview capture](stage-preview-capture.md) |
