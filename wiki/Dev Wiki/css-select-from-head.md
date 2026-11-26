@@ -55,7 +55,7 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `ExpansionSelectFromHead.drawDisplayCharselect` | Try layer-delete raster first (usual winner). Only if that fails the size/art check, run masked + flat fallbacks. Same pixels when layer wins; fewer 8× draws when it does. | `layer-delete …` / `via=charselect-unmask-layer` / `via=charselect-unmask-flat` / `via=charselect-fast-layer` |
 | `ExpansionSelectFromHead.trimSparseEdges` | Shrink low-density edge strips (weapon tips) | — |
 | `ExpansionSelectFromHead.resolveDisplayName` | Label for chip + `Stats.DisplayName`: `info.json` `name` when it is not just the pack id; else SWF `cData.displayName` (URL-decoded); else Stats; else id. Upgrades placeholder `info.json` `name` and `Stats.writeStats`. | `select_from_head … label=` |
-| `ExpansionSelectFromHead.isPlaceholderDisplayName` | Alnum-equal to pack id is a placeholder **unless** the label has a space or hyphen (`Spider-Man` keeps; `Spider_Man` drops) | — |
+| `ExpansionSelectFromHead.isPlaceholderDisplayName` | Same string as pack id (incl. case) is a placeholder. Alnum-equal with only casing change keeps (`Gohan` vs `gohan`). Space or hyphen keeps (`Spider-Man`). Underscored same letters drop (`Spider_Man`) | — |
 | `ExpansionSelectFromHead.paintNameplate` | Uppercase; `_` → space; wrap long two-word names | — |
 | `ExpansionSelectFromHead.compositeChip` | Cover opaque PA bounds in plate, centered (fills sides; no `PA_ZOOM`) | `frame cover plate=… art=…` |
 | `ExpansionPortraitResources.bitmapDataToFittedMC` | Fit PNG to target; thin PA ×1.25 | — |
@@ -152,6 +152,14 @@ Log line: `[real_expansions] select_from_head id=<id>`
 | Symptom | Chip / player box said `cristiano` while SWF `cData.displayName` was `Captain cristiano` |
 | Function | `resolveDisplayName` / `readLabel` / `writeInfoStamp` |
 | Log | `select_from_head mc id=cristiano label="Captain cristiano"` |
+
+### Player box showed `gohan` while SWF said `Gohan`
+
+Symptom: CSS playerTxt under the PA was lowercase linkage `gohan`; roster chip already said `GOHAN`. Cause: `isPlaceholderDisplayName` treated case-only differences as placeholders, so `readSwfDisplayName` dropped `Gohan` and `syncDisplayName` never wrote Stats.
+
+Function: `isPlaceholderDisplayName` — same letters with different casing is a real label; only the exact pack-id string is a placeholder.
+
+Log: `select_from_head … label="Gohan"` / playerTxt `Gohan`.
 
 ### Blank Eggman chip after nameplate bake
 

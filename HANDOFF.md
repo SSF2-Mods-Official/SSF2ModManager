@@ -1,18 +1,18 @@
-﻿# Handoff — Gohan CSS PA Mario — 2026-11-25
+﻿# Handoff — Gohan display name — 2026-11-25
 
 ## Goal
-Gohan player-box PA showed Mario after base win-stamp.
+CSS player box showed linkage `gohan`; should be SWF `Gohan`.
 
 ## Done
-- Cause: `ExpansionWinStamp` disposed the folder UI `charselect` cache BD after `paintChipExactMap`
-- Fix: never dispose cache BD; only owned painted/clip copies; `getBd` drops disposed and reloads
-- Wiki Fixed on win-screen-stamp + character-select-portrait
-- Rebuilt expansions mod; relaunched — no `#2015` after latest `registerMappedCharacter: gohan`
+- Cause: `isPlaceholderDisplayName` treated case-only diffs as placeholders → dropped SWF `Gohan`
+- Fix: exact `label == packId` only; `Gohan` vs `gohan` kept; `resolveDisplayName` on hue/costume hydrate for stamped packs
+- `info.json` name set to `Gohan`; expansions mod rebuilt + relaunched
+- Wiki Fixed on css-select-from-head
 
 ## Not Done / Next
-1. **Confirm with user:** pick Gohan on CSS — PA should be Gohan. Log: `folder UI HIT gohan_charselect` / `tile pa via=charselect id=gohan` (not `via=rand`)
-2. Then: Metal Sonic `select.png` stale
-3. Then: Zero PA base recolor / weird CSS recolor
+1. User confirm playerTxt shows `Gohan` (not `gohan`)
+2. Metal Sonic select.png stale
+3. Zero PA base recolor / weird CSS recolor
 
 ## How to Verify
-Pick Gohan on Character Select. Log must not show `tile pa via=rand id=gohan` or `#2015` on `bitmapDataToFittedMC` for that pick.
+Pick Gohan on CSS. Player box name under PA = `Gohan`. Log may show `label="Gohan"` on select path.
