@@ -24,13 +24,15 @@ Manage Mods lists characters, stages, and other expansion folders for the loaded
 1. [How it works](#how-it-works)
 2. [Files](#files)
 3. [Check](#check)
-4. [References](#references)
+4. [Fixed](#fixed)
+5. [References](#references)
 
 ## How it works
 
 | Function | What it does | Log |
 | --- | --- | --- |
-| `ExpansionModsService.Load` | Builds section lists from `expansions/`. Character `PreviewPath` comes from `TryGetCachedPreview`. | — |
+| `ExpansionModsService.Load` | Builds section lists from `expansions/` only. Character `PreviewPath` comes from `TryGetCachedPreview`. Does **not** run `CharacterFolderNormalize.ApplyAll` / `StageFolderNormalize.ApplyAll` (those read every fighter/stage SWF and soft-freeze Manage Mods with large packs). Normalize runs at import / prepare. `CreditsService.Update` runs in the background after the list returns. | `[manage_mods] load chars= stages=` |
+| `BuildCard` preview | Thumbs via `BitmapImageCache.GetFile` with `DecodePixelWidth` (not a fresh full-size decode per row). | — |
 | `CharacterSelectPreviewService.TryGetCachedPreview` | Prefers `assets/select.png` when it exists and is larger/newer than a root `select.png`. Soft extract writes the CSS chip under `assets/`. | — |
 | `CharacterSelectPreviewService.NeedsExport` | True only when no usable `assets/select.png` (or root) is newer than `assets.swf`. | — |
 | `ManageModsWindow.BuildCard` | Row: preview chip (character `assets/select.png` or stage `stagepreview.png`), title as `Name by Author`, Page / Share when a page URL resolves, Credits when [Expansion credits](expansion-credits.md) exist, enable/remove. Status uses the launcher bar when hosted (not a left-docked `TxtStatus`). | — |
@@ -50,6 +52,13 @@ Manage Mods lists characters, stages, and other expansion folders for the loaded
 ## Check
 
 Open Manage Mods. A soft-extracted character shows the stamped `assets/select.png` chip (not a blank/tiny icon). Rows read `Name by Author`. Page / Share appear when `info.json` has a link **or** the folder id is in the Shell’s GameBanana / Archive install record. Share copies the link without shoving status text into the list.
+
+With ~60+ characters and stages installed, opening Manage Mods stays responsive (no multi-second freeze / “soft crash”). Log has `[manage_mods] load` and must **not** flood `[charfolder] normalize` / `[stagefolder] normalize` for every pack on open.
+
+## Fixed
+
+### Soft crash opening Manage Mods with many packs
+Symptom: After a large FMC/Sandbox install, Manage Mods froze or soft-crashed on open. Cause: `ExpansionModsService.Load` called `CharacterFolderNormalize.ApplyAll` + `StageFolderNormalize.ApplyAll` on the UI thread (SWF reads/renames per folder). Fix: list-only Load; normalize stays on import/prepare. Thumbs use `BitmapImageCache`. Log: `[manage_mods] load chars=` without a normalize flood.
 
 ## References
 

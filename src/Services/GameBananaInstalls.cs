@@ -328,13 +328,28 @@ namespace SSF2ModManager.Services
             File.WriteAllText(PathFor(shellRoot), doc.ToString(Formatting.Indented));
         }
 
+        private static string? _cachePath;
+        private static DateTime _cacheMtime;
+        private static JObject? _cacheDoc;
+
         private static JObject Load(string shellRoot)
         {
             var path = PathFor(shellRoot);
             try
             {
                 if (File.Exists(path))
-                    return JObject.Parse(File.ReadAllText(path));
+                {
+                    var mtime = File.GetLastWriteTimeUtc(path);
+                    if (_cacheDoc != null
+                        && string.Equals(_cachePath, path, StringComparison.OrdinalIgnoreCase)
+                        && _cacheMtime == mtime)
+                        return _cacheDoc;
+                    var doc = JObject.Parse(File.ReadAllText(path));
+                    _cachePath = path;
+                    _cacheMtime = mtime;
+                    _cacheDoc = doc;
+                    return doc;
+                }
             }
             catch (Exception ex)
             {

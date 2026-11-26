@@ -248,12 +248,9 @@ namespace SSF2ModManager.Views
                 return;
             try
             {
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.UriSource = new Uri(path);
-                bmp.EndInit();
-                bmp.Freeze();
+                var bmp = BitmapImageCache.GetFile(path, decodePixelWidth: 88);
+                if (bmp == null)
+                    return;
                 img.Source = bmp;
                 img.Visibility = Visibility.Visible;
             }
@@ -396,15 +393,9 @@ namespace SSF2ModManager.Views
                 {
                     try
                     {
-                        var bmp = new BitmapImage();
-                        bmp.BeginInit();
-                        bmp.CacheOption = BitmapCacheOption.OnLoad;
-                        bmp.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
-                        bmp.UriSource = new Uri(mod.PreviewPath);
-                        bmp.DecodePixelWidth = chipW * 2;
-                        bmp.EndInit();
-                        bmp.Freeze();
-                        img.Source = bmp;
+                        var bmp = BitmapImageCache.GetFile(mod.PreviewPath, decodePixelWidth: chipW * 2);
+                        if (bmp != null)
+                            img.Source = bmp;
                     }
                     catch { }
                 }

@@ -80,8 +80,8 @@ namespace SSF2ModManager.Services
 
         public static List<(string Section, List<ExpansionModEntry> Mods)> Load(string shellRoot)
         {
-            try { CharacterFolderNormalize.ApplyAll(shellRoot); } catch { /* ignore */ }
-            try { StageFolderNormalize.ApplyAll(shellRoot); } catch { /* ignore */ }
+            // Do not ApplyAll normalize here — SWF reads/renames per pack soft-freeze Manage Mods.
+            // Normalize runs at import / prepare (CharacterFolderNormalize / StageFolderNormalize).
             var root = ExpansionsRoot(shellRoot);
             var sections = new List<(string, List<ExpansionModEntry>)>();
             if (!Directory.Exists(root) && !Directory.Exists(ShellWorkspaceService.Ssf2mmDirectory(shellRoot)))
@@ -117,11 +117,19 @@ namespace SSF2ModManager.Services
                 sections.Add(("Essentials", essentials.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList()));
             sections.Add(("Intros", CollectIntros(shellRoot)));
 
-            try { CreditsService.Update(shellRoot); } catch { }
+            // Credits rewrite walks every pack again — do it off the UI open path.
+            _ = System.Threading.Tasks.Task.Run(() =>
+            {
+                try { CreditsService.Update(shellRoot); }
+                catch { /* ignore */ }
+            });
+            DebugLogger.Log(
+                $"[manage_mods] load chars={characters.Count} stages={stages.Count} alts={alts.Count} " +
+                $"mods={toggleMods.Count} sounds={sounds.Count}");
             return sections;
         }
 
-        /// <summary>Alts from expansions/alts/alts.json, numbered per character the way Character Select names them.</summary>
+        /// <summary>Alts from character-folder info.json (alts=) plus legacy alts.json.</summary>
         private static List<ExpansionModEntry> CollectAlts(string shellRoot)
         {
             var list = new List<ExpansionModEntry>();
@@ -134,6 +142,9 @@ namespace SSF2ModManager.Services
                     var scopeNote = string.Equals(alt.Scope, "costume", StringComparison.OrdinalIgnoreCase)
                         ? " Tied to costume " + (alt.Costume ?? -1) + " (auto when that costume is selected)."
                         : " Press jump on Character Select to switch to this alt.";
+                    var kindLabel = string.Equals(alt.AltKind, CharacterAltsService.AltKindFull, StringComparison.OrdinalIgnoreCase)
+                        ? "Full alt"
+                        : "Voice alt";
                     list.Add(new ExpansionModEntry
                     {
                         Section = "alts",
@@ -141,7 +152,7 @@ namespace SSF2ModManager.Services
                         FolderName = Path.GetFileName(alt.Folder),
                         Name = string.IsNullOrWhiteSpace(alt.Name) ? $"{alt.CharacterId} Alt {n}" : alt.Name!,
                         Type = "Alt of " + alt.CharacterId,
-                        Description = "Voice alt for " + alt.CharacterId + "." + scopeNote
+                        Description = kindLabel + " for " + alt.CharacterId + "." + scopeNote
                             + (alt.GameBananaId > 0 ? " GameBanana " + alt.GameBananaId + "." : ""),
                         CanToggleEnabled = false,
                         Enabled = true
@@ -241,6 +252,9 @@ namespace SSF2ModManager.Services
                 if (name.StartsWith('.') || name.StartsWith('_') || SkipNames.Contains(name))
                     continue;
                 if (!IsCharacterPackFolder(folder))
+                    continue;
+                // Alts are listed under Alts — not as roster characters / CSS chips.
+                if (CharacterAltsService.IsAltPackFolder(folder))
                     continue;
                 characters.Add(EnsureInfo(folder, "character", forceEssential: false));
             }

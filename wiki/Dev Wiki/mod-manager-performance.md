@@ -14,7 +14,7 @@ group: Mods
 | Wiki bridge | `WikiHost.DownloadTutorialAsync` — HTTP via `HttpClient`, no blocking on the WebView2 thread |
 | FFDec | `JpexsCliService.RunFfdecAsync` + worker pool in `JpexsCliService.FfdecRunner.cs` |
 | Linkage | `JpexsLinkageMapCache` — symbolClass maps keyed by SWF path + length + mtime |
-| Images | `BitmapImageCache` — frozen decode cache (entry cap) for browse thumbs and 1-Click Keep previews |
+| Images | `BitmapImageCache` — frozen decode cache (entry cap) for browse thumbs, 1-Click Keep, and [Manage Mods](manage-mods.md) row chips |
 | Browse | `LauncherWindow` reuses one `DownloadModsPage`; `BrowseModsCache` snapshot TTL 6h |
 | Prepare | `GamePrepareService.PrepareFileCache` — one `GetFiles` index per prepare pass; `LegacyExpansionMigrators` |
 | Related | [Browse mods](browse-mods.md) |
@@ -33,7 +33,8 @@ Manager cleanup avoids `GetAwaiter().GetResult()` on UI-owned WebView2 bridges a
 | --- | --- | --- |
 | `WikiHost.DownloadTutorialAsync` | GameBanana zip download + extract on async HTTP; WebView2 `downloadTutorial` awaits the host `Task`. | — |
 | `JpexsLinkageMapCache.TryGet` / `Put` | Caches `ExportLinkageMapAsync` results for unchanged SWFs (`CharacterAssetService`, `MenuSlotService`). | — |
-| `BitmapImageCache.Get` | URI/path decode with optional `DecodePixelWidth`; evicts oldest when over cap (~200). | — |
+| `BitmapImageCache.Get` / `GetFile` | URI/path decode with optional `DecodePixelWidth`; evicts oldest when over cap (~200). Manage Mods cards use this — never full-size `BitmapImage` per row on open. | — |
+| `ExpansionModsService.Load` | Section lists only; no `ApplyAll` normalize on open (that path soft-freezes large installs). | `[manage_mods] load` |
 | `LauncherWindow` Download Mods | Keeps `_downloadMods` for the current shell instead of `new DownloadModsPage` every navigation. | `[browse] load … cache=hit` without repeat on tab switch |
 | `BrowseModsCache` | Snapshot + per-mod details TTL; stale snapshot ignored. | `[browse] cache snapshot hit` |
 | `LegacyExpansionMigrators.RunForInstall` | One pass: legacy `data/ssf2mm/packs`, `css_meta.json` merge, `displayName` → `name`. | `[migrate] packs=<n> css_meta=<n> displayName=<n>` |
