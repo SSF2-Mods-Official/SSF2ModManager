@@ -66,7 +66,7 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `ExpansionSelectFromHead.resolvePortraitClip` | Prefer that thumbnail linkage, then `_head` fallbacks; skip names already empty | `[real_expansions] select_from_head pa_src … via=thumbnail` |
 | `ExpansionSelectFromHead.needsHueCostumes` / `ensureHueCostumesBackfill` | Write AdjustColor slots only when no usable list in memory **and** no on-disk `costumes.json` / `.as`; **keep** on-disk palette `costumes.json` (Sandbox workshop). [Soft extract](soft-extract.md) writes the same AdjustColor JSON when Flash bake was skipped | `costumes id= keep=palette` / `via=adjust` / `[soft_extract] hue costumes` |
 | `queueHueCostumeMissingFromDisk` | Hydrate queues those packs even when select stamp exists | `[real_expansions] select_from_head queue id=… via=hue` |
-| `ExpansionSelectFromHead.hasStamp` | True only when `info.json` `selectFromHead` (or legacy `assets/select_from_head.ok`) **and** `assets/select.png` is a CSS chip (PNG sides ≤ 400; plate is 44×8 = 352). A full-body FMC `{id}_select` (Frieza 715×959) is not the chip — delete it and rebake. | — |
+| `ExpansionSelectFromHead.hasStamp` | True only when `info.json` `selectFromHead` (or legacy `assets/select_from_head.ok`) **and** `assets/select.png` is exactly 352×352 (the 44×8 plate). FMC `{id}_select` sprites are not the chip — Frieza 715×959 and Knuckles 134×205 both rebake. | — |
 | Boot hydrate queue | Queue only packs **missing** the select stamp (or missing hue `costumes.json`). Stamped packs are **not** force-loaded only to capture `series_icon.png`. Queue id prefers the ModHost-registered name (folder sanitize / soft-extract job), not a mismatched SWF linkage in `info.id` (e.g. `Dio_Brando` not `diojx`). | `select_from_head queue empty` / `via=scan` / `via=hue` |
 | `ExpansionCostumeResources.ensureLoadedForPack` | Load pack `costumes.json` under `info.id` + folder alias **before** select bake so `getCostume` has palettes | `[ResourceManager] Loaded costumes (N) for <id>` |
 | `SandboxRenderPa.InstallFromWorkshop` | Workshop `render.png` → trimmed `assets/charselect.png` only | `[render_pa] id= files=` |
@@ -100,7 +100,7 @@ Delete `assets/select_from_head.ok` under Amy / hero / fox4 / Mordecai. Full qui
 
 ### FMC full-body `{id}_select` stamped as the CSS chip
 
-Symptom: Frieza `assets/select.png` is the full-body render (715×959), not the CSS plate. Check install reported it done. Cause: `FmcMiscArt` wrote `{id}_select` to `select.png` and set `selectFromHead`, so soft extract skipped the plate bake. Fix: a chip is both sides ≤ 400. Larger PNGs are dropped; `hasStamp` / `NeedsCharacterSelectBake` stay false until the plate exists. Log: `[pack_install] fmc_art select skip portrait id=`.
+Symptom: Frieza `assets/select.png` is the full-body render (715×959). Knuckles is the same FMC sprite at 134×205, so a “≤ 400” check still called it done. Cause: `FmcMiscArt` wrote `{id}_select` and set `selectFromHead`, so soft extract skipped the plate bake. Fix: a chip is exactly 352×352. Anything else is dropped; `hasStamp` / `NeedsCharacterSelectBake` stay false until the plate exists. Log: `[pack_install] fmc_art select skip portrait id=`.
 
 ### FMC / install select.png rebaked every boot
 

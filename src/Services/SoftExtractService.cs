@@ -446,15 +446,15 @@ namespace SSF2ModManager.Services
             return !IsCssSelectChip(select);
         }
 
-        /// <summary>CSS plate is 44×8 = 352. Both sides must be ≤ 400 or soft extract still bakes.</summary>
-        public const int CssSelectChipMax = 400;
+        /// <summary>Baked CSS plate is exactly 44×8 = 352. A smaller FMC sprite (Knuckles 134×205) is not the chip.</summary>
+        public const int CssSelectChipSize = 352;
 
         public static bool IsCssSelectChip(string pngPath)
         {
             if (string.IsNullOrWhiteSpace(pngPath) || !File.Exists(pngPath) || new FileInfo(pngPath).Length < 500)
                 return false;
             return TryPngSize(pngPath, out var w, out var h)
-                && w > 0 && h > 0 && w <= CssSelectChipMax && h <= CssSelectChipMax;
+                && w == CssSelectChipSize && h == CssSelectChipSize;
         }
 
         public static bool TryPngSize(string pngPath, out int width, out int height)
