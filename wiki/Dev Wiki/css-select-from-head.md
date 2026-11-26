@@ -13,11 +13,11 @@ group: Characters
 | --- |
 | Ensure | `ExpansionSelectFromHead.ensureFromResource` |
 | Pack folder | Real folder via `s_packFolders` / sanitized-name scan (not only `character/<packId>`) |
-| PA linkage | `select.png` / `select_src` always from SWF head (Beta thumbnail / 0.9b / `_head`). Player-box `charselect.png` may be install-trimmed workshop `render.png` and is separate |
-| Keep charselect | If `assets/charselect.png` already exists, select bake **does not overwrite it** and does **not** use it as the select chip PA. Log: `charselect keep` |
-| Beta recolor | `select.png`, `classic.png`, `allstar.png`: clone natural SWF PA → exact-RGB `paletteSwapPA` → costume AdjustColor (`hue`/`saturation`/…) via `Utils.setColorFilter`. Disk `select_src` natural from SWF; `charselect` stays authored when present |
+| PA linkage | `select_src` / `select.png` from SWF head (mask kept). **`select.png` never uses `charselect.png`** |
+| Keep charselect | If `assets/charselect.png` exists → do not overwrite (player box + [classic/allstar](win-screen-stamp.md)). If missing → normal SWF unmask write. Log: `charselect keep` |
+| Beta recolor | `select.png`: `paintChipExactMap(select_src)` → plate. Classic/allstar: `paintChipExactMap(charselect)`. Disk naturals stay natural |
 | 0.9b costumes | Missing `costumes.json` → ~10 AdjustColor slots (`hue` / `saturation` / `contrast`; no paletteSwap) |
-| PA raster | `drawDisplay` at `PA_DRAW_SCALE` (8) — high-res `select_src.png` |
+| PA raster | `drawDisplay` at `PA_DRAW_SCALE` (8) → masked `select_src`; that bitmap is base-recolored into `select.png` |
 | PA frame | `trimSparseEdges` drops low-density strips (swords); opaque art **cover**-fits the plate (fills sides; centered; no extra `PA_ZOOM`) |
 | Nameplate | Baked into `select.png` at ensure (`paintNameplate`) — CSS loads folder PNG only |
 | Nameplate font | Device **Franklin Gothic Demi**; max size **8** at donor 44px scale (`8 × chip/44` on bake), then shrink-to-fit width |
@@ -68,10 +68,9 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `queueHueCostumeMissingFromDisk` | Hydrate queues those packs even when select stamp exists | `[real_expansions] select_from_head queue id=… via=hue` |
 | `ExpansionSelectFromHead.hasStamp` | True only when `info.json` `selectFromHead` (or legacy `assets/select_from_head.ok`) **and** `assets/select.png` exist. Missing PNG → rebake even if the stamp string remains | — |
 | `ExpansionCostumeResources.ensureLoadedForPack` | Load pack `costumes.json` under `info.id` + folder alias **before** select bake so `getCostume` has palettes | `[ResourceManager] Loaded costumes (N) for <id>` |
-| `SandboxRenderPa.InstallFromWorkshop` | Workshop `render.png` → trimmed `assets/charselect.png` only (select/select_src stay SWF; no `render.png` left in the expansion) | `[render_pa] id= files=` |
-| `ExpansionSelectFromHead.writeCharselectPng` | Skip write when `charselect.png` already exists; SWF path still bakes `select.png` | `charselect keep` |
-| `ExpansionSelectFromHead.beginEnsureFromRender` | Only when `charselect` is missing and workshop `render.png` exists: seed charselect, then SWF still bakes select | `charselect seed` / SWF `src=` head |
-| `ExpansionSelectFromHead.ensureFromResource` | SWF head → `select_src` + base-recolored `select.png`; keep disk charselect | `[real_expansions] select_from_head id=<id> pa=…` / `empty-pa try` |
+| `SandboxRenderPa.InstallFromWorkshop` | Workshop `render.png` → trimmed `assets/charselect.png` only | `[render_pa] id= files=` |
+| `ExpansionSelectFromHead.writeCharselectPng` | Skip write when file exists | `charselect keep` |
+| `ExpansionSelectFromHead.ensureFromResource` | SWF → `select_src` + `paintChipExactMap` → `select.png`; charselect write only if missing | `select_from_head id=` / `charselect keep` |
 
 ## Files
 
@@ -98,11 +97,11 @@ Delete `assets/select_from_head.ok` under Amy / hero / fox4 / Mordecai. Full qui
 
 ## Fixed
 
-### SWF head overwrote install-trimmed charselect
+### Keep existing charselect; select never uses it
 
-Symptom: Zero / Peach `assets/charselect.png` from workshop `render.png` was replaced by the SWF `_head` raster on rebake. Fix: `writeCharselectPng` keeps an existing file. `select.png` still comes from the SWF head + `paintChipExactMap` (not from charselect).
+Symptom: Rebake overwrote install `charselect.png`; select paths also mixed charselect into the chip. Fix: if `charselect.png` exists, skip overwrite. `select.png` = base-recolor of masked `select_src` only. Classic/allstar use charselect.
 
-Log: `charselect keep` / `pa_recolor … via=map-hs` / `src=` head linkage.
+Log: `charselect keep` / `pa_recolor … via=map-hs` / `[win_stamp] … via=png+base`.
 
 ### select.png natural when costumes arrived after stamp
 

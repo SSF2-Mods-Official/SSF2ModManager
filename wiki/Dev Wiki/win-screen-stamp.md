@@ -17,7 +17,7 @@ group: Characters
 | Force | `expansions/state/win_stamp_force.flag` → overwrite all, then delete flag |
 | Related | [Expansion character folder](expansion-character-folder.md), [CSS select from head PA](css-select-from-head.md) |
 
-Live match Snap shots are **not** used — they looked bad. The win-screen slot is a placeholder: fighter PA (charselect / select_src / cssp) recolored with the base costume (`ExpansionSelectBake.paintChipExactMap`), then centered on a vertical gradient whose top/bottom colors are sampled from that recolored PA. Classic and All-Star get the same art layout; only the sample bias differs slightly (cooler vs warmer picks from the same PA).
+Live match Snap shots are **not** used — they looked bad. The win-screen slot is a placeholder: fighter **`charselect.png`** first (authored / install-trimmed render), else `select_src` / cssp — recolored with the base costume (`ExpansionSelectBake.paintChipExactMap`), then centered on a vertical gradient whose top/bottom colors are sampled from that recolored PA. Classic and All-Star get the same art layout; only the sample bias differs slightly (cooler vs warmer picks from the same PA). `loadSourcePng` uses `ensureBd` so a cleared cache still reloads disk charselect.
 
 ## Contents
 
@@ -35,7 +35,8 @@ Live match Snap shots are **not** used — they looked bad. The win-screen slot 
 | `ExpansionWinStamp.startExtract` | Soft extract: stamp job chars then continue | `[win_stamp] done packs=` |
 | `ExpansionWinStamp.stampFromBootFlag` | After hydrate: force-overwrite when flag exists, else fill missing | `[win_stamp] done packs= force=` |
 | `ExpansionWinStamp.stampAllPacks` | All packs (or soft-extract filter); optional force | `[win_stamp] done packs= force=` |
-| `ExpansionWinStamp.stampFolder` | Natural PA → base map → PA-sampled gradient → classic/allstar | `[win_stamp] id= via=png+base\|clip+base classic=1 allstar=1 colors=` |
+| `ExpansionWinStamp.stampFolder` | Prefer disk `charselect` → base map → PA-sampled gradient → classic/allstar | `[win_stamp] id= via=png+base\|clip+base classic=1 allstar=1 colors=` |
+| `ExpansionWinStamp.loadSourcePng` | `ensureBd(charselect)` then select_src / select / cssp | — |
 | `ExpansionSelectBake.paintChipExactMap` | Exact-RGB base `paletteSwapPA` (+ AdjustColor) on stamp PA | `pa_recolor … via=map-hs` |
 | `ExpansionWinStamp.samplePaColors` | Average opaque PA pixels → top/bottom | — |
 
