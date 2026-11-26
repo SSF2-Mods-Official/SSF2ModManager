@@ -83,11 +83,8 @@ namespace SSF2ModManager.Tests.Services
                 .Select(Path.GetFileName)
                 .Where(n => n != null)
                 .Cast<string>()
-                .Where(n =>
-                {
-                    var sel = Path.Combine(charRoot, n, "assets", "select.png");
-                    return !File.Exists(sel) || new FileInfo(sel).Length < 500;
-                })
+                .Where(n => !SoftExtractService.IsCssSelectChip(
+                    Path.Combine(charRoot, n, "assets", "select.png")))
                 .Select(n => (OneClickKind.Character, n))
                 .ToList();
             Console.WriteLine("[soft_missing] n=" + missing.Count + " " + string.Join(",", missing.Select(m => m.Item2)));
@@ -136,7 +133,10 @@ namespace SSF2ModManager.Tests.Services
                 var issues = new List<string>();
                 if (swf == null) issues.Add("no fighter SWF/SSF");
                 if (!File.Exists(infoPath)) issues.Add("no info.json");
-                if (!File.Exists(select) || new FileInfo(select).Length < 500) issues.Add("missing/small assets/select.png");
+                if (!SoftExtractService.IsCssSelectChip(select))
+                    issues.Add(File.Exists(select)
+                        ? "select.png is full portrait, not CSS chip"
+                        : "missing/small assets/select.png");
                 else if (File.Exists(infoPath))
                 {
                     try

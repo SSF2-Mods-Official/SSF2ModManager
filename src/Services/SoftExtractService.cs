@@ -228,12 +228,17 @@ namespace SSF2ModManager.Services
                 var assets = Path.Combine(dir, "assets");
                 var select = Path.Combine(assets, "select.png");
                 var charselect = Path.Combine(assets, "charselect.png");
-                if (!File.Exists(charselect) || new FileInfo(charselect).Length < 500)
+                if (!IsCssSelectChip(charselect))
                     continue;
                 try
                 {
                     Directory.CreateDirectory(assets);
                     File.Copy(charselect, select, overwrite: true);
+                    if (!IsCssSelectChip(select))
+                    {
+                        try { File.Delete(select); } catch { /* ignore */ }
+                        continue;
+                    }
                     if (CharacterFolderNormalize.EnsureSelectFromHeadStamp(dir, "charselect-fallback"))
                         DebugLogger.Log($"[soft_extract] fallback select id={Path.GetFileName(dir)}");
                     n++;
@@ -437,7 +442,39 @@ namespace SSF2ModManager.Services
             if (!Directory.Exists(dir))
                 return true;
             var select = Path.Combine(dir, "assets", "select.png");
-            return !File.Exists(select) || new FileInfo(select).Length < 500;
+            // FMC `{id}_select` is often the full-body portrait. That is not the CSS chip.
+            return !IsCssSelectChip(select);
+        }
+
+        /// <summary>CSS plate is 44×8 = 352. Both sides must be ≤ 400 or soft extract still bakes.</summary>
+        public const int CssSelectChipMax = 400;
+
+        public static bool IsCssSelectChip(string pngPath)
+        {
+            if (string.IsNullOrWhiteSpace(pngPath) || !File.Exists(pngPath) || new FileInfo(pngPath).Length < 500)
+                return false;
+            return TryPngSize(pngPath, out var w, out var h)
+                && w > 0 && h > 0 && w <= CssSelectChipMax && h <= CssSelectChipMax;
+        }
+
+        public static bool TryPngSize(string pngPath, out int width, out int height)
+        {
+            width = 0;
+            height = 0;
+            try
+            {
+                var buf = new byte[24];
+                using var fs = File.OpenRead(pngPath);
+                if (fs.Read(buf, 0, 24) < 24 || buf[0] != 137)
+                    return false;
+                width = (buf[16] << 24) | (buf[17] << 16) | (buf[18] << 8) | buf[19];
+                height = (buf[20] << 24) | (buf[21] << 16) | (buf[22] << 8) | buf[23];
+                return width > 0 && height > 0;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void StampExistingSelect(string installRoot, string folderOrId)

@@ -49,6 +49,7 @@ namespace SSF2ModManager.Services
                 changed |= FillMissingFromAssetsSwf(characterFolder);
                 changed |= EnsureCharselectFromLegacy(characterFolder);
                 changed |= MergeSidecarIntoInfo(characterFolder);
+                changed |= EnsureSelectFromHeadStamp(characterFolder, "normalize");
                 changed |= MigrateClassicJson(characterFolder);
                 changed |= DropLitter(characterFolder);
                 changed |= DropExtraAssetPngs(characterFolder);
@@ -587,6 +588,30 @@ namespace SSF2ModManager.Services
             if (dirty)
                 SaveInfo(characterFolder, info);
             return dirty;
+        }
+
+        /// <summary>
+        /// When <c>assets/select.png</c> already exists (FMC misc / Soft extract), set
+        /// <c>info.json</c> <c>selectFromHead</c> so Flash <c>hasStamp</c> skips boot rebake.
+        /// </summary>
+        public static bool EnsureSelectFromHeadStamp(string characterFolder, string? via = null)
+        {
+            if (string.IsNullOrWhiteSpace(characterFolder) || !Directory.Exists(characterFolder))
+                return false;
+            var select = Path.Combine(characterFolder, "assets", "select.png");
+            if (!SoftExtractService.IsCssSelectChip(select))
+                return false;
+            var info = LoadInfo(characterFolder);
+            if (info["selectFromHead"] != null
+                && info["selectFromHead"]!.Type != JTokenType.Null
+                && !(info["selectFromHead"]!.Type == JTokenType.Boolean && info["selectFromHead"]!.Value<bool>() == false)
+                && !string.IsNullOrWhiteSpace(info["selectFromHead"]?.ToString()))
+            {
+                return false;
+            }
+            info["selectFromHead"] = string.IsNullOrWhiteSpace(via) ? true : (JToken)("via=" + via.Trim());
+            SaveInfo(characterFolder, info);
+            return true;
         }
 
         /// <summary>Moves legacy classic.json into info.json classicMode, then deletes the file.</summary>

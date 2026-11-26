@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Newtonsoft.Json.Linq;
 
@@ -66,26 +67,54 @@ namespace SSF2ModManager.Services
                     var dest = Path.Combine(charRoot, folder);
                     if (!Directory.Exists(dest))
                         continue;
-                    var id = ReadInfoId(dest) ?? ExpansionGameId(folder);
-                    if (string.IsNullOrWhiteSpace(id))
+                    var ids = CandidateIds(dest, folder);
+                    if (ids.Count == 0)
                         continue;
                     var wrote = 0;
                     var assets = Path.Combine(dest, "assets");
                     Directory.CreateDirectory(assets);
-                    if (TryWriteSymbol(charBytes, id + "_select", Path.Combine(assets, "select.png")))
-                        wrote++;
-                    if (TryWriteSymbol(charBytes, id + "_charselect", Path.Combine(assets, "charselect.png")))
-                        wrote++;
+                    var selectPath = Path.Combine(assets, "select.png");
+                    var charselectPath = Path.Combine(assets, "charselect.png");
+                    foreach (var id in ids)
+                    {
+                        if (!SoftExtractService.IsCssSelectChip(selectPath))
+                        {
+                            if (File.Exists(selectPath))
+                            {
+                                try { File.Delete(selectPath); } catch { /* rewrite */ }
+                            }
+                            if (TryWriteSymbol(charBytes, id + "_select", selectPath)
+                                && !SoftExtractService.IsCssSelectChip(selectPath))
+                            {
+                                // Full-body FMC symbol — keep charselect, let soft extract bake the plate.
+                                try { File.Delete(selectPath); } catch { /* ignore */ }
+                                DebugLogger.Log($"[pack_install] fmc_art select skip portrait id={id}");
+                            }
+                            else if (SoftExtractService.IsCssSelectChip(selectPath))
+                                wrote++;
+                        }
+                        if (!File.Exists(charselectPath) || new FileInfo(charselectPath).Length < 500)
+                        {
+                            if (TryWriteSymbol(charBytes, id + "_charselect", charselectPath))
+                                wrote++;
+                        }
+                        if (File.Exists(selectPath) && new FileInfo(selectPath).Length >= 500
+                            && File.Exists(charselectPath) && new FileInfo(charselectPath).Length >= 500)
+                            break;
+                    }
                     // Prefer assets PA; drop unused root leftover from sidecars.
                     var rootPa = Path.Combine(dest, "PA.png");
-                    if (wrote > 0 && File.Exists(rootPa) && File.Exists(Path.Combine(assets, "charselect.png")))
+                    if ((wrote > 0 || File.Exists(selectPath)) && File.Exists(rootPa)
+                        && File.Exists(charselectPath))
                     {
                         try { File.Delete(rootPa); } catch { /* ignore */ }
                     }
-                    if (wrote > 0)
+                    if (SoftExtractService.IsCssSelectChip(selectPath))
                     {
+                        if (CharacterFolderNormalize.EnsureSelectFromHeadStamp(dest, "fmc_art"))
+                            wrote++;
                         charsHit++;
-                        DebugLogger.Log($"[pack_install] fmc_art char id={id} n={wrote}");
+                        DebugLogger.Log($"[pack_install] fmc_art char id={ids[0]} n={wrote}");
                     }
                 }
             }
@@ -99,15 +128,30 @@ namespace SSF2ModManager.Services
                     var dest = Path.Combine(stageRoot, folder);
                     if (!Directory.Exists(dest))
                         continue;
-                    var id = ReadInfoId(dest) ?? ExpansionGameId(folder);
-                    if (string.IsNullOrWhiteSpace(id))
-                        continue;
                     var outPng = Path.Combine(dest, "stagepreview.png");
-                    if (TryWriteSymbol(stageBytes, id + "_stage_select", outPng))
+                    if (File.Exists(outPng) && new FileInfo(outPng).Length >= 1000)
                     {
                         stagesHit++;
-                        DebugLogger.Log($"[pack_install] fmc_art stage id={id}");
+                        continue;
                     }
+                    var stamped = false;
+                    foreach (var id in CandidateIds(dest, folder))
+                    {
+                        if (TryWriteSymbol(stageBytes, id + "_stage_select", outPng))
+                        {
+                            stagesHit++;
+                            stamped = true;
+                            var skip = Path.Combine(dest, SoftExtractService.StagePreviewSkipFileName);
+                            if (File.Exists(skip))
+                            {
+                                try { File.Delete(skip); } catch { /* ignore */ }
+                            }
+                            DebugLogger.Log($"[pack_install] fmc_art stage id={id}");
+                            break;
+                        }
+                    }
+                    if (!stamped)
+                        DebugLogger.Log($"[pack_install] fmc_art stage miss folder={folder}");
                 }
             }
 
@@ -141,6 +185,27 @@ namespace SSF2ModManager.Services
             {
                 return null;
             }
+        }
+
+        private static List<string> CandidateIds(string destFolder, string folderName)
+        {
+            var list = new List<string>();
+            void Add(string? id)
+            {
+                if (string.IsNullOrWhiteSpace(id))
+                    return;
+                id = id.Trim();
+                if (list.Any(x => x.Equals(id, StringComparison.OrdinalIgnoreCase)))
+                    return;
+                list.Add(id);
+                var lower = id.ToLowerInvariant();
+                if (!list.Any(x => x.Equals(lower, StringComparison.Ordinal)))
+                    list.Add(lower);
+            }
+            Add(ReadInfoId(destFolder));
+            Add(ExpansionGameId(folderName));
+            Add(System.Text.RegularExpressions.Regex.Replace(folderName.Trim(), @"[^a-zA-Z0-9_]", "_"));
+            return list;
         }
 
         private static string ExpansionGameId(string folderName)
