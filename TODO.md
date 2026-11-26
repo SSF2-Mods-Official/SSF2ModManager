@@ -1,11 +1,11 @@
-﻿# TODO — Keep naming-only — 2026-11-26
+﻿# TODO — soft extract stall skip — 2026-11-26
 
 ## Next
-1. User confirms pack install → Name imported mods only for unnamed packs; stage folders use display names
-2. Optional: migrate existing id-folder stages to display-name folders
+1. Run Mod Manager build with SoftExtract stall changes
+2. Re-run Check install / pack with many stages; confirm stall skip + moving busy bar on retry
 
 ## Done
-- Keep = naming-needed only (+ Choose what mods to keep)
-- PlaceNewStage display-name folders
-- Keep preview path fallbacks
-- Soft extract one-at-a-time / security / mappings overlay (prior)
+- Soft extract stall kill + `stagepreview.skip`
+- Flash capture-timeout + skip file
+- Soft extract UI-thread launch fix (prior)
+- Keep naming-only / display-name folders (prior)

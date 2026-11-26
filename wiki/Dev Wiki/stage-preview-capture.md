@@ -38,6 +38,8 @@ After stage expansion discovery, an idle queue walks `getStageExpansions()`. Sto
 | `ExpansionStagePreviewCapture.captureOne` | Silent match → screenshot → teardown; keep sandbag when more ids remain. Soft extract: hide progress HUD; set `ResourceManager.DISABLE_MUSIC_AUTO_LOAD` (engine early-return in `checkMusicToLoad`) + empty LevelData music so BGM PassKey cannot hang load | `[stage_preview] capture id= via=match reuse=0\|1` / `unload id=` |
 | `muteAudioSession` / `muteSounds` | Queue start sets `SoundMixer` volume 0; every `onPump` frame `stopAll` + SoundQueue stop; restore volume on disarm | `[stage_preview] audio mute=1` / `audio mute=0` |
 | `onPump` load timeout | If `RM.load` never completes (~20s wall clock) **or** the stage SoftFails/drops (`windyhill` missing, bad PassKey), abort that id, flush RM queue, continue | `[stage_preview] fail id= reason=load-timeout\|soft-fail` / `abort rm-flush` / `abort resume` |
+| `onPump` capture wall | Whole capture (load + settle + stuck `isStarted`) past ~40s wall clock → abort and continue; soft extract also writes `stagepreview.skip` | `[stage_preview] fail id= reason=capture-timeout` / `skip id=` |
+| `queueFromList` skip file | Folder with `stagepreview.skip` is not queued (manager stall or Flash abort) | `[stage_preview] skip id= reason=skip-file` |
 | `abortBusyCapture` / `resetRmLoad` | Clear `_isFinishedInterval`, SoftFail+unload hung id, `flushLoadQueue`, `bootWait=12` | `abort rm-flush id=` |
 | `ExpansionSoftExtract.hideForCapture` | Hide soft-extract HUD so `rasterRoot` is the live stage | (paired with `showAfterCapture`) |
 | `ExpansionStageResources.makeStageSelectClip` | Slot icon uses the PNG when present; `ensurePreviewBorder` draws a black 2px frame on top | — |
@@ -135,6 +137,10 @@ Symptom: Soft extract / first-boot preview capture blasted stage BGM and SFX whi
 ### Soft extract stuck on one stage (brawldestin / hyrulecastle2)
 
 Symptom: HUD stayed on one id with no further `settle` / `capture` lines. Cause: `RM.load` never fired `oncomplete` after SoftFail/drop (e.g. hyrulecastle2 → `ERROR, no matching ID for global windyhill`), and frame-counted timeouts stall when Flash is blocked. Fix: abort on SoftFail/drop + **wall-clock** `LOAD_TIMEOUT_MS=20000`. Log: `[stage_preview] fail id= reason=soft-fail` / `load-timeout`.
+
+### Capture hung past load (Mario Circuit) with ENTER_FRAME dead
+
+Symptom: soft extract stayed on one stage past 20s with no `fail` / `abort` lines until the user closed SSF2. Cause: when Flash blocks, `onPump` never runs so load-timeout cannot fire; manager incomplete retry then re-queued the same id. Fix: `CAPTURE_TIMEOUT_MS=40000` when frames still run; soft extract writes `stagepreview.skip` on abort; [Soft extract](soft-extract.md) stall kill covers a frozen runtime. Log: `reason=capture-timeout` / `skip id=`.
 
 ### Load-timeout cascaded to every later stage
 

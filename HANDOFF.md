@@ -1,21 +1,27 @@
-﻿# Handoff — soft extract UI freeze / busy bar — 2026-11-26
+﻿# Handoff — soft extract stall skip — 2026-11-26
 
 ## Goal
-Check install folder busy overlay must not freeze on “Stage Mario Circuit…” with an empty bar during soft extract.
+Hung stage preview (e.g. Mario Circuit) must timeout/skip without a manual SSF2 close; busy bar keeps moving through incomplete retry.
 
 ## Done
-- Soft extract launched `BuildTrust`/`SSF2.exe` on the UI thread → Progress never painted; bar stayed at 0
-- `SoftExtractService.RunJobAsync`: `await Task.Yield()`, `Task.Run(LaunchExtractGame)`, `TryReadProgress` fraction
-- `LockForWork` sets `BusyProgress` indeterminate; soft-extract path uses `SetBusyProgress` + fraction
-- Wiki soft-extract Fixed entry
+- Wiki: soft-extract + stage-preview-capture Fixed (stall / capture-timeout / `stagepreview.skip`)
+- `SoftExtractService`: 45s stall watchdog (`busyMs` / silent progress) → kill SSF2, `MarkStagePreviewSkipped`, heartbeat report every poll
+- `MissingStagePreviewIds` ignores folders with `stagepreview.skip`
+- Flash `ExpansionStagePreviewCapture`: `CAPTURE_TIMEOUT_MS=40000`, match-stuck idle, honor/write `stagepreview.skip`
+- Expansions `mod.swf` rebuilt and copied to `Build/data/ssf2mm/expansions/`
 
 ## Not Done / Next
-- User: force-quit stuck Mod Manager (and close Paint windows that have expansion PNGs open), relaunch, re-run Check install folder
-- Confirm log: `[soft_extract] start` then `launch pid=` and busy text `CSS portraits` / `Stage previews n/m`
+- Rebuild/run Mod Manager with the C# stall changes
+- Re-run Check install folder (or 1-click with many stages); confirm hung stage logs `[soft_extract] stall id=` / `skip stage=` then retry continues
+- Or Flash-side: `[stage_preview] fail id= reason=capture-timeout` / `skip id=` without manager kill
+
+## Key Decisions & Context
+- Flash load-timeout (20s) cannot fire when ENTER_FRAME is frozen — manager stall is the safety net
+- `stagepreview.skip` prevents incomplete retry from re-hanging the same id
 
 ## How to Verify
-- Busy bar animates (indeterminate) during import; fills during soft extract from `extract.progress.json`
-- Debug log does not stall forever after `[soft_extract] start` with no `launch pid=`
+- Log: `[soft_extract] stall id=` → `skip stage=` → `incomplete stages=` (without the skipped id) → `done`
+- Busy overlay keeps updating (`Stage previews n/m: id (Ns)`) through retry
 
 ## Open Questions
 - None

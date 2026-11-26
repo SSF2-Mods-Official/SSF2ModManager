@@ -2303,7 +2303,7 @@ namespace SSF2ModManager.Views
         private IProgress<string> SoftExtractBusyProgress(string shell) =>
             new Progress<string>(message =>
             {
-                var (_, frac) = SoftExtractService.TryReadProgress(shell);
+                var (_, frac, _, _) = SoftExtractService.TryReadProgress(shell);
                 SetBusyProgress(message, frac);
             });
 

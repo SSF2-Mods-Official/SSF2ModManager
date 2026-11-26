@@ -15,6 +15,7 @@ group: Mods
 | Job file | `expansions/state/extract.json` |
 | Progress | `expansions/state/extract.progress.json` — phase, current/total, detail id + elapsed seconds / `busyMs` (HUD ticks while a bake runs so the bar does not look frozen) |
 | Done file | `expansions/state/extract.done` |
+| Stall | Same stage `busyMs` ≥ 45s (or progress file silent ≥ 45s) → manager kills SSF2, writes `stagepreview.skip`, incomplete retry continues without that id |
 | Boot | `bootIntro=skip`, attract off; `BEFORE_INITIAL_MENU` cancels disclaimer/title — only the soft-extract HUD stays on screen |
 | Skip | Game already running (next cold boot still hydrates missing stamps / previews) |
 | Related | [CSS select from head PA](css-select-from-head.md), [Expansion stage preview capture](stage-preview-capture.md) |
@@ -36,8 +37,9 @@ Soft extract runs right after soft-install (`InstallAsync`) and **before** the K
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `SoftExtractService.RunAsync` | Write job, launch `SSF2.exe` on a **background** thread (`BuildTrust` must not freeze the Mod Manager UI), poll `extract.progress.json`, wait. Deadline scales (~25s/stage, floor 3 min, cap 45). After exit, one retry for missing `stagepreview.png` | `[soft_extract] start` / `launch pid=` / `incomplete stages=` / `done` |
-| `TryReadProgress` | Busy label + `current/total` fraction for the Mod Manager busy bar | — |
+| `SoftExtractService.RunAsync` | Write job, launch `SSF2.exe` on a **background** thread (`BuildTrust` must not freeze the Mod Manager UI), poll `extract.progress.json`, wait. Deadline scales (~25s/stage, floor 3 min, cap 45). Stall kill + `stagepreview.skip`, then one retry for missing PNG (not skipped) | `[soft_extract] start` / `launch pid=` / `stall id=` / `skip stage=` / `incomplete stages=` / `done` |
+| `TryReadProgress` | Busy label + `current/total` fraction + `busyMs` for the Mod Manager busy bar; wait loop reports every poll so the bar keeps moving | — |
+| `MarkStagePreviewSkipped` | Write `stagepreview.skip` under the stage folder so retry / boot capture leave that id alone | `[soft_extract] skip stage=` |
 | `LockForWork` | Busy overlay: indeterminate bar until a fraction is known; soft extract sets `BusyProgress` from `TryReadProgress` | — |
 | `ExpansionSoftExtract.load` | Read `extract.json`; show progress HUD; skip title | `[soft_extract] load chars= stages=` |
 | `ExpansionSoftExtract.report` | Update HUD + `extract.progress.json` (`phase`, `current`, `total`, `detail`, `busyMs`) | `[soft_extract] progress phase= …` |
@@ -74,6 +76,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build
 Install a character and a stage with no `stagepreview.png`. Log: `[soft_extract] start`, `[soft_extract] load`, `select_from_head … via=extract`, `[stage_preview] queue n= via=extract`, `capture id= via=match`, `[soft_extract] exit`. Next Play opens without a long CSS bake for those ids.
 
 ## Fixed
+
+### Soft extract hung on one stage until SSF2 was closed
+Symptom: Busy bar stayed on one stage (e.g. Mario Circuit) with no further captures; closing SSF2 triggered incomplete retry and the rest continued. Cause: Flash ENTER_FRAME can freeze so `LOAD_TIMEOUT_MS` never fires; incomplete retry then re-queued the same id. Fix: manager stall watchdog (`busyMs` / progress mtime ≥ 45s) kills SSF2, writes `stagepreview.skip`, and retries only remaining missing PNGs; wait loop reports every poll so the bar keeps moving. Log: `[soft_extract] stall id=` / `skip stage=`.
 
 ### Check install folder looked stuck on Stage Mario Circuit
 Symptom: Busy overlay text stayed on the last pack-install line (`Stage Mario Circuit…`) with an empty progress bar; debug log stopped at `[soft_extract] start` with no `launch pid=`. Cause: `LaunchExtractGame` → `BuildTrust.Check` ran on the UI thread before the first `await`, so Progress callbacks never painted and the bar stayed at 0. Fix: yield, launch on a worker thread, indeterminate busy bar, then `current/total` from `extract.progress.json`. Log: `[soft_extract] launch pid=`.

@@ -12,6 +12,9 @@ namespace SSF2ModManager.Services
     {
         public const string JobFileName = "extract.json";
         public const string DoneFileName = "extract.done";
+        public const string StagePreviewSkipFileName = "stagepreview.skip";
+        /// <summary>Same stage busyMs / silent progress file → kill SSF2 and skip that id.</summary>
+        public const int StallMs = 45_000;
 
         public static string JobPath(string installRoot) =>
             Path.Combine(ShellWorkspaceService.StateDirectory(installRoot), JobFileName);
@@ -115,7 +118,7 @@ namespace SSF2ModManager.Services
                 jobIds.Add(resourceId.Trim());
         }
 
-        /// <summary>Job ids (folder + resource id) for stage folders still missing stagepreview.png.</summary>
+        /// <summary>Job ids (folder + resource id) for stage folders still missing stagepreview.png (not skipped).</summary>
         public static List<string> MissingStagePreviewIds(
             string installRoot, IReadOnlyList<string> stageFolders)
         {
@@ -130,6 +133,8 @@ namespace SSF2ModManager.Services
                     continue;
                 if (File.Exists(Path.Combine(dir, "stagepreview.png")))
                     continue;
+                if (File.Exists(Path.Combine(dir, StagePreviewSkipFileName)))
+                    continue;
                 missing.Add(folder);
                 var id = ResolveStageResourceId(installRoot, folder);
                 // Always add the resource id too — case can differ (folder Beta vs id beta).
@@ -137,6 +142,70 @@ namespace SSF2ModManager.Services
                     missing.Add(id.Trim());
             }
             return missing.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>Write stagepreview.skip so incomplete retry / boot capture leave this id alone.</summary>
+        public static bool MarkStagePreviewSkipped(string installRoot, string detailOrId, string reason)
+        {
+            var folder = FindStageFolder(installRoot, detailOrId);
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                DebugLogger.Log("[soft_extract] skip miss id=" + (detailOrId ?? "?"));
+                return false;
+            }
+            try
+            {
+                var path = Path.Combine(folder, StagePreviewSkipFileName);
+                File.WriteAllText(path, (reason ?? "stall") + "\n" + DateTime.UtcNow.ToString("o") + "\n");
+                var leaf = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                DebugLogger.Log($"[soft_extract] skip stage={leaf} reason={reason ?? "stall"}");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[soft_extract] skip fail " + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>Resolve expansions/stages/&lt;folder&gt; from a progress detail or resource id.</summary>
+        public static string? FindStageFolder(string installRoot, string? detailOrId)
+        {
+            var key = StripBusySeconds(detailOrId);
+            if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(installRoot))
+                return null;
+            var root = ShellWorkspaceService.StageExpansionsDirectory(installRoot);
+            if (!Directory.Exists(root))
+                return null;
+            var direct = Path.Combine(root, key);
+            if (Directory.Exists(direct))
+                return direct;
+            foreach (var dir in Directory.EnumerateDirectories(root))
+            {
+                var leaf = Path.GetFileName(dir);
+                if (leaf.Equals(key, StringComparison.OrdinalIgnoreCase))
+                    return dir;
+                try
+                {
+                    var id = ExpansionInfo.Load(dir)["id"]?.ToString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(id)
+                        && id.Equals(key, StringComparison.OrdinalIgnoreCase))
+                        return dir;
+                }
+                catch { /* keep scanning */ }
+            }
+            return null;
+        }
+
+        private static string StripBusySeconds(string? detail)
+        {
+            if (string.IsNullOrWhiteSpace(detail))
+                return "";
+            var s = detail.Trim();
+            var open = s.LastIndexOf(" (", StringComparison.Ordinal);
+            if (open > 0 && s.EndsWith(")", StringComparison.Ordinal))
+                s = s[..open].Trim();
+            return s;
         }
 
         private static async Task RunJobAsync(
@@ -199,8 +268,10 @@ namespace SSF2ModManager.Services
             var deadline = DateTime.UtcNow.AddMinutes(waitMinutes);
             DebugLogger.Log(
                 $"[soft_extract] wait_min={waitMinutes:0.#} chars={characters.Count} stages={stages.Count}");
-            string? lastBusy = null;
-            double lastFrac = -1;
+            var progressPath = ProgressPath(installRoot);
+            DateTime lastProgressWrite = DateTime.UtcNow;
+            string? lastDetailKey = null;
+            var stalled = false;
             while (DateTime.UtcNow < deadline)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -208,17 +279,46 @@ namespace SSF2ModManager.Services
                     break;
                 if (proc.HasExited)
                     break;
+
+                try
+                {
+                    if (File.Exists(progressPath))
+                    {
+                        var write = File.GetLastWriteTimeUtc(progressPath);
+                        if (write > lastProgressWrite)
+                            lastProgressWrite = write;
+                    }
+                }
+                catch { /* ignore */ }
+
                 var snap = TryReadProgress(installRoot);
                 var busy = snap.Busy;
-                var frac = snap.Fraction ?? -1;
-                if ((!string.IsNullOrWhiteSpace(busy) && !string.Equals(busy, lastBusy, StringComparison.Ordinal))
-                    || (frac >= 0 && Math.Abs(frac - lastFrac) > 0.0001))
+                var detailKey = StripBusySeconds(snap.Detail);
+                if (!string.IsNullOrWhiteSpace(detailKey)
+                    && !string.Equals(detailKey, lastDetailKey, StringComparison.OrdinalIgnoreCase))
                 {
-                    lastBusy = busy ?? lastBusy;
-                    lastFrac = frac;
-                    if (!string.IsNullOrWhiteSpace(busy))
-                        progress?.Report(busy!);
+                    lastDetailKey = detailKey;
+                    lastProgressWrite = DateTime.UtcNow;
                 }
+
+                // Heartbeat every poll so the Mod Manager bar keeps moving on retry / long bakes.
+                if (!string.IsNullOrWhiteSpace(busy))
+                    progress?.Report(busy!);
+
+                var silentMs = (DateTime.UtcNow - lastProgressWrite).TotalMilliseconds;
+                var busyMs = snap.BusyMs ?? 0;
+                var hung = (busyMs >= StallMs)
+                    || (silentMs >= StallMs && !string.IsNullOrWhiteSpace(lastDetailKey));
+                if (hung && !string.IsNullOrWhiteSpace(lastDetailKey))
+                {
+                    DebugLogger.Log(
+                        $"[soft_extract] stall id={lastDetailKey} busyMs={busyMs} silentMs={(int)silentMs}");
+                    progress?.Report($"Stage preview stuck on {lastDetailKey} — skipping…");
+                    MarkStagePreviewSkipped(installRoot, lastDetailKey, "stall");
+                    stalled = true;
+                    break;
+                }
+
                 await Task.Delay(400, cancellationToken).ConfigureAwait(false);
             }
 
@@ -226,9 +326,18 @@ namespace SSF2ModManager.Services
             {
                 if (!proc.HasExited)
                 {
-                    proc.CloseMainWindow();
-                    if (!proc.WaitForExit(4000))
-                        proc.Kill(entireProcessTree: true);
+                    if (stalled)
+                    {
+                        try { proc.Kill(entireProcessTree: true); }
+                        catch { proc.CloseMainWindow(); }
+                        proc.WaitForExit(4000);
+                    }
+                    else
+                    {
+                        proc.CloseMainWindow();
+                        if (!proc.WaitForExit(4000))
+                            proc.Kill(entireProcessTree: true);
+                    }
                 }
             }
             catch (Exception ex)
@@ -263,19 +372,21 @@ namespace SSF2ModManager.Services
         public static string ProgressPath(string installRoot) =>
             Path.Combine(ShellWorkspaceService.StateDirectory(installRoot), "extract.progress.json");
 
-        /// <summary>Busy label + 0..1 fraction from <c>extract.progress.json</c> (null fraction = indeterminate).</summary>
-        public static (string? Busy, double? Fraction) TryReadProgress(string installRoot)
+        /// <summary>Busy label + 0..1 fraction + busyMs from <c>extract.progress.json</c>.</summary>
+        public static (string? Busy, double? Fraction, int? BusyMs, string? Detail) TryReadProgress(
+            string installRoot)
         {
             try
             {
                 var path = ProgressPath(installRoot);
                 if (!File.Exists(path))
-                    return (null, null);
+                    return (null, null, null, null);
                 var tok = JObject.Parse(File.ReadAllText(path));
                 var phase = tok["phase"]?.ToString() ?? "";
                 var current = tok["current"]?.Value<int>() ?? 0;
                 var total = tok["total"]?.Value<int>() ?? 0;
                 var detail = tok["detail"]?.ToString() ?? "";
+                var busyMs = tok["busyMs"]?.Value<int>();
                 double? fraction = total > 0 ? Math.Clamp((double)current / total, 0, 1) : null;
                 string busy;
                 if (phase.Equals("characters", StringComparison.OrdinalIgnoreCase))
@@ -299,11 +410,11 @@ namespace SSF2ModManager.Services
                         : "Starting preview bake…";
                     fraction = null;
                 }
-                return (busy, fraction);
+                return (busy, fraction, busyMs, detail);
             }
             catch
             {
-                return (null, null);
+                return (null, null, null, null);
             }
         }
 
