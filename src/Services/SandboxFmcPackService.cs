@@ -132,9 +132,12 @@ namespace SSF2ModManager.Services
                         .ToHashSet(StringComparer.OrdinalIgnoreCase);
                     if (need.Count > 0)
                     {
+                        DebugLogger.Log($"[pack_install] extract dats n={need.Count}");
                         progress?.Report($"Extracting {need.Count} changed DAT(s)…");
                         await Task.Run(() => ExtractMatching(packPath, tempJob, (name, _) =>
-                            need.Contains(Path.GetFileName(name))), cancellationToken);
+                            need.Contains(Path.GetFileName(name))), cancellationToken)
+                            .ConfigureAwait(false);
+                        DebugLogger.Log($"[pack_install] extract dats done n={need.Count}");
                     }
                 }
 
@@ -211,21 +214,40 @@ namespace SSF2ModManager.Services
                     }
                 }
 
+                MappingsEditService? songMaps = null;
+                JObject? songDoc = null;
                 foreach (var row in musicDelta.Where(r => !r.Same))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     progress?.Report("Song " + row.Id + "…");
                     var swf = await ResolveSwfAsync(
-                        workRoot, dataDir, row, "music", pressor, cancellationToken);
+                        workRoot, dataDir, row, "music", pressor, cancellationToken)
+                        .ConfigureAwait(false);
                     if (swf == null)
                     {
                         DebugLogger.Log("[pack_install] song miss id=" + row.Id);
                         continue;
                     }
+                    if (songDoc == null)
+                    {
+                        songMaps = new MappingsEditService();
+                        songDoc = await songMaps.LoadDocumentAsync(
+                            shellRoot, exportIfMissing: true, cancellationToken: cancellationToken)
+                            .ConfigureAwait(false);
+                    }
                     var packGuid = row.PackRow["guid"]?.ToString();
-                    PlaceSong(shellRoot, row.Id, swf, packGuid);
+                    PlaceSong(shellRoot, row.Id, swf, packGuid, songDoc);
                     DebugLogger.Log($"[pack_install] song id={row.Id}");
                     songs++;
+                }
+                if (songDoc != null && songMaps != null)
+                {
+                    var mapN = songs;
+                    progress?.Report("Writing song mappings…");
+                    await songMaps.CommitAsync(
+                        shellRoot, songDoc, null, progress, cancellationToken)
+                        .ConfigureAwait(false);
+                    DebugLogger.Log($"[pack_install] songs map commit n={mapN}");
                 }
 
                 var treeChars = InstallTreeCharacters(shellRoot, workRoot, progress, placedChars);
@@ -620,7 +642,12 @@ namespace SSF2ModManager.Services
             return dest;
         }
 
-        private static void PlaceSong(string shellRoot, string id, string swfPath, string? packGuid = null)
+        /// <param name="mapsDoc">
+        /// When set, only upsert into this document (caller commits once). When null, load + commit
+        /// immediately — used by loose SWF installs that place a single song.
+        /// </param>
+        private static void PlaceSong(
+            string shellRoot, string id, string swfPath, string? packGuid = null, JObject? mapsDoc = null)
         {
             var sound = Path.Combine(shellRoot, "data", "sound");
             Directory.CreateDirectory(sound);
@@ -632,16 +659,27 @@ namespace SSF2ModManager.Services
                        ?? (!string.IsNullOrWhiteSpace(packGuid) ? packGuid!.Trim() : null);
             try
             {
-                var maps = new MappingsEditService();
-                var doc = maps.LoadDocumentAsync(shellRoot, exportIfMissing: true)
-                    .ConfigureAwait(false).GetAwaiter().GetResult();
-                if (string.IsNullOrWhiteSpace(guid))
-                    guid = MappingsEditService.AllocateUniqueGuid(doc);
-                MappingsEditService.UpsertEntry(
-                    doc, "music", id, id + ".swf", name: id, guid: guid);
-                maps.CommitAsync(shellRoot, doc, null, null)
-                    .ConfigureAwait(false).GetAwaiter().GetResult();
-                DebugLogger.Log($"[pack_install] song id={id} guid=1");
+                if (mapsDoc != null)
+                {
+                    if (string.IsNullOrWhiteSpace(guid))
+                        guid = MappingsEditService.AllocateUniqueGuid(mapsDoc);
+                    MappingsEditService.UpsertEntry(
+                        mapsDoc, "music", id, id + ".swf", name: id, guid: guid);
+                    DebugLogger.Log($"[pack_install] song id={id} guid=1");
+                }
+                else
+                {
+                    var maps = new MappingsEditService();
+                    var doc = maps.LoadDocumentAsync(shellRoot, exportIfMissing: true)
+                        .ConfigureAwait(false).GetAwaiter().GetResult();
+                    if (string.IsNullOrWhiteSpace(guid))
+                        guid = MappingsEditService.AllocateUniqueGuid(doc);
+                    MappingsEditService.UpsertEntry(
+                        doc, "music", id, id + ".swf", name: id, guid: guid);
+                    maps.CommitAsync(shellRoot, doc, null, null)
+                        .ConfigureAwait(false).GetAwaiter().GetResult();
+                    DebugLogger.Log($"[pack_install] song id={id} guid=1");
+                }
             }
             catch (Exception ex)
             {

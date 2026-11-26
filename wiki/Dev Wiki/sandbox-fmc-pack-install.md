@@ -52,7 +52,7 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 | `InstallUsableCharacterSidecars` | Optional root `PA.png` / `portrait.png` (not select art). Sandbox `render.png` → trimmed `assets/charselect.png` only ([CSS select from head PA](css-select-from-head.md); select/select_src stay SWF). `costumes.as` + `metal.as`→one `costumes.json` with `metal`; `announcer.mp3`. Do **not** seed select from `PA.png` | `[pack_install] sidecars` / `[render_pa] id=` |
 | `InstallFmcCharCostume` | After every FMC character place: `assets/char_costume/<id>.as` (or `<id>_*.as`, e.g. `gohan_chickenz.as`) → pack `costumes.json`; optional `!MetalPalette.as` → `metal`. Prefer this over hue backfill | `[pack_install] costumes id= via=char_costume file=` |
 | `PlaceNewStage` | Pack stage place: copy SWF + `info.json` + optional `stagepreview.png`. Keeps the SWF linkage as the pack id (no `CloneAsync` rename, no `SwfApiScan`) | `[pack_install] stage id= via=place` |
-| `PlaceSong` | Copy song SWF to `data/sound`, sync mappings `guid` from the SWF (or pack row), register music pack | `[pack_install] song id=` |
+| `PlaceSong` | Copy song SWF to `data/sound`, upsert mappings `guid` from the SWF (or pack row), register music pack. Pack install loads mappings once and **one** `CommitAsync` after all songs (not per DAT) | `[pack_install] song id=` / `songs map commit n=` |
 | `InstallWorkshopMusic` | `workshop/music/<Stage Name>/*.mp3` → Uploaded Songs + stage playlist (`playlists.json` / `songcache.json`) | `[pack_install] music stage= tracks=` |
 | `InstallLooseDataSwfs` | Sandbox extras sitting beside DATs (`V9BKnuckles.swf`, `SBXWindyHill.swf`, …): classify SWF → char/stage/song; skip unmapped / non-roster | `[pack_install] loose kind= id=` |
 | Soft extract wire | `OneClickReceive.InstallAsync` pack branch adds each placed character/stage folder to the install list (not only `sandbox-pack`) | `[soft_extract] start chars= stages=` |
@@ -103,6 +103,9 @@ Symptom: CSS never showed Black Len after folder/id rename to `Black_Len`; `onAc
 
 ### FMC characters got hue-only costumes (Gohan)
 Symptom: Gohan (and other FMC packs) only had AdjustColor alts; real palettes lived in `assets/char_costume/gohan_chickenz.as`. Cause: pack install never read `char_costume`. Fix: `InstallFmcCharCostume` after each character place. Log: `[pack_install] costumes id=gohan via=char_costume file=gohan_chickenz.as`.
+
+### Check install folder stuck on one DAT / song
+Symptom: Manage Mods **Check install folder** on `matz-sandbox.zip` froze after `Extracting 1 changed DAT(s)…` (or the first song); `ffdec`/`javaw` sat idle and the manager never reached `[pack_install] done`. Cause: `PlaceSong` called `CommitAsync` (full JPEXS mappings.swf rewrite) **per song**, often from the UI thread via `GetResult`, so one BGM DAT blocked the whole pack. Fix: upsert every song into one mappings document, then a single `CommitAsync`. Log: `[pack_install] songs map commit n=`.
 
 ## References
 

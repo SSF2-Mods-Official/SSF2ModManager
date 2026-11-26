@@ -1,9 +1,8 @@
-﻿# TODO — Keep charselect — 2026-11-25
+﻿# TODO — Pack install hang — 2026-11-25
+
+## Next
+- User: restart Mod Manager, Check install folder again
+- Confirm `[pack_install] songs map commit` + `done` in debug.log
 
 ## Done
-- Keep on-disk charselect; select bake from it with base recolor
-- Zero verified in log + disk
-
-## Check
-- User confirms Zero select looks base-recolored in CSS
-- Peach no-pal costumes (optional follow-up)
+- Batch song mappings commit (no per-DAT JPEXS)
