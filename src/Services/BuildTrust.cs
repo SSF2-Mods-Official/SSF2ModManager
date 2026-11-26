@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -25,7 +26,7 @@ namespace SSF2ModManager.Services
         public static bool DevSkip() =>
             File.Exists(Path.Combine(AppPaths.AppDataDir, DevFileName));
 
-        public static Report Check(string installRoot)
+        public static Report Check(string installRoot, IProgress<string>? progress = null)
         {
             var dev = DevSkip();
             if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
@@ -49,7 +50,7 @@ namespace SSF2ModManager.Services
             var lists = LoadLists(swfPath, dev);
             if (!dev)
                 CompareList(installRoot, lists.Shell, report);
-            ScanExpansions(installRoot, report);
+            ScanExpansions(installRoot, report, progress);
             DebugLogger.Log($"[shell] trust booter={(report.BooterOk ? 1 : 0)} caution={report.HashCaution.Count} block={report.DoNotRun.Count} dev={(dev ? 1 : 0)}");
             return report;
         }
@@ -183,13 +184,16 @@ namespace SSF2ModManager.Services
             }
         }
 
-        private static void ScanExpansions(string root, Report report)
+        private static void ScanExpansions(string root, Report report, IProgress<string>? progress = null)
         {
             var expansions = Path.Combine(root, "expansions");
             if (!Directory.Exists(expansions))
                 return;
-            foreach (var file in EnumerateAuditedSwfs(expansions))
+            var files = EnumerateAuditedSwfs(expansions).ToList();
+            var total = files.Count;
+            for (var i = 0; i < files.Count; i++)
             {
+                var file = files[i];
                 var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
                 if (rel.Contains("/ignore/", StringComparison.OrdinalIgnoreCase)
                     || rel.Contains("/_template/", StringComparison.OrdinalIgnoreCase)
@@ -197,6 +201,12 @@ namespace SSF2ModManager.Services
                     // here uses FileStream and falsely blocks soft extract / Play.
                     || rel.StartsWith("expansions/ssf2mm/", StringComparison.OrdinalIgnoreCase))
                     continue;
+                // Every few files so soft extract / Check install is not stuck on "Preparing…".
+                if (progress != null && (i == 0 || (i + 1) % 5 == 0 || i + 1 == total))
+                {
+                    var leaf = Path.GetFileName(file);
+                    progress.Report($"Checking expansion SWFs {i + 1}/{total}: {leaf}");
+                }
                 var length = new FileInfo(file).Length;
                 var unix = BuildTrustStore.UnixSeconds(file);
                 var hash = BuildTrustStore.Sha256(file);

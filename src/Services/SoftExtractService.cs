@@ -594,8 +594,9 @@ namespace SSF2ModManager.Services
             {
                 // Do not use ShellDirectLaunchService.Launch — DropMissingFiles / Credits after a
                 // Sandbox pack install can hang for minutes with no SSF2 process.
-                // BuildTrust hashes expansion SWFs — keep that off the UI thread.
-                proc = await Task.Run(() => LaunchExtractGame(installRoot), cancellationToken)
+                // BuildTrust hashes expansion SWFs — keep that off the UI thread, and stream progress.
+                proc = await Task.Run(
+                        () => LaunchExtractGame(installRoot, progress), cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -617,7 +618,8 @@ namespace SSF2ModManager.Services
                 return;
             }
             DebugLogger.Log("[soft_extract] launch pid=" + proc.Id);
-            progress?.Report("Baking CSS art and stage previews…");
+            progress?.Report(
+                $"SSF2 started (pid {proc.Id}) — baking {characters.Count} chars, {stages.Count} stages…");
 
             // Pack installs can queue dozens of stages — 8 minutes was too short.
             var waitMinutes = Math.Clamp(
@@ -625,11 +627,13 @@ namespace SSF2ModManager.Services
                 3.0,
                 45.0);
             var deadline = DateTime.UtcNow.AddMinutes(waitMinutes);
+            var waitStarted = DateTime.UtcNow;
             DebugLogger.Log(
                 $"[soft_extract] wait_min={waitMinutes:0.#} chars={characters.Count} stages={stages.Count}");
             var progressPath = ProgressPath(installRoot);
             DateTime lastProgressWrite = DateTime.UtcNow;
             string? lastDetailKey = null;
+            string? lastReported = null;
             var stalled = false;
             while (DateTime.UtcNow < deadline)
             {
@@ -661,9 +665,13 @@ namespace SSF2ModManager.Services
                     lastProgressWrite = DateTime.UtcNow;
                 }
 
-                // Heartbeat every poll so the Mod Manager bar keeps moving on retry / long bakes.
+                var waitSec = (int)(DateTime.UtcNow - waitStarted).TotalSeconds;
+                // Heartbeat every poll — include elapsed so the line moves before Flash writes progress.
                 if (!string.IsNullOrWhiteSpace(busy))
-                    progress?.Report(busy!);
+                    ReportProgressOnce(progress, ref lastReported, $"{busy} ({waitSec}s)");
+                else
+                    ReportProgressOnce(progress, ref lastReported,
+                        $"Waiting for SSF2 soft extract… ({waitSec}s)");
 
                 // Stall skip is stages-only — CSS portrait bakes can exceed 45s per id.
                 if (phase.Equals("stages", StringComparison.OrdinalIgnoreCase))
@@ -717,21 +725,34 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>Start SSF2 for soft extract without mappings drop / credits work.</summary>
-        private static Process LaunchExtractGame(string installRoot)
+        private static Process LaunchExtractGame(string installRoot, IProgress<string>? progress = null)
         {
             ShellWorkspaceService.EnsureExpansionsLayout(installRoot);
             ShellDirectLaunchService.ClearCommand(installRoot);
-            ShellSwfGuard.Ensure(installRoot);
+            progress?.Report("Checking expansion SWFs…");
+            ShellSwfGuard.Ensure(installRoot, progress);
             var exe = ShellWorkspaceService.FindGameExecutable(installRoot)
                       ?? throw new FileNotFoundException(
                           "Could not find SSF2.exe in the SSF2 Shell build folder.",
                           installRoot);
+            progress?.Report("Starting SSF2 for soft extract…");
             ShellDirectLaunchService.RaiseGameStarting();
             return Process.Start(new ProcessStartInfo(exe)
             {
                 UseShellExecute = true,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot
             }) ?? throw new InvalidOperationException("SSF2.exe did not start.");
+        }
+
+        private static void ReportProgressOnce(
+            IProgress<string>? progress, ref string? last, string message)
+        {
+            if (progress == null || string.IsNullOrWhiteSpace(message))
+                return;
+            if (string.Equals(last, message, StringComparison.Ordinal))
+                return;
+            last = message;
+            progress.Report(message);
         }
 
         public static string ProgressPath(string installRoot) =>

@@ -22,9 +22,9 @@ namespace SSF2ModManager.Services
             return null;
         }
 
-        public static void Ensure(string installRoot)
+        public static void Ensure(string installRoot, IProgress<string>? progress = null)
         {
-            var report = BuildTrust.Check(installRoot);
+            var report = BuildTrust.Check(installRoot, progress);
             if (!report.BooterOk)
                 throw new InvalidOperationException("This shell's SSF2.swf was modified. The manager will not start it.");
             if (report.DoNotRun.Count > 0)

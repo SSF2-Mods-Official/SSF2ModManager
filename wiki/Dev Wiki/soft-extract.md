@@ -37,7 +37,8 @@ Soft extract runs right after soft-install (`InstallAsync`) and **before** the K
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `SoftExtractService.RunAsync` | Write job, launch `SSF2.exe` on a **background** thread (`BuildTrust` must not freeze the Mod Manager UI), poll `extract.progress.json`, wait. Deadline scales (~25s/stage, floor 3 min, cap 45). Stall kill + `stagepreview.skip`, then one retry for missing PNG (not skipped). After bake: charselect→select fallback + AdjustColor `costumes.json` for stamped packs so Play does not queue `via=hue` | `[soft_extract] start` / `launch pid=` / `stall id=` / `skip stage=` / `incomplete stages=` / `fallback select` / `hue costumes` / `done` |
+| `SoftExtractService.RunAsync` | Write job, launch `SSF2.exe` on a **background** thread (`BuildTrust` must not freeze the Mod Manager UI), poll `extract.progress.json`, wait. Progress streams during SWF trust scan, launch, wait-for-HUD, and each bake tick (not a single “Preparing…” line). Deadline scales (~25s/stage, floor 3 min, cap 45). Stall kill + `stagepreview.skip`, then one retry for missing PNG (not skipped). After bake: charselect→select fallback + AdjustColor `costumes.json` for stamped packs so Play does not queue `via=hue` | `[soft_extract] start` / `launch pid=` / `stall id=` / `skip stage=` / `incomplete stages=` / `fallback select` / `hue costumes` / `done` |
+| `BuildTrust.Check` (+ soft extract) | Hashes audited expansion SWFs; soft extract passes `IProgress` so busy text shows `Checking expansion SWFs i/n` | — |
 | `StampFallbackSelectFromCharselect` | Unknown ModHost id left no `select.png`: copy `charselect.png` → `select.png` + `selectFromHead` | `[soft_extract] fallback select id=` |
 | `WriteAdjustColorCostumesMissing` | Same AdjustColor slot list as Flash `writeAdjustColorCostumes` when `costumes.json` / `.as` missing (FMC stamp skipped Flash bake) | `[soft_extract] hue costumes id=` |
 | `WriteTrophyFromCharselectMissing` | Copy `charselect.png` → `trophy.png` so Play does not mass-load fighters for Trophy Stand | `[soft_extract] trophy id=` |
@@ -85,6 +86,9 @@ Symptom: Busy bar stayed on one stage (e.g. Mario Circuit) with no further captu
 
 ### Check install folder looked stuck on Stage Mario Circuit
 Symptom: Busy overlay text stayed on the last pack-install line (`Stage Mario Circuit…`) with an empty progress bar; debug log stopped at `[soft_extract] start` with no `launch pid=`. Cause: `LaunchExtractGame` → `BuildTrust.Check` ran on the UI thread before the first `await`, so Progress callbacks never painted and the bar stayed at 0. Fix: yield, launch on a worker thread, indeterminate busy bar, then `current/total` from `extract.progress.json`. Log: `[soft_extract] launch pid=`.
+
+### Soft extract stuck on “Preparing CSS art…” with no ticks
+Symptom: Console / busy overlay stayed on `Preparing CSS art and stage previews (N chars…)` for a long time (BuildTrust hashing dozens of SWFs, then SSF2 boot before `extract.progress.json`). Fix: stream `Checking expansion SWFs i/n`, `Starting SSF2…`, then elapsed wait / Flash `CSS portraits current/total` every poll. Log / UI: those lines instead of one frozen Preparing.
 
 ### Listing thumb blocked match capture
 
