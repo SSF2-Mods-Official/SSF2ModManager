@@ -1,19 +1,17 @@
-﻿# Handoff — Display names for all packs — 2026-11-25
+﻿# Handoff — Zero / Metal / Dio select recolor — 2026-11-25
 
 ## Goal
-CSS player box used linkage ids (`gohan`); fix for every installed pack and future imports.
+Zero PA/select issues; Metal Sonic + Dio `select.png` not base-recolored.
 
 ## Done
-- Shell: `isPlaceholderDisplayName` keeps case-only SWF labels; `ensureDisplayName` on hydrate + guid sync
-- Manager: `UpgradePlaceholderNameFromSwf` in normalize (SWF `displayName`, else title-case all-lowercase ids)
-- Import / FMC `PlaceNewCharacter` prefer SWF displayName over bare id
-- Disk: Gohan/Sora/Jotaro names upgraded; docs + tests (4 passed)
-- Expansions mod rebuilt and game relaunched
+- Cause: soft extract / hydrate baked select before `costumes.json` was in `getCostume` (`err=no-pal`)
+- Fix: `ExpansionCostumeResources.ensureLoadedForPack` before `ensureFromResource`
+- Cleared stamps + rebaked Zero / Metal Sonic / Dio Brando (+ win stamps)
+- Log: `pa_recolor id=Zero … hits=653 via=map-hs`; `Metal_Sonic … hits=67168`; `Dio_Brando … hits=15341`
 
 ## Not Done / Next
-1. Eye-check Gohan / Sora / Jotaro playerTxt casing
-2. Metal Sonic select.png stale
-3. Zero PA base recolor / weird CSS recolor
+1. User confirm Zero CSS chip + costume-strip PA recolor look right (charselect stays natural on purpose)
+2. User confirm Metal Sonic + Dio select chips look base-recolored
 
 ## How to Verify
-Manage Mods load runs `ApplyAll` (upgrades remaining placeholders). New imports get SWF/`TitleCase` names. CSS: pick Gohan → `Gohan`.
+CSS: Zero / Metal Sonic / Dio chips. Log `pa_recolor id=… via=map-hs` (not `err=no-pal`).

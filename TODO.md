@@ -1,8 +1,8 @@
-﻿# TODO — Display names + CSS — 2026-11-25
+﻿# TODO — Zero / Metal / Dio select — 2026-11-25
 
 ## Done
-- Display name fix for all packs + import/normalize path
+- Costumes load before select bake; Zero/Metal/Dio rebaked
 
-## Next
-- Metal Sonic select.png didn't update (PA OK)
-- Zero PA not base-recolored; CSS PA recolor weird
+## Check
+- Zero chip + live costume PA look correct
+- Metal Sonic + Dio select.png base-recolored on CSS

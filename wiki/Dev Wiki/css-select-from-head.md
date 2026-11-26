@@ -66,6 +66,7 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | `ExpansionSelectFromHead.ensureHueCostumesBackfill` | Write AdjustColor slots only when no usable list; **keep** on-disk palette `costumes.json` (Sandbox workshop) | `costumes id= keep=palette` / `via=adjust` |
 | `queueHueCostumeMissingFromDisk` | Hydrate queues those packs even when select stamp exists | `[real_expansions] select_from_head queue id=… via=hue` |
 | `ExpansionSelectFromHead.hasStamp` | True only when `info.json` `selectFromHead` (or legacy `assets/select_from_head.ok`) **and** `assets/select.png` exist. Missing PNG → rebake even if the stamp string remains | — |
+| `ExpansionCostumeResources.ensureLoadedForPack` | Load pack `costumes.json` under `info.id` + folder alias **before** select bake so `getCostume` has palettes | `[ResourceManager] Loaded costumes (N) for <id>` |
 | `ExpansionSelectFromHead.ensureFromResource` | Draw each candidate until non-empty PA; chip + name + stamp | `[real_expansions] select_from_head id=<id> pa=…` / `empty-pa try` |
 
 ## Files
@@ -98,6 +99,12 @@ Delete `assets/select_from_head.ok` under Amy / hero / fox4 / Mordecai. Full qui
 Symptom: Gohan `assets/select.png` stayed natural after FMC `costumes.json` landed. Cause: stamp ran before base palette existed; `hasStamp` skipped rebake. Fix: clear `selectFromHead` and delete `assets/select.png` so `ensureFromResource` runs `paintChipExactMap` with `getCostume(id, null, -1)`. Classic/allstar use the same helper in [Win screen stamp](win-screen-stamp.md).
 
 Log: `pa_recolor id=gohan pairs=… hits=… via=map-hs`.
+
+### Soft extract baked select before costumes.json loaded
+
+Symptom: Metal Sonic / Dio / Zero `pa_recolor … chose=none err=no-pal` during soft extract even with a palette `costumes.json` on disk; `select.png` stayed natural. Cause: `ensureFromResource` ran before the boot costume scan finished for that pack. Fix: `ensureLoadedForPack` immediately before select bake. Clear stamp + `select.png` to rebake.
+
+Log: `Loaded costumes (N) for metalsonic` then `pa_recolor id=metalsonic … via=map-hs`.
 
 ### Workshop PA.png seeded bad select / fs_bust / trophy
 
