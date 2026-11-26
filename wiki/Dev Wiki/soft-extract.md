@@ -36,7 +36,9 @@ Soft extract runs right after soft-install (`InstallAsync`) and **before** the K
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `SoftExtractService.RunAsync` | Write job, **direct** `SSF2.exe` start (no `DropMissingFiles` / credits — those hang after pack installs), poll progress, wait. Deadline scales (~25s/stage, floor 3 min, cap 45). After exit, scan placed stages for missing `stagepreview.png` and **one** retry job for those ids only | `[soft_extract] start` / `launch pid=` / `incomplete stages=` / `done` |
+| `SoftExtractService.RunAsync` | Write job, launch `SSF2.exe` on a **background** thread (`BuildTrust` must not freeze the Mod Manager UI), poll `extract.progress.json`, wait. Deadline scales (~25s/stage, floor 3 min, cap 45). After exit, one retry for missing `stagepreview.png` | `[soft_extract] start` / `launch pid=` / `incomplete stages=` / `done` |
+| `TryReadProgress` | Busy label + `current/total` fraction for the Mod Manager busy bar | — |
+| `LockForWork` | Busy overlay: indeterminate bar until a fraction is known; soft extract sets `BusyProgress` from `TryReadProgress` | — |
 | `ExpansionSoftExtract.load` | Read `extract.json`; show progress HUD; skip title | `[soft_extract] load chars= stages=` |
 | `ExpansionSoftExtract.report` | Update HUD + `extract.progress.json` (`phase`, `current`, `total`, `detail`, `busyMs`) | `[soft_extract] progress phase= …` |
 | `ExpansionSoftExtract.noteCharItem` | Tick character count **after** each CSS bake finishes (not at queue) | `[soft_extract] progress phase=characters` |
@@ -72,6 +74,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build
 Install a character and a stage with no `stagepreview.png`. Log: `[soft_extract] start`, `[soft_extract] load`, `select_from_head … via=extract`, `[stage_preview] queue n= via=extract`, `capture id= via=match`, `[soft_extract] exit`. Next Play opens without a long CSS bake for those ids.
 
 ## Fixed
+
+### Check install folder looked stuck on Stage Mario Circuit
+Symptom: Busy overlay text stayed on the last pack-install line (`Stage Mario Circuit…`) with an empty progress bar; debug log stopped at `[soft_extract] start` with no `launch pid=`. Cause: `LaunchExtractGame` → `BuildTrust.Check` ran on the UI thread before the first `await`, so Progress callbacks never painted and the bar stayed at 0. Fix: yield, launch on a worker thread, indeterminate busy bar, then `current/total` from `extract.progress.json`. Log: `[soft_extract] launch pid=`.
 
 ### Listing thumb blocked match capture
 

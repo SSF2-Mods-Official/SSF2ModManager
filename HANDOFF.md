@@ -1,27 +1,21 @@
-﻿# Handoff — Keep = name-needed only — 2026-11-26
+﻿# Handoff — soft extract UI freeze / busy bar — 2026-11-26
 
 ## Goal
-Keep list is for naming packs that still need a display name (not a keep-everything checklist). Stage/character folders use pack display names.
+Check install folder busy overlay must not freeze on “Stage Mario Circuit…” with an empty bar during soft extract.
 
 ## Done
-- `PlaceNewStage` folder + SWF leaf from display name (`Chunin Exams Stage`), `info.id` stays linkage
-- `FilterKeepNeedsNaming` / `NameIntro`; soft-install skips dialog when nothing needs a name (`keep skip-dialog`)
-- Manage Mods home checkbox **Choose what mods to keep** → `Settings.ChooseWhatModsToKeep` (full Keep list when on)
-- Keep preview resolve: `assets/select.png`, charselect/select_src, stagepreview + beside-SWF fallbacks
-- Wiki: expansions-install, one-click-install, manage-mods; unit test `FilterKeepNeedsNaming_Drops_Proper_Display_Names`
+- Soft extract launched `BuildTrust`/`SSF2.exe` on the UI thread → Progress never painted; bar stayed at 0
+- `SoftExtractService.RunJobAsync`: `await Task.Yield()`, `Task.Run(LaunchExtractGame)`, `TryReadProgress` fraction
+- `LockForWork` sets `BusyProgress` indeterminate; soft-extract path uses `SetBusyProgress` + fraction
+- Wiki soft-extract Fixed entry
 
 ## Not Done / Next
-- User: reinstall a Sandbox/FMC pack (or Check install folder) — expect few/no “Name imported mods” rows; stage folder = display name; optional checkbox for full Keep
-- Existing id-named stage folders (`chunin`) are not auto-renamed; new installs get display-name folders
-
-## Key Decisions & Context
-- Naming-mode cancel leaves imports (does not undo). Choose-keep cancel still undoes soft-install.
-- Auto-kept packs stay out of the dialog; GB install records still commit the full placed set.
+- User: force-quit stuck Mod Manager (and close Paint windows that have expansion PNGs open), relaunch, re-run Check install folder
+- Confirm log: `[soft_extract] start` then `launch pid=` and busy text `CSS portraits` / `Stage previews n/m`
 
 ## How to Verify
-- Unit: `FilterKeepNeedsNaming|ExpandKeepItemsFromPlaced` (2 passed)
-- Log: `[oneclick] keep naming n=` or `keep skip-dialog`; pack install `folder=Chunin Exams Stage` (not `chunin`)
-- Manage Mods → checkbox toggles full Keep vs naming-only
+- Busy bar animates (indeterminate) during import; fills during soft extract from `extract.progress.json`
+- Debug log does not stall forever after `[soft_extract] start` with no `launch pid=`
 
 ## Open Questions
 - None

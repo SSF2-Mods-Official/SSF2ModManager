@@ -149,6 +149,10 @@ namespace SSF2ModManager.Services
             if (characters.Count == 0 && stages.Count == 0)
                 return;
 
+            // Leave the UI thread before BuildTrust / Process.Start — otherwise the busy
+            // overlay freezes on the last pack-install line and Progress never paints.
+            await Task.Yield();
+
             ClearDone(installRoot);
             ClearProgress(installRoot);
             WriteJob(installRoot, characters.ToList(), stages.ToList());
@@ -162,7 +166,9 @@ namespace SSF2ModManager.Services
             {
                 // Do not use ShellDirectLaunchService.Launch — DropMissingFiles / Credits after a
                 // Sandbox pack install can hang for minutes with no SSF2 process.
-                proc = LaunchExtractGame(installRoot);
+                // BuildTrust hashes expansion SWFs — keep that off the UI thread.
+                proc = await Task.Run(() => LaunchExtractGame(installRoot), cancellationToken)
+                    .ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -170,6 +176,7 @@ namespace SSF2ModManager.Services
                 ClearJob(installRoot);
                 ClearQuietBoot(installRoot);
                 ClearProgress(installRoot);
+                progress?.Report("Could not start SSF2 for previews: " + ex.Message);
                 return;
             }
             if (proc == null)
@@ -182,6 +189,7 @@ namespace SSF2ModManager.Services
                 return;
             }
             DebugLogger.Log("[soft_extract] launch pid=" + proc.Id);
+            progress?.Report("Baking CSS art and stage previews…");
 
             // Pack installs can queue dozens of stages — 8 minutes was too short.
             var waitMinutes = Math.Clamp(
@@ -192,6 +200,7 @@ namespace SSF2ModManager.Services
             DebugLogger.Log(
                 $"[soft_extract] wait_min={waitMinutes:0.#} chars={characters.Count} stages={stages.Count}");
             string? lastBusy = null;
+            double lastFrac = -1;
             while (DateTime.UtcNow < deadline)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -199,13 +208,18 @@ namespace SSF2ModManager.Services
                     break;
                 if (proc.HasExited)
                     break;
-                var busy = ReadProgressBusy(installRoot);
-                if (!string.IsNullOrWhiteSpace(busy) && !string.Equals(busy, lastBusy, StringComparison.Ordinal))
+                var snap = TryReadProgress(installRoot);
+                var busy = snap.Busy;
+                var frac = snap.Fraction ?? -1;
+                if ((!string.IsNullOrWhiteSpace(busy) && !string.Equals(busy, lastBusy, StringComparison.Ordinal))
+                    || (frac >= 0 && Math.Abs(frac - lastFrac) > 0.0001))
                 {
-                    lastBusy = busy;
-                    progress?.Report(busy);
+                    lastBusy = busy ?? lastBusy;
+                    lastFrac = frac;
+                    if (!string.IsNullOrWhiteSpace(busy))
+                        progress?.Report(busy!);
                 }
-                await Task.Delay(400, cancellationToken);
+                await Task.Delay(400, cancellationToken).ConfigureAwait(false);
             }
 
             try
@@ -249,35 +263,47 @@ namespace SSF2ModManager.Services
         public static string ProgressPath(string installRoot) =>
             Path.Combine(ShellWorkspaceService.StateDirectory(installRoot), "extract.progress.json");
 
-        private static string? ReadProgressBusy(string installRoot)
+        /// <summary>Busy label + 0..1 fraction from <c>extract.progress.json</c> (null fraction = indeterminate).</summary>
+        public static (string? Busy, double? Fraction) TryReadProgress(string installRoot)
         {
             try
             {
                 var path = ProgressPath(installRoot);
                 if (!File.Exists(path))
-                    return null;
+                    return (null, null);
                 var tok = JObject.Parse(File.ReadAllText(path));
                 var phase = tok["phase"]?.ToString() ?? "";
                 var current = tok["current"]?.Value<int>() ?? 0;
                 var total = tok["total"]?.Value<int>() ?? 0;
                 var detail = tok["detail"]?.ToString() ?? "";
+                double? fraction = total > 0 ? Math.Clamp((double)current / total, 0, 1) : null;
+                string busy;
                 if (phase.Equals("characters", StringComparison.OrdinalIgnoreCase))
-                    return string.IsNullOrWhiteSpace(detail)
+                {
+                    busy = string.IsNullOrWhiteSpace(detail)
                         ? $"CSS portraits {current}/{total}…"
                         : $"CSS portraits {current}/{total}: {detail}";
-                if (phase.Equals("stages", StringComparison.OrdinalIgnoreCase))
-                    return string.IsNullOrWhiteSpace(detail)
+                }
+                else if (phase.Equals("stages", StringComparison.OrdinalIgnoreCase))
+                {
+                    busy = string.IsNullOrWhiteSpace(detail)
                         ? $"Stage previews {current}/{total}…"
                         : $"Stage previews {current}/{total}: {detail}";
-                if (phase.Equals("done", StringComparison.OrdinalIgnoreCase))
-                    return "Finishing preview bake…";
-                return total > 0
-                    ? $"Starting preview bake ({total} items)…"
-                    : "Starting preview bake…";
+                }
+                else if (phase.Equals("done", StringComparison.OrdinalIgnoreCase))
+                    busy = "Finishing preview bake…";
+                else
+                {
+                    busy = total > 0
+                        ? $"Starting preview bake ({total} items)…"
+                        : "Starting preview bake…";
+                    fraction = null;
+                }
+                return (busy, fraction);
             }
             catch
             {
-                return null;
+                return (null, null);
             }
         }
 

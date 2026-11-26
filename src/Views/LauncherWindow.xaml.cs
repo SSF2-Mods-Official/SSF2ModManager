@@ -1056,11 +1056,12 @@ namespace SSF2ModManager.Views
                 }
 
                 LockForWork(true, "Importing…");
-                var progress = new Progress<string>(message => TxtBusy.Text = message);
+                var progress = new Progress<string>(message => SetBusyProgress(message));
+                var extractProgress = SoftExtractBusyProgress(shell);
                 DebugLogger.Log($"[oneclick] soft-keep title={title} items={softItems.Count}");
                 var placed = await OneClickReceive.InstallAsync(
                     shell, receipt, softItems, progress, modName: title);
-                await SoftExtractService.RunAsync(shell, placed, progress);
+                await SoftExtractService.RunAsync(shell, placed, extractProgress);
                 var keepItems = OneClickReceive.ExpandKeepItemsFromPlaced(shell, receipt, placed);
                 OneClickReceive.RefreshKeepPresentation(shell, keepItems);
                 LockForWork(false, "");
@@ -1293,7 +1294,8 @@ namespace SSF2ModManager.Views
                 }
 
                 LockForWork(true, "Importing…");
-                var progress = new Progress<string>(message => TxtBusy.Text = message);
+                var progress = new Progress<string>(message => SetBusyProgress(message));
+                var extractProgress = SoftExtractBusyProgress(shell);
                 var softAll = new List<OneClickItem>();
                 var installed = new List<(OneClickKind Kind, string Id)>();
                 foreach (var job in packages)
@@ -1316,7 +1318,7 @@ namespace SSF2ModManager.Views
                     installed.AddRange(placed);
                     softAll.AddRange(OneClickReceive.ExpandKeepItemsFromPlaced(shell, job.Receipt, placed));
                 }
-                await SoftExtractService.RunAsync(shell, installed, progress);
+                await SoftExtractService.RunAsync(shell, installed, extractProgress);
                 foreach (var job in packages)
                     OneClickReceive.RefreshKeepPresentation(shell, job.Receipt.Items);
                 LockForWork(false, "");
@@ -1730,7 +1732,8 @@ namespace SSF2ModManager.Views
                     return;
                 }
                 LockForWork(true, "Importing…");
-                var progress = new Progress<string>(message => TxtBusy.Text = message);
+                var progress = new Progress<string>(message => SetBusyProgress(message));
+                var extractProgress = SoftExtractBusyProgress(shell);
                 var meta = ResolveInstallMeta(details, archiveId, req.ModId ?? 0, req.ArchiveUrl);
                 DebugLogger.Log($"[oneclick] soft-install items={softItems.Count}");
                 var placed = await OneClickReceive.InstallAsync(shell, receipt, softItems, progress,
@@ -1740,7 +1743,7 @@ namespace SSF2ModManager.Views
                     description: meta.Description,
                     downloadUrl: meta.DownloadUrl,
                     youtubeId: meta.YoutubeId);
-                await SoftExtractService.RunAsync(shell, placed, progress);
+                await SoftExtractService.RunAsync(shell, placed, extractProgress);
                 var keepItems = OneClickReceive.ExpandKeepItemsFromPlaced(shell, receipt, placed);
                 OneClickReceive.RefreshKeepPresentation(shell, keepItems);
                 LockForWork(false, "");
@@ -2250,6 +2253,20 @@ namespace SSF2ModManager.Views
             TxtBusy.Text = string.IsNullOrWhiteSpace(message) ? "Working…" : message;
             HomeView.IsEnabled = !on;
             PageHost.IsEnabled = !on;
+            if (BusyProgress != null)
+            {
+                if (on)
+                {
+                    BusyProgress.IsIndeterminate = true;
+                    BusyProgress.Maximum = 1;
+                    BusyProgress.Value = 0;
+                }
+                else
+                {
+                    BusyProgress.IsIndeterminate = false;
+                    BusyProgress.Value = 0;
+                }
+            }
             if (on)
             {
                 _workTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
@@ -2263,6 +2280,32 @@ namespace SSF2ModManager.Views
                 BusySpin.Angle = 0;
             }
         }
+
+        /// <summary>Busy overlay label + optional 0..1 bar (null keeps the bar indeterminate).</summary>
+        private void SetBusyProgress(string message, double? fraction = null)
+        {
+            if (!string.IsNullOrWhiteSpace(message))
+                TxtBusy.Text = message;
+            if (BusyProgress == null)
+                return;
+            if (fraction is double f)
+            {
+                BusyProgress.IsIndeterminate = false;
+                BusyProgress.Maximum = 1;
+                BusyProgress.Value = Math.Clamp(f, 0, 1);
+            }
+            else
+            {
+                BusyProgress.IsIndeterminate = true;
+            }
+        }
+
+        private IProgress<string> SoftExtractBusyProgress(string shell) =>
+            new Progress<string>(message =>
+            {
+                var (_, frac) = SoftExtractService.TryReadProgress(shell);
+                SetBusyProgress(message, frac);
+            });
 
         private void OnWorkTick(object? sender, EventArgs e)
         {
