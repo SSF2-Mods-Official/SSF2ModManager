@@ -68,9 +68,10 @@ Stock CSS chips stay; sandbox art/moves show because the default full alt UrlOve
 | --- | --- | --- |
 | **FMC Beta** | Plaintext `assets/config/mappings.json` (source path `./assets/mappings.json`) **plus** stock `data/misc/mappings.ssf` | `MappingResource.loadData` → `loadJSON`. `Resource.getProp(metadata)` for id `mappings` merges: stock SWF → `misc_fmc` → external JSON (`appendMappings`). Live `mappings.ssf` does **not** contain `character_9b` or pack stage names like `Training Room (Project M)` — those live only in the JSON. |
 | **Sandbox** | Embedded `mappingsJSON` inside a DAT (`mappings.ssf` / e.g. `DAT326.ssf`) | Same shape as stock Beta; no loose `mappings.json` in the client tree. [PackMappingsFinder](sandbox-fmc-pack-install.md) prefers JSON when a zip ships one, else decrypts the DAT. |
-| **SSF2 Shell** | `data/misc/mappings.swf` (`mappingsJSON` tag) | `data/misc/mappings.json` is an edit sidecar only. Manager `CommitAsync` encrypts JSON back into the SWF. Shell has no FMC `MappingResource` JSON loader. |
+| **SSF2 Shell (today)** | `data/misc/mappings.swf` (`mappingsJSON` tag) | `data/misc/mappings.json` is an edit sidecar only. Manager `CommitAsync` encrypts JSON back into the SWF. Shell has no FMC `MappingResource` JSON loader. |
+| **SSF2 Shell (target)** | Stock `mappings.swf` **plus** overlay `data/misc/mappings.json` | Same merge idea as FMC: folder/`info.json` discovery stays; pack install / names / song guids write the JSON only. No `CommitAsync` on every pack. Pressor / explicit Apply still may rewrite the SWF. |
 
-So: editing JSON is enough **inside FMC**. Installing that pack **into Shell** still needs a mappings.swf commit (and `info.json` names) because Shell never opens `assets/config/mappings.json`.
+**Main change:** stop rewriting `mappings.swf` on each pack install. Names and new rows go to `mappings.json` + expansion `info.json`; the running Shell must load that overlay (FMC-style `appendMappings`). Until that loader ships, installs still need one `CommitAsync` for the game to see map edits.
 
 ## Files
 
