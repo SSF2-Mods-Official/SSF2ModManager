@@ -45,13 +45,13 @@ A **Sandbox** zip is a full client (`Sandbox.exe` / `SSF2 Sandbox.exe` + `data/D
 | `EnsureAirMainSwfAlias` | AIR Sandbox hides main SWF as `META-INF/AIR/version.xml` (CWS); copy to `SSF2.swf` for key lookup | `[pack_map] air main alias` |
 | `FindMappingsDatName` | Manifest `misc.mappings.file_pub`, or constant-pool `mappings.ssf` + `DAT###.ssf` (matz → `DAT326.ssf`) | (feeds `via=manifest+DAT…`) |
 | `SandboxFmcPackService.TryDetect` | Zip/folder → `Sandbox` / `FmcNineB` / `FmcBeta` / null | `[pack_install] detect kind=` |
-| `SandboxFmcPackService.InstallAsync` | Compare pack vs Shell mappings; install unique/changed only; skip runtime junk. Returns `PlacedCharacters` / `PlacedStages` / `PlacedAlts` so [Soft extract](soft-extract.md) and Keep list each folder | `[pack_install] start` / `done chars= stages= songs= ms=` |
-| `InstallCharactersFromDats` | Pack map row → DAT; stock id with new guid → default full alt; FMC-only new id → expansion. Sandbox skips vanilla roster gaps (`sora`) and non-roster (`masterhand`, `dummies`) | `[pack_install] alt id=` / `skip vanilla-gap` / `skip non-roster` |
+| `SandboxFmcPackService.InstallAsync` | Compare pack vs Shell mappings (`character` + `character_9b`, `stage`, `music`); install unique/changed only; skip runtime junk. Pack row `name` is the Keep / SSS label. Returns `PlacedCharacters` / `PlacedStages` / `PlacedAlts` so [Soft extract](soft-extract.md) and Keep list each folder | `[pack_install] start` / `done chars= stages= songs= ms=` / `map commit stages=` |
+| `InstallCharactersFromDats` | Pack map row → DAT; stock id with new guid → default full alt; FMC-only / `character_9b` new id → expansion with pack `name`. Sandbox skips vanilla roster gaps (`sora`) and non-roster (`masterhand`, `dummies`) | `[pack_install] alt id= name=` / `char id= name=` / `skip vanilla-gap` / `skip non-roster` |
 | `InstallFmcCharacters` / `InstallTreeCharacters` | `workshop/character` → fighter SWF + **usable** sidecars via `InstallUsableCharacterSidecars`. Pack id = SWF `register("id")` (e.g. Black Len → `len`); never invent `Black_Len` from the folder when the SWF still says `len` | `[pack_install] char id=` / `sidecars n=` |
 | `GuessId` | Prefer non-generic `info.id`, else SWF `ReadImportIdentity` linkage, else `ExpansionGameId(folder)`; ignore stems `data` / `character` / `main` / `fighter` | (feeds `PlaceNewCharacter`) |
 | `InstallUsableCharacterSidecars` | Optional root `PA.png` / `portrait.png` (not select art). Sandbox `render.png` → trimmed `assets/charselect.png` only ([CSS select from head PA](css-select-from-head.md); select/select_src stay SWF). `costumes.as` + `metal.as`→one `costumes.json` with `metal`; `announcer.mp3`. Do **not** seed select from `PA.png` | `[pack_install] sidecars` / `[render_pa] id=` |
 | `InstallFmcCharCostume` | After every FMC character place: `assets/char_costume/<id>.as` (or `<id>_*.as`, e.g. `gohan_chickenz.as`) → pack `costumes.json`; optional `!MetalPalette.as` → `metal`. Prefer this over hue backfill | `[pack_install] costumes id= via=char_costume file=` |
-| `PlaceNewStage` | Pack stage place: copy SWF + `info.json` + optional `stagepreview.png`. Keeps the SWF linkage as the pack id (no `CloneAsync` rename, no `SwfApiScan`) | `[pack_install] stage id= via=place` |
+| `PlaceNewStage` | Pack stage place: copy SWF + `info.json` + optional `stagepreview.png`. Folder stays the linkage id; `info.json` `name` and Shell [mappings](gamebanana-installs.md) `stage[id].name` come from the pack row `name` (e.g. `Training Room (Project M)`), not the id. No `CloneAsync` rename / `SwfApiScan` | `[pack_install] stage id= via=place` / `[oneclick] stage name id=` |
 | `PlaceSong` | Copy song SWF to `data/sound`, upsert mappings `guid` from the SWF (or pack row), register music pack. Pack install loads mappings once and **one** `CommitAsync` after all songs (not per DAT) | `[pack_install] song id=` / `songs map commit n=` |
 | `InstallWorkshopMusic` | `workshop/music/<Stage Name>/*.mp3` → Uploaded Songs + stage playlist (`playlists.json` / `songcache.json`) | `[pack_install] music stage= tracks=` |
 | `InstallLooseDataSwfs` | Sandbox extras sitting beside DATs (`V9BKnuckles.swf`, `SBXWindyHill.swf`, …): classify SWF → char/stage/song; skip unmapped / non-roster | `[pack_install] loose kind= id=` |
@@ -107,9 +107,13 @@ Symptom: Gohan (and other FMC packs) only had AdjustColor alts; real palettes li
 ### Check install folder stuck on one DAT / song
 Symptom: Manage Mods **Check install folder** on `matz-sandbox.zip` froze after `Extracting 1 changed DAT(s)…` (or the first song); `ffdec`/`javaw` sat idle and the manager never reached `[pack_install] done`. Cause: `PlaceSong` called `CommitAsync` (full JPEXS mappings.swf rewrite) **per song**, often from the UI thread via `GetResult`, so one BGM DAT blocked the whole pack. Fix: upsert every song into one mappings document, then a single `CommitAsync`. Log: `[pack_install] songs map commit n=`.
 
+### Pack stage Keep / SSS showed the id, not the mappings name
+Symptom: pack `mappings.json` had `trainingroompm.name` = `Training Room (Project M)`, but Keep and Stage Select still showed `trainingroompm`. Cause: pack install called `PlaceNewStage(..., row.Id)` and never wrote Shell `stage[id].name`; `character_9b` was ignored for the delta. Fix: read `character` + `character_9b` + `stage` from pack mappings; row `name` → `info.json` + `OneClickReceive.NameStage` (folder stays the linkage). Log: `[pack_install] stage id= name=` / `[oneclick] stage name id=trainingroompm`.
+
 ## References
 
 1. [Expansions install folder](expansions-install.md)
-2. [One-click install](one-click-install.md)
-3. [Character alts](character-alts.md)
-4. [Builder import](builder-import.md)
+2. [One-click install](one-click-install.md) — `NameStage` / Stage Select display name
+3. [GameBanana installs](gamebanana-installs.md) — `StageSelectMenu.displayName` reads mappings `stage[id].name`
+4. [Character alts](character-alts.md)
+5. [Builder import](builder-import.md)

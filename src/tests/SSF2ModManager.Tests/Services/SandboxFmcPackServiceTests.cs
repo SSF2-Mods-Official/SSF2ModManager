@@ -1,5 +1,6 @@
 using System.IO;
 using FluentAssertions;
+using Newtonsoft.Json.Linq;
 using SSF2ModManager.Services;
 using Xunit;
 
@@ -86,6 +87,17 @@ namespace SSF2ModManager.Tests.Services
             {
                 try { Directory.Delete(dest, true); } catch { }
             }
+        }
+
+        [Fact]
+        public void PackRowDisplayName_Prefers_Mappings_Name()
+        {
+            var row = JObject.Parse(
+                "{\"name\":\"Training Room (Project M)\",\"file\":\"trainingroompm_Draco.ssf\"}");
+            SandboxFmcPackService.PackRowDisplayName(row, "trainingroompm")
+                .Should().Be("Training Room (Project M)");
+            SandboxFmcPackService.PackRowDisplayName(new JObject(), "trainingroompm")
+                .Should().Be("trainingroompm");
         }
 
         [Fact]

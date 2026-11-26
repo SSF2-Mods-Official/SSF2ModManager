@@ -1,8 +1,9 @@
-﻿# TODO — Soft extract leftovers — 2026-11-25
+﻿# TODO — Pack mappings names — 2026-11-25
 
 ## Next
-- User: restart manager + full quit game; Confirm next pack Keep then Play is not a stage-preview marathon
+- Missing stage previews (~9 folders without `stagepreview.png`)
+- Confirm Keep shows pack mappings names after manager restart
 
 ## Done
-- Soft extract PNG retry + no early delete
-- Keep expand for pack contents
+- Pack install uses mappings `name` + `character_9b`
+- Repaired live stage `info.json` names from FMC pack mappings

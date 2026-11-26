@@ -110,7 +110,14 @@ namespace SSF2ModManager.Services
                 var packMap = PackMappingsFinder.Find(workRoot)
                     ?? throw new InvalidOperationException("Could not find mappings in that pack.");
                 var shellMap = LoadShellMappings(shellRoot);
-                var charDelta = DeltaRows(packMap.Document, shellMap, "character").ToList();
+                // Pack mappings already split beta (`character` / `stage`) vs 0.9b (`character_9b`).
+                // Row `name` is the Keep / SSS label — do not substitute the id.
+                var charDelta = DeltaRows(packMap.Document, shellMap, "character")
+                    .Concat(DeltaRows(packMap.Document, shellMap, "character_9b")
+                        .Select(r => WithShellCharacterFallback(r, shellMap)))
+                    .GroupBy(r => r.Id, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.First())
+                    .ToList();
                 var stageDelta = DeltaRows(packMap.Document, shellMap, "stage").ToList();
                 var musicDelta = DeltaRows(packMap.Document, shellMap, "music").ToList();
                 var skipped = charDelta.Count(r => r.Same) + stageDelta.Count(r => r.Same)
@@ -170,7 +177,8 @@ namespace SSF2ModManager.Services
                         DebugLogger.Log("[pack_install] skip vanilla-gap id=" + row.Id);
                         continue;
                     }
-                    progress?.Report("Character " + row.Id + "…");
+                    var shown = PackRowDisplayName(row.PackRow, row.Id);
+                    progress?.Report("Character " + shown + "…");
                     var swf = await ResolveSwfAsync(
                         workRoot, dataDir, row, "character", pressor, cancellationToken);
                     if (swf == null)
@@ -181,45 +189,76 @@ namespace SSF2ModManager.Services
                     if (row.ShellHasId)
                     {
                         var folder = CharacterAltsService.Install(
-                            shellRoot, 0, row.Id, row.Id + " (pack)",
+                            shellRoot, 0, row.Id, shown + " (pack)",
                             new[] { (row.Id, swf) }, sourceFolderName: row.Id, altDefault: true);
                         var altDest = Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), folder);
                         BuilderImportService.InstallFmcCharCostume(workRoot, row.Id, altDest, swf);
                         placedAlts.Add(folder);
-                        DebugLogger.Log($"[pack_install] alt id={row.Id} folder={folder}");
+                        DebugLogger.Log($"[pack_install] alt id={row.Id} name={shown} folder={folder}");
                     }
                     else
                     {
-                        var dest = PlaceNewCharacter(shellRoot, row.Id, swf);
+                        var dest = PlaceNewCharacter(shellRoot, row.Id, swf, shown);
                         BuilderImportService.InstallFmcCharCostume(workRoot, row.Id, dest, swf);
                         placedChars.Add(Path.GetFileName(dest));
-                        DebugLogger.Log($"[pack_install] char id={row.Id}");
+                        DebugLogger.Log($"[pack_install] char id={row.Id} name={shown}");
                     }
                     chars++;
                 }
 
-                foreach (var row in stageDelta.Where(r => !r.Same))
+                MappingsEditService? mapsEdit = null;
+                JObject? mapsDoc = null;
+                async Task EnsureMapsAsync()
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    progress?.Report("Stage " + row.Id + "…");
-                    var swf = await ResolveSwfAsync(
-                        workRoot, dataDir, row, "stage", pressor, cancellationToken);
-                    if (swf == null)
-                    {
-                        DebugLogger.Log("[pack_install] stage miss id=" + row.Id);
-                        continue;
-                    }
-                    var stageDest = PlaceNewStage(shellRoot, swf, row.Id);
-                    if (stageDest != null)
-                    {
-                        placedStages.Add(Path.GetFileName(stageDest));
-                        DebugLogger.Log($"[pack_install] stage id={row.Id} via=place folder={Path.GetFileName(stageDest)}");
-                        stages++;
-                    }
+                    if (mapsDoc != null)
+                        return;
+                    mapsEdit = new MappingsEditService();
+                    mapsDoc = await mapsEdit.LoadDocumentAsync(
+                        shellRoot, exportIfMissing: true, cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
                 }
 
-                MappingsEditService? songMaps = null;
-                JObject? songDoc = null;
+                var stageNames = 0;
+                foreach (var row in stageDelta)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string? stageDest = null;
+                    string? sourceSwf = null;
+                    if (!row.Same)
+                    {
+                        var packName = PackRowDisplayName(row.PackRow, row.Id);
+                        progress?.Report("Stage " + packName + "…");
+                        var swf = await ResolveSwfAsync(
+                            workRoot, dataDir, row, "stage", pressor, cancellationToken);
+                        if (swf == null)
+                        {
+                            DebugLogger.Log("[pack_install] stage miss id=" + row.Id);
+                            continue;
+                        }
+                        sourceSwf = swf;
+                        stageDest = PlaceNewStage(shellRoot, swf, packName, preferredFolder: row.Id);
+                        if (stageDest != null)
+                        {
+                            placedStages.Add(Path.GetFileName(stageDest));
+                            DebugLogger.Log(
+                                $"[pack_install] stage id={row.Id} name={packName} via=place folder={Path.GetFileName(stageDest)}");
+                            stages++;
+                        }
+                    }
+                    else
+                    {
+                        stageDest = FindStageFolderByLinkage(shellRoot, row.Id);
+                    }
+                    if (stageDest == null)
+                        continue;
+                    var shown = PackRowDisplayName(row.PackRow, row.Id);
+                    ApplyStageDisplayName(stageDest, row.Id, shown);
+                    await EnsureMapsAsync().ConfigureAwait(false);
+                    OneClickReceive.NameStage(
+                        mapsDoc!, Path.GetFileName(stageDest), row.Id, shown, sourceSwf);
+                    stageNames++;
+                }
+
                 foreach (var row in musicDelta.Where(r => !r.Same))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -232,26 +271,20 @@ namespace SSF2ModManager.Services
                         DebugLogger.Log("[pack_install] song miss id=" + row.Id);
                         continue;
                     }
-                    if (songDoc == null)
-                    {
-                        songMaps = new MappingsEditService();
-                        songDoc = await songMaps.LoadDocumentAsync(
-                            shellRoot, exportIfMissing: true, cancellationToken: cancellationToken)
-                            .ConfigureAwait(false);
-                    }
+                    await EnsureMapsAsync().ConfigureAwait(false);
                     var packGuid = row.PackRow["guid"]?.ToString();
-                    PlaceSong(shellRoot, row.Id, swf, packGuid, songDoc);
+                    PlaceSong(shellRoot, row.Id, swf, packGuid, mapsDoc);
                     DebugLogger.Log($"[pack_install] song id={row.Id}");
                     songs++;
                 }
-                if (songDoc != null && songMaps != null)
+                if (mapsDoc != null && mapsEdit != null)
                 {
-                    var mapN = songs;
-                    progress?.Report("Writing song mappings…");
-                    await songMaps.CommitAsync(
-                        shellRoot, songDoc, null, progress, cancellationToken)
+                    progress?.Report("Writing pack mappings…");
+                    await mapsEdit.CommitAsync(
+                        shellRoot, mapsDoc, null, progress, cancellationToken)
                         .ConfigureAwait(false);
-                    DebugLogger.Log($"[pack_install] songs map commit n={mapN}");
+                    DebugLogger.Log(
+                        $"[pack_install] map commit stages={stageNames} songs={songs}");
                 }
 
                 var treeChars = InstallTreeCharacters(shellRoot, workRoot, progress, placedChars, placedAlts);
@@ -589,9 +622,14 @@ namespace SSF2ModManager.Services
 
         /// <summary>
         /// Fast pack stage place: keep SWF linkage as id (no clone rename / API scan).
-        /// Returns null when the file is not a stage or already installed.
+        /// <paramref name="displayName"/> is pack mappings <c>name</c> (Keep / SSS label).
+        /// <paramref name="preferredFolder"/> keeps the folder on the linkage id for pack DAT rows.
         /// </summary>
-        public static string? PlaceNewStage(string shellRoot, string swfPath, string? displayName = null)
+        public static string? PlaceNewStage(
+            string shellRoot,
+            string swfPath,
+            string? displayName = null,
+            string? preferredFolder = null)
         {
             if (string.IsNullOrWhiteSpace(shellRoot) || !Directory.Exists(shellRoot))
                 return null;
@@ -606,7 +644,8 @@ namespace SSF2ModManager.Services
             var shown = !string.IsNullOrWhiteSpace(displayName)
                 ? displayName!.Trim()
                 : (!string.IsNullOrWhiteSpace(shownFromSwf) ? shownFromSwf! : linkage);
-            var folderName = CharacterCloneService.SanitizeExpansionFolderName(shown);
+            var folderSeed = !string.IsNullOrWhiteSpace(preferredFolder) ? preferredFolder!.Trim() : shown;
+            var folderName = CharacterCloneService.SanitizeExpansionFolderName(folderSeed);
             if (string.IsNullOrWhiteSpace(folderName))
                 folderName = CharacterCloneService.SanitizeExpansionFolderName(linkage);
             if (string.IsNullOrWhiteSpace(folderName))
@@ -647,6 +686,60 @@ namespace SSF2ModManager.Services
             };
             File.WriteAllText(Path.Combine(dest, "info.json"), info.ToString(Newtonsoft.Json.Formatting.Indented));
             return dest;
+        }
+
+        /// <summary>Pack mappings row <c>name</c>, else the resource id.</summary>
+        public static string PackRowDisplayName(JObject packRow, string id)
+        {
+            var name = packRow["name"]?.ToString()?.Trim();
+            return string.IsNullOrWhiteSpace(name) ? id : name!;
+        }
+
+        private static DeltaRow WithShellCharacterFallback(DeltaRow row, JObject shellMap)
+        {
+            if (row.ShellHasId)
+                return row;
+            var stock = (shellMap["character"] as JObject)?[row.Id] as JObject;
+            if (stock == null)
+                return row;
+            return new DeltaRow
+            {
+                Id = row.Id,
+                PackRow = row.PackRow,
+                ShellHasId = true,
+                Same = RowsMatch(row.PackRow, stock)
+            };
+        }
+
+        private static string? FindStageFolderByLinkage(string shellRoot, string linkage)
+        {
+            var root = ShellWorkspaceService.StageExpansionsDirectory(shellRoot);
+            if (!Directory.Exists(root) || string.IsNullOrWhiteSpace(linkage))
+                return null;
+            var direct = Path.Combine(root, linkage);
+            if (Directory.Exists(direct))
+                return direct;
+            foreach (var dir in Directory.GetDirectories(root))
+            {
+                try
+                {
+                    var id = ExpansionInfo.Load(dir)["id"]?.ToString();
+                    if (!string.IsNullOrWhiteSpace(id)
+                        && id.Equals(linkage, StringComparison.OrdinalIgnoreCase))
+                        return dir;
+                }
+                catch { /* next */ }
+            }
+            return null;
+        }
+
+        private static void ApplyStageDisplayName(string dest, string linkage, string shown)
+        {
+            var info = ExpansionInfo.Load(dest);
+            info["id"] = linkage;
+            info["name"] = shown;
+            info.Remove("displayName");
+            ExpansionInfo.Save(dest, info);
         }
 
         /// <param name="mapsDoc">
