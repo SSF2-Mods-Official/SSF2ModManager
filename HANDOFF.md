@@ -1,24 +1,23 @@
-﻿# Handoff — CSS grid scale — 2026-11-27
+﻿# Handoff — fullscreen leave — 2026-11-27
 
 ## Goal
-George's check-install list, one issue at a time. A large CSS should lay out as a finished grid.
+George's check-install list, one issue at a time. Leaving fullscreen must stay on the smaller window.
 
 ## Done
-- A saved page with uneven rows (14, 12, 13, 10, 1, …) was fitted as 15 rows and the cell dropped to 11.
-- `GridRows.packEven` rebuilds that page into rows of 14 (`random` last) before fit. Load bake and the live layout both do it.
-- Boot log: `grid pack rows=8 cols=14`, `fit cell=20`, `lens=14,14,14,14,14,14,14,4`, `load bake … cell=20`.
+- `Main.windowStateChanged` treated every maximize as a new fullscreen, including the one AIR sends on the way out. Restore and fullscreen fought until the window quota was gone (game not responding, manager 1816).
+- `StreamLaunchPrefs.armFullscreenGuard` replaces that listener. A maximize while fullscreen is ignored. A maximize just after fullscreen ends only restores. A user maximize still enters fullscreen.
+- Boot log: `fullscreen guard`, then one `fullscreen arm`, `fullscreen on via=maximize`, `fullscreen off`. The process stayed responding and CSS load continued (`fit cell=20`).
 
 ## Not Done / Next
-1. CSS fullscreen then a smaller window freezes; Mod Manager `Win32Exception` 1816.
-2. George can still hover Black Len. Log: `[announcer] play name=taunt_len key=len`.
+- George can still hover Black Len. Log: `[announcer] play name=taunt_len key=len`.
 
 ## Key Decisions & Context
-- Pack runs on the in-memory page. It does not rewrite a hand-built page that is already full rows of 14.
-- Cell 20 is the fit for 8 rows above the player boxes (`hLim=21`). Stock 4×42 stays 42.
+- The stock listener stays in the engine. The mod removes it at boot. `manager_bridge` has to be the loaded SWF.
+- Ctrl+F still uses `Main.toggleFullScreen`. That path logged `fullscreen off` and did not arm fullscreen again.
 
 ## How to Verify
-- Open Character Select. Log: `grid pack rows=8` and `fit cell=20` with `lens=14,14,14,14,14,14,14,4`.
-- Chips form even rows above the player boxes.
+- Boot log: `[ssf2_stream] fullscreen guard`.
+- Maximize once: one `fullscreen arm` and `fullscreen on via=maximize`. Leave with Ctrl+F: `fullscreen off`, no second `fullscreen arm`. The game keeps running.
 
 ## Open Questions
-- GridRows fixture was not run here (no AIR `adl` on this machine). The boot log is the check.
+- The Mod Manager was not open during the resize, so a new 1816 line was not produced. The resize no longer loops, which is what filled the window quota.
