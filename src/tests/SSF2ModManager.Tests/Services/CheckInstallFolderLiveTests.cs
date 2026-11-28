@@ -182,6 +182,63 @@ namespace SSF2ModManager.Tests.Services
             catch { /* ignore */ }
         }
 
+        /// <summary>Opt-in: Mega Man and Megaman X both resolve to megamanx. The second must not reload.</summary>
+        [Fact]
+        public async Task Megamanx_Extract_Skips_Second_Load()
+        {
+            if (!string.Equals(Environment.GetEnvironmentVariable("SSF2MM_E2E_MEGAMANX"), "1",
+                    StringComparison.Ordinal))
+                return;
+
+            Directory.Exists(Shell).Should().BeTrue();
+            ShellConfigureLaunchService.IsGameRunning().Should().BeFalse("quit SSF2 first");
+            var logPath = Path.Combine(Shell, "expansions", "state", "game.log");
+            var before = File.Exists(logPath) ? File.ReadAllLines(logPath).Length : 0;
+            var debugPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "SSF2ModManager", "debug.log");
+            var debugBefore = File.Exists(debugPath) ? new FileInfo(debugPath).Length : 0;
+
+            var progress = new Progress<string>(m => Console.WriteLine("[megamanx] " + m));
+            var started = DateTime.UtcNow;
+            await SoftExtractService.RunAsync(Shell, new (OneClickKind, string)[]
+            {
+                (OneClickKind.Character, "Mega Man"),
+                (OneClickKind.Character, "Megaman X"),
+                (OneClickKind.Character, "Megaman Zero"),
+            }, progress);
+            var elapsed = DateTime.UtcNow - started;
+            elapsed.Should().BeLessThan(TimeSpan.FromSeconds(90), "megamanx must not hang the import");
+
+            var lines = File.ReadAllLines(logPath);
+            var skip = -1;
+            var nextEnsure = "";
+            for (var i = before; i < lines.Length; i++)
+            {
+                if (skip < 0 && lines[i].Contains("select_from_head skip reload id=megamanx"))
+                    skip = i;
+                if (skip >= 0 && lines[i].Contains("select_from_head ensure batch id=")
+                    && !lines[i].Contains("id=megamanx"))
+                {
+                    nextEnsure = lines[i];
+                    break;
+                }
+            }
+            skip.Should().BeGreaterThan(0);
+            (nextEnsure.Length > 0
+                || lines.Skip(before).Any(l => l.Contains("[soft_extract] chars done") || l.Contains("select_from_head load done")))
+                .Should().BeTrue("import continues after megamanx");
+
+            var debug = File.ReadAllText(debugPath);
+            var megaAt = debug.LastIndexOf("progress phase=characters id=megamanx", StringComparison.Ordinal);
+            megaAt.Should().BeGreaterThan((int)debugBefore - 1);
+            var afterMega = debug[(megaAt + 1)..];
+            var moved = afterMega.Contains("[soft_extract] progress phase=", StringComparison.Ordinal)
+                || afterMega.Contains("[soft_extract] phase=hue start", StringComparison.Ordinal)
+                || afterMega.Contains("[soft_extract] done", StringComparison.Ordinal);
+            moved.Should().BeTrue("a later timestamp shows the import moved on");
+        }
+
         /// <summary>Opt-in: soft-extract only folders still missing assets/select.png.</summary>
         [Fact]
         public async Task Soft_Extract_Missing_Select()

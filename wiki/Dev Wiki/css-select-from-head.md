@@ -48,6 +48,7 @@ First CSS capture rasters `<id>_head` at 8×, trims sparse weapon edges, cover-f
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `hydrateAndExtractExpansionCss` | Queue packs missing the stamp; under [Soft extract](soft-extract.md) only the job character ids | `[real_expansions] select_from_head queue id=<id>` / `via=extract` |
+| `loadExtractCharsOneByOne` | Load one resolved resource, stamp, unload. A later job id that resolves to a resource already loaded this pass does not call `ensureResourcesLoaded` again | `select_from_head skip reload id=` |
 | `ExpansionSelectFromHead.packFolder` | `s_packFolders` path or scan sanitized folder name | — |
 | `ExpansionSelectFromHead.drawDisplayChip` | Masked head raster for `select_src` (hex crop). clipDepth → `rasterWithoutClipDepth`. | `via=chip` / `via=chip-noclip` |
 | `ExpansionSelectFromHead.cropBustFromCharselect` | Template-match `select_src` onto `charselect` and crop that unmasked rect for `select.png`. Reject `scale < 0.5` or crop area &lt; 35% of chip (false local hit → huge pixels) → fall back to chip PA | `bust via=charselect …` / `bust via=fail …` |
@@ -97,6 +98,14 @@ Full quit the game so `Build/data/ssf2mm/expansions/mod.swf` reloads. Delete `as
 Delete `assets/select_from_head.ok` under Amy / hero / fox4 / Mordecai. Full quit → Character Select. Log: `select_from_head id=Amy pa=` with pa side ≫ 54. Mordecai gets `expansions/character/Mordecai & Rigby/assets/`. Hero face fills the plate without the sword dominating.
 
 ## Fixed
+
+### megamanx reloaded after its own drop
+
+Symptom: Soft extract reached `progress phase=characters 42/113 id=megamanx` and sat there for more than 90s. `Mega_Man` and `Megaman_X` both queue, both resolve to `megamanx` (folders Mega Man, Megaman X, and X). The first `select_from_head id=megamanx` finished, then `drop settled` (`flashBefore=618 flashSettled=602`) and the next job id called `ensureResourcesLoaded` on that same id again.
+
+Cause: `loadExtractCharsOneByOne` resolves every folder to `info.json` `id` and loads the SWF even when this pass already stamped that resource. The second load runs after `unloadResource`, while most classes are still in the player.
+
+Fix: remember the resolved id for this pass and skip `ensureResourcesLoaded` when it comes up again. Log: `select_from_head skip reload id=megamanx`. The next character’s `ensure batch` follows.
 
 ### FMC full-body `{id}_select` stamped as the CSS chip
 

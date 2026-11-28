@@ -1,27 +1,25 @@
-﻿# Handoff — extract idle before Play — 2026-11-27
+﻿# Handoff — megamanx extract reload — 2026-11-27
 
 ## Goal
-Check install must finish its shell process before Play can start. First boot must not keep baking what soft extract owns.
+The matz-sandbox/FMC import hung for more than 90s on megamanx during soft extract. That character should finish like the others.
 
 ## Done
-- `SoftExtractService.IsBusy` is true for the whole `RunAsync`. `ShellDirectLaunchService.Launch` and `ShellConfigureLaunchService.Launch` return without `EnsureNormalBoot` while busy. Play shows "Soft extract is still finishing."
-- The next extract launch waits until no SSF2 pid (`WaitForGameExitAsync`, kill once after 6s, give up at 20s). Hue then trophy, then `play allowed`.
-- Folders still missing `stagepreview.png` after the retry get `stagepreview.skip` (`reason=extract-left`) so boot does not queue them.
-- Proof 20:28 local: `play blocked` during the job, one pid at a time (24684 then 64384), `phase=hue done n=0`, `phase=trophy done n=0`, `idle pids=0`, `done`, `play allowed`, then one Play trust. `game.log` `[stage_preview] queue n=0 via=boot`.
+- Live run pid 44600: `Mega_Man` and `Megaman_X` both resolve to `megamanx`. The first `select_from_head id=megamanx` finished, then `drop settled flashBefore=618 flashSettled=602`, then a second `ensureResourcesLoaded` on the same id never returned (log frozen at 20:45:56).
+- `loadExtractCharsOneByOne` remembers the resolved id for the pass and logs `select_from_head skip reload id=` instead of loading the SWF again.
+- Proof pid 62048: 20:57:02 `progress phase=characters id=megamanx`, same second `id=mmzero`, 20:57:07 `done`. game.log: `skip reload id=megamanx`, then `ensure batch id=mmzero`, then `chars done`.
 
 ## Not Done / Next
-- Hueco Mundo placed in the Inner World folder.
-- Stall on one stage (battlefield3 / galaxytours2) still kills that pass. `extract-left` skips the folders that still have no PNG: kingdom2, Mushroom Kingdom II, Planet Namek, Saturn Valley. Galaxy Tours and Battlefield already had stall skips.
-- Waiting Room placed in the kingdom2 folder. `ERROR, no matching ID for global kingdom2`.
+- Hueco Mundo is placed in the Inner World folder.
+- Waiting Room is placed in the kingdom2 folder.
+- Stage stall still skip-files leftovers (`extract-left`).
 
 ## Key Decisions & Context
-- Not a WPF 1816 fix. The overlap was a second SSF2 while extract still owned stage previews.
-- Skip-file is the gate. Those four stages load-timeout, so another Play would only queue them again. Delete `stagepreview.skip` when the capture bug is fixed.
-- Do not commit the other dirty tree (news, alts, FMC, changelog).
+- Not a WPF 1816 fix. Three folders share `info.json` id `megamanx` (Mega Man 2017kb, Megaman X 3518kb, X 2995kb). The hang is the second load after unload.
+- Palette write-guard (`keep=palette size=53926`) and the 11385-hit recolor finished on the first pass. They are not the stall.
 
 ## How to Verify
-- `cmd /c "set SSF2MM_E2E_PLAY_GATE=1&& dotnet test src\tests\SSF2ModManager.Tests\SSF2ModManager.Tests.csproj --nologo --filter Play_Starts_Only_After_Extract_Is_Idle"`
-- debug.log order: `phase=hue done`, `phase=trophy done`, `idle pids=0`, `play allowed`, then Play. game.log: `queue n=0 via=boot`.
+- `cmd /c "set SSF2MM_E2E_MEGAMANX=1&& dotnet test src\tests\SSF2ModManager.Tests\SSF2ModManager.Tests.csproj --nologo --filter Megamanx_Extract_Skips_Second_Load"`
+- debug.log: `progress phase=characters id=megamanx` then `id=mmzero` in the same second. game.log: `skip reload id=megamanx`.
 
 ## Open Questions
-- None for this gate. Stage folder ids and the stall kill are the next bugs.
+- None for this hang.

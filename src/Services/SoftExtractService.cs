@@ -753,6 +753,7 @@ namespace SSF2ModManager.Services
                 {
                     lastDetailKey = detailKey;
                     lastProgressWrite = DateTime.UtcNow;
+                    DebugLogger.Log($"[soft_extract] progress phase={phase} id={detailKey}");
                 }
 
                 var waitSec = (int)(DateTime.UtcNow - waitStarted).TotalSeconds;
