@@ -1,25 +1,24 @@
-﻿# Handoff — play-ready select art — 2026-11-27
+﻿# Handoff — CSS grid scale — 2026-11-27
 
 ## Goal
-George's check-install list, one issue at a time. Install should leave select art so the first Play does not mass-bake.
+George's check-install list, one issue at a time. A large CSS should lay out as a finished grid.
 
 ## Done
-- Soft extract was queuing the folder name (`Black_Len`) and logging `select_from_head miss`. The fighter resource is the `info.json` id (`len`).
-- `loadExtractCharsOneByOne` now loads that id. `packFolder` finds the folder by `info.json` id, so the stamp writes `select.png` / `select_src.png` there.
-- One-character extract: `select_from_head id Black_Len -> len`, then `chip=352x352`, then `[soft_extract] exit`. `extract.json` was removed and `boot.json` put back to a normal Play.
+- A saved page with uneven rows (14, 12, 13, 10, 1, …) was fitted as 15 rows and the cell dropped to 11.
+- `GridRows.packEven` rebuilds that page into rows of 14 (`random` last) before fit. Load bake and the live layout both do it.
+- Boot log: `grid pack rows=8 cols=14`, `fit cell=20`, `lens=14,14,14,14,14,14,14,4`, `load bake … cell=20`.
 
 ## Not Done / Next
-1. CSS layout / scale for a large roster.
-2. CSS fullscreen then a smaller window freezes; Mod Manager `Win32Exception` 1816.
-3. George can still hover Black Len to hear the announcer. Log: `[announcer] play name=taunt_len key=len`.
+1. CSS fullscreen then a smaller window freezes; Mod Manager `Win32Exception` 1816.
+2. George can still hover Black Len. Log: `[announcer] play name=taunt_len key=len`.
 
 ## Key Decisions & Context
-- Do not queue `info.json` id when the folder name is the real resource (`Dio_Brando`, not `diojx`). Only switch when the job id is not registered.
-- `hasStamp` is still a 352×352 `select.png` plus `selectFromHead`.
+- Pack runs on the in-memory page. It does not rewrite a hand-built page that is already full rows of 14.
+- Cell 20 is the fit for 8 rows above the player boxes (`hLim=21`). Stock 4×42 stays 42.
 
 ## How to Verify
-- Soft extract log: `select_from_head id Black_Len -> len` and `chip=352x352`.
-- Next Play: `select_from_head queue empty`.
+- Open Character Select. Log: `grid pack rows=8` and `fit cell=20` with `lens=14,14,14,14,14,14,14,4`.
+- Chips form even rows above the player boxes.
 
 ## Open Questions
-- Gamer and POLUS still bump from folder case. Not this fix.
+- GridRows fixture was not run here (no AIR `adl` on this machine). The boot log is the check.
