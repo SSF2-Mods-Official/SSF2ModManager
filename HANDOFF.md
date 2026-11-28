@@ -1,24 +1,32 @@
-﻿# Handoff — expansion announcer restored — 2026-11-27
+﻿# Handoff — Play stamp-only boot — 2026-11-28
 
 ## Goal
-Keep announcer + duplicate-mode Stats fix on one shared Shell Base play branch.
+Play boot stamp-only / metadata-light like Sandbox/FMC: no fighter SWF for CSS, no Disclaimer-blocking roster warm, Responding through Disclaimer → home.
 
 ## Done
-- Overwrite cause: play switched to `cursor/duplicate-mode-resources-9db2` @ `57c65c2` without announcer `6e98091`; live `mod.swf` was 133860 (pre-alias).
-- Restored on same play branch (no new `cursor/…` branch): cherry-pick `6e98091` → `8538557`, rebuilt mod → `e371420`.
-- Branch tip: `cursor/duplicate-mode-resources-9db2` = announcer + `57c65c2` already-pooled. Engine `Build/data/engine/engine2.swf` still Stats fix; expansions `mod.swf` 133857 redeployed.
-- User confirmed fixed (Pacific / America/Los_Angeles).
+- Play never hydrates/`select_from_head` / fighter ensure for CSS; soft extract only.
+- Dropped Disclaimer-blocking warm: empty play-lazy sidecar queue; defer `autoRegisterPacks` to CSS menus; skip Stats sync when n=0; skip Play Color Vault `syncDuringLoad` + bulk `PaletteMakerUtils.init`.
+- `css.loadFinish via=stamp-only` skips `prepareLoadRoster` / `CSS_LOAD_BAKE` (no vsMenu construct).
+- `CssEditorMod.onBeforeMenu` / `StageEditorMod.onMenusReady` skip `applySaved` on Play (was ~25s NR).
+- Announcer alias, Stats already-pooled skip, stagePump win_stamp hold kept.
+- Wiki `Dev Wiki/expansion-asset-boot.md` updated + history + docs rebuild.
+- Branch `cursor/duplicate-mode-resources-9db2` (Shell Base). Local commits; no push.
 
 ## Not Done / Next
-- Hueco Mundo → Inner World; Waiting Room → kingdom2.
-- Prefer one shared play branch going forward (do not ship a task branch that drops prior live fixes).
+- Optional: frame-chunk `autoRegisterPacks` on first CSS open if that menu NRs with 75 packs.
+- Soft-extract bake path smoke if not run this turn.
+- User may still want CSS chips visual check after Title → VS.
 
 ## Key Decisions & Context
-- Announcer is expansions mod only; Stats already-pooled is engine2. Both must stay on the active play branch when rebuilding.
+- Killer was `BEFORE_INITIAL_MENU` → `applySaved` (~167 ids), not only hydrate.
+- Play gates use missing `expansions/state/extract.json` (soft extract keeps full paths).
+- Intro3 can sit until stream `openscreen home` / click; Responding stays true during video.
 
 ## How to Verify
-- `git log -3` on Shell Base shows `e371420` / `8538557` / `57c65c2`.
-- Select Black Len/Dio → `[announcer] play name=narrator_len|diojx`; Gohan → `narrator_gohan`. No `classic_mode`/`allstar_mode` already-added Errors.
+```
+# Rebuild: tools/build-mod.ps1 expansions menu_editor palette_maker → copy to Build/data/ssf2mm
+# Cold Play: Process.Responding true; log css.loadFinish via=stamp-only, before menu skip-apply, play-lazy; no select_from_head ensure; Disclaimer then Title.
+```
 
 ## Open Questions
-- None for announcer restore.
+- None for the Responding pass.
