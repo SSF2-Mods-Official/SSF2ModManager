@@ -66,6 +66,12 @@ namespace SSF2ModManager.Services
 
         public static Process? Launch(string installRoot, string? screen = null, IDictionary<string, object?>? extra = null)
         {
+            if (SoftExtractService.IsBusy)
+            {
+                DebugLogger.Log("[soft_extract] play blocked");
+                return null;
+            }
+            SoftExtractService.EnsureNormalBoot(installRoot);
             ShellSwfGuard.Ensure(installRoot);
             if (!string.IsNullOrWhiteSpace(screen)
                 && !string.Equals(screen, ScreenHome, StringComparison.OrdinalIgnoreCase))

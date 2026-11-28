@@ -18,6 +18,11 @@ namespace SSF2ModManager.Services
         /// <summary>Same stage busyMs / silent progress file → kill SSF2 and skip that id.</summary>
         public const int StallMs = 45_000;
 
+        private static int _busy;
+
+        /// <summary>True from the start of <see cref="RunAsync"/> until hue, trophy, and the extract process are finished.</summary>
+        public static bool IsBusy => Volatile.Read(ref _busy) > 0;
+
         public static string JobPath(string installRoot) =>
             Path.Combine(ShellWorkspaceService.StateDirectory(installRoot), JobFileName);
 
@@ -29,6 +34,26 @@ namespace SSF2ModManager.Services
             IReadOnlyList<(OneClickKind Kind, string Id)> installed,
             IProgress<string>? progress = null,
             CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
+                return;
+
+            Interlocked.Increment(ref _busy);
+            try
+            {
+                await RunCoreAsync(installRoot, installed, progress, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _busy);
+            }
+        }
+
+        private static async Task RunCoreAsync(
+            string installRoot,
+            IReadOnlyList<(OneClickKind Kind, string Id)> installed,
+            IProgress<string>? progress,
+            CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
                 return;
@@ -130,6 +155,7 @@ namespace SSF2ModManager.Services
                     $"stages={beforeStages - stages.Count}");
             }
 
+            var launched = false;
             if (characters.Count > 0 || stages.Count > 0)
             {
                 if (ShellConfigureLaunchService.IsGameRunning())
@@ -140,6 +166,7 @@ namespace SSF2ModManager.Services
                 }
                 else
                 {
+                    launched = true;
                     await RunJobAsync(installRoot, characters, stages, progress, cancellationToken)
                         .ConfigureAwait(false);
 
@@ -156,6 +183,15 @@ namespace SSF2ModManager.Services
                         if (still.Count > 0)
                             DebugLogger.Log($"[soft_extract] still missing stages={still.Count}");
                     }
+
+                    // Load-timeout / stall leaves PNGs missing. Boot would queue those via=boot.
+                    // This job owns them: skip so Play does not continue the extract.
+                    foreach (var folder in stageFolders)
+                    {
+                        if (!StageNeedsPreviewBake(installRoot, folder))
+                            continue;
+                        MarkStagePreviewSkipped(installRoot, folder, "extract-left");
+                    }
                 }
             }
 
@@ -167,16 +203,25 @@ namespace SSF2ModManager.Services
 
             // FMC / prior stamp skips Flash bake — still write AdjustColor costumes.json so Play
             // does not queue select_from_head via=hue for every pack without costumes.
+            DebugLogger.Log("[soft_extract] phase=hue start");
             var hue = WriteAdjustColorCostumesMissing(installRoot, folderOrIds: null);
+            DebugLogger.Log($"[soft_extract] phase=hue done n={hue}");
             if (hue > 0)
                 DebugLogger.Log($"[soft_extract] hue costumes n={hue}");
 
             // Same for trophy.png — boot mass SWF load OOMs; charselect copy is enough for Stand.
+            DebugLogger.Log("[soft_extract] phase=trophy start");
             var trophies = WriteTrophyFromCharselectMissing(installRoot, folderOrIds: null);
+            DebugLogger.Log($"[soft_extract] phase=trophy done n={trophies}");
             if (trophies > 0)
                 DebugLogger.Log($"[soft_extract] trophy n={trophies}");
 
+            if (launched)
+                await WaitForGameExitAsync(cancellationToken).ConfigureAwait(false);
+            else
+                DebugLogger.Log("[soft_extract] idle pids=" + GameProcessCount() + " via=skip");
             DebugLogger.Log("[soft_extract] done");
+            DebugLogger.Log("[soft_extract] play allowed");
             progress?.Report("CSS art and stage previews ready.");
         }
 
@@ -614,6 +659,14 @@ namespace SSF2ModManager.Services
             if (characters.Count == 0 && stages.Count == 0)
                 return;
 
+            // The previous extract pid must be gone before another SSF2 starts.
+            await WaitForGameExitAsync(cancellationToken).ConfigureAwait(false);
+            if (GameProcessCount() > 0)
+            {
+                DebugLogger.Log("[soft_extract] launch refused pids=" + GameProcessCount());
+                return;
+            }
+
             // Leave the UI thread before BuildTrust / Process.Start — otherwise the busy
             // overlay freezes on the last pack-install line and Progress never paints.
             await Task.Yield();
@@ -755,6 +808,7 @@ namespace SSF2ModManager.Services
                 DebugLogger.Log("[soft_extract] stop " + ex.Message);
             }
 
+            await WaitForGameExitAsync(cancellationToken).ConfigureAwait(false);
             ClearJob(installRoot);
             ClearDone(installRoot);
             ClearProgress(installRoot);
@@ -913,6 +967,74 @@ namespace SSF2ModManager.Services
                     File.Delete(path);
             }
             catch { /* ignore */ }
+        }
+
+        /// <summary>
+        /// No SSF2 process before the next extract launch or before Play is allowed.
+        /// A stall kill's <c>Process</c> handle can exit while the real game is still writing the log.
+        /// </summary>
+        private static async Task WaitForGameExitAsync(CancellationToken cancellationToken)
+        {
+            var killAfter = DateTime.UtcNow.AddSeconds(6);
+            var giveUp = DateTime.UtcNow.AddSeconds(20);
+            var killed = false;
+            while (GameProcessCount() > 0 && DateTime.UtcNow < giveUp)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!killed && DateTime.UtcNow >= killAfter)
+                {
+                    KillGameProcesses();
+                    killed = true;
+                }
+                await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+            }
+            DebugLogger.Log("[soft_extract] idle pids=" + GameProcessCount());
+        }
+
+        private static int GameProcessCount()
+        {
+            var n = 0;
+            foreach (var exe in ShellWorkspaceService.GameExeNames)
+            {
+                var name = Path.GetFileNameWithoutExtension(exe);
+                try { n += Process.GetProcessesByName(name).Length; }
+                catch { /* ignore */ }
+            }
+            try { n += Process.GetProcessesByName("adl").Length; }
+            catch { /* ignore */ }
+            return n;
+        }
+
+        private static void KillGameProcesses()
+        {
+            foreach (var exe in ShellWorkspaceService.GameExeNames)
+            {
+                var name = Path.GetFileNameWithoutExtension(exe);
+                Process[] found;
+                try { found = Process.GetProcessesByName(name); }
+                catch { continue; }
+                foreach (var proc in found)
+                {
+                    try
+                    {
+                        if (!proc.HasExited)
+                            proc.Kill(entireProcessTree: true);
+                    }
+                    catch { /* already gone */ }
+                }
+            }
+            Process[] adl;
+            try { adl = Process.GetProcessesByName("adl"); }
+            catch { return; }
+            foreach (var proc in adl)
+            {
+                try
+                {
+                    if (!proc.HasExited)
+                        proc.Kill(entireProcessTree: true);
+                }
+                catch { /* already gone */ }
+            }
         }
 
         /// <summary>

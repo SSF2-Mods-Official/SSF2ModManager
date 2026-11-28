@@ -68,6 +68,120 @@ namespace SSF2ModManager.Tests.Services
             Console.WriteLine("[check_install] report " + ReportPath);
         }
 
+        /// <summary>
+        /// Opt-in: finish the stage previews still missing after the last check-install,
+        /// refuse Play while that job is busy, then one Play boot.
+        /// SSF2MM_E2E_PLAY_GATE=1
+        /// </summary>
+        [Fact]
+        public async Task Play_Starts_Only_After_Extract_Is_Idle()
+        {
+            if (!string.Equals(Environment.GetEnvironmentVariable("SSF2MM_E2E_PLAY_GATE"), "1",
+                    StringComparison.Ordinal))
+                return;
+
+            Directory.Exists(Shell).Should().BeTrue();
+            ShellConfigureLaunchService.IsGameRunning().Should().BeFalse("quit SSF2 first");
+            var stageRoot = ShellWorkspaceService.StageExpansionsDirectory(Shell);
+            var missing = Directory.GetDirectories(stageRoot)
+                .Select(Path.GetFileName)
+                .Where(n => n != null)
+                .Cast<string>()
+                .Where(n =>
+                {
+                    var dir = Path.Combine(stageRoot, n);
+                    var png = Path.Combine(dir, "stagepreview.png");
+                    if (File.Exists(Path.Combine(dir, SoftExtractService.StagePreviewSkipFileName)))
+                        return false;
+                    return !File.Exists(png) || new FileInfo(png).Length < 1000;
+                })
+                .Select(n => (OneClickKind.Stage, n))
+                .ToList();
+            Console.WriteLine("[play_gate] missing=" + missing.Count + " " + string.Join(",", missing.Select(m => m.Item2)));
+
+            var maxPids = 0;
+            var blocked = false;
+            using var cts = new CancellationTokenSource();
+            var watch = Task.Run(async () =>
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    var n = 0;
+                    try { n = Process.GetProcessesByName("SSF2").Length; } catch { /* ignore */ }
+                    if (n > maxPids)
+                        maxPids = n;
+                    if (!blocked && SoftExtractService.IsBusy)
+                    {
+                        var started = ShellDirectLaunchService.Launch(Shell);
+                        blocked = started == null;
+                        Console.WriteLine("[play_gate] launch during extract blocked=" + blocked);
+                    }
+                    try { await Task.Delay(400, cts.Token); }
+                    catch (OperationCanceledException) { break; }
+                }
+            });
+
+            var progress = new Progress<string>(m => Console.WriteLine("[play_gate] " + m));
+            if (missing.Count > 0)
+                await SoftExtractService.RunAsync(Shell, missing, progress);
+            else
+            {
+                SoftExtractService.IsBusy.Should().BeFalse();
+            }
+            cts.Cancel();
+            try { await watch; } catch { /* ignore */ }
+
+            maxPids.Should().BeLessOrEqualTo(1, "extract must not overlap a second SSF2");
+            if (missing.Count > 0)
+                blocked.Should().BeTrue("Play during extract must not start a process");
+
+            var debug = File.ReadAllText(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "SSF2ModManager", "debug.log"));
+            var allowed = debug.LastIndexOf("[soft_extract] play allowed", StringComparison.Ordinal);
+            var hueDone = debug.LastIndexOf("[soft_extract] phase=hue done", StringComparison.Ordinal);
+            var trophyDone = debug.LastIndexOf("[soft_extract] phase=trophy done", StringComparison.Ordinal);
+            var idle = debug.LastIndexOf("[soft_extract] idle pids=0", StringComparison.Ordinal);
+            allowed.Should().BeGreaterThan(hueDone);
+            allowed.Should().BeGreaterThan(trophyDone);
+            allowed.Should().BeGreaterThan(idle);
+
+            var logPath = Path.Combine(Shell, "expansions", "state", "game.log");
+            var before = File.Exists(logPath) ? File.ReadAllLines(logPath).Length : 0;
+            Console.WriteLine("[play_gate] play start lines=" + before);
+            ShellDirectLaunchService.Launch(Shell);
+            var queue = "";
+            var boots = 0;
+            var deadline = DateTime.UtcNow.AddMinutes(3);
+            while (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(1000);
+                if (!File.Exists(logPath))
+                    continue;
+                var lines = File.ReadAllLines(logPath);
+                boots = 0;
+                queue = "";
+                for (var i = before; i < lines.Length; i++)
+                {
+                    if (lines[i].Contains("Bootstrap] loading engine1"))
+                        boots++;
+                    if (lines[i].Contains("[stage_preview] queue ") && lines[i].Contains("via=boot"))
+                        queue = lines[i];
+                }
+                if (queue.Length > 0 && boots >= 1)
+                    break;
+            }
+            Console.WriteLine("[play_gate] boots=" + boots + " " + queue);
+            boots.Should().Be(1);
+            queue.Should().Contain("queue n=0 via=boot");
+            try
+            {
+                foreach (var proc in Process.GetProcessesByName("SSF2"))
+                    proc.Kill(entireProcessTree: true);
+            }
+            catch { /* ignore */ }
+        }
+
         /// <summary>Opt-in: soft-extract only folders still missing assets/select.png.</summary>
         [Fact]
         public async Task Soft_Extract_Missing_Select()

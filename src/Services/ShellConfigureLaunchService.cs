@@ -753,6 +753,12 @@ namespace SSF2ModManager.Services
 
         public static void Launch(string installRoot, LaunchConfigurePrefs prefs)
         {
+            if (SoftExtractService.IsBusy)
+            {
+                DebugLogger.Log("[soft_extract] play blocked");
+                return;
+            }
+            SoftExtractService.EnsureNormalBoot(installRoot);
             ShellSwfGuard.Ensure(installRoot);
             if (string.IsNullOrWhiteSpace(installRoot))
                 throw new ArgumentException("Install root is required.", nameof(installRoot));

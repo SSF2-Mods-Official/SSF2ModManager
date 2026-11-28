@@ -2343,6 +2343,11 @@ namespace SSF2ModManager.Views
                 }
                 if (!VanillaHashPrompt.ConfirmPlay(_settings, shell, AskVanilla))
                     return;
+                if (SoftExtractService.IsBusy)
+                {
+                    SetStatus("Play", "Soft extract is still finishing.");
+                    return;
+                }
                 var prefs = _settings.GetLaunchConfigure();
                 ShowLogBeforeGame();
                 if (prefs.UseOnEveryLaunch)

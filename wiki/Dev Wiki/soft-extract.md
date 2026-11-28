@@ -17,7 +17,8 @@ group: Mods
 | Done file | `expansions/state/extract.done` |
 | Stall | Stages phase only: same id `busyMs` ≥ 45s (or progress file silent ≥ 45s) → manager kills SSF2, writes `stagepreview.skip`, incomplete retry continues without that id |
 | Boot | `bootIntro=skip`, attract off; `BEFORE_INITIAL_MENU` cancels disclaimer/title — only the soft-extract HUD stays on screen |
-| Skip | Game already running (next cold boot still hydrates missing stamps / previews) |
+| Skip | Game already running when the job starts (that boot still hydrates). A Play click during the job does not start a second SSF2 |
+| Play | Allowed only after `play allowed`. `IsBusy` blocks `Launch` until then. Folders still missing `stagepreview.png` are `stagepreview.skip` (`extract-left`) first, so boot does not queue them |
 | Related | [CSS select from head PA](css-select-from-head.md), [Expansion stage preview capture](stage-preview-capture.md) |
 
 Listing thumbs from GameBanana or YouTube are reference only. Soft extract writes the real CSS chips and match camera `stagepreview.png`.
@@ -37,7 +38,7 @@ Soft extract runs right after soft-install (`InstallAsync`) and **before** the K
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `SoftExtractService.RunAsync` | Write job, launch `SSF2.exe` on a **background** thread (`BuildTrust` must not freeze the Mod Manager UI), poll `extract.progress.json`, wait. Progress streams during SWF trust scan, launch, wait-for-HUD, and each bake tick (not a single “Preparing…” line). Deadline scales (~25s/stage, floor 3 min, cap 45). Stall kill + `stagepreview.skip`, then one retry for missing PNG (not skipped). After bake: charselect→select fallback + AdjustColor `costumes.json` for stamped packs so Play does not queue `via=hue` | `[soft_extract] start` / `launch pid=` / `stall id=` / `skip stage=` / `incomplete stages=` / `fallback select` / `hue costumes` / `done` |
+| `SoftExtractService.RunAsync` | Write job, launch `SSF2.exe` on a **background** thread (`BuildTrust` must not freeze the Mod Manager UI), poll `extract.progress.json`, wait. The next launch waits until no SSF2 pid is left (`idle pids=0`), including after a stall kill. Hue then trophy run before `play allowed`. A folder still missing `stagepreview.png` is `stagepreview.skip` with `extract-left` before that line. `ShellDirectLaunchService.Launch` and `ShellConfigureLaunchService.Launch` return without starting a process while `IsBusy` | `[soft_extract] phase=hue start` / `phase=hue done n=` / `phase=trophy start` / `phase=trophy done n=` / `idle pids=` / `play allowed` / `play blocked` / `skip stage=` |
 | `BuildTrust.Check` (+ soft extract) | Hashes audited expansion SWFs; soft extract passes `IProgress` so busy text shows `Checking expansion SWFs i/n` | — |
 | `StampFallbackSelectFromCharselect` | Unknown ModHost id left no `select.png`: copy `charselect.png` → `select.png` + `selectFromHead` | `[soft_extract] fallback select id=` |
 | `WriteAdjustColorCostumesMissing` | Same AdjustColor slot list as Flash `writeAdjustColorCostumes` when `costumes.json` / `.as` missing (FMC stamp skipped Flash bake) | `[soft_extract] hue costumes id=` |
@@ -80,6 +81,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build
 Install a character and a stage with no `stagepreview.png`. Log: `[soft_extract] start`, `[soft_extract] load`, `select_from_head … via=extract`, `[stage_preview] queue n= via=extract`, `capture id= via=match`, `[soft_extract] exit`. Next Play opens without a long CSS bake for those ids.
 
 ## Fixed
+
+### Play overlapped the extract process
+
+Symptom: Check install stalled on `battlefield3`, started a second SSF2, logged `done` with stages still missing, then Play logged `stage_preview queue n=6 via=boot`.
+
+Cause: `RunJobAsync` moved on when its `Process` handle ended. The real pid was still writing the log, and Play was allowed as soon as the method returned.
+
+Fix: `WaitForGameExitAsync` before every extract launch and before `play allowed`. Play calls `Launch` only when `IsBusy` is false. After the incomplete retry, each folder still missing `stagepreview.png` gets `stagepreview.skip` (`reason=extract-left`) so the next boot logs `queue n=0 via=boot`. Log: `idle pids=0`, `play allowed`, `play blocked`, `skip stage=`.
 
 ### Soft extract hung on one stage until SSF2 was closed
 Symptom: Busy bar stayed on one stage (e.g. Mario Circuit) with no further captures; closing SSF2 triggered incomplete retry and the rest continued. Cause: Flash ENTER_FRAME can freeze so `LOAD_TIMEOUT_MS` never fires; incomplete retry then re-queued the same id. Fix: manager stall watchdog (`busyMs` / progress mtime ≥ 45s) kills SSF2, writes `stagepreview.skip`, and retries only remaining missing PNGs; wait loop reports every poll so the bar keeps moving. Log: `[soft_extract] stall id=` / `skip stage=`.
