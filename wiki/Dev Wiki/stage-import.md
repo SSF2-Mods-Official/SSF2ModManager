@@ -27,7 +27,8 @@ Make Mods has one **Import a stage** control (files or a Beta / 0.9b / FMC / San
 2. [Stage Select placement](#stage-select-placement)
 3. [Files](#files)
 4. [Check](#check)
-5. [References](#references)
+5. [Fixed](#fixed)
+6. [References](#references)
 
 ## How it works
 
@@ -48,15 +49,18 @@ Browse picks files and/or a game folder (`BuilderImportService.Detect`). A folde
 
 ## Stage Select placement
 
-Live Stage Select uses `stage_editor_grid`, not mappings `stage_select_screen` rows, when that save exists. When Stage Select opens, `StageEditorMod` calls `StageGridStore.applySaved`, which runs `placeMissingExpansionStages` for every expansion id from `ResourceManager.getStageExpansions` that is not already on the grid and not in `stage_editor_seen_expansions`.
+Live Stage Select uses `stage_editor_grid`, not mappings `stage_select_screen` rows, when that save exists. When Stage Select opens, `StageEditorMod` calls `StageGridStore.applySaved`, which runs `placeMissingExpansionStages` for every expansion id from `ResourceManager.getStageExpansions` that is not already on the grid. `stage_editor_seen_expansions` does not block a stage that was removed from the grid.
 
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `placeMissingExpansionStages` | Places each expansion that is not already on the grid (page 2+), then persists `stage_editor_seen_expansions` | `auto-placed expansion <id>` / `auto-place full id=` |
 | `syncMissingExpansions` | Same place pass without reloading the save; Stage Select show in edit mode calls this after expansions have registered | `auto-placed expansion <id>` |
 | `GridRows.placeOnFirstOpenPage` | Puts the id on the first page with room from `startPage` (expansions use `1` = page 2). Full pages open a new page up to `MAX_PAGES` | — |
-| `ExpansionStageResources.uniqueExpansionId` | Ids already claimed by another **expansion** folder bump (`emeraldcave2` → `emeraldcave3`). A stock Beta id is kept: discovery **UrlOverride**s that Resource to the expansion SWF (`override stock id=`). Before bump, a folder named like the id can replace a prior display-name claim | `[ResourceManager] Stage folder id bump from=… to=…` / `override stock id=` |
-| `StageAddPopup.rebuildAddPopup` | Lists unused stages; does not call `getLibraryMC` for every candidate (that would sync-decode expansion `stagepreview.png`) | `add popup unused=… shown=… ms=…` |
+| `ExpansionStageResources.uniqueExpansionId` | `data/stage/<id>.swf` keeps that id. The pack takes the next free id (`finaldestination` → `finaldestination2`) and `info.json` is rewritten. Another expansion folder also bumps | `[ResourceManager] Stage folder id bump from=… to=…` |
+| `StageAddPopup.rebuildAddPopup` | Lists unused stages. A tile uses `stagepreview.png` when the library symbol is missing | `add popup unused=… shown=… ms=…` |
+| `StageGridStore.isExtraAddStage` | Stock stages that are not on the default pages stay hidden until Extras is on. Installed packs stay in the list | — |
+| `StagePages.cycleLivePage` | The XP button advances the page and `showLivePage` writes that page into the engine grid | `SXP page -> P` |
+| `SandboxFmcPackService.FindStageFolderByLinkage` | A reinstall writes into the folder whose `info.json` id is already that linkage | `[pack_install] stage id=` |
 
 Expansions skip page 1 so they do not fill holes among stock stages. Boot may run before expansion discovery; Stage Select show runs the place pass again. The check is `[stage_editor] auto-placed expansion <id>`. Add popup check: `[stage_editor] add popup unused=… ms=…`.
 
@@ -69,6 +73,16 @@ Expansions skip page 1 so they do not fill holes among stock stages. Boot may ru
 | Import button | `src/Views/MakeModsWindow.xaml` `PanelImportStage` (files + folder) |
 | Soft path | `LauncherWindow.SoftInstallAndKeepAsync` |
 | Stage Select auto-place | `SSF2 Shell Base/shell/src/mods/menu_editor/src/StageGridStore.as`, `GridRows.as` |
+
+## Fixed
+
+### Pack stage replaced vanilla
+
+Symptom: an imported Final Destination (and Battlefield) replaced the stock stage. Function: `ExpansionStageResources.isUsableExpansionId`. `data/stage/<id>.swf` is stock even when the mappings `file` already points at the pack. `uniqueExpansionId` bumps (`finaldestination2`, and `battlefield3` when `battlefield2` is also stock). `releaseStockStage` points the live resource at `data/stage/<id>.swf`. `syncStageFolders` does not copy the pack path back onto that row. `ParkStockStageId` and `RestoreStockStageFile` write the parked id and the vanilla `file` at install. Log: `Stage folder id bump from=finaldestination` and `stock restore id=finaldestination`.
+
+### Stage tile was a name card
+
+Symptom: Gamer and POLUS showed the name instead of the stage. Function: `StageCatalog.attachStagePreview` draws `stagepreview.png` when `{id}_stage_select` is not in the library. FMC misc `{id}_stage_select` is written over an older game capture by `FmcMiscArt`.
 
 ## Check
 

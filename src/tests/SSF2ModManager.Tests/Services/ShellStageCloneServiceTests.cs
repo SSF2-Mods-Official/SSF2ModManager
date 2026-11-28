@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text;
 using FluentAssertions;
+using Newtonsoft.Json.Linq;
 using SSF2ModManager.Services;
 using Xunit;
 
@@ -92,6 +93,45 @@ namespace SSF2ModManager.Tests.Services
             finally
             {
                 Directory.Delete(dir, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void ParkStockStageId_LeavesVanillaIdAndParksThePack()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-stock-stage-" + Path.GetRandomFileName());
+            Directory.CreateDirectory(Path.Combine(root, "data", "stage"));
+            File.WriteAllBytes(Path.Combine(root, "data", "stage", "finaldestination.swf"), new byte[] { 1 });
+            try
+            {
+                SandboxFmcPackService.ParkStockStageId(root, "finaldestination")
+                    .Should().Be("finaldestination2");
+                SandboxFmcPackService.ParkStockStageId(root, "gamer").Should().Be("gamer");
+
+                var taken = Path.Combine(root, "expansions", "stages", "Other");
+                Directory.CreateDirectory(taken);
+                File.WriteAllText(Path.Combine(taken, "info.json"), "{\"id\":\"finaldestination2\"}");
+                SandboxFmcPackService.ParkStockStageId(root, "finaldestination")
+                    .Should().Be("finaldestination3");
+
+                var maps = new JObject
+                {
+                    ["stage"] = new JObject
+                    {
+                        ["finaldestination"] = new JObject
+                        {
+                            ["file"] = "expansions/stages/Final Destination/Final Destination.swf",
+                            ["file_pub"] = "DAT_CUSTOM_finaldestination.ssf"
+                        }
+                    }
+                };
+                OneClickReceive.RestoreStockStageFile(maps, "finaldestination");
+                maps["stage"]!["finaldestination"]!["file"]!.ToString().Should().Be("finaldestination.swf");
+                maps["stage"]!["finaldestination"]!["file_pub"]!.ToString().Should().Be("DAT_CUSTOM_finaldestination.ssf");
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
             }
         }
     }

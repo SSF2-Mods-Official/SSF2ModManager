@@ -253,10 +253,14 @@ namespace SSF2ModManager.Services
                     if (stageDest == null)
                         continue;
                     var shown = PackRowDisplayName(row.PackRow, row.Id);
-                    ApplyStageDisplayName(stageDest, row.Id, shown);
+                    var storedId = ExpansionInfo.Load(stageDest)["id"]?.ToString() ?? row.Id;
+                    storedId = ParkStockStageId(shellRoot, storedId, stageDest);
+                    ApplyStageDisplayName(stageDest, storedId, shown);
                     await EnsureMapsAsync().ConfigureAwait(false);
                     OneClickReceive.NameStage(
-                        mapsDoc!, Path.GetFileName(stageDest), row.Id, shown, sourceSwf);
+                        mapsDoc!, Path.GetFileName(stageDest), storedId, shown, sourceSwf);
+                    if (!string.Equals(storedId, row.Id, StringComparison.OrdinalIgnoreCase))
+                        OneClickReceive.RestoreStockStageFile(mapsDoc!, row.Id);
                     stageNames++;
                 }
 
@@ -635,6 +639,7 @@ namespace SSF2ModManager.Services
         /// <summary>
         /// Fast pack stage place: keep SWF linkage as <c>info.id</c> (no clone rename / API scan).
         /// Folder and SWF leaf use <paramref name="displayName"/> (pack mappings <c>name</c>).
+        /// A folder that already has this linkage is overwritten in place.
         /// </summary>
         public static string? PlaceNewStage(
             string shellRoot,
@@ -664,8 +669,9 @@ namespace SSF2ModManager.Services
                 folderName = linkage;
             var root = ShellWorkspaceService.StageExpansionsDirectory(shellRoot);
             Directory.CreateDirectory(root);
-            var dest = Path.Combine(root, folderName!);
-            if (Directory.Exists(dest))
+            var existing = FindStageFolderByLinkage(shellRoot, linkage);
+            var dest = existing ?? Path.Combine(root, folderName!);
+            if (existing == null && Directory.Exists(dest))
             {
                 string? existingId = null;
                 try { existingId = ExpansionInfo.Load(dest)["id"]?.ToString(); }
@@ -689,10 +695,11 @@ namespace SSF2ModManager.Services
             var preview = ShellStageCloneService.PreviewBesideSwf(swfPath);
             if (!string.IsNullOrWhiteSpace(preview) && File.Exists(preview))
                 File.Copy(preview, Path.Combine(dest, "stagepreview.png"), overwrite: true);
+            var storedId = ParkStockStageId(shellRoot, linkage, dest);
             var info = new JObject
             {
                 ["name"] = shown,
-                ["id"] = linkage,
+                ["id"] = storedId,
                 ["type"] = "Stage",
                 ["enabled"] = true
             };
@@ -722,6 +729,43 @@ namespace SSF2ModManager.Services
                 Same = RowsMatch(row.PackRow, stock)
             };
         }
+
+        /// <summary>
+        /// <c>data/stage/&lt;id&gt;.swf</c> keeps that id. The pack gets the next free id
+        /// (<c>finaldestination</c> → <c>finaldestination2</c>).
+        /// </summary>
+        public static string ParkStockStageId(string shellRoot, string linkage, string? destFolder = null)
+        {
+            linkage = (linkage ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(linkage) || !IsStockStageSwf(shellRoot, linkage))
+                return linkage;
+            var stem = System.Text.RegularExpressions.Regex.Replace(linkage, @"\d+$", "");
+            if (string.IsNullOrEmpty(stem))
+                stem = linkage;
+            for (var n = 2; n < 100; n++)
+            {
+                var id = stem + n;
+                if (IsStockStageSwf(shellRoot, id))
+                    continue;
+                var owner = FindStageFolderByLinkage(shellRoot, id);
+                if (owner == null
+                    || (!string.IsNullOrWhiteSpace(destFolder)
+                        && string.Equals(
+                            Path.GetFullPath(owner),
+                            Path.GetFullPath(destFolder),
+                            StringComparison.OrdinalIgnoreCase)))
+                {
+                    DebugLogger.Log($"[pack_install] stage id park from={linkage} to={id}");
+                    return id;
+                }
+            }
+            return linkage + "2";
+        }
+
+        private static bool IsStockStageSwf(string shellRoot, string id) =>
+            !string.IsNullOrWhiteSpace(shellRoot)
+            && !string.IsNullOrWhiteSpace(id)
+            && File.Exists(Path.Combine(shellRoot, "data", "stage", id + ".swf"));
 
         private static string? FindStageFolderByLinkage(string shellRoot, string linkage)
         {

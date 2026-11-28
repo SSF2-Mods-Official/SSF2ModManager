@@ -1584,6 +1584,22 @@ namespace SSF2ModManager.Services
             DebugLogger.Log($"[oneclick] stage name id={linkageId} folder={folder} entry=new guid={(guid != null ? 1 : 0)}");
         }
 
+        /// <summary>
+        /// Put a stock stage row back to <c>&lt;id&gt;.swf</c> when a pack path was saved on it.
+        /// </summary>
+        public static void RestoreStockStageFile(JObject mappings, string id)
+        {
+            id = (id ?? "").Trim();
+            var row = (mappings["stage"] as JObject)?[id] as JObject;
+            if (row == null)
+                return;
+            var file = (row["file"]?.ToString() ?? "").Replace('\\', '/');
+            if (!file.StartsWith("expansions/stages/", StringComparison.OrdinalIgnoreCase))
+                return;
+            row["file"] = id + ".swf";
+            DebugLogger.Log($"[oneclick] stage stock restore id={id} file={id}.swf");
+        }
+
         /// <summary>Legacy overload: folder and linkage are the same id.</summary>
         public static void NameStage(JObject mappings, string stageId, string name, string? sourceFile = null) =>
             NameStage(mappings, stageId, stageId, name, sourceFile);

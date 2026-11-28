@@ -96,9 +96,9 @@ Log line: `[stage_preview] stale preview cleared id=` / `Skipped stage folder (i
 
 Symptom: Keep / SSS had no preview for `Battlefield`, `arkmaxim`, `Waiting Room`, etc. Soft extract job listed folder + info id (`battlefield`); discovery bumped to `battlefield3` (stock collision) so extract allow skipped them; boot capture looked for `stage_battlefield3` and got an empty clip.
 
-Function: `uniqueExpansionId` / `isUsableExpansionId` — expansion remaster **UrlOverride**s the stock stage Resource and keeps the preferred id (SWF linkage). Folder named like the id can reclaim from a display-name pack (`innerworld` vs `Hueco Mundo`). Extract allow also matches the folder segment of `entry.file`.
+Function: `uniqueExpansionId` / `isUsableExpansionId` — `data/stage/<id>.swf` keeps that id. The pack takes the next free id (`finaldestination2`). Vanilla `file` goes back to `<id>.swf` when a pack path was saved there. Extract allow also matches the folder segment of `entry.file`, so the bumped id still gets a preview. `FmcMiscArt` writes `{id}_stage_select` over `stagepreview.png` when the pack misc SSF has that symbol.
 
-Log line: `[ResourceManager] override stock id=battlefield via=expansion` / `[stage_preview] capture id=battlefield via=match bg=1`
+Log line: `[ResourceManager] Stage folder id bump from=battlefield` / `[pack_install] fmc_art stage id=`
 
 ### Clip-compose capture showed collision art
 
