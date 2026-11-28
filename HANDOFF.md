@@ -1,27 +1,24 @@
-﻿# Handoff — expansion announcer — 2026-11-27
+﻿# Handoff — expansion announcer restored — 2026-11-27
 
 ## Goal
-Expansion characters announce on CSS: pack-root `announcer.mp3` when present, else shared `narrator_expansion`.
+Keep announcer + duplicate-mode Stats fix on one shared Shell Base play branch.
 
 ## Done
-- Root cause: sidecars loaded announcer under folder sanitize (`Black_Len`, `Gohan`) while CSS `sayCharacter` asks for roster id (`len`, `gohan`). Alias skipped the shared fallback; `soundForAnnouncerKey` refused it.
-- Fix (Shell Base branch `cursor/expansion-announcer-silent-cdff`): `ExpansionCostumeResources` aliases after load; `rememberAnnouncerId` / `soundForAnnouncerKey` serve pack and fallback. Rebuilt `expansions/mod.swf`.
-- Wiki: `wiki/Dev Wiki/expansion-announcer.md` updated (Fixed + How it works).
-- Verified live: Black Len / Dio (`announcer.mp3`) → `[announcer] play name=narrator_len|diojx`. Gohan aliased `id=gohan key=Gohan`. User confirmed clips play.
+- Overwrite cause: play switched to `cursor/duplicate-mode-resources-9db2` @ `57c65c2` without announcer `6e98091`; live `mod.swf` was 133860 (pre-alias).
+- Restored on same play branch (no new `cursor/…` branch): cherry-pick `6e98091` → `8538557`, rebuilt mod → `e371420`.
+- Branch tip: `cursor/duplicate-mode-resources-9db2` = announcer + `57c65c2` already-pooled. Engine `Build/data/engine/engine2.swf` still Stats fix; expansions `mod.swf` 133857 redeployed.
+- User confirmed fixed (Pacific / America/Los_Angeles).
 
 ## Not Done / Next
-- Hueco Mundo → Inner World folder.
-- Waiting Room → kingdom2 folder.
-- Do not push unless asked.
+- Hueco Mundo → Inner World; Waiting Room → kingdom2.
+- Prefer one shared play branch going forward (do not ship a task branch that drops prior live fixes).
 
 ## Key Decisions & Context
-- Live packs: `Build/expansions/character/Black Len/announcer.mp3` (has), `…/Gohan/` (no mp3). Fallback file: `Build/data/ssf2mm/expansions/narrator_expansion.mp3`.
-- Leave unrelated dirty Shell Base trees alone.
+- Announcer is expansions mod only; Stats already-pooled is engine2. Both must stay on the active play branch when rebuilding.
 
 ## How to Verify
-- Full quit → start `SSF2 Shell Base\Build\SSF2.exe`.
-- Select Black Len / Dio: `[announcer] play name=narrator_len key=len` (or `diojx`).
-- Select Gohan (no mp3): `[announcer] alias id=gohan key=Gohan` then play `narrator_gohan` / `taunt_gohan`.
+- `git log -3` on Shell Base shows `e371420` / `8538557` / `57c65c2`.
+- Select Black Len/Dio → `[announcer] play name=narrator_len|diojx`; Gohan → `narrator_gohan`. No `classic_mode`/`allstar_mode` already-added Errors.
 
 ## Open Questions
-- None for announcer.
+- None for announcer restore.
