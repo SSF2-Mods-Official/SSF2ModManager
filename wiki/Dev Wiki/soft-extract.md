@@ -51,7 +51,7 @@ Soft extract runs right after soft-install (`InstallAsync`) and **before** the K
 | `ExpansionSoftExtract.noteCharQueue` | Set HUD total when SWF ensure starts | `[soft_extract] progress … id=loading SWFs…` |
 | `onHudFrame` | ~4×/sec rewrite progress file + show `(Ns)` on the current detail while a long bake runs | (file mtime advances during one id) |
 | `RealExpansionsMod.onCssLoadFinish` | Soft extract: skip `warmCssRosterAwait` / full CSS bake wait | `[soft_extract] css.loadFinish via=fast` |
-| `hydrateAndExtractExpansionCss` | Queue only job character ids; stages-only → `startExtract` immediately. Loads **one** fighter SWF at a time, stamps, unloads — never `ensureResourcesLoaded` the whole job list (OOM) | `[real_expansions] select_from_head queue id= via=extract` / `ensure batch id=` / `[soft_extract] stages-only` |
+| `hydrateAndExtractExpansionCss` | Queue only job character ids; stages-only → `startExtract` immediately. Loads **one** fighter SWF at a time. A job id that is not a resource (`Black_Len`) loads the registered `info.json` id (`len`). Stamp writes into that folder. Never `ensureResourcesLoaded` the whole job list (OOM) | `[real_expansions] select_from_head id Black_Len -> len` / `ensure batch id=` / `[soft_extract] stages-only` |
 | `ExpansionWinStamp.startExtract` | Fallback gradient only if classic/allstar still missing | `[win_stamp] fallback packs=` |
 | `ExpansionStagePreviewCapture.startExtract` | Queue only job stage ids missing PNG | `[stage_preview] queue n= via=extract` |
 | `StreamBootIntro.routeInitialMenu` | Soft extract: `cancel` disclaimer/intro and **do not** `showTitleAfterBootSkip` | `BEFORE_INITIAL_MENU soft extract — no title` |
@@ -148,13 +148,17 @@ Symptom: All packs had `selectFromHead` + `select.png`, but Play logged `select_
 
 Symptom: `select_from_head queue empty` then `[real_expansions] trophy bake need n=56` → Error #1000. Cause: boot `bakeAllMissingFromBoot` force-loaded every pack missing `trophy.png`. Fix: Soft extract writes trophy from charselect; boot copies charselect→trophy with no SWF load and defers the rest on demand. Log: `trophy bake … via=charselect-file` / `defer n=`.
 
+### Soft extract missed every pack then Play baked them
+
+Symptom: Check install logged `select_from_head miss id=Black_Len` (and the same for the other packs). First Play then mass-baked select art. Cause: the job id is the folder name (`Black_Len`) and ModHost registered `info.json` `id` (`len`). Function: `loadExtractCharsOneByOne`. It loads the registered id, and `packFolder` finds the folder by that `info.json` id so `select.png` / `select_src.png` / `charselect.png` land there. Log: `select_from_head id Black_Len -> len`.
+
 ### Soft extract miss left Toon Link without select.png
 
 Symptom: Soft extract never baked `Toon Link` (unknown ModHost id); Play rebaked. Fix: `StampFallbackSelectFromCharselect` copies `charselect.png` → `select.png` + stamp. Log: `[soft_extract] fallback select id=Toon Link`.
 
 ### Stock remaster stages skipped in extract queue
 
-Symptom: Soft extract left `Battlefield` / `arkmaxim` / `Waiting Room` without `stagepreview.png` while other pack stages captured. Cause: discovery bumped stock-colliding ids (`battlefield` → `battlefield3`) so extract allow (folder + info id) never matched. Fix: [stage preview capture](stage-preview-capture.md) keeps preferred id via stock UrlOverride; extract allow also matches the folder in `entry.file`. Log: `override stock id=` / extract `queue n=` includes those stages.
+Symptom: Soft extract left `Battlefield` / `arkmaxim` / `Waiting Room` without `stagepreview.png` while other pack stages captured. Cause: the extract allow list was folder + info id, and a bumped id did not match. Fix: extract allow also matches the folder in `entry.file`. A pack stage whose id is a vanilla stage bumps (`battlefield` → `battlefield2`) so vanilla stays. Log: `Stage folder id bump from=` / extract `queue n=` includes those stages.
 
 ## References
 
