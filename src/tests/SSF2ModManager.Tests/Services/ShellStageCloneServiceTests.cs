@@ -121,13 +121,33 @@ namespace SSF2ModManager.Tests.Services
                         ["finaldestination"] = new JObject
                         {
                             ["file"] = "expansions/stages/Final Destination/Final Destination.swf",
-                            ["file_pub"] = "DAT_CUSTOM_finaldestination.ssf"
+                            ["file_pub"] = "DAT_CUSTOM_finaldestination.ssf",
+                            ["name"] = "finaldestination"
+                        },
+                        ["kingdom2"] = new JObject
+                        {
+                            ["file"] = "kingdom2.swf",
+                            ["name"] = "kingdom2"
                         }
                     }
                 };
-                OneClickReceive.RestoreStockStageFile(maps, "finaldestination");
+                OneClickReceive.RestoreStockStageFile(maps, "finaldestination", "Final Destination");
                 maps["stage"]!["finaldestination"]!["file"]!.ToString().Should().Be("finaldestination.swf");
                 maps["stage"]!["finaldestination"]!["file_pub"]!.ToString().Should().Be("DAT_CUSTOM_finaldestination.ssf");
+                maps["stage"]!["finaldestination"]!["name"]!.ToString().Should().Be("Final Destination");
+                OneClickReceive.RestoreStockStageFile(maps, "finaldestination", "finaldestination");
+                maps["stage"]!["finaldestination"]!["name"]!.ToString().Should().Be("Final Destination");
+                OneClickReceive.RestoreStockStageFile(maps, "kingdom2", "Waiting Room");
+                maps["stage"]!["kingdom2"]!["name"]!.ToString().Should().Be("kingdom2");
+                maps["stage"]!["battlefield"] = new JObject
+                {
+                    ["file"] = "battlefield.swf",
+                    ["name"] = "battlefield"
+                };
+                OneClickReceive.RestoreStockStageFile(maps, "battlefield", "Battlefield");
+                maps["stage"]!["battlefield"]!["name"]!.ToString().Should().Be("Battlefield");
+                OneClickReceive.RestoreStockStageFile(maps, "battlefield", "battlefield");
+                maps["stage"]!["battlefield"]!["name"]!.ToString().Should().Be("Battlefield");
             }
             finally
             {

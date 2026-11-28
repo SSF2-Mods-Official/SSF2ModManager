@@ -260,7 +260,7 @@ namespace SSF2ModManager.Services
                     OneClickReceive.NameStage(
                         mapsDoc!, Path.GetFileName(stageDest), storedId, shown, sourceSwf);
                     if (!string.Equals(storedId, row.Id, StringComparison.OrdinalIgnoreCase))
-                        OneClickReceive.RestoreStockStageFile(mapsDoc!, row.Id);
+                        OneClickReceive.RestoreStockStageFile(mapsDoc!, row.Id, shown);
                     stageNames++;
                 }
 

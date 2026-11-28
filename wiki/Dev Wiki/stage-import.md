@@ -57,6 +57,7 @@ Live Stage Select uses `stage_editor_grid`, not mappings `stage_select_screen` r
 | `syncMissingExpansions` | Same place pass without reloading the save; Stage Select show in edit mode calls this after expansions have registered | `auto-placed expansion <id>` |
 | `GridRows.placeOnFirstOpenPage` | Puts the id on the first page with room from `startPage` (expansions use `1` = page 2). Full pages open a new page up to `MAX_PAGES` | — |
 | `ExpansionStageResources.uniqueExpansionId` | `data/stage/<id>.swf` keeps that id. The pack takes the next free id (`finaldestination` → `finaldestination2`) and `info.json` is rewritten. Another expansion folder also bumps | `[ResourceManager] Stage folder id bump from=… to=…` |
+| `ExpansionStageResources.applyStageDisplayName` | After the disk merge, a stock row whose name is still the linkage gets `info.json` `name` when that name is the same stage. A pack already parked at `finaldestination2` still matches `Final Destination` to `finaldestination`. The preview reads `mappings.stage[id].name` | `[ResourceManager] stage name id=finaldestination name=Final Destination` |
 | `StageAddPopup.rebuildAddPopup` | Lists unused stages. A tile uses `stagepreview.png` when the library symbol is missing | `add popup unused=… shown=… ms=…` |
 | `StageGridStore.isExtraAddStage` | Stock stages that are not on the default pages stay hidden until Extras is on. Installed packs stay in the list | — |
 | `StagePages.cycleLivePage` | The XP button advances the page and `showLivePage` writes that page into the engine grid | `SXP page -> P` |
@@ -79,6 +80,8 @@ Expansions skip page 1 so they do not fill holes among stock stages. Boot may ru
 ### Pack stage replaced vanilla
 
 Symptom: an imported Final Destination (and Battlefield) replaced the stock stage. Function: `ExpansionStageResources.isUsableExpansionId`. `data/stage/<id>.swf` is stock even when the mappings `file` already points at the pack. `uniqueExpansionId` bumps (`finaldestination2`, and `battlefield3` when `battlefield2` is also stock). `releaseStockStage` points the live resource at `data/stage/<id>.swf`. `syncStageFolders` does not copy the pack path back onto that row. `ParkStockStageId` and `RestoreStockStageFile` write the parked id and the vanilla `file` at install. Log: `Stage folder id bump from=finaldestination` and `stock restore id=finaldestination`.
+
+The stage preview label is `mappings.stage[id].name` (`StageButton` rollover). A parked collision used to leave that set to the linkage (`finaldestination`). `applyStageDisplayName` runs after the disk merge and writes `info.json` `name` when the saved name is the linkage and that name is the same stage (`Final Destination`). A pack already parked at `finaldestination2` still matches. Log: `stage name id=finaldestination name=Final Destination`.
 
 ### Stage tile was a name card
 

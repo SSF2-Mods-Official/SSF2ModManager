@@ -1567,7 +1567,13 @@ namespace SSF2ModManager.Services
             var existing = (mappings["stage"] as JObject)?[linkageId] as JObject;
             if (existing != null)
             {
-                existing["name"] = name;
+                var current = existing["name"]?.ToString() ?? "";
+                var incoming = (name ?? "").Trim();
+                var keepDisplay = incoming.Equals(linkageId, StringComparison.OrdinalIgnoreCase)
+                    && current.Length > 0
+                    && !current.Equals(linkageId, StringComparison.OrdinalIgnoreCase);
+                if (!keepDisplay && incoming.Length > 0)
+                    existing["name"] = incoming;
                 DebugLogger.Log($"[oneclick] stage name id={linkageId} entry=existing");
                 return;
             }
@@ -1587,17 +1593,42 @@ namespace SSF2ModManager.Services
         /// <summary>
         /// Put a stock stage row back to <c>&lt;id&gt;.swf</c> when a pack path was saved on it.
         /// </summary>
-        public static void RestoreStockStageFile(JObject mappings, string id)
+        public static void RestoreStockStageFile(JObject mappings, string id, string? displayName = null)
         {
             id = (id ?? "").Trim();
             var row = (mappings["stage"] as JObject)?[id] as JObject;
             if (row == null)
                 return;
             var file = (row["file"]?.ToString() ?? "").Replace('\\', '/');
-            if (!file.StartsWith("expansions/stages/", StringComparison.OrdinalIgnoreCase))
-                return;
-            row["file"] = id + ".swf";
-            DebugLogger.Log($"[oneclick] stage stock restore id={id} file={id}.swf");
+            if (file.StartsWith("expansions/stages/", StringComparison.OrdinalIgnoreCase))
+            {
+                row["file"] = id + ".swf";
+                DebugLogger.Log($"[oneclick] stage stock restore id={id} file={id}.swf");
+            }
+            if (UseStageDisplayName(row["name"]?.ToString(), id, displayName))
+            {
+                row["name"] = displayName;
+                DebugLogger.Log($"[oneclick] stage name id={id} name={displayName}");
+            }
+        }
+
+        /// <summary>
+        /// True when <paramref name="incoming"/> is the display name for this id
+        /// and the saved name is missing or still the linkage.
+        /// </summary>
+        public static bool UseStageDisplayName(string? current, string id, string? incoming)
+        {
+            id = (id ?? "").Trim();
+            incoming = (incoming ?? "").Trim();
+            if (incoming.Length == 0 || id.Length == 0)
+                return false;
+            if (incoming.Equals(id, StringComparison.Ordinal))
+                return false;
+            var alnum = new string(incoming.Where(char.IsLetterOrDigit).ToArray());
+            if (!alnum.Equals(id, StringComparison.OrdinalIgnoreCase))
+                return false;
+            current = (current ?? "").Trim();
+            return current.Length == 0 || current.Equals(id, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>Legacy overload: folder and linkage are the same id.</summary>
