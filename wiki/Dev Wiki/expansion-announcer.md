@@ -24,7 +24,8 @@ Vanilla CSS `cxp` already calls `playVoiceEffect("narrator_expansion")`. That li
 2. [Files](#files)
 3. [Rebuild](#rebuild)
 4. [Check](#check)
-5. [References](#references)
+5. [Fixed](#fixed)
+6. [References](#references)
 
 ## How it works
 
@@ -34,7 +35,8 @@ Vanilla CSS `cxp` already calls `playVoiceEffect("narrator_expansion")`. That li
 | `loadExpansionAnnouncer` / `tryLoadExpansionAnnouncerFromFolder` | Pack `announcer.mp3` → `m_expansionAnnouncerSound[statsName]` | `Loaded expansion announcer.mp3 for <id>` |
 | `ensurePackAnnouncer` | If pack has no mp3, assign the shared fallback Sound to that statsName | `announcer fallback id=<id> via=narrator_expansion` |
 | `getExpansionAnnouncerId` | `narrator_<id>` when a Sound is registered for that pack | — |
-| `tryGetExpansionAnnouncerSound` | Serves pack Sound, or shared Sound for `narrator_expansion` | — |
+| `aliasAnnouncer` | Copies the pack Sound from the SWF stats name onto the roster id in `info.json` (`Black_Len` → `len`) | `[announcer] alias id=len key=Black_Len` |
+| `tryGetExpansionAnnouncerSound` | Serves that Sound for `narrator_<id>` and `taunt_<id>` | `[announcer] play name=taunt_len key=len` |
 | `Chip.playExpansionAnnouncer` | Pack id, else `narrator_expansion` | — |
 
 Classic / results call `narrator_<StatsName>` through `getLibrarySound` → `tryGetExpansionAnnouncerSound`. Without a pack file, the fallback Sound under that statsName prevents a silent miss (and avoids feeling like `narrator_failure`).
@@ -59,6 +61,14 @@ Copy `shell/data/ssf2mm/expansions/narrator_expansion.mp3` into Build `data/ssf2
 ## Check
 
 Pick an expansion with no `announcer.mp3` on CSS and in Classic. Log: `announcer fallback id=<id> via=narrator_expansion`. Hear the expansion callout, not silence / failure.
+
+A pack that has `announcer.mp3` plays that file on CSS select. Log: `[announcer] play name=taunt_len key=len`.
+
+## Fixed
+
+### Black Len announcer was silent
+
+Symptom: Black Len’s `announcer.mp3` never played on CSS. The file loads under the SWF stats name `Black_Len`. The chip calls `playVoiceEffect("taunt_" + charName)` with the roster id `len`. Function: `aliasAnnouncer` copies that Sound onto the `info.json` id. `tryGetExpansionAnnouncerSound` accepts `taunt_` as well as `narrator_`. Log: `[announcer] alias id=len key=Black_Len`. CSS select then logs `[announcer] play name=taunt_len key=len`.
 
 ## References
 

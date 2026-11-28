@@ -10,7 +10,7 @@ George's check-install list, one issue at a time. Stock stage preview names, the
 - `mappings.json` stock rows for those ids now store the display name.
 
 ## Not Done / Next
-1. Black Len announcer: CSS plays `taunt_len`. The mp3 is loaded as `Black_Len`. `tryGetExpansionAnnouncerSound` only accepts `narrator_`.
+1. Confirm Black Len by hovering the character on CSS. `aliasAnnouncer` copies the mp3 from `Black_Len` onto info id `len`. `tryGetExpansionAnnouncerSound` accepts `taunt_len`. This boot reached CSS without loading character SWFs, so the alias line has not printed yet. Log: `[announcer] alias id=len key=Black_Len`, then `[announcer] play name=taunt_len key=len`.
 2. Check install should leave 352 select chips so the first Play is not a mass bake.
 3. CSS layout / scale for a large roster.
 4. CSS fullscreen then a smaller window freezes; Mod Manager `Win32Exception` 1816.
