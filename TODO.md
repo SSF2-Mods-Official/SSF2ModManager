@@ -2,14 +2,10 @@
 
 ## P0 — next
 - Hueco Mundo is placed in the Inner World folder.
-- Waiting Room is placed in the kingdom2 folder.
-- Soft extract still stalls on one stage id, then skip-files the rest (`extract-left`).
+- Waiting Room is placed in the kingdom2 folder. This pass skip-filed `kingdom2` and `hyrulecastle64` (`extract-left`) after the other stage previews captured.
 
 ## Done
-- megamanx no longer reloads after its own drop. Log: `skip reload id=megamanx`, then the next character. Timestamps 20:57:02 megamanx and mmzero, done at 20:57:07.
-- Play cannot start until soft extract is idle. Log: `play blocked`, then `idle pids=0`, `play allowed`, and `[stage_preview] queue n=0 via=boot`.
-- Stock stage ids stay vanilla. Final Destination pack is `finaldestination2`. Battlefield pack is `battlefield3`.
-- Stage preview name uses the display name.
-- Black Len announcer path is in. Hover check still open.
-- Large CSS is repacked into rows of 14 before fit.
-- Leaving fullscreen stays on the smaller window.
+- Stage phase no longer sits on `starting…` while win-stamp remaps run. Retry pid 44080: 21:47:18 `battlefield3` through 21:49:54 `distantplanet`, `done` at 21:50:04.
+- megamanx does not reload after its own drop. Log: `skip reload id=megamanx`.
+- Play waits until soft extract is idle.
+- Stock stage ids, preview names, CSS pack, fullscreen leave, and the Black Len announcer path are in. Hover check still open.

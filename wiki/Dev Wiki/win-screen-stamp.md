@@ -35,6 +35,7 @@ Live match Snap shots are **not** used — they looked bad. The win-screen slot 
 | `ExpansionWinStamp.startExtract` | Soft extract: stamp job chars then continue | `[win_stamp] done packs=` |
 | `ExpansionWinStamp.stampFromBootFlag` | After hydrate: force-overwrite when flag exists, else fill missing | `[win_stamp] done packs= force=` |
 | `ExpansionWinStamp.stampAllPacks` | All packs (or soft-extract filter); optional force | `[win_stamp] done packs= force=` |
+| `ExpansionWinStamp.stampPackIfNeeded` | Charselect decode fill. While [Soft extract](soft-extract.md) stage previews are running, return without `paintChipExactMap` | `[win_stamp] hold id= via=stages` |
 | `ExpansionWinStamp.stampFolder` | Prefer disk `charselect` → base map → PA-sampled gradient → classic/allstar | `[win_stamp] id= via=png+base\|clip+base classic=1 allstar=1 colors=` |
 | `ExpansionWinStamp.loadSourcePng` | `ensureBd(charselect)` then select_src / select / cssp | — |
 | `ExpansionSelectBake.paintChipExactMap` | Exact-RGB base `paletteSwapPA` (+ AdjustColor) on stamp PA | `pa_recolor … via=map-hs` |
@@ -45,6 +46,14 @@ Live match Snap shots are **not** used — they looked bad. The win-screen slot 
 Touch `expansions/state/win_stamp_force.flag`, launch. Log `[win_stamp] done packs=<n> force=1` and per-id `colors=`. PNG is 640×360 with PA on a gradient that matches the portrait hues.
 
 ## Fixed
+
+### Stage preview sat on starting while win stamps ran
+
+Symptom: After characters, `progress phase=stages id=starting…` stayed there. `busyMs` froze around 32s. game.log had `stage_preview queue n=18 via=extract`, then a burst of `pa_recolor` / `win_stamp` (Gohan 60091 hits) and no stage id.
+
+Cause: `stampPackIfNeeded` runs `paintChipExactMap` when a late charselect decode finishes. That callback lands after the stage pump is armed and blocks `ENTER_FRAME`, so the first capture never starts.
+
+Fix: `stampPackIfNeeded` returns immediately while `ExpansionSoftExtract.stagePump` is set. Log: `win_stamp hold id= via=stages`. The next progress line is a stage id, then `stages done` or a skip.
 
 ### classic.png / allstar.png stayed natural while select got base
 

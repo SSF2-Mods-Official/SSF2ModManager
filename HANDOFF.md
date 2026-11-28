@@ -1,25 +1,25 @@
-﻿# Handoff — megamanx extract reload — 2026-11-27
+﻿# Handoff — stage preview freeze — 2026-11-27
 
 ## Goal
-The matz-sandbox/FMC import hung for more than 90s on megamanx during soft extract. That character should finish like the others.
+After characters, soft extract sat on `phase=stages id=starting…`. Stages should finish or skip without that freeze.
 
 ## Done
-- Live run pid 44600: `Mega_Man` and `Megaman_X` both resolve to `megamanx`. The first `select_from_head id=megamanx` finished, then `drop settled flashBefore=618 flashSettled=602`, then a second `ensureResourcesLoaded` on the same id never returned (log frozen at 20:45:56).
-- `loadExtractCharsOneByOne` remembers the resolved id for the pass and logs `select_from_head skip reload id=` instead of loading the SWF again.
-- Proof pid 62048: 20:57:02 `progress phase=characters id=megamanx`, same second `id=mmzero`, 20:57:07 `done`. game.log: `skip reload id=megamanx`, then `ensure batch id=mmzero`, then `chars done`.
+- pid 65976: characters finished (zora 21:37:41). 21:37:44 `phase=stages id=starting…`. Queue `n=18 via=extract`. Then a burst of `pa_recolor` / `win_stamp` (Gohan 60091 hits). `busyMs` froze at 32031. No stage id until the process was stopped at 21:46.
+- Cause: `stampPackIfNeeded` runs `paintChipExactMap` when a late charselect decode finishes, and that blocks the stage pump on `starting…`.
+- Fix: `ExpansionSoftExtract.stagePump` is set in `noteStageQueue`. `stampPackIfNeeded` returns with `win_stamp hold id= via=stages` while that flag is set.
+- The manager's stages-only retry (pid 44080) then ran the queue: 21:47:18 `battlefield3`, about 7–15s per id, 21:49:54 `distantplanet`, 21:50:04 `done` / `play allowed`. Two folders still missing were skip-filed (`kingdom2`, `hyrulecastle64`).
 
 ## Not Done / Next
-- Hueco Mundo is placed in the Inner World folder.
-- Waiting Room is placed in the kingdom2 folder.
-- Stage stall still skip-files leftovers (`extract-left`).
+- Hueco Mundo folder placement.
+- Waiting Room placed in kingdom2. `kingdom2` was extract-left this pass because the preview was still missing, not because the pump froze on it.
+- Late win stamps that arrive during the stage pump are skipped this boot (`hold`). They are not written after stages exit.
 
 ## Key Decisions & Context
-- Not a WPF 1816 fix. Three folders share `info.json` id `megamanx` (Mega Man 2017kb, Megaman X 3518kb, X 2995kb). The hang is the second load after unload.
-- Palette write-guard (`keep=palette size=53926`) and the 11385-hit recolor finished on the first pass. They are not the stall.
+- The freeze was not a named stage load. Detail stayed `starting…` while win-stamp remaps owned the frame.
+- Do not commit the other dirty trees.
 
 ## How to Verify
-- `cmd /c "set SSF2MM_E2E_MEGAMANX=1&& dotnet test src\tests\SSF2ModManager.Tests\SSF2ModManager.Tests.csproj --nologo --filter Megamanx_Extract_Skips_Second_Load"`
-- debug.log: `progress phase=characters id=megamanx` then `id=mmzero` in the same second. game.log: `skip reload id=megamanx`.
+- debug.log after a char+stage extract: `phase=stages id=starting…` then a stage id within a few seconds, then `done`. A late stamp logs `win_stamp hold id= via=stages` instead of a long `pa_recolor`.
 
 ## Open Questions
-- None for this hang.
+- None for the starting freeze.
