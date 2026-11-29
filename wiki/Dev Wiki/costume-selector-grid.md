@@ -14,7 +14,8 @@ group: Characters
 | Build | `CostumeSelectorDisplay.setCharacter` / `startCreatingContainers` |
 | Open | `show()` first; paint **all** live tiles under `PAINT_ALL_BUDGET_MS` (500) |
 | Symbols | `beginGridSymbolCache` — one getLibraryMC → Class via loader domain/`constructor`; `new` per tile |
-| Tile art | Live PA in `ph` (shallow palette); stock in `ph2` natural |
+| Tile art | Live PA in `ph` + stock in `ph2`, both shallow palette |
+| Color Vault | Same Class cache + shallow paint-all (`paintVaultPreviewsAll`); no 2/frame drip |
 | Labels | `tileCostumeLabel` — never `undefined` |
 | Fixture | Fails on missing PA, bad stock, undefined label, bitmap-cache, or paintMs>500 |
 | Log | `grid sym cache` / `grid paint profile` / `grid paint all` |
@@ -40,8 +41,9 @@ Menu shows immediately. Every tile gets a live library PA + stock with shallow r
 | `CostumeSelectorOpenRules.tileCostumeLabel` | Real profile or default; never `undefined` | — |
 | `CostumeSelectorOpenRules.tileArtOk` | Fail if PA missing or artVia is bitmap-cache | — |
 | `CostumeSelectorOpenRules.paintAllBudgetOk` | paintMs ≤ 500 | — |
-| `fillCostumeTileArt` | Live MC into `ph`/`ph2` + shallow recolor | `grid tile via=shallow pa=1` |
-| `startCreatingContainers` | Paint-all live after show | `grid paint all … ok=1` |
+| `fillCostumeTileArt` | Live MC into `ph`/`ph2` + shallow recolor (PA and stock) | `grid tile via=shallow pa=1` |
+| `ensureVaultTilePreview` | Vault tile: Class `new` + shallow (Packs override) | `vault paint all … via=shallow` |
+| `startCreatingContainers` | Paint-all live after show (local + vault) | `grid paint all … ok=1` |
 
 ## Files
 
@@ -79,9 +81,17 @@ Log: `grid tile via=shallow pa=1`.
 
 Symptom: stock-natural + PA-palette-only still `paintMs≈4223`; profile `newPaMs≈2241 newStockMs≈1989 palMs≈24`; `paCls=0` when Class used current-domain `getDefinitionByName`.
 
-Function: `movieClipClass` via `constructor` / `loaderInfo.applicationDomain`; `beginGridSymbolCache` once; `new` per tile. Budget 500ms. No BMD blank path.
+Function: `movieClipClass` via `constructor` / `loaderInfo.applicationDomain`; `beginGridSymbolCache` once; `new` per tile. Budget 500ms. No BMD blank path. Stock also shallow-recolors.
 
 Log: `grid sym cache … paCls=1` / `grid paint profile … paintMs=235` / `grid paint all … ok=1`.
+
+### Color Vault dripped deep previews
+
+Symptom: vault menu slow; 2 tiles/frame via `applyCostumePreview` / `replacePaletteDeep`.
+
+Function: `paintVaultPreviewsAll` + Packs `ensureVaultTilePreview` Class cache + shallow.
+
+Log: `vault paint all … via=shallow`.
 
 ### Recolors dripped after open
 
