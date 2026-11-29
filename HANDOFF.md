@@ -1,24 +1,25 @@
-﻿# Handoff — Hayven vs Shell costumes research — 2026-11-28
+﻿# Handoff — Hayven open + external fixture — 2026-11-28
 
 ## Goal
-Explain why Hayven costumes open instantly painted while Shell is slow / PA-invisible. No more Shell paint patches until write-up done.
+Costumes open feels like Hayven. External fixture gates the plan before paint guesses.
 
 ## Done
-- Research compare: Hayven `CostumeSelectorDisplay` vs Shell palette_maker open path.
-- Doc: store `docs/hayven-vs-shell-costumes-menu.md` (call graphs, root causes, ranked adopt list).
-- Did **not** wire a new Shell paint fix (PAs still invisible from `stockOnly`; emergency one-liner listed as adopt #6).
+- External `CostumeSelectorOpenFixture`: show-first, batch 3, PA, no deep crawl, depth-2≪12, `tagEngineCostume` share-ref.
+- Live: `show()` first; defer ensure+list to first ENTER_FRAME; stock rows use `tagEngineCostume` (no cloneObject).
+- Wiki + store `docs/costumes-hayven-open-proof.md`. SWF in Build. SSF2 stopped for clean George relaunch.
 
 ## Not Done / Next
-- After George reviews doc: implement adopt 1–4 (Hayven-shaped open + shallow library tiles for stock).
-- Optional emergency: kill `stockOnly=true` only if PAs must return before that work.
+- George live feel vs Hayven (Pikachu + expansion). Logs: `grid open hayven … showFirst=1`, `grid list ready`, `grid tile via=shallow`, `grid build done … deepFrames=0`.
+- If still laggy: fixture already rejects sync deep / show-after; next fact is `listMs=` / per-frame paint — add one log, do not guess another paint path.
 
 ## Key Decisions & Context
-- Hayven: show menu → 3 tiles/frame → library PA+stock → `replacePalette` depth 2.
-- Shell: `PaletteDeep` depth 12 + folder PA + open heuristics (`ms=4314`, then stockOnly empty PA).
-- Shared branch unchanged for this research pass (doc in store; prior Shell commits remain).
+- Shared Shell branch `cursor/duplicate-mode-resources-9db2`; MM `main`; local only.
+- Lag root after shallow tiles: sync list+ensure before show + deep clone of stock palettes.
+- `openPlanOk` is the external gate; live uses `openPaintOk` / `preRevealOk` / `listMs`.
 
 ## How to Verify
-Read `docs/hayven-vs-shell-costumes-menu.md`. Live miss lines cited there from `game.log`.
+1. `build-mod.ps1 palette_maker` → costume_open PASS.
+2. Launch Build → costumes on Pikachu/expansion → log lines above.
 
 ## Open Questions
-- Whether George wants emergency PA restore (#6) before the Hayven-shaped fix.
+- Whether expansion folder charselect decode still spikes `listMs` / first paint frame.

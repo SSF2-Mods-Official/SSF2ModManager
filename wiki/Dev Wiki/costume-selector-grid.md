@@ -1,6 +1,6 @@
 ---
 title: Costume selector grid
-summary: Visible costume rows paint first, the grid fades in, then the rest fills in behind the fold.
+summary: Menu shows first; tiles paint ~3 per frame with library PA + stock and shallow depth-2 recolor (Hayven-shaped).
 order: 22
 group: Characters
 ---
@@ -11,16 +11,17 @@ group: Characters
 
 | Costume selector grid |
 | --- |
-| Build | `CostumeSelectorDisplay.startCreatingContainers` / `fillVisibleArtInstant` / `buildStep` |
-| Open | Shells + fade first (no PA wait); then stock-icon recolor in one shot |
-| Tile art on open | `fillCostumeTileArt(…, stockOnly=true)` — `ph2` only; skip PA deep (was ~4 s on Pikachu) |
-| Instant budget | `INSTANT_RECOLOR_MS` (48); `via=stock`; one frame; no post-open drip |
-| Below-fold | Stock recolor when the shell is created (same cheap path); no `artFillStep` PA crawl |
-| Tile host | `ph` (PA unused on open), `ph2` (stock) under `costume_selector_fla.container` |
-| Log | `[palette_maker] grid open shells=` / `grid fade start` / `grid recolor instant … via=stock` |
+| Build | `CostumeSelectorDisplay.startCreatingContainers` / `buildStep` |
+| Open | `show()` first; list+ensure on first ENTER_FRAME; then `batchSize` 3 shallow tiles/frame |
+| Tile art | `fillCostumeTileArt` — PA in `ph` + stock in `ph2`; shallow `replacePalette` depth 2 |
+| Stock rows | `tagEngineCostume` shares palette refs (no `cloneObject` on open) |
+| PA source | `getPixelArtForGrid` — library `_charselect` for stock; folder charselect for expansions |
+| Deep | `needsDeepTilePaint` customs only — not on open tiles |
+| Fixture | External AIR: show-first, batch 3, PA, no deep crawl, depth-2≪depth-12, share-ref tag |
+| Log | `grid open hayven` / `grid list ready` / `grid tile via=shallow` / `grid build done` |
 | Related | [Character select portrait](character-select-portrait.md) |
 
-Shells fade in immediately. Visible and below-fold costume differences use stock-icon recolor in one shot (`via=stock`). Full PA deep-recolor is not run on open.
+Menu chrome/grid fades in immediately. Each frame adds ~3 fully painted tiles (PA visible). No sync deep crawl; no stock-only open.
 
 ## Contents
 
@@ -35,83 +36,67 @@ Shells fade in immediately. Visible and below-fold costume differences use stock
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `CostumeSelectorOpenRules.instantRecolorOk` | `via=stock`, 1 frame, under `INSTANT_RECOLOR_MS`; PA open path fails | — |
-| `startCreatingContainers` | Shell batch; fade; then `fillVisibleArtInstant` (stock); `buildStep` fills below-fold stock with shells | `[palette_maker] grid open shells=` |
-| `fillVisibleArtInstant` | Stock-only `fillCostumeTileArt` for every built tile needing art (one shot after fade) | `[palette_maker] grid recolor instant … via=stock` |
-| `paintCostumeBatch` / `createCostumeButton` | Shell + labels + tint; marks `pmNeedsArt` | — |
-| `buildStep` | Below-fold shells + stock art in the same step (no drip) | — |
-| `fillCostumeTileArt(…, stockOnly)` | `stockOnly=true`: `ph2` recolor only. Full path still has PA for non-open callers | — |
-| `fadeCostumeGridIn` | Ease shells in before stock recolor | `[palette_maker] grid fade done` |
-| `getTargetTileAlpha` | Full / dim / taken | — |
-
-Player-box PA slide stays off for tiles (`cssPaUnderPlayerBox` / `ph`).
+| `CostumeSelectorOpenRules.openPlanOk` | External gate: show-first, batch 3, preReveal, PA, no deep | — |
+| `CostumeSelectorOpenRules.tagEngineCostume` | Stock row shares palette refs (no deep clone) | — |
+| `setCharacter` | `show()` then arm grid; ensure+list deferred | — |
+| `startCreatingContainers` | Empty container; fade; `listPending` | `[palette_maker] grid open hayven batch=3 showFirst=1` |
+| `resolvePendingCostumeList` | First frame: ensure file + browse list | `[palette_maker] grid list ready` |
+| `buildStep` | List once, then `paintCostumeBatch(3)` | `[palette_maker] grid build done n=` |
+| `createCostumeButton` | Shell + labels + tint + `fillCostumeTileArt` (PA+stock shallow) | `[palette_maker] grid tile via=shallow` |
+| `fillCostumeTileArt` | Library/folder PA + stock; shallow depth-2 recolor unless deep needed | — |
+| `paintTileShallow` | `setColorFilter` + `replacePalette(..., 2)` — not `PaletteDeep` depth 12 | — |
+| `getPixelArtForGrid` | Stock: library `_charselect`. Expansion: folder charselect parked at origin | `[palette_maker] tile pa via=` |
+| `fadeCostumeGridIn` | Reveal grid while tiles fill | `[palette_maker] grid fade start` |
 
 ## Files
 
 | Role | Path |
 | --- | --- |
-| Build + fade + art pump | `SSF2 Shell Base/shell/src/mods/palette_maker/src/com/sbxmod/paletteMaker/CostumeSelectorDisplay.as` |
-| Open budget rules | `…/CostumeSelectorOpenRules.as` |
+| Open + build | `…/CostumeSelectorDisplay.as` |
+| Rules | `…/CostumeSelectorOpenRules.as` |
 | Tile art | `…/CostumeSelectorPacks.as` |
-| Tile PA source | `…/PaletteMakerUtils.getPixelArt` |
-| Tile alpha | `…/CostumeSelectorNav.as` |
+| PA source | `…/PaletteMakerUtils.getPixelArtForGrid` |
 | AIR fixture | `…/fixture/CostumeSelectorOpenFixture.as` (via `build-mod.ps1`) |
 
 ## Rebuild
 
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File "tools\build-mod.ps1" -Name palette_maker
+powershell -NoProfile -ExecutionPolicy Bypass -File "tools\build-mod.ps1" palette_maker
 ```
 
 Copy `shell/data/ssf2mm/palette_maker/mod.swf` into `Build/data/ssf2mm/palette_maker/`.
 
 ## Check
 
-Open CSS → Pikachu costumes. Strip fades in immediately; log `grid recolor instant … via=stock ok=1` with `ms` under 48. No `grid art done` drip after. AIR fixture `OK`.
+Pikachu and an expansion: costumes open snappy; PAs visible in `ph`. Log `grid open hayven batch=3`, `grid tile via=shallow`, `grid build done`. AIR fixture `OK`.
 
 ## Fixed
 
 ### Painted tiles snapped in
 
-Symptom: each costume slot appeared painted one after another; waiting for the full list delayed the reveal.
+Symptom: waiting for the full list delayed the reveal.
 
-Function: `paintCostumeBatch` / `fadeCostumeGridIn` — paint 14 tiles (2×7) first, fade the grid, then `buildStep` fills the rest. No per-tile fade.
+Function: fade grid; fill on ENTER_FRAME.
 
-Log: `[palette_maker] grid fade start n=` / `grid fade done`.
+Log: `grid fade start` / `grid build done`.
 
-### Costumes menu Not Responding on open
+### Pikachu open ~4 s / PAs invisible
 
-Symptom: Opening the costume strip left the AIR window Not Responding while every tile sync-recolored with full PA.
+Symptom: `ms=4314` PA deep before fade; then `stockOnly` hid PAs.
 
-Function: open uses stock-only tile art; no full-list PA sync.
+Function: Hayven-shaped open — fade first, batch 3, shallow PA+stock, no stockOnly.
 
-Log: `[palette_maker] grid open shells=` / `grid recolor instant … via=stock`.
-
-### Visible recolors painted one-by-one (Pikachu lag)
-
-Symptom: Recolors crawled in after open (`artFillStep` 8 ms drip).
-
-Function: one-shot stock fill after fade; no PA drip.
-
-Log: `[palette_maker] grid recolor instant … via=stock`.
-
-### Pikachu open took ~4 s then kept painting
-
-Symptom: Live `grid recolor instant … ms=4314 ok=0` (14× PA deep) blocked fade; then `grid art done n=19` kept painting.
-
-Function: fade shells first; `fillCostumeTileArt(…, stockOnly=true)`; below-fold stock with `buildStep`; drop open PA path.
-
-Log: `via=stock` and `ok=1`; no multi-second `ms=` before fade.
+Log: `grid open hayven` / `grid tile via=shallow`.
 
 ### Expansion PA missing in palette costume tiles
 
-Symptom: expansion character costume strip showed stock icons but empty `ph` PA.
+Symptom: empty `ph` from classicMap park.
 
-Function: `getPixelArt` called `getExpansionPortraitMC`, which applies classicMap (`y≈-138`) for folder classic/charselect wraps. That parks the art above the tile. Tiles now use `getExpansionCharSelectMC` and `parkPixelArtForTile` (origin, scale 1).
+Function: `getPixelArtForGrid` / `getExpansionCharSelectMC` + park at origin.
 
-Log: `[palette_maker] tile pa via=charselect` (or `library` / `rand`).
+Log: `tile pa via=charselect`.
 
 ## References
 
-1. [Character select portrait](character-select-portrait.md) — player-box PA slide vs tile `ph`
-2. [Palette Maker studio](palette-maker-studio.md) — menu chrome around this grid
+1. [Character select portrait](character-select-portrait.md) — player-box PA vs tile `ph`
+2. Store doc `docs/hayven-vs-shell-costumes-menu.md` — Hayven call graph
