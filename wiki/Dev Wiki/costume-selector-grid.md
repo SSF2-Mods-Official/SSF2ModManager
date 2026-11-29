@@ -1,6 +1,6 @@
 ---
 title: Costume selector grid
-summary: Menu shows first; all recolors in one fast shot (bitmap cache + threshold) under 400ms.
+summary: Show first; live PA+stock via Class cache; paint-all ≤500ms; real labels.
 order: 22
 group: Characters
 ---
@@ -12,15 +12,15 @@ group: Characters
 | Costume selector grid |
 | --- |
 | Build | `CostumeSelectorDisplay.setCharacter` / `startCreatingContainers` |
-| Open | `show()` first; ensure+list; paint **all** tiles under `PAINT_ALL_BUDGET_MS` (500) |
-| Fast path | `beginGridArtCache` rasters PA+stock once; per tile clone + `replacePaletteHelper` |
-| Stock rows | `tagEngineCostume` shares palette refs |
-| Deep | `needsDeepTilePaint` customs only (live MC fallback) |
-| Fixture | Fails on drip, missing tiles, or paintMs over budget (rejects ~5s) |
-| Log | `grid art cache` / `grid paint profile` / `grid paint all … ms=` |
+| Open | `show()` first; paint **all** live tiles under `PAINT_ALL_BUDGET_MS` (500) |
+| Symbols | `beginGridSymbolCache` — one getLibraryMC → Class via loader domain/`constructor`; `new` per tile |
+| Tile art | Live PA in `ph` (shallow palette); stock in `ph2` natural |
+| Labels | `tileCostumeLabel` — never `undefined` |
+| Fixture | Fails on missing PA, bad stock, undefined label, bitmap-cache, or paintMs>500 |
+| Log | `grid sym cache` / `grid paint profile` / `grid paint all` |
 | Related | [Character select portrait](character-select-portrait.md) |
 
-Menu chrome shows immediately. All recolors appear together in one shot under a few hundred ms — not a multi-second freeze and not a drip.
+Menu shows immediately. Every tile gets a live library PA + stock with shallow recolor and a real name — not color cards only, not clipped bitmaps, not `undefined` labels.
 
 ## Contents
 
@@ -35,19 +35,22 @@ Menu chrome shows immediately. All recolors appear together in one shot under a 
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `CostumeSelectorOpenRules.immediateRecolorsOk` | All tiles + drip=0 + paintMs ≤ 500 | — |
-| `beginGridArtCache` | Draw natural PA+stock BMD once | `[palette_maker] grid art cache` |
-| `fillCostumeTileArtCached` | Clone BMD + `PaletteDeep.replacePaletteHelper` + AdjustColor | — |
-| `startCreatingContainers` | `show` already done; paint-all; profile log | `[palette_maker] grid paint profile` / `grid paint all` |
+| `beginGridSymbolCache` | One PA/stock/shell getLibraryMC; Class from `constructor` or `loaderInfo.applicationDomain` | `grid sym cache … paCls=1` |
+| `newGridPa` / `newGridStock` / `newGridShell` | `new Cls()` per tile; no getLibraryMC×N | `grid paint profile newPaMs=0` |
+| `CostumeSelectorOpenRules.tileCostumeLabel` | Real profile or default; never `undefined` | — |
+| `CostumeSelectorOpenRules.tileArtOk` | Fail if PA missing or artVia is bitmap-cache | — |
+| `CostumeSelectorOpenRules.paintAllBudgetOk` | paintMs ≤ 500 | — |
+| `fillCostumeTileArt` | Live MC into `ph`/`ph2` + shallow recolor | `grid tile via=shallow pa=1` |
+| `startCreatingContainers` | Paint-all live after show | `grid paint all … ok=1` |
 
 ## Files
 
 | Role | Path |
 | --- | --- |
-| Open + paint-all | `…/CostumeSelectorDisplay.as` |
-| Rules / fixture gates | `…/CostumeSelectorOpenRules.as` |
-| Tile art | `…/CostumeSelectorPacks.as` |
-| PA source | `…/PaletteMakerUtils.getPixelArtForGrid` |
+| Open | `…/CostumeSelectorDisplay.as` |
+| Rules / labels | `…/CostumeSelectorOpenRules.as` |
+| Tile art / Class cache | `…/CostumeSelectorPacks.as` |
+| PA / stock | `…/PaletteMakerUtils.getPixelArtForGrid` / `getStockIconForGrid` |
 | AIR fixture | `…/fixture/CostumeSelectorOpenFixture.as` |
 
 ## Rebuild
@@ -60,41 +63,33 @@ Copy `shell/data/ssf2mm/palette_maker/mod.swf` into `Build/data/ssf2mm/palette_m
 
 ## Check
 
-Pikachu + expansion: menu up immediately; **all** recolors visible at once (no drip). Log `grid paint all n=… drip=0`, `grid build done … pa=n`. Fixture `OK`.
+Pikachu: PAs visible, stock in place, real names, paint-all ≤500ms. Log `grid paint all n=20 pa=20 drip=0 ms=<500 ok=1` and `grid paint profile … newPaMs=0 newStockMs=0`. Fixture `OK`.
 
 ## Fixed
 
-### Recolors dripped in after open
+### BMD cache: PA missing, stock clipped, labels undefined
 
-Symptom: menu opened fast but tiles recolored one-by-one / a few per frame (not Hayven).
+Symptom: color cards only; stock misplaced; most names `undefined`.
 
-Function: paint all tiles in one shot after `show()`; fixture requires `immediateRecolorsOk`.
+Function: drop raster-cache tiles; live library MC in `ph`/`ph2`; `tileCostumeLabel` / tag without undefined profile.
 
-Log: `grid paint all … drip=0`.
+Log: `grid tile via=shallow pa=1`.
 
-### Paint-all took ~5 s
+### getLibraryMC×N after lean live path still ~4.2s
 
-Symptom: all tiles together but `ms=4863` (N× getLibraryMC + replacePalette walks).
+Symptom: stock-natural + PA-palette-only still `paintMs≈4223`; profile `newPaMs≈2241 newStockMs≈1989 palMs≈24`; `paCls=0` when Class used current-domain `getDefinitionByName`.
 
-Function: `beginGridArtCache` + per-tile BMD clone/threshold; budget 500ms.
+Function: `movieClipClass` via `constructor` / `loaderInfo.applicationDomain`; `beginGridSymbolCache` once; `new` per tile. Budget 500ms. No BMD blank path.
 
-Log: `grid paint profile` / `grid paint all … ms=<≤500> ok=1`.
+Log: `grid sym cache … paCls=1` / `grid paint profile … paintMs=235` / `grid paint all … ok=1`.
 
-### Pikachu open ~4 s / PAs invisible
+### Recolors dripped after open
 
-Symptom: `ms=4314` PA deep before fade; then `stockOnly` hid PAs.
+Symptom: few tiles per frame.
 
-Function: show first; shallow PA+stock; deep only for `needsDeepTilePaint` customs.
+Function: paint all in one shot after `show()`.
 
-Log: `grid tile via=shallow`.
-
-### Expansion PA missing in palette costume tiles
-
-Symptom: empty `ph` from classicMap park.
-
-Function: `getPixelArtForGrid` / park at origin.
-
-Log: `tile pa via=charselect`.
+Log: `drip=0`.
 
 ## References
 
