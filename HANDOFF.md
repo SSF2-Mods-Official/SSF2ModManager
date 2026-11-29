@@ -4,8 +4,8 @@
 One shared play branch for costumes Class-cache + stock/vault speed.
 
 ## Done
-- Cherry-picked onto Shell `cursor/duplicate-mode-resources-9db2` tip `ce278b4` (3182d0e + ce278b4).
-- MM wiki/handoff on `main` tip `2e66d8d` (not left on `cursor/costume-class-cache-dd4b`).
+- Cherry-picked onto Shell `cursor/duplicate-mode-resources-9db2` tip `1f524c2` (Class-cache + stock/vault + rebuild).
+- MM wiki on `main` (not left on `cursor/costume-class-cache-dd4b`).
 - Rebuilt `palette_maker` from shared tip; Build SWF hash matches shell (A2F2D6F9F4A7A0C5…, 2371633 bytes).
 - Fixture PASS. Live earlier: Pikachu `paintMs≈232 ok=1` with stock shallow.
 
