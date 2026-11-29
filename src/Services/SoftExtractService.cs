@@ -220,6 +220,18 @@ namespace SSF2ModManager.Services
                 await WaitForGameExitAsync(cancellationToken).ConfigureAwait(false);
             else
                 DebugLogger.Log("[soft_extract] idle pids=" + GameProcessCount() + " via=skip");
+
+            // Bake roster-index.json so Play/CSS skip the expansions/character folder walk.
+            try
+            {
+                var idx = RosterScale.RosterIndexService.RebuildFromFolders(installRoot);
+                DebugLogger.Log($"[soft_extract] roster_index n={idx.Count}");
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[soft_extract] roster_index err " + ex.Message);
+            }
+
             DebugLogger.Log("[soft_extract] done");
             DebugLogger.Log("[soft_extract] play allowed");
             progress?.Report("CSS art and stage previews ready.");
@@ -1050,6 +1062,15 @@ namespace SSF2ModManager.Services
             ClearDone(installRoot);
             ClearProgress(installRoot);
             ClearQuietBoot(installRoot);
+            // One-shot migrate: write roster-index.json when missing so Play skips folder walk.
+            try
+            {
+                RosterScale.RosterIndexService.EnsureIndex(installRoot);
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[soft_extract] roster_index ensure err " + ex.Message);
+            }
         }
 
         /// <summary>Remove extract/skip flags so the next Play is a normal boot.</summary>

@@ -1,27 +1,28 @@
-﻿# Handoff — Roster-scale load design — 2026-11-28
+﻿# Handoff — Roster-scale AIR fixture + wire — 2026-11-28
 
 ## Goal
-Design a roster-scale asset load system (~1000 chars) that keeps Windows Responding through CSS and Add to Roster. Design + fixtures only until George approves — no Play/CSS production wire-up.
+Roster-scale load (~1000) with Responding through CSS/Add. George: AIR fixture first; no live SSF2 Play/CSS verify until he says go.
 
 ## Done
-- Call graph for CSS enter + Add to Roster on live Shell `cursor/duplicate-mode-resources-9db2` @ `b65c040` (why stamp-only still empty CSS / freezes).
-- Design doc + proof in Project store: `docs/roster-scale-load-design.md`, `docs/roster-scale-load-proof.md`; call graph `internal/roster-scale-call-graph.md`.
-- Fixture harness in MM (not wired to Play): `src/Services/RosterScale/*` + `RosterScaleLoadTests` — N=1000 index/chip/pump green under budgets.
-- Stamp-only Disclaimer→Title Responding proof unchanged (prior handoff / internal play-stamp-only doc).
+- AIR fixture **PASS**: `SSF2 Shell Base/shell/src/mods/expansions/fixture/roster-scale/` — N=1000 index resolve + chip attach under 8ms ENTER_FRAME pump; fighters=0; hash=1000; max_slice=2ms; first=0; full≈1333ms; ADL Responding streak OK.
+- C# `RosterScaleLoadTests` still 6/6.
+- Wire-up on shared branches (not live-verified): MM `RosterIndexService` → `expansions/state/roster-index.json`; Shell `ExpansionRosterIndex` + budgeted warm; menu_editor defer-icons + Add-from-index; kill-switch `roster-scale.off`.
+- Proof: Project store `docs/roster-scale-wire-proof.md`.
 
 ## Not Done / Next
-- George reviews design + open decisions (index path, misc SWF vs PNG, blank chip policy, Responding gate).
-- Phase 1 only after approval: MM write index on install; Shell load behind flag on shared play branch — do not open a fresh overwrite branch.
+- George go-ahead → live Build verify (real roster + optional scale packs). Do **not** launch Play/CSS until then.
+- Optional: fold ExpansionFolderUi tryFolderAssetMC deeper into the AIR fixture with real PNG decode.
 
 ## Key Decisions & Context
-- Preference: No Not Responding = fail; one shared Shell play branch `cursor/duplicate-mode-resources-9db2`.
-- Stamp-only moved folder register to first CSS `MENU_SHOW` — that is the empty CSS + freeze root for scale.
-- Fixtures prove budgets; live AIR Responding is a later manual gate.
+- Pass signal = AIR fixture, not C# alone, not live probe.
+- ADL needs `-runtime` pointing at Shell Base `Build` (AIR 29 captive); descriptor xmlns 29.0; swf-version 40.
+- Kill-switch: `expansions/state/roster-scale.off`
 
 ## How to Verify
 ```
-dotnet test "src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj" --filter "FullyQualifiedName~RosterScaleLoadTests" -c Release
+powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/shell/src/mods/expansions/fixture/roster-scale/run-fixture.ps1"
+dotnet test src/tests/SSF2ModManager.Tests --filter "FullyQualifiedName~RosterScaleLoadTests" -c Release
 ```
 
 ## Open Questions
-- See design doc § Open decisions for George.
+- When to run live Build verify.
