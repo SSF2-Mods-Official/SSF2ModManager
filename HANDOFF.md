@@ -1,18 +1,19 @@
-﻿# Handoff — Class-cache on shared play branch — 2026-11-29
+﻿# Handoff — vault PA + random pool — 2026-11-29
 
 ## Goal
-One shared play branch for costumes Class-cache + stock/vault speed.
+1) Color Vault PAs recolor like local costumes. 2) Random costume pool = stock + favorites only.
 
 ## Done
-- Cherry-picked onto Shell `cursor/duplicate-mode-resources-9db2` tip `1f524c2` (Class-cache + stock/vault + rebuild).
-- MM wiki on `main` (not left on `cursor/costume-class-cache-dd4b`).
-- Rebuilt `palette_maker` from shared tip; Build SWF hash matches shell (A2F2D6F9F4A7A0C5…, 2371633 bytes).
-- Fixture PASS. Live earlier: Pikachu `paintMs≈232 ok=1` with stock shallow.
+- Shared Shell `cursor/duplicate-mode-resources-9db2` (pushed).
+- Vault PA: `tilePaletteFor` combines body+PA; empty `paletteSwapPA` no longer wins.
+- Random pool: `buildRandomCostumePool` + `GameController.setupRandomCostumes` door `palette.randomCostumePool` on live 0f132 patch set; engine rebuilt into Build.
+- Fixture PASS: `vault PA palette gates ok` / `random costume pool gates ok`.
+- Build: palette_maker mod + engine2 from shared tip.
 
 ## Not Done / Next
-- George feel-check stock recolors + Color Vault (`vault paint all … via=shallow`).
+- George feel-check Color Vault PA recolors + random-character costumes stay in favorites/cycle.
 
 ## How to Verify
-1. Shell branch = `cursor/duplicate-mode-resources-9db2` @ `ce278b4`.
-2. Build SWF same hash as `shell/data/ssf2mm/palette_maker/mod.swf`.
-3. Log `grid paint all … ms=<500 ok=1`.
+1. Color Vault: PAs match stock recolors (not natural).
+2. Pick random character → costume is stock or favorited only.
+3. `build-mod.ps1 palette_maker` → costume_open PASS.

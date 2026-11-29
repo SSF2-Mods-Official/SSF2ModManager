@@ -15,7 +15,7 @@ group: Characters
 | Open | `show()` first; paint **all** live tiles under `PAINT_ALL_BUDGET_MS` (500) |
 | Symbols | `beginGridSymbolCache` — one getLibraryMC → Class via loader domain/`constructor`; `new` per tile |
 | Tile art | Live PA in `ph` + stock in `ph2`, both shallow palette |
-| Color Vault | Same Class cache + shallow paint-all (`paintVaultPreviewsAll`); no 2/frame drip |
+| Color Vault | Class cache + shallow; PA palette via `tilePaletteFor` (combine body+PA; empty PA block does not win) |
 | Labels | `tileCostumeLabel` — never `undefined` |
 | Fixture | Fails on missing PA, bad stock, undefined label, bitmap-cache, or paintMs>500 |
 | Log | `grid sym cache` / `grid paint profile` / `grid paint all` |
@@ -42,7 +42,9 @@ Menu shows immediately. Every tile gets a live library PA + stock with shallow r
 | `CostumeSelectorOpenRules.tileArtOk` | Fail if PA missing or artVia is bitmap-cache | — |
 | `CostumeSelectorOpenRules.paintAllBudgetOk` | paintMs ≤ 500 | — |
 | `fillCostumeTileArt` | Live MC into `ph`/`ph2` + shallow recolor (PA and stock) | `grid tile via=shallow pa=1` |
+| `tilePaletteFor` | PA: combine body+PA; skip empty `paletteSwapPA` objects | — |
 | `ensureVaultTilePreview` | Vault tile: Class `new` + shallow (Packs override) | `vault paint all … via=shallow` |
+| `buildRandomCostumePool` | Random-character costumes: stock + favorites only | — |
 | `startCreatingContainers` | Paint-all live after show (local + vault) | `grid paint all … ok=1` |
 
 ## Files
@@ -92,6 +94,22 @@ Symptom: vault menu slow; 2 tiles/frame via `applyCostumePreview` / `replacePale
 Function: `paintVaultPreviewsAll` + Packs `ensureVaultTilePreview` Class cache + shallow.
 
 Log: `vault paint all … via=shallow`.
+
+### Color Vault PAs not recolored (stocks were)
+
+Symptom: vault stocks recolored; PAs stayed natural.
+
+Function: `tilePaletteFor(usePA=true)` combines body+PA; empty `paletteSwapPA` no longer wins over body.
+
+Log: fixture `vault PA palette gates ok`.
+
+### Random costume used every catalog slot
+
+Symptom: random character could land on non-favorited customs.
+
+Function: `buildRandomCostumePool` = costume cycle; `GameController.setupRandomCostumes` uses `palette.randomCostumePool`.
+
+Log: fixture `random costume pool gates ok`.
 
 ### Recolors dripped after open
 
