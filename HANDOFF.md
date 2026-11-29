@@ -1,18 +1,18 @@
-﻿# Handoff — costume Class-cache + vault speed — 2026-11-29
+﻿# Handoff — Class-cache on shared play branch — 2026-11-29
 
 ## Goal
-Hayven-correct PA+stock recolors under 500ms; Color Vault same speed path.
+One shared play branch for costumes Class-cache + stock/vault speed.
 
 ## Done
-- Class cache: `paCls=1` live Pikachu `paintMs=232–243 ok=1`.
-- Stock shallow recolor restored (was left natural).
-- Color Vault: `paintVaultPreviewsAll` + Packs `ensureVaultTilePreview` Class+shallow (no deep 2/frame drip).
-- Fixture PASS. Wiki + store proof updated. SWF in Build.
+- Cherry-picked onto Shell `cursor/duplicate-mode-resources-9db2` tip `ce278b4` (3182d0e + ce278b4).
+- MM wiki/handoff on `main` tip `2e66d8d` (not left on `cursor/costume-class-cache-dd4b`).
+- Rebuilt `palette_maker` from shared tip; Build SWF hash matches shell (A2F2D6F9F4A7A0C5…, 2371633 bytes).
+- Fixture PASS. Live earlier: Pikachu `paintMs≈232 ok=1` with stock shallow.
 
 ## Not Done / Next
-- George feel-check: local stock recolors + Color Vault open speed.
-- Optional: trim `preRevealMs` (~265–300).
+- George feel-check stock recolors + Color Vault (`vault paint all … via=shallow`).
 
 ## How to Verify
-1. Local Pikachu costumes: stocks recolored; `grid paint all … ms=<500 ok=1`.
-2. Color Vault for same char: `vault paint all … via=shallow` / `grid paint profile … vault=1`.
+1. Shell branch = `cursor/duplicate-mode-resources-9db2` @ `ce278b4`.
+2. Build SWF same hash as `shell/data/ssf2mm/palette_maker/mod.swf`.
+3. Log `grid paint all … ms=<500 ok=1`.
