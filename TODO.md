@@ -1,5 +1,5 @@
 ﻿# TODO
 
-1. Await George: full quit + relaunch → Pikachu costumes snappy + `grid recolor instant … via=stock ok=1`.
-2. Optional: expansion strip same check.
-3. When vanilla install available: `shellbase.py build` for engine2 mapped changePic.
+1. George review `docs/hayven-vs-shell-costumes-menu.md`.
+2. Then implement adopt 1–4 (Hayven-shaped open + shallow library tiles) — not more heuristics.
+3. Optional emergency: drop `stockOnly=true` to restore PAs if needed before #2.

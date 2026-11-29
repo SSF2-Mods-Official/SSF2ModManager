@@ -1,27 +1,24 @@
-﻿# Handoff — Instant costume recolor (stock path) — 2026-11-28
+﻿# Handoff — Hayven vs Shell costumes research — 2026-11-28
 
 ## Goal
-Pikachu/expansion costume strip opens fast; recolors not one-by-one; no post-open paint drip.
+Explain why Hayven costumes open instantly painted while Shell is slow / PA-invisible. No more Shell paint patches until write-up done.
 
 ## Done
-- Live diagnosed: `grid recolor instant … ms=4314 ok=0` then `grid art done n=19`.
-- Fix: fade shells first; `fillCostumeTileArt(…, stockOnly=true)`; `via=stock`; no PA drip.
-- Fixture green in `build-mod` (`via=stock instant=1 pa-block=1`).
-- SWF in Build; **do not drive SSF2** — George full quit + relaunch to verify.
-- Proof: store `docs/costumes-instant-recolor-proof.md`.
+- Research compare: Hayven `CostumeSelectorDisplay` vs Shell palette_maker open path.
+- Doc: store `docs/hayven-vs-shell-costumes-menu.md` (call graphs, root causes, ranked adopt list).
+- Did **not** wire a new Shell paint fix (PAs still invisible from `stockOnly`; emergency one-liner listed as adopt #6).
 
 ## Not Done / Next
-- George confirm after relaunch: open snappy + `via=stock ok=1`, no drip.
+- After George reviews doc: implement adopt 1–4 (Hayven-shaped open + shallow library tiles for stock).
+- Optional emergency: kill `stockOnly=true` only if PAs must return before that work.
 
 ## Key Decisions & Context
-- Full PA deep on 14 tiles was the 4 s stall. Open uses stock icons only.
-- Shared branch `cursor/duplicate-mode-resources-9db2`. Local commits, no push.
+- Hayven: show menu → 3 tiles/frame → library PA+stock → `replacePalette` depth 2.
+- Shell: `PaletteDeep` depth 12 + folder PA + open heuristics (`ms=4314`, then stockOnly empty PA).
+- Shared branch unchanged for this research pass (doc in store; prior Shell commits remain).
 
 ## How to Verify
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build-mod.ps1" palette_maker
-```
-Live: full quit → relaunch → Pikachu costumes → log `via=stock ok=1`.
+Read `docs/hayven-vs-shell-costumes-menu.md`. Live miss lines cited there from `game.log`.
 
 ## Open Questions
-- Awaiting George live result after relaunch.
+- Whether George wants emergency PA restore (#6) before the Hayven-shaped fix.
