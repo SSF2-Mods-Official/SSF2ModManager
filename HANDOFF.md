@@ -1,30 +1,30 @@
-﻿# Handoff — Expansion pick shows pack PA — 2026-11-28
+﻿# Handoff — Expansion HUD + costume PA — 2026-11-28
 
 ## Goal
-First Versus CSS pick of an expansion shows that pack’s charselect PA (not Mario). Keep stock Mario/rand fallback. Keep CSS Responding + announcer.
+Expansion CSS pick shows pack name + series badge; costume change keeps pack PA (not Mario). Stock Mario fallback stays for stock only.
 
 ## Done
-- Live PASS: `pa_paint id=len … w=199 h=255 surface=folder`; probe OK; nrHits=0; no mario storm.
-- AIR fixtures: rules (`mapped_pa_surface` — expansion never Mario; stock may Mario) + PA/announcer.
-- Mod: `ExpansionCssPaPaint` on `CSS_SELECT_CHARACTER`; `getExpansionCharSelectMC` path for packs.
-- Engine patch + `work/build` `changePic`: try folder PA first; Mario only if `!isManifestExpansionCharacter`.
-- Proof: store `docs/expansion-pick-pa-proof.md`.
+- Live PASS (`len`): `hud … name=Black Len series=streetfighter_symbol`; `pa_paint … surface=folder via=probe-ready` + `via=costume`; probe OK; nrHits=0.
+- AIR fixtures: HUD name/series + costume≠Mario for expansions; stock may Mario.
+- Mod: `paintHud`/`resolveHudMeta` from info.json; `CSS_CHANGE_COSTUME_INDEX` → `paintPort`; sprite-preview folder PA first.
+- Wiki: `expansion-pick-ready.md` Fixed + How it works.
+- Proof: store `docs/expansion-pick-hud-costume-proof.md`.
 
 ## Not Done / Next
-- Run `shellbase.py build` when vanilla install is available so `Build/data/engine/engine2.swf` includes the `changePic` edit (mod paint already covers live Build).
-- George visual confirm on Versus CSS (Black Len / Eggman).
+- George visual confirm on Versus CSS (name badge + costume cycle) if desired.
+- `shellbase.py build` when vanilla install available so engine2.swf includes mapped `changePic` (mod path covers live Build).
 
 ## Key Decisions & Context
-- **Do not remove Mario fallback** — only stop expansions from hitting it.
-- Probe must require `surface=folder` (port paint), not decode-cache alone.
-- Never arm pick-ready on stock `mario`/`null` `_charselect` (freeze).
+- HUD must read `info.json` in `paintHud` — thin `writeStats` can be wiped when costumes load.
+- Costume path calls `changePic` without `CSS_SELECT_CHARACTER`; costume hook re-parks folder PA.
+- Do not remove Mario fallback for stock.
 
 ## How to Verify
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/shell/src/mods/expansions/fixture/expansion-pick/run-fixture.ps1"
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/expansion-pick-probe.ps1 -RosterId len
 ```
-Expect: `surface=folder`, `pa_paint … w=… h=…`, nrHits=0.
+Expect: `hud=1`, `costume=1`, `surface=folder`, `name=Black Len`, `series=streetfighter_symbol`.
 
 ## Open Questions
-- None for the mod path; engine2.swf rebuild pending vanilla.
+- None for HUD/costume mod path.

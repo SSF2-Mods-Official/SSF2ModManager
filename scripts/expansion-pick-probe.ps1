@@ -147,13 +147,21 @@ $marioStorm = 0
 if (Test-Path $logGame) {
     $paintOk = [bool](Select-String -Path $logGame -Pattern ("pick_ready\] pa_paint id=" + [regex]::Escape($RosterId) + ".*surface=folder") -Quiet)
     $annOk = [bool](Select-String -Path $logGame -Pattern ("announcer\] (play name=taunt_" + [regex]::Escape($RosterId) + "|alias id=" + [regex]::Escape($RosterId) + ")") -Quiet)
+    $hudOk = [bool](Select-String -Path $logGame -Pattern ("pick_ready\] hud id=" + [regex]::Escape($RosterId) + ".*series=(?!null|smash_symbol)\S+") -Quiet)
+    if (-not $hudOk -and $result) {
+        $hudOk = [bool](($result -join " ") -match "hud=1")
+    }
+    $costumeOk = [bool](Select-String -Path $logGame -Pattern ("pick_ready\] pa_paint id=" + [regex]::Escape($RosterId) + ".*via=costume") -Quiet)
+    if (-not $costumeOk -and $result) {
+        $costumeOk = [bool](($result -join " ") -match "costume=1")
+    }
     $marioStorm = @(Select-String -Path $logGame -Pattern "pick_ready\] id=mario").Count
 }
-$pass = ($last -eq "OK") -and $paintOk -and $annOk -and ($nrHits -eq 0) -and ($marioStorm -eq 0)
-Write-Probe ("Responding samples={0} nrHits={1} result={2} paintFolder={3} ann={4} marioStorm={5}" -f $samples, $nrHits, $last, $paintOk, $annOk, $marioStorm)
+$pass = ($last -eq "OK") -and $paintOk -and $annOk -and $hudOk -and $costumeOk -and ($nrHits -eq 0) -and ($marioStorm -eq 0)
+Write-Probe ("Responding samples={0} nrHits={1} result={2} paintFolder={3} ann={4} hud={5} costumePaint={6} marioStorm={7}" -f $samples, $nrHits, $last, $paintOk, $annOk, $hudOk, $costumeOk, $marioStorm)
 if ($pass) {
-    Write-Probe "PASS pack charselect PA (not Mario) + announcer + Responding"
+    Write-Probe "PASS pack charselect PA + HUD name/series + costume folder PA + announcer + Responding"
     exit 0
 }
-Write-Probe "FAIL last=$last nrHits=$nrHits paintFolder=$paintOk ann=$annOk marioStorm=$marioStorm"
+Write-Probe "FAIL last=$last nrHits=$nrHits paintFolder=$paintOk ann=$annOk hud=$hudOk costumePaint=$costumeOk marioStorm=$marioStorm"
 exit 1

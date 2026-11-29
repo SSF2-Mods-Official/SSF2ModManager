@@ -25,12 +25,14 @@ First CSS select of an index-registered expansion must show the player-box PA an
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `ExpansionPickReady.ensureOnPick(rosterId)` | Folder from index/`notePackFolder`; cheap `writeStats`; load pack announcer or `narrator_expansion`; alias folder key → roster id; kick `charselect` + `whenSlotReady` → refresh | `[pick_ready] id=len pa=0\|1 announcer=1 via=chip-select` |
+| `ExpansionPickReady.ensureOnPick(rosterId)` | Folder from index/`notePackFolder`; `writeStats` from `info.json` (name + seriesIcon); load pack announcer or `narrator_expansion`; alias folder key → roster id; kick `charselect` + `whenSlotReady` → refresh | `[pick_ready] id=len pa=0\|1 announcer=1 via=chip-select` / `stats id=len name=… series=` |
+| `ExpansionCssPaPaint.paintHud` | After pick/costume: set `playerTxt` + series badge (blit / live / safe UI — never `smash_symbol` for packs) | `[pick_ready] hud id=len name=Black Len series=streetfighter_symbol` |
+| `ExpansionCssPaPaint.paintPort` | Park folder `charselect` on the port (`CSS_SELECT_CHARACTER` + `CSS_CHANGE_COSTUME_INDEX`) | `[pick_ready] pa_paint id=… surface=folder via=css-select\|costume` |
 | `ExpansionAudioResources.ensurePackAnnouncer` / `aliasAnnouncer` | Sound under folder key + copy onto roster id | `[announcer] alias id=len key=Black_Len` / `announcer fallback id=… via=narrator_expansion` |
 | `ExpansionPortraitResources.noteLiveCssMenu` + `refreshCssPortraitIfSelected` | MENU_SHOW stores VS/Training menu (never `trainingMenu` getter); COMPLETE re-`changePic` | `[real_expansions] css pa refresh id=len ports=` |
 | `ExpansionFolderUi.ensureLoading` / `whenSlotReady` | Async PNG for PA; waiter + COMPLETE refresh live ports | `[real_expansions] css pa refresh id=` |
 | `Chip.sayCharacter` | Plays `taunt_<rosterId>` → `tryGetExpansionAnnouncerSound` | `[announcer] play name=taunt_len key=len` |
-| AIR `ExpansionPickFixture` | File+loadBytes PA + announcer alias map; fails if either missing | result `OK` / `FAIL` |
+| AIR `ExpansionPickFixture` / `ExpansionPickRulesFixture` | PA + announcer; HUD name/series from `info.json`; costume must not accept Mario for expansions (stock may) | result `OK` / `FAIL` |
 
 ## Files
 
@@ -39,7 +41,8 @@ First CSS select of an index-registered expansion must show the player-box PA an
 | `ExpansionPickReady.as` | On-pick PA + announcer arm |
 | `ExpansionAudioResources.as` | Fallback + alias |
 | `ExpansionFolderUi.as` | charselect PNG |
-| `RealExpansionsMod.as` | CHIP_SELECT hook; charselect resolve calls ensure |
+| `RealExpansionsMod.as` | CHIP_SELECT / CSS_SELECT_CHARACTER / CSS_CHANGE_COSTUME_INDEX |
+| `ExpansionCssPaPaint.as` | Folder PA + HUD name/series paint |
 | Fixture | `shell/src/mods/expansions/fixture/expansion-pick/` |
 
 ## Rebuild
@@ -51,7 +54,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/shell/src/m
 
 ## Check
 
-AIR fixture last line `OK`. Live: pick expansion on Versus CSS — PA in player box (not Mario); hear callout. Log: `[pick_ready] … announcer=1`, `[real_expansions] css pa refresh id=<id> ports=`, `[announcer] play name=taunt_<id>`. CSS open still Responding (select-only warm unchanged).
+AIR fixture last line `OK` (includes `hud=1 costume=1`). Live: pick expansion on Versus CSS — PA not Mario; character name + series badge (not `smash_symbol`); costume step keeps pack PA. Log: `[pick_ready] hud id=… name=… series=`, `pa_paint … surface=folder`, `via=costume` after costume. CSS open still Responding.
 
 ## Fixed
 
@@ -78,6 +81,18 @@ Log: no `[pick_ready] id=mario`; Responding stays true; fixture `pick_rules stoc
 Symptom: Announcer worked; player box stayed un-recolored Mario for every expansion chip. Probe had lied by checking decode cache only.  
 Function: `changePic` for mapped roster ids (`expansionNum &lt; 0`) skipped `getExpansionCharSelectMC` and used `mario_charselect` whenever `getLibraryMC` missed (cold PNG). Fix: try folder/`getExpansionCharSelectMC` first so the pack PA loads; **stock mario/rand fallback remains** for non-expansion misses. `CSS_SELECT_CHARACTER` → `ExpansionCssPaPaint.paintPort` also parks folder charselect when decode completes.  
 Log: `[pick_ready] pa_paint id=&lt;id&gt; … surface=folder w= h=`; fixture `mapped_pa_surface` — expansion pending is `empty`, stock miss may still be `mario`.
+
+### Expansion pick HUD name empty and series badge default
+
+Symptom: Black Len (and other packs) showed blank `playerTxt` and `smash_symbol` instead of pack name / `seriesIcon`.  
+Function: `ensurePickStats` early-returned when any stats row existed (with `seriesIcon:null`); `CSS_SELECT` painted PA only. Fix: rewrite stats from `info.json` name + seriesIcon, load `series_icon.png` blit, `paintHud` after pick.  
+Log: `[pick_ready] stats id=… name=… series=` / `[pick_ready] hud id=… name=… series=`
+
+### Costume change put Mario PA back on expansions
+
+Symptom: After cycling costume (palette grid or nextCostume), player-box PA became stock Mario.  
+Function: `applyCssCostumePick` / `changePic` without `CSS_SELECT_CHARACTER`; sprite preview `createPortraitMC` skipped folder PA when `expansionNum &lt; 0`. Fix: `CSS_CHANGE_COSTUME_INDEX` → `paintPort` (`via=costume`); `createPortraitMC` always tries `getExpansionCharSelectMC` first. Stock may still use Mario.  
+Log: `[pick_ready] pa_paint id=… surface=folder via=costume`; fixture `costume_pa` — expansion + mario fails.
 
 ## References
 
