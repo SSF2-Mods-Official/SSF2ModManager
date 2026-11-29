@@ -1,5 +1,5 @@
 ﻿# TODO
 
-1. Optional: George visual confirm costume strip recolor + leave-fullscreen stays windowed.
-2. When vanilla install available: `python tools/shellbase.py build` so engine2.swf gets mapped `changePic`.
-3. Keep CSS Responding + announcer while iterating roster-scale.
+1. Await George: full quit + relaunch → Pikachu costumes snappy + `grid recolor instant … via=stock ok=1`.
+2. Optional: expansion strip same check.
+3. When vanilla install available: `shellbase.py build` for engine2 mapped changePic.

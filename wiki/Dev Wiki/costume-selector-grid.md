@@ -11,18 +11,16 @@ group: Characters
 
 | Costume selector grid |
 | --- |
-| Build | `CostumeSelectorDisplay.startCreatingContainers` / `buildStep` / `artFillStep` |
-| Open budget | Shells sync under `OPEN_SHELL_BUDGET_MS` (16); PA art deferred under `OPEN_BUDGET_MS` (8) |
-| Paint | Shells + labels/tint sync; `fillCostumeTileArt` on ENTER_FRAME under budget |
-| First paint | `VISIBLE_ROWS` × 7 shell tiles (14) before reveal — no sync PA recolor |
-| Reveal | `fadeCostumeGridIn` after the shell batch |
-| Remainder | `buildStep` shells then `artFillStep` (budget 8 ms) |
-| Tile host | `ph` (PA), `ph2` (stock) under `costume_selector_fla.container` |
-| Tile PA | `PaletteMakerUtils.getPixelArt` → `getExpansionCharSelectMC` then `{id}_charselect`; parks at `0,0` |
-| Log | `[palette_maker] grid open shells=` / `grid fade start n=` / `grid art done` / `tile pa via=` |
+| Build | `CostumeSelectorDisplay.startCreatingContainers` / `fillVisibleArtInstant` / `buildStep` |
+| Open | Shells + fade first (no PA wait); then stock-icon recolor in one shot |
+| Tile art on open | `fillCostumeTileArt(…, stockOnly=true)` — `ph2` only; skip PA deep (was ~4 s on Pikachu) |
+| Instant budget | `INSTANT_RECOLOR_MS` (48); `via=stock`; one frame; no post-open drip |
+| Below-fold | Stock recolor when the shell is created (same cheap path); no `artFillStep` PA crawl |
+| Tile host | `ph` (PA unused on open), `ph2` (stock) under `costume_selector_fla.container` |
+| Log | `[palette_maker] grid open shells=` / `grid fade start` / `grid recolor instant … via=stock` |
 | Related | [Character select portrait](character-select-portrait.md) |
 
-Shell tiles for the first two rows show immediately. PA art fills on later frames under an 8 ms budget so opening costumes stays Responding.
+Shells fade in immediately. Visible and below-fold costume differences use stock-icon recolor in one shot (`via=stock`). Full PA deep-recolor is not run on open.
 
 ## Contents
 
@@ -37,15 +35,13 @@ Shell tiles for the first two rows show immediately. PA art fills on later frame
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `CostumeSelectorOpenRules.shouldDeferTileArt` | Local (non-vault) opens defer PA art so the open tick stays under `OPEN_BUDGET_MS` | — |
-| `startCreatingContainers` | Container alpha 0; shell batch for visible rows; `fadeCostumeGridIn`; arms `buildStep` / `artFillStep` | `[palette_maker] grid open shells=` |
-| `paintCostumeBatch` | Creates up to N shell tiles (labels/tint; PA deferred) | — |
-| `buildStep` | Remainder shells only; does not fade again | — |
-| `artFillStep` | `fillCostumeTileArt` under 8 ms per frame until every tile has PA | `[palette_maker] grid art done n=` |
-| `createCostumeButton` | Shell + labels + tint; marks `pmNeedsArt` when art is deferred | — |
-| `fillCostumeTileArt` | PA into `ph`, stock into `ph2`, costume recolor | — |
-| `getPixelArt` | Expansion tiles use `getExpansionCharSelectMC` (not classicMap). Parks the clip at `0,0` / scale 1 so `placeCssPa` and classicMap `y≈-138` do not hide art in `ph` | `[palette_maker] tile pa via=` |
-| `fadeCostumeGridIn` | Ease container alpha 0 → 1 (~140 ms) once after the shell batch | `[palette_maker] grid fade done` |
+| `CostumeSelectorOpenRules.instantRecolorOk` | `via=stock`, 1 frame, under `INSTANT_RECOLOR_MS`; PA open path fails | — |
+| `startCreatingContainers` | Shell batch; fade; then `fillVisibleArtInstant` (stock); `buildStep` fills below-fold stock with shells | `[palette_maker] grid open shells=` |
+| `fillVisibleArtInstant` | Stock-only `fillCostumeTileArt` for every built tile needing art (one shot after fade) | `[palette_maker] grid recolor instant … via=stock` |
+| `paintCostumeBatch` / `createCostumeButton` | Shell + labels + tint; marks `pmNeedsArt` | — |
+| `buildStep` | Below-fold shells + stock art in the same step (no drip) | — |
+| `fillCostumeTileArt(…, stockOnly)` | `stockOnly=true`: `ph2` recolor only. Full path still has PA for non-open callers | — |
+| `fadeCostumeGridIn` | Ease shells in before stock recolor | `[palette_maker] grid fade done` |
 | `getTargetTileAlpha` | Full / dim / taken | — |
 
 Player-box PA slide stays off for tiles (`cssPaUnderPlayerBox` / `ph`).
@@ -71,7 +67,7 @@ Copy `shell/data/ssf2mm/palette_maker/mod.swf` into `Build/data/ssf2mm/palette_m
 
 ## Check
 
-Open CSS → costume strip. First two rows of shells are up when the fade starts (`grid open shells=` / `grid fade start n=`). Window stays Responding; `grid art done` follows as PA fills. AIR `CostumeSelectorOpenFixture` last line `OK`.
+Open CSS → Pikachu costumes. Strip fades in immediately; log `grid recolor instant … via=stock ok=1` with `ms` under 48. No `grid art done` drip after. AIR fixture `OK`.
 
 ## Fixed
 
@@ -85,11 +81,27 @@ Log: `[palette_maker] grid fade start n=` / `grid fade done`.
 
 ### Costumes menu Not Responding on open
 
-Symptom: Opening the costume strip (especially expansions with large charselect PA) left the AIR window Not Responding while 14 tiles sync-recolored.
+Symptom: Opening the costume strip left the AIR window Not Responding while every tile sync-recolored with full PA.
 
-Function: `CostumeSelectorOpenRules` + `startCreatingContainers` / `artFillStep` — shells + labels sync; `fillCostumeTileArt` deferred under `OPEN_BUDGET_MS` (8).
+Function: open uses stock-only tile art; no full-list PA sync.
 
-Log: `[palette_maker] grid open shells=` / `grid art done n=`.
+Log: `[palette_maker] grid open shells=` / `grid recolor instant … via=stock`.
+
+### Visible recolors painted one-by-one (Pikachu lag)
+
+Symptom: Recolors crawled in after open (`artFillStep` 8 ms drip).
+
+Function: one-shot stock fill after fade; no PA drip.
+
+Log: `[palette_maker] grid recolor instant … via=stock`.
+
+### Pikachu open took ~4 s then kept painting
+
+Symptom: Live `grid recolor instant … ms=4314 ok=0` (14× PA deep) blocked fade; then `grid art done n=19` kept painting.
+
+Function: fade shells first; `fillCostumeTileArt(…, stockOnly=true)`; below-fold stock with `buildStep`; drop open PA path.
+
+Log: `via=stock` and `ok=1`; no multi-second `ms=` before fade.
 
 ### Expansion PA missing in palette costume tiles
 
