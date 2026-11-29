@@ -1,28 +1,30 @@
-﻿# Handoff — Roster-scale AIR PNG fixture — 2026-11-28
+﻿# Handoff — Roster-scale live wire PASS — 2026-11-28
 
 ## Goal
-Roster-scale load (~1000) with Responding through CSS/Add. George: AIR fixture first; no live SSF2 Play/CSS verify until he says go.
+Roster-scale CSS immediate load in Shell; live Build verify Responding + real chips.
 
 ## Done
-- Visible AIR fixture loads **1000 distinct PNGs** (baked from 74 real `Build/expansions/character/*/assets/select.png`) via File+`loadBytes`, parks all on **one** dense page (40×25). Esc closes.
-- Pass (Bangmaster-PC): first≈182ms, full≈2830ms, max_slice=8, decoded=1000, io≈4.1MB, fighters=0, budget_exceeded=0 → **OK**.
-- `prepare-stamps.ps1` builds `stamps/scaleXXXX.png` (gitignored); `run-visible.ps1` / `run-fixture.ps1` call it.
-- Wire-up still on shared branches (not live-verified).
+- Live Bangmaster-PC Build **PASS**: cold Play + Versus CSS, nrHits=0; `[roster_index] applied n=75`; defer-icons; hash→101/102; applySaved finishMs≈7.
+- Wiki: `wiki/Dev Wiki/roster-scale-load.md`
+- Proof: store `docs/roster-scale-wire-proof.md`
+- Shell `cursor/duplicate-mode-resources-9db2`: index pump, PNG chips, select-only warm, no lazy CSS menu construct in hide/refresh.
+- MM: `RosterIndexService` bake/migrate still on main; index present in Build.
 
 ## Not Done / Next
-- George go-ahead → live Build verify. Do **not** launch Play/CSS until then.
+- Optional: engine rebuild to land ModHost `skipCssCache` (light register already avoids that path).
+- Hash 101/102 (one slot short) — only if it bothers; not blocking Responding/chips proof.
+- Soak / George UX glance at CSS chips in window.
 
 ## Key Decisions & Context
-- Pass signal = AIR fixture with real PNG decode, not solid BitmapData.
-- Stamps cycle real select.png + unique corner so each of 1000 files differs; display scaled to 20px cells.
-- ADL needs `-runtime` → Shell Base `Build` (AIR 29); descriptor xmlns 29.0; swf-version 40.
-- Kill-switch: `expansions/state/roster-scale.off`
+- Never touch `MenuController.trainingMenu`/`classicMenu` getters during VS CSS apply — they construct + updateIcons.
+- Index `hasStamp` before `ExpansionSelectFromHead.hasStamp` (sync info.json storm).
+- Warm select.png only on CSS open (charselect PA later / on pick).
 
 ## How to Verify
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/shell/src/mods/expansions/fixture/roster-scale/run-visible.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/roster-scale-probe.ps1 -Label live-verify
 ```
-Esc closes the window. Result: `%APPDATA%\RosterScaleCssFixture\Local Store\roster-scale-css-fixture.txt`
+Expect: `PASS Responding always true`; game.log `roster retry hash=` near need.
 
 ## Open Questions
-- When to run live Build verify.
+- None for this pass.

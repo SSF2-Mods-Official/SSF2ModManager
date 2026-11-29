@@ -1,5 +1,5 @@
 ﻿# TODO
 
-1. George reviews visible one-page PNG fixture (Esc closes). AIR pass already logged.
-2. George go-ahead → live Build verify (real roster). Do not Play/CSS until then.
-3. (deferred) Soft-extract bake smoke at ~75 packs if needed after live verify.
+1. Optional soak: George glances Versus CSS chips in Build window.
+2. Optional engine rebuild for ModHost `skipCssCache` (light path already skips).
+3. (deferred) Scale fixture N=1000 live packs when George wants.
