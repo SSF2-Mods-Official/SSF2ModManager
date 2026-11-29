@@ -1,6 +1,6 @@
 ---
 title: Costume selector grid
-summary: Menu shows first; all shallow PA+stock recolors paint in one shot (Hayven — no drip).
+summary: Menu shows first; all recolors in one fast shot (bitmap cache + threshold) under 400ms.
 order: 22
 group: Characters
 ---
@@ -12,16 +12,15 @@ group: Characters
 | Costume selector grid |
 | --- |
 | Build | `CostumeSelectorDisplay.setCharacter` / `startCreatingContainers` |
-| Open | `show()` first; then ensure+list+**all** shallow tiles in one shot |
-| Tile art | `fillCostumeTileArt` — PA in `ph` + stock in `ph2`; shallow `replacePalette` depth 2 |
-| Stock rows | `tagEngineCostume` shares palette refs (no `cloneObject` on open) |
-| PA source | `getPixelArtForGrid` — library `_charselect` for stock; folder charselect for expansions |
-| Deep | `needsDeepTilePaint` customs only — never the open drip/crawl path |
-| Fixture | Fails if recolors are not all present immediately after open (dripFrames>0) |
-| Log | `grid open hayven` / `grid paint all` / `grid build done` |
+| Open | `show()` first; ensure+list; paint **all** tiles under `PAINT_ALL_BUDGET_MS` (500) |
+| Fast path | `beginGridArtCache` rasters PA+stock once; per tile clone + `replacePaletteHelper` |
+| Stock rows | `tagEngineCostume` shares palette refs |
+| Deep | `needsDeepTilePaint` customs only (live MC fallback) |
+| Fixture | Fails on drip, missing tiles, or paintMs over budget (rejects ~5s) |
+| Log | `grid art cache` / `grid paint profile` / `grid paint all … ms=` |
 | Related | [Character select portrait](character-select-portrait.md) |
 
-Menu chrome shows immediately. Every costume tile gets shallow PA+stock recolor before open finishes — no 3-per-frame crawl.
+Menu chrome shows immediately. All recolors appear together in one shot under a few hundred ms — not a multi-second freeze and not a drip.
 
 ## Contents
 
@@ -36,14 +35,10 @@ Menu chrome shows immediately. Every costume tile gets shallow PA+stock recolor 
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `CostumeSelectorOpenRules.immediateRecolorsOk` | Fail unless all tiles painted at open, dripFrames=0, PA on, no deep crawl | — |
-| `CostumeSelectorOpenRules.openPlanOk` | show-first + immediate all shallow recolors | — |
-| `CostumeSelectorOpenRules.tagEngineCostume` | Stock row shares palette refs | — |
-| `setCharacter` | `show()` then `startCreatingContainers` | — |
-| `startCreatingContainers` | Ensure+list; `paintCostumeBatch(n)` all tiles; fade | `[palette_maker] grid open hayven` / `grid paint all` |
-| `createCostumeButton` | Shell + labels + `fillCostumeTileArt` (shallow unless deep custom) | `[palette_maker] grid tile via=shallow` |
-| `fillCostumeTileArt` / `paintTileShallow` | Library/folder PA + stock; depth-2 `replacePalette` | — |
-| `getPixelArtForGrid` | Stock library; expansion folder charselect | `[palette_maker] tile pa via=` |
+| `CostumeSelectorOpenRules.immediateRecolorsOk` | All tiles + drip=0 + paintMs ≤ 500 | — |
+| `beginGridArtCache` | Draw natural PA+stock BMD once | `[palette_maker] grid art cache` |
+| `fillCostumeTileArtCached` | Clone BMD + `PaletteDeep.replacePaletteHelper` + AdjustColor | — |
+| `startCreatingContainers` | `show` already done; paint-all; profile log | `[palette_maker] grid paint profile` / `grid paint all` |
 
 ## Files
 
@@ -73,9 +68,17 @@ Pikachu + expansion: menu up immediately; **all** recolors visible at once (no d
 
 Symptom: menu opened fast but tiles recolored one-by-one / a few per frame (not Hayven).
 
-Function: paint all shallow tiles in one shot after `show()`; fixture requires `immediateRecolorsOk`.
+Function: paint all tiles in one shot after `show()`; fixture requires `immediateRecolorsOk`.
 
 Log: `grid paint all … drip=0`.
+
+### Paint-all took ~5 s
+
+Symptom: all tiles together but `ms=4863` (N× getLibraryMC + replacePalette walks).
+
+Function: `beginGridArtCache` + per-tile BMD clone/threshold; budget 500ms.
+
+Log: `grid paint profile` / `grid paint all … ms=<≤500> ok=1`.
 
 ### Pikachu open ~4 s / PAs invisible
 
