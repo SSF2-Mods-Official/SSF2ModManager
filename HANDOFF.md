@@ -1,14 +1,19 @@
-﻿# Handoff — vault PA preview-deep — 2026-11-29
+﻿# Handoff — expansion costumes menu PA/stock — 2026-11-29
 
 ## Goal
-Color Vault PAs recolor like the default costumes menu.
+Expansion costumes menu shows real PA + stock (not blank / not rand_mc).
 
 ## Done
-- Root cause: vault Class-cache path used shallow `replacePalette` depth 2; PA needs `applyCostumePreview` (filter + deep).
-- Shared Shell `cursor/duplicate-mode-resources-9db2` tip below; Build mod matches shell.
-- Fixture asserts PA BitmapData pixels change (`vault PA pixel remap ok hits=16`).
-- Log: `vault pa paint via=preview-deep` / `vault paint all … via=preview-deep`.
+- Class-cache rejected `flash.display::MovieClip` folder wrappers (`gridSymClassOk`); per-tile get.
+- Never `rand_mc` / `random_stock` for expansions; cold open arms `expansion.ensureCostumeGridArt` + `whenCharselectReady` refill.
+- Live: `grid art refill id=rosy pa=13 n=13 via=charselect-ready`; warm evilgokutwo `via=charselect` pa=11.
+- Fixture: `grid sym class gate ok`.
+- Wiki costume-selector-grid Fixed updated.
+- Shell branch `cursor/duplicate-mode-resources-9db2`.
+
+## Not Done / Next
+1. Expansion costume pick → player HUD/box PA recolor (`costume_apply … costume=N via=costume`).
+2. Commit/push Shell + MM wiki if not yet on remote.
 
 ## How to Verify
-1. Open Color Vault for a character — PAs recolored, not natural.
-2. `build-mod.ps1 palette_maker` → costume_open PASS with vault PA pixel line.
+Open costumes on an expansion after CSS pick (or cold: wait for refill). Log `tile pa via=charselect` / `grid art refill … pa=N`.

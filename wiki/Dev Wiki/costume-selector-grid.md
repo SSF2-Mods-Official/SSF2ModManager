@@ -14,8 +14,8 @@ group: Characters
 | Build | `CostumeSelectorDisplay.setCharacter` / `startCreatingContainers` |
 | Open | `show()` first; paint **all** live tiles under `PAINT_ALL_BUDGET_MS` (500) |
 | Symbols | `beginGridSymbolCache` — one getLibraryMC → Class via loader domain/`constructor`; `new` per tile |
-| Tile art | Live PA in `ph` + stock in `ph2`, both shallow palette |
-| Color Vault | Class cache + shallow; PA palette via `tilePaletteFor` (combine body+PA; empty PA block does not win) |
+| Tile art | Live PA in `ph` + stock in `ph2` via `paintCostumeTilePaStock` |
+| Color Vault | Same helper as default menu — body+PA map, setColorFilter, replacePalette (PA depth 12) |
 | Labels | `tileCostumeLabel` — never `undefined` |
 | Fixture | Fails on missing PA, bad stock, undefined label, bitmap-cache, or paintMs>500 |
 | Log | `grid sym cache` / `grid paint profile` / `grid paint all` |
@@ -36,14 +36,15 @@ Menu shows immediately. Every tile gets a live library PA + stock with shallow r
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `beginGridSymbolCache` | One PA/stock/shell getLibraryMC; Class from `constructor` or `loaderInfo.applicationDomain` | `grid sym cache … paCls=1` |
-| `newGridPa` / `newGridStock` / `newGridShell` | `new Cls()` per tile; no getLibraryMC×N | `grid paint profile newPaMs=0` |
+| `beginGridSymbolCache` | One PA/stock/shell get; Class via `movieClipClass` (rejects `flash.display::MovieClip`) | `grid sym cache … paCls=0\|1` |
+| `CostumeSelectorOpenRules.gridSymClassOk` | Folder PNG wrappers must not Class-cache (empty `new MovieClip()`) | fixture `grid sym class gate ok` |
+| `newGridPa` / `newGridStock` / `newGridShell` | `new Cls()` when linkage Class; else per-tile get (expansions) | `grid paint profile newPaMs=` |
 | `CostumeSelectorOpenRules.tileCostumeLabel` | Real profile or default; never `undefined` | — |
 | `CostumeSelectorOpenRules.tileArtOk` | Fail if PA missing or artVia is bitmap-cache | — |
 | `CostumeSelectorOpenRules.paintAllBudgetOk` | paintMs ≤ 500 | — |
-| `fillCostumeTileArt` | Live MC into `ph`/`ph2` + shallow recolor (PA and stock) | `grid tile via=shallow pa=1` |
-| `tilePaletteFor` | PA: combine body+PA; skip empty `paletteSwapPA` objects | — |
-| `ensureVaultTilePreview` | Vault: Class `new` + `applyCostumePreview` (deep PA; shallow left PA natural) | `vault pa paint via=preview-deep` |
+| `paintCostumeTilePaStock` | ONE shared place+recolor for default menu and Color Vault | `tile pa paint via=shared` |
+| `paintTileShared` | setColorFilter + `tilePaletteFor` + Utils.replacePalette (PA depth 12, stock 2) | `chosen=` |
+| `ensureVaultTilePreview` | Clears `ph`/`ph2`, then `paintCostumeTilePaStock` (same as default) | `vault pa paint via=shared` |
 | `buildRandomCostumePool` | Random-character costumes: stock + favorites only | — |
 | `startCreatingContainers` | Paint-all live after show (local + vault) | `grid paint all … ok=1` |
 
@@ -97,11 +98,11 @@ Log: `vault paint all … via=shallow`.
 
 ### Color Vault PAs not recolored (stocks were)
 
-Symptom: vault stocks recolored; PAs stayed natural after Class-cache shallow open.
+Symptom: vault stocks recolored; PAs stayed natural (vault-only shallow/deep forks).
 
-Function: vault `ensureVaultTilePreview` uses `applyCostumePreview` (setColorFilter + replacePaletteDeep) for PA/stock; Class cache kept for instances. Fixture remaps PA BitmapData and requires pixel change.
+Function: one helper `paintCostumeTilePaStock` / `paintTileShared` for default menu and vault — body+PA map, setColorFilter, Utils.replacePalette PA depth 12. Fixture remaps PA BitmapData pixels.
 
-Log: `vault pa paint via=preview-deep` / fixture `vault PA pixel remap ok`.
+Log: `vault pa paint via=shared` / `tile pa paint via=shared chosen=` / fixture `vault PA pixel remap ok`.
 
 ### Random costume used every catalog slot
 
@@ -118,6 +119,14 @@ Symptom: few tiles per frame.
 Function: paint all in one shot after `show()`.
 
 Log: `drip=0`.
+
+### Expansion costumes menu PA/stock blank
+
+Symptom: expansion character costume grid showed names but empty `ph`/`ph2` (no PA, no stock), or random-face placeholders.
+
+Function: folder PNG wrappers report `flash.display::MovieClip`; Class cache used cross-domain `MovieClip` (`cls != MovieClip` still true) so `new MovieClip()` placed empty clips. `gridSymClassOk` rejects flash.display bases; per-tile `getPixelArtForGrid` / `getStockIconForGrid`. Cold open calls `expansion.ensureCostumeGridArt` and never falls back to `rand_mc` / `random_stock` for expansions.
+
+Log: `tile pa via=charselect` / `grid art refill … via=charselect-ready` / `grid sym cache … paCls=0` / `grid paint all … pa=N stock=N ok=1` (not `via=rand`).
 
 ## References
 
