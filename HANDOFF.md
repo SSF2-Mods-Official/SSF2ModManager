@@ -1,32 +1,27 @@
-﻿# Handoff — Play stamp-only boot — 2026-11-28
+﻿# Handoff — Roster-scale load design — 2026-11-28
 
 ## Goal
-Play boot stamp-only / metadata-light like Sandbox/FMC: no fighter SWF for CSS, no Disclaimer-blocking roster warm, Responding through Disclaimer → home.
+Design a roster-scale asset load system (~1000 chars) that keeps Windows Responding through CSS and Add to Roster. Design + fixtures only until George approves — no Play/CSS production wire-up.
 
 ## Done
-- Play never hydrates/`select_from_head` / fighter ensure for CSS; soft extract only.
-- Dropped Disclaimer-blocking warm: empty play-lazy sidecar queue; defer `autoRegisterPacks` to CSS menus; skip Stats sync when n=0; skip Play Color Vault `syncDuringLoad` + bulk `PaletteMakerUtils.init`.
-- `css.loadFinish via=stamp-only` skips `prepareLoadRoster` / `CSS_LOAD_BAKE` (no vsMenu construct).
-- `CssEditorMod.onBeforeMenu` / `StageEditorMod.onMenusReady` skip `applySaved` on Play (was ~25s NR).
-- Announcer alias, Stats already-pooled skip, stagePump win_stamp hold kept.
-- Wiki `Dev Wiki/expansion-asset-boot.md` updated + history + docs rebuild.
-- Branch `cursor/duplicate-mode-resources-9db2` (Shell Base). Local commits; no push.
+- Call graph for CSS enter + Add to Roster on live Shell `cursor/duplicate-mode-resources-9db2` @ `b65c040` (why stamp-only still empty CSS / freezes).
+- Design doc + proof in Project store: `docs/roster-scale-load-design.md`, `docs/roster-scale-load-proof.md`; call graph `internal/roster-scale-call-graph.md`.
+- Fixture harness in MM (not wired to Play): `src/Services/RosterScale/*` + `RosterScaleLoadTests` — N=1000 index/chip/pump green under budgets.
+- Stamp-only Disclaimer→Title Responding proof unchanged (prior handoff / internal play-stamp-only doc).
 
 ## Not Done / Next
-- Optional: frame-chunk `autoRegisterPacks` on first CSS open if that menu NRs with 75 packs.
-- Soft-extract bake path smoke if not run this turn.
-- User may still want CSS chips visual check after Title → VS.
+- George reviews design + open decisions (index path, misc SWF vs PNG, blank chip policy, Responding gate).
+- Phase 1 only after approval: MM write index on install; Shell load behind flag on shared play branch — do not open a fresh overwrite branch.
 
 ## Key Decisions & Context
-- Killer was `BEFORE_INITIAL_MENU` → `applySaved` (~167 ids), not only hydrate.
-- Play gates use missing `expansions/state/extract.json` (soft extract keeps full paths).
-- Intro3 can sit until stream `openscreen home` / click; Responding stays true during video.
+- Preference: No Not Responding = fail; one shared Shell play branch `cursor/duplicate-mode-resources-9db2`.
+- Stamp-only moved folder register to first CSS `MENU_SHOW` — that is the empty CSS + freeze root for scale.
+- Fixtures prove budgets; live AIR Responding is a later manual gate.
 
 ## How to Verify
 ```
-# Rebuild: tools/build-mod.ps1 expansions menu_editor palette_maker → copy to Build/data/ssf2mm
-# Cold Play: Process.Responding true; log css.loadFinish via=stamp-only, before menu skip-apply, play-lazy; no select_from_head ensure; Disclaimer then Title.
+dotnet test "src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj" --filter "FullyQualifiedName~RosterScaleLoadTests" -c Release
 ```
 
 ## Open Questions
-- None for the Responding pass.
+- See design doc § Open decisions for George.
