@@ -1,19 +1,14 @@
-﻿# Handoff — vault PA + random pool — 2026-11-29
+﻿# Handoff — vault PA preview-deep — 2026-11-29
 
 ## Goal
-1) Color Vault PAs recolor like local costumes. 2) Random costume pool = stock + favorites only.
+Color Vault PAs recolor like the default costumes menu.
 
 ## Done
-- Shared Shell `cursor/duplicate-mode-resources-9db2` tip `d80601c` (pushed).
-- Vault PA: `tilePaletteFor` combines body+PA; empty `paletteSwapPA` no longer wins.
-- Random pool: `buildRandomCostumePool` + `GameController.setupRandomCostumes` door `palette.randomCostumePool` on live 0f132 patch set; engine rebuilt into Build.
-- Fixture PASS: `vault PA palette gates ok` / `random costume pool gates ok`.
-- Build: palette_maker mod + engine2 from shared tip.
-
-## Not Done / Next
-- George feel-check Color Vault PA recolors + random-character costumes stay in favorites/cycle.
+- Root cause: vault Class-cache path used shallow `replacePalette` depth 2; PA needs `applyCostumePreview` (filter + deep).
+- Shared Shell `cursor/duplicate-mode-resources-9db2` tip below; Build mod matches shell.
+- Fixture asserts PA BitmapData pixels change (`vault PA pixel remap ok hits=16`).
+- Log: `vault pa paint via=preview-deep` / `vault paint all … via=preview-deep`.
 
 ## How to Verify
-1. Color Vault: PAs match stock recolors (not natural).
-2. Pick random character → costume is stock or favorited only.
-3. `build-mod.ps1 palette_maker` → costume_open PASS.
+1. Open Color Vault for a character — PAs recolored, not natural.
+2. `build-mod.ps1 palette_maker` → costume_open PASS with vault PA pixel line.

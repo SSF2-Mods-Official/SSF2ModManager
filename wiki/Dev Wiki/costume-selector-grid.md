@@ -43,7 +43,7 @@ Menu shows immediately. Every tile gets a live library PA + stock with shallow r
 | `CostumeSelectorOpenRules.paintAllBudgetOk` | paintMs ≤ 500 | — |
 | `fillCostumeTileArt` | Live MC into `ph`/`ph2` + shallow recolor (PA and stock) | `grid tile via=shallow pa=1` |
 | `tilePaletteFor` | PA: combine body+PA; skip empty `paletteSwapPA` objects | — |
-| `ensureVaultTilePreview` | Vault tile: Class `new` + shallow (Packs override) | `vault paint all … via=shallow` |
+| `ensureVaultTilePreview` | Vault: Class `new` + `applyCostumePreview` (deep PA; shallow left PA natural) | `vault pa paint via=preview-deep` |
 | `buildRandomCostumePool` | Random-character costumes: stock + favorites only | — |
 | `startCreatingContainers` | Paint-all live after show (local + vault) | `grid paint all … ok=1` |
 
@@ -97,11 +97,11 @@ Log: `vault paint all … via=shallow`.
 
 ### Color Vault PAs not recolored (stocks were)
 
-Symptom: vault stocks recolored; PAs stayed natural.
+Symptom: vault stocks recolored; PAs stayed natural after Class-cache shallow open.
 
-Function: `tilePaletteFor(usePA=true)` combines body+PA; empty `paletteSwapPA` no longer wins over body.
+Function: vault `ensureVaultTilePreview` uses `applyCostumePreview` (setColorFilter + replacePaletteDeep) for PA/stock; Class cache kept for instances. Fixture remaps PA BitmapData and requires pixel change.
 
-Log: fixture `vault PA palette gates ok`.
+Log: `vault pa paint via=preview-deep` / fixture `vault PA pixel remap ok`.
 
 ### Random costume used every catalog slot
 
