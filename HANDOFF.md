@@ -1,25 +1,25 @@
-﻿# Handoff — Hayven open + external fixture — 2026-11-28
+﻿# Handoff — costumes all-recolors-at-once — 2026-11-28
 
 ## Goal
-Costumes open feels like Hayven. External fixture gates the plan before paint guesses.
+Hayven: menu open + all shallow recolors visible immediately (no drip). Deep only for customs.
 
 ## Done
-- External `CostumeSelectorOpenFixture`: show-first, batch 3, PA, no deep crawl, depth-2≪12, `tagEngineCostume` share-ref.
-- Live: `show()` first; defer ensure+list to first ENTER_FRAME; stock rows use `tagEngineCostume` (no cloneObject).
-- Wiki + store `docs/costumes-hayven-open-proof.md`. SWF in Build. SSF2 stopped for clean George relaunch.
+- Paint all tiles in one shot after `show()`; `drip=0`; instant grid reveal.
+- Fixture `immediateRecolorsOk` fails if not all painted / dripFrames>0.
+- Live Pikachu: `grid paint all n=20 pa=20 drip=0 ok=1` (ms≈5s — still slower than Hayven feel).
+- SWF in Build; SSF2 stopped.
 
 ## Not Done / Next
-- George live feel vs Hayven (Pikachu + expansion). Logs: `grid open hayven … showFirst=1`, `grid list ready`, `grid tile via=shallow`, `grid build done … deepFrames=0`.
-- If still laggy: fixture already rejects sync deep / show-after; next fact is `listMs=` / per-frame paint — add one log, do not guess another paint path.
+- Speed shallow paint-all (ms≈5s for 20). Do **not** bring back ENTER_FRAME drip.
+- George feel-check: all recolors together when menu opens.
 
 ## Key Decisions & Context
-- Shared Shell branch `cursor/duplicate-mode-resources-9db2`; MM `main`; local only.
-- Lag root after shallow tiles: sync list+ensure before show + deep clone of stock palettes.
-- `openPlanOk` is the external gate; live uses `openPaintOk` / `preRevealOk` / `listMs`.
+- George corrected: Hayven is all-at-once, not batch-3 drip.
+- Shared branch `cursor/duplicate-mode-resources-9db2`; local only.
 
 ## How to Verify
-1. `build-mod.ps1 palette_maker` → costume_open PASS.
-2. Launch Build → costumes on Pikachu/expansion → log lines above.
+1. `build-mod.ps1 palette_maker` → costume_open PASS (rejects drip).
+2. Versus → Pikachu costumes → log `grid paint all … drip=0 pa=<n>`.
 
 ## Open Questions
-- Whether expansion folder charselect decode still spikes `listMs` / first paint frame.
+- What makes Shell shallow ×20 take ~5s vs Hayven (library get vs replacePalette)?

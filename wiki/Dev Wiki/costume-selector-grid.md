@@ -1,6 +1,6 @@
 ---
 title: Costume selector grid
-summary: Menu shows first; tiles paint ~3 per frame with library PA + stock and shallow depth-2 recolor (Hayven-shaped).
+summary: Menu shows first; all shallow PA+stock recolors paint in one shot (Hayven — no drip).
 order: 22
 group: Characters
 ---
@@ -11,17 +11,17 @@ group: Characters
 
 | Costume selector grid |
 | --- |
-| Build | `CostumeSelectorDisplay.startCreatingContainers` / `buildStep` |
-| Open | `show()` first; list+ensure on first ENTER_FRAME; then `batchSize` 3 shallow tiles/frame |
+| Build | `CostumeSelectorDisplay.setCharacter` / `startCreatingContainers` |
+| Open | `show()` first; then ensure+list+**all** shallow tiles in one shot |
 | Tile art | `fillCostumeTileArt` — PA in `ph` + stock in `ph2`; shallow `replacePalette` depth 2 |
 | Stock rows | `tagEngineCostume` shares palette refs (no `cloneObject` on open) |
 | PA source | `getPixelArtForGrid` — library `_charselect` for stock; folder charselect for expansions |
-| Deep | `needsDeepTilePaint` customs only — not on open tiles |
-| Fixture | External AIR: show-first, batch 3, PA, no deep crawl, depth-2≪depth-12, share-ref tag |
-| Log | `grid open hayven` / `grid list ready` / `grid tile via=shallow` / `grid build done` |
+| Deep | `needsDeepTilePaint` customs only — never the open drip/crawl path |
+| Fixture | Fails if recolors are not all present immediately after open (dripFrames>0) |
+| Log | `grid open hayven` / `grid paint all` / `grid build done` |
 | Related | [Character select portrait](character-select-portrait.md) |
 
-Menu chrome/grid fades in immediately. Each frame adds ~3 fully painted tiles (PA visible). No sync deep crawl; no stock-only open.
+Menu chrome shows immediately. Every costume tile gets shallow PA+stock recolor before open finishes — no 3-per-frame crawl.
 
 ## Contents
 
@@ -36,27 +36,24 @@ Menu chrome/grid fades in immediately. Each frame adds ~3 fully painted tiles (P
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `CostumeSelectorOpenRules.openPlanOk` | External gate: show-first, batch 3, preReveal, PA, no deep | — |
-| `CostumeSelectorOpenRules.tagEngineCostume` | Stock row shares palette refs (no deep clone) | — |
-| `setCharacter` | `show()` then arm grid; ensure+list deferred | — |
-| `startCreatingContainers` | Empty container; fade; `listPending` | `[palette_maker] grid open hayven batch=3 showFirst=1` |
-| `resolvePendingCostumeList` | First frame: ensure file + browse list | `[palette_maker] grid list ready` |
-| `buildStep` | List once, then `paintCostumeBatch(3)` | `[palette_maker] grid build done n=` |
-| `createCostumeButton` | Shell + labels + tint + `fillCostumeTileArt` (PA+stock shallow) | `[palette_maker] grid tile via=shallow` |
-| `fillCostumeTileArt` | Library/folder PA + stock; shallow depth-2 recolor unless deep needed | — |
-| `paintTileShallow` | `setColorFilter` + `replacePalette(..., 2)` — not `PaletteDeep` depth 12 | — |
-| `getPixelArtForGrid` | Stock: library `_charselect`. Expansion: folder charselect parked at origin | `[palette_maker] tile pa via=` |
-| `fadeCostumeGridIn` | Reveal grid while tiles fill | `[palette_maker] grid fade start` |
+| `CostumeSelectorOpenRules.immediateRecolorsOk` | Fail unless all tiles painted at open, dripFrames=0, PA on, no deep crawl | — |
+| `CostumeSelectorOpenRules.openPlanOk` | show-first + immediate all shallow recolors | — |
+| `CostumeSelectorOpenRules.tagEngineCostume` | Stock row shares palette refs | — |
+| `setCharacter` | `show()` then `startCreatingContainers` | — |
+| `startCreatingContainers` | Ensure+list; `paintCostumeBatch(n)` all tiles; fade | `[palette_maker] grid open hayven` / `grid paint all` |
+| `createCostumeButton` | Shell + labels + `fillCostumeTileArt` (shallow unless deep custom) | `[palette_maker] grid tile via=shallow` |
+| `fillCostumeTileArt` / `paintTileShallow` | Library/folder PA + stock; depth-2 `replacePalette` | — |
+| `getPixelArtForGrid` | Stock library; expansion folder charselect | `[palette_maker] tile pa via=` |
 
 ## Files
 
 | Role | Path |
 | --- | --- |
-| Open + build | `…/CostumeSelectorDisplay.as` |
-| Rules | `…/CostumeSelectorOpenRules.as` |
+| Open + paint-all | `…/CostumeSelectorDisplay.as` |
+| Rules / fixture gates | `…/CostumeSelectorOpenRules.as` |
 | Tile art | `…/CostumeSelectorPacks.as` |
 | PA source | `…/PaletteMakerUtils.getPixelArtForGrid` |
-| AIR fixture | `…/fixture/CostumeSelectorOpenFixture.as` (via `build-mod.ps1`) |
+| AIR fixture | `…/fixture/CostumeSelectorOpenFixture.as` |
 
 ## Rebuild
 
@@ -68,31 +65,31 @@ Copy `shell/data/ssf2mm/palette_maker/mod.swf` into `Build/data/ssf2mm/palette_m
 
 ## Check
 
-Pikachu and an expansion: costumes open snappy; PAs visible in `ph`. Log `grid open hayven batch=3`, `grid tile via=shallow`, `grid build done`. AIR fixture `OK`.
+Pikachu + expansion: menu up immediately; **all** recolors visible at once (no drip). Log `grid paint all n=… drip=0`, `grid build done … pa=n`. Fixture `OK`.
 
 ## Fixed
 
-### Painted tiles snapped in
+### Recolors dripped in after open
 
-Symptom: waiting for the full list delayed the reveal.
+Symptom: menu opened fast but tiles recolored one-by-one / a few per frame (not Hayven).
 
-Function: fade grid; fill on ENTER_FRAME.
+Function: paint all shallow tiles in one shot after `show()`; fixture requires `immediateRecolorsOk`.
 
-Log: `grid fade start` / `grid build done`.
+Log: `grid paint all … drip=0`.
 
 ### Pikachu open ~4 s / PAs invisible
 
 Symptom: `ms=4314` PA deep before fade; then `stockOnly` hid PAs.
 
-Function: Hayven-shaped open — fade first, batch 3, shallow PA+stock, no stockOnly.
+Function: show first; shallow PA+stock; deep only for `needsDeepTilePaint` customs.
 
-Log: `grid open hayven` / `grid tile via=shallow`.
+Log: `grid tile via=shallow`.
 
 ### Expansion PA missing in palette costume tiles
 
 Symptom: empty `ph` from classicMap park.
 
-Function: `getPixelArtForGrid` / `getExpansionCharSelectMC` + park at origin.
+Function: `getPixelArtForGrid` / park at origin.
 
 Log: `tile pa via=charselect`.
 
