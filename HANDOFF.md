@@ -1,19 +1,23 @@
-﻿# Handoff — expansion costumes menu PA/stock — 2026-11-29
+﻿# Handoff — expansion HUD costume PA — 2026-11-29
 
 ## Goal
-Expansion costumes menu shows real PA + stock (not blank / not rand_mc).
+Expansion costume pick recolors the player HUD/box PA (same palette as costumes menu).
 
 ## Done
-- Class-cache rejected `flash.display::MovieClip` folder wrappers (`gridSymClassOk`); per-tile get.
-- Never `rand_mc` / `random_stock` for expansions; cold open arms `expansion.ensureCostumeGridArt` + `whenCharselectReady` refill.
-- Live: `grid art refill id=rosy pa=13 n=13 via=charselect-ready`; warm evilgokutwo `via=charselect` pa=11.
-- Fixture: `grid sym class gate ok`.
-- Wiki costume-selector-grid Fixed updated.
+- `applyPortCostume`: `RM["getCostume"](id, null, costumeId)` + `paintCostumeOntoBd` on folder Bitmap.
+- Fixes: Class static getCostume (not `"getCostume" in RM`); team arg must be `null` (int team → hits=0).
+- Fixture: `costume_bitmap_recolor ok hits=16`; rules `apply=1 bmp=1`.
+- Live: `expansion-pick-probe.ps1 -RosterId rosy` → OK; log `costume_apply id=rosy costume=6 applied=1 hits=119907 via=costume`.
+- Wiki `expansion-pick-ready` Fixed: Costume pick left HUD PA natural.
 - Shell branch `cursor/duplicate-mode-resources-9db2`.
 
 ## Not Done / Next
-1. Expansion costume pick → player HUD/box PA recolor (`costume_apply … costume=N via=costume`).
-2. Commit/push Shell + MM wiki if not yet on remote.
+1. George feel-check: pick expansion costume on Versus CSS — HUD PA recolors.
+2. Optional: PR for Shell shared branch if not open.
 
 ## How to Verify
-Open costumes on an expansion after CSS pick (or cold: wait for refill). Log `tile pa via=charselect` / `grid art refill … pa=N`.
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build-mod.ps1" expansions
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts/expansion-pick-probe.ps1" -RosterId rosy
+```
+Expect probe `costume=1` OK and game.log `costume_apply … costume=6 applied=1 hits=<n> via=costume`.
