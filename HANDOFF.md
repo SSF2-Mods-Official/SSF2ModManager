@@ -1,29 +1,30 @@
-﻿# Handoff — Expansion pick PA + announcer — 2026-11-28
+﻿# Handoff — Expansion pick shows pack PA — 2026-11-28
 
 ## Goal
-First Versus CSS pick of an expansion shows charselect PA (not Mario) and plays announcer, without freezing CSS.
+First Versus CSS pick of an expansion shows that pack’s charselect PA (not Mario). Keep stock Mario/rand fallback. Keep CSS Responding + announcer.
 
 ## Done
-- AIR fixtures green: rules gate (`stock` must not arm) + PA/announcer alias (`run-fixture.ps1`).
-- Live Bangmaster PASS: `pick_probe id=len pa=1 announcer=1`, `css pa refresh id=len ports=1`, **nrHits=0**, no `pick_ready id=mario`.
-- Shell `cursor/duplicate-mode-resources-9db2`: `ExpansionPickReady` + `ExpansionPickReadyRules`, `noteLiveCssMenu`, lib resolve gated to pack folders.
-- Wiki: `expansion-pick-ready.md`, `character-select-portrait.md`.
-- Store proof: `docs/expansion-pick-pa-proof.md`.
+- Live PASS: `pa_paint id=len … w=199 h=255 surface=folder`; probe OK; nrHits=0; no mario storm.
+- AIR fixtures: rules (`mapped_pa_surface` — expansion never Mario; stock may Mario) + PA/announcer.
+- Mod: `ExpansionCssPaPaint` on `CSS_SELECT_CHARACTER`; `getExpansionCharSelectMC` path for packs.
+- Engine patch + `work/build` `changePic`: try folder PA first; Mario only if `!isManifestExpansionCharacter`.
+- Proof: store `docs/expansion-pick-pa-proof.md`.
 
 ## Not Done / Next
-- Optional human glance: click Black Len on Versus CSS and confirm head PA visually.
-- Engine rebuild for ModHost `skipCssCache` still optional (light register already skips).
+- Run `shellbase.py build` when vanilla install is available so `Build/data/engine/engine2.swf` includes the `changePic` edit (mod paint already covers live Build).
+- George visual confirm on Versus CSS (Black Len / Eggman).
 
 ## Key Decisions & Context
-- Never call `trainingMenu`/`classicMenu` getters from PA refresh (construct → NR).
-- Never arm pick-ready on stock `mario`/`null` `_charselect` (freeze storm).
-- Light index register skips fighter css-cache; pick writes cheap stats + arms charselect once.
+- **Do not remove Mario fallback** — only stop expansions from hitting it.
+- Probe must require `surface=folder` (port paint), not decode-cache alone.
+- Never arm pick-ready on stock `mario`/`null` `_charselect` (freeze).
 
 ## How to Verify
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/shell/src/mods/expansions/fixture/expansion-pick/run-fixture.ps1"
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/expansion-pick-probe.ps1 -RosterId len
 ```
+Expect: `surface=folder`, `pa_paint … w=… h=…`, nrHits=0.
 
 ## Open Questions
-- None for this pass.
+- None for the mod path; engine2.swf rebuild pending vanilla.
