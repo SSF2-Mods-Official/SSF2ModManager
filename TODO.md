@@ -1,5 +1,5 @@
 ﻿# TODO
 
-1. Optional soak: George glances Versus CSS chips in Build window.
-2. Optional engine rebuild for ModHost `skipCssCache` (light path already skips).
-3. (deferred) Scale fixture N=1000 live packs when George wants.
+1. ~~Expansion pick PA + announcer (fixture + live, no freeze)~~ **DONE** 2026-11-28
+2. Optional: UX glance at Black Len PA on Versus CSS
+3. Optional: engine rebuild for ModHost skipCssCache path

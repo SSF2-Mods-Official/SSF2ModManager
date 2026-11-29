@@ -1,0 +1,12 @@
+[
+    {
+        "at":  "2026-11-29T06:00:13.5784480Z",
+        "author":  "Wex",
+        "note":  "Freeze gate: ExpansionPickReadyRules + rules fixture; Mario PA Fixed"
+    },
+    {
+        "at":  "2026-11-29T05:55:33.3169990Z",
+        "author":  "Wex",
+        "note":  "Mario PA on first pick: noteLiveCssMenu + whenSlotReady refresh"
+    }
+]

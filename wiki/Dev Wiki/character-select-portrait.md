@@ -154,9 +154,17 @@ Log: `[real_expansions] css pa refresh id=<pack>` after the first pick (then `fo
 
 Symptom: same blank first pick on **Training** CSS for expansion packs; Versus already refreshed.
 
-Function: `refreshCssPortraitIfSelected` only used `MenuController.CurrentCharacterSelectMenu`. That field is set when a CSS menu is **first created**, so after Versus then Training it can still point at the off-screen VS menu — refresh no-ops. It now picks the on-screen CSS menu (`trainingMenu` / `vsMenu` / …).
+Function: `refreshCssPortraitIfSelected` only used `MenuController.CurrentCharacterSelectMenu`. That field is set when a CSS menu is **first created**, so after Versus then Training it can still point at the off-screen VS menu — refresh no-ops. It now uses `noteLiveCssMenu` from MENU_SHOW (never `trainingMenu`/`classicMenu` getters — those construct and Not Respond at roster scale).
 
 Log: `[real_expansions] css pa refresh id=<pack> ports=` on the first Training pick when decode finishes.
+
+### Roster-scale: announcer OK, PA stuck on Mario
+
+Symptom: After index light-register, first expansion pick played the callout but the player box stayed Mario.
+
+Function: PA refresh had been narrowed to `CurrentCharacterSelectMenu` only (to avoid heavy getters), so COMPLETE never re-painted the live VS ports. `noteLiveCssMenu` + `ExpansionPickReady.whenSlotReady` restore refresh without those getters.
+
+Log: `[real_expansions] css pa refresh id=<pack> ports=` after first pick.
 
 ## References
 
