@@ -1,30 +1,30 @@
-﻿# Handoff — Expansion HUD + costume PA — 2026-11-28
+﻿# Handoff — Costumes + fullscreen first try — 2026-11-28
 
 ## Goal
-Expansion CSS pick shows pack name + series badge; costume change keeps pack PA (not Mario). Stock Mario fallback stays for stock only.
+Fast costumes menu (Responding), expansion costume apply on select/switch, fullscreen works first press. Fixtures wired into every `build-mod` run.
 
 ## Done
-- Live PASS (`len`): `hud … name=Black Len series=streetfighter_symbol`; `pa_paint … surface=folder via=probe-ready` + `via=costume`; probe OK; nrHits=0.
-- AIR fixtures: HUD name/series + costume≠Mario for expansions; stock may Mario.
-- Mod: `paintHud`/`resolveHudMeta` from info.json; `CSS_CHANGE_COSTUME_INDEX` → `paintPort`; sprite-preview folder PA first.
-- Wiki: `expansion-pick-ready.md` Fixed + How it works.
-- Proof: store `docs/expansion-pick-hud-costume-proof.md`.
+- Costumes open: shells sync + deferred PA under budget (`CostumeSelectorOpenRules` / `artFillStep`). Live `grid open shells=14 deferArt=1 ms=4`.
+- Expansion costume apply: `ExpansionCssPaPaint.applyPortCostume` after park (`css_sprite_preview` disabled). Live `costume_apply … costume=6 applied=1 via=costume`.
+- Fullscreen first: sync enter + `m_suppressEnterUntil`. Live first maximize → `arm` / `on via=maximize` (no leave-keep first).
+- Fixtures in build: palette_maker / expansions / manager_bridge `fixture/run-build-fixtures.ps1` hooked from `tools/build-mod.ps1`.
+- Wiki: costume-selector-grid, expansion-pick-ready, game-fullscreen. Proof: store `docs/costumes-fullscreen-proof.md`.
 
 ## Not Done / Next
-- George visual confirm on Versus CSS (name badge + costume cycle) if desired.
-- `shellbase.py build` when vanilla install available so engine2.swf includes mapped `changePic` (mod path covers live Build).
+- Optional: George visual confirm costume strip recolor + leave-fullscreen stays windowed.
+- When vanilla install available: `shellbase.py build` for engine2 mapped changePic (mod path covers live).
 
 ## Key Decisions & Context
-- HUD must read `info.json` in `paintHud` — thin `writeStats` can be wiped when costumes load.
-- Costume path calls `changePic` without `CSS_SELECT_CHARACTER`; costume hook re-parks folder PA.
-- Do not remove Mario fallback for stock.
+- Shared play branch only: Shell `cursor/duplicate-mode-resources-9db2`, MM `main`. No fresh overwrite branch. Local commits, no push.
+- `css_sprite_preview` is disabled — costume recolor must live in `paintPort`.
+- Stock Mario fallback stays for stock only (`costumeApplyOk`).
 
 ## How to Verify
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/shell/src/mods/expansions/fixture/expansion-pick/run-fixture.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build-mod.ps1" palette_maker manager_bridge expansions
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/expansion-pick-probe.ps1 -RosterId len
 ```
-Expect: `hud=1`, `costume=1`, `surface=folder`, `name=Black Len`, `series=streetfighter_symbol`.
+Expect fixtures OK; live `costume_apply … applied=1`; CSS costume open `grid open … deferArt=1`; first maximize `fullscreen on via=maximize`.
 
 ## Open Questions
-- None for HUD/costume mod path.
+- None for the three fixes.

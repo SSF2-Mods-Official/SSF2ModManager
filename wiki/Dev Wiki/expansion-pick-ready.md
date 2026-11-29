@@ -27,7 +27,8 @@ First CSS select of an index-registered expansion must show the player-box PA an
 | --- | --- | --- |
 | `ExpansionPickReady.ensureOnPick(rosterId)` | Folder from index/`notePackFolder`; `writeStats` from `info.json` (name + seriesIcon); load pack announcer or `narrator_expansion`; alias folder key → roster id; kick `charselect` + `whenSlotReady` → refresh | `[pick_ready] id=len pa=0\|1 announcer=1 via=chip-select` / `stats id=len name=… series=` |
 | `ExpansionCssPaPaint.paintHud` | After pick/costume: set `playerTxt` + series badge (blit / live / safe UI — never `smash_symbol` for packs) | `[pick_ready] hud id=len name=Black Len series=streetfighter_symbol` |
-| `ExpansionCssPaPaint.paintPort` | Park folder `charselect` on the port (`CSS_SELECT_CHARACTER` + `CSS_CHANGE_COSTUME_INDEX`) | `[pick_ready] pa_paint id=… surface=folder via=css-select\|costume` |
+| `ExpansionCssPaPaint.paintPort` | Park folder `charselect` on the port, then apply `PlayerSettings.costume` recolor (`css_sprite_preview` may be disabled) | `[pick_ready] pa_paint … surface=folder` / `costume_apply id=… costume=N applied=1` |
+| `ExpansionPickReadyRules.costumeApplyOk` | Expansion with costume&gt;0 must apply recolor and must not be Mario; stock may Mario | fixture `costume_apply ok` |
 | `ExpansionAudioResources.ensurePackAnnouncer` / `aliasAnnouncer` | Sound under folder key + copy onto roster id | `[announcer] alias id=len key=Black_Len` / `announcer fallback id=… via=narrator_expansion` |
 | `ExpansionPortraitResources.noteLiveCssMenu` + `refreshCssPortraitIfSelected` | MENU_SHOW stores VS/Training menu (never `trainingMenu` getter); COMPLETE re-`changePic` | `[real_expansions] css pa refresh id=len ports=` |
 | `ExpansionFolderUi.ensureLoading` / `whenSlotReady` | Async PNG for PA; waiter + COMPLETE refresh live ports | `[real_expansions] css pa refresh id=` |
@@ -93,6 +94,12 @@ Log: `[pick_ready] stats id=… name=… series=` / `[pick_ready] hud id=… nam
 Symptom: After cycling costume (palette grid or nextCostume), player-box PA became stock Mario.  
 Function: `applyCssCostumePick` / `changePic` without `CSS_SELECT_CHARACTER`; sprite preview `createPortraitMC` skipped folder PA when `expansionNum &lt; 0`. Fix: `CSS_CHANGE_COSTUME_INDEX` → `paintPort` (`via=costume`); `createPortraitMC` always tries `getExpansionCharSelectMC` first. Stock may still use Mario.  
 Log: `[pick_ready] pa_paint id=… surface=folder via=costume`; fixture `costume_pa` — expansion + mario fails.
+
+### Expansion costumes did not recolor on select/switch
+
+Symptom: Pack PA parked, but costume index from select or costume strip left natural art (no palette). `css_sprite_preview` is disabled, so its recolor hook never ran; `paintPort` replaced PA without applying costume.  
+Function: `ExpansionCssPaPaint.paintPort` calls `Utils.setColorFilterCharacter` from `PlayerSettings.costume` after park; `costumeApplyOk` fails when expansion costume&gt;0 and `applied=0`. Stock may still Mario.  
+Log: `[pick_ready] costume_apply id=… costume=N applied=1 via=…`; fixture `costume_apply ok`.
 
 ## References
 

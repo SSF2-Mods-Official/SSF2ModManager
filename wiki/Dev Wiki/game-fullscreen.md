@@ -13,10 +13,12 @@ group: Shell
 | --- |
 | Engine | `Main.windowStateChanged` converts a native maximize into `StageDisplayState.FULL_SCREEN_INTERACTIVE` |
 | Mod | `StreamLaunchPrefs.armFullscreenGuard` replaces that listener |
+| First enter | Same user-gesture stack as maximize (`FullscreenFirstToggleRules`) — no deferred timer |
+| Leave grace | `m_suppressEnterUntil` blocks re-enter after `fullscreen off` |
 | Keys | Ctrl+F toggles fullscreen through `Main.toggleFullScreen` |
 | Related | [Launcher shell](launcher-shell.md) |
 
-A native maximize is turned into Flash fullscreen. Leaving fullscreen must stay on the restored window.
+A native maximize is turned into Flash fullscreen on the first press. Leaving fullscreen must stay on the restored window.
 
 ## Contents
 
@@ -29,9 +31,11 @@ A native maximize is turned into Flash fullscreen. Leaving fullscreen must stay 
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `StreamLaunchPrefs.armFullscreenGuard` | Removes `Main.windowStateChanged` and listens itself. A maximize while fullscreen is ignored. A maximize within 800 ms of fullscreen ending only calls `restore`. A user maximize still enters fullscreen. | `[ssf2_stream] fullscreen guard` |
-| `StreamLaunchPrefs.onWindowState` | User maximize: `restore`, then `displayState = FULL_SCREEN_INTERACTIVE`. Already fullscreen: ignore. Just left fullscreen: `restore` once. | `[ssf2_stream] fullscreen arm` / `fullscreen skip maximize` / `fullscreen leave keep window` |
-| `Main.toggleFullScreen` | Ctrl+F sets `displayState` on or off. The argument is the desired state; the stock body toggles from the current state. | `[ssf2_stream] fullscreen off` |
+| `FullscreenFirstToggleRules.maximizeAction` | Pure gate: `ignore` / `leave-keep` / `enter` from arming, already-FS, leave grace, suppress window | — |
+| `StreamLaunchPrefs.armFullscreenGuard` | Removes `Main.windowStateChanged` and listens itself | `[ssf2_stream] fullscreen guard` |
+| `StreamLaunchPrefs.onWindowState` | User maximize: `restore` then sync `displayState = FULL_SCREEN_INTERACTIVE` (same gesture). Already fullscreen / suppress: ignore or leave-keep | `[ssf2_stream] fullscreen arm` / `fullscreen on via=maximize` / `fullscreen skip maximize` / `fullscreen leave keep window` |
+| `StreamLaunchPrefs.onFullScreenEvent` | Off: stamp leave time + `m_suppressEnterUntil` so the first post-leave maximize cannot re-enter | `[ssf2_stream] fullscreen off` |
+| `Main.toggleFullScreen` | Ctrl+F sets `displayState` on or off | — |
 
 ## Fixed
 
@@ -43,9 +47,17 @@ Cause: `Main.windowStateChanged` treats every normal-to-maximized change as a ne
 
 Fix: `onWindowState` ignores a maximize that happens while fullscreen, and a maximize just after fullscreen ends only restores the smaller window.
 
+### First maximize did not enter fullscreen
+
+Symptom: First maximize (or leave-then-maximize) failed; second press worked. Deferred `setTimeout(1)` dropped the user gesture; leave maximize could re-arm enter.
+
+Function: `FullscreenFirstToggleRules` + sync enter in `onWindowState`; `m_suppressEnterUntil` after `fullscreen off`.
+
+Log: first cold maximize → `fullscreen arm` then `fullscreen on via=maximize` with no prior `leave keep window`. AIR `FullscreenFirstToggleFixture` → `OK`.
+
 ## Check
 
-Boot log includes `fullscreen guard`. Maximize the game once: one `fullscreen arm`, and the process stays responding. Leave fullscreen: `fullscreen off`, and if AIR maximizes on the way out, one `fullscreen leave keep window`. The window stays the smaller size. `ssf2mm-debug.log` does not gain a new 1816 line from that resize.
+Boot log includes `fullscreen guard`. Maximize once from windowed: `fullscreen arm` / `fullscreen on via=maximize` on that first press. Leave fullscreen: `fullscreen off`, then `fullscreen leave keep window` if AIR maximizes — window stays smaller (no immediate re-enter). Fixture last line `OK`.
 
 ## References
 
