@@ -73,6 +73,12 @@ Symptom: Opening Versus CSS or picking an expansion left the window Not Respondi
 Function: `ensureOnPick` ran on every `_charselect` resolve including stock `mario` / `null`, re-arming PA waiters and refresh. `ExpansionPickReadyRules` gates stock junk and requires a pack folder; PA waiter arms once per id. AIR `ExpansionPickRulesFixture` fails if stock can arm.  
 Log: no `[pick_ready] id=mario`; Responding stays true; fixture `pick_rules stock=0 arm=1 once=1` / `OK`
 
+### Mapped expansion pick always showed Mario PA
+
+Symptom: Announcer worked; player box stayed un-recolored Mario for every expansion chip. Probe had lied by checking decode cache only.  
+Function: `changePic` for mapped roster ids (`expansionNum &lt; 0`) skipped `getExpansionCharSelectMC` and used `mario_charselect` whenever `getLibraryMC` missed (cold PNG). Fix: try folder/`getExpansionCharSelectMC` first so the pack PA loads; **stock mario/rand fallback remains** for non-expansion misses. `CSS_SELECT_CHARACTER` → `ExpansionCssPaPaint.paintPort` also parks folder charselect when decode completes.  
+Log: `[pick_ready] pa_paint id=&lt;id&gt; … surface=folder w= h=`; fixture `mapped_pa_surface` — expansion pending is `empty`, stock miss may still be `mario`.
+
 ## References
 
 1. [Expansion announcer](expansion-announcer.md) — alias + narrator_expansion

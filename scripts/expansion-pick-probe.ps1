@@ -141,17 +141,19 @@ if (Test-Path $logGame) {
 }
 
 $last = if ($result) { $result[-1].Trim() } else { "MISSING" }
-$refreshOk = $false
+$paintOk = $false
 $annOk = $false
+$marioStorm = 0
 if (Test-Path $logGame) {
-    $refreshOk = [bool](Select-String -Path $logGame -Pattern ("css pa refresh id=" + [regex]::Escape($RosterId) + " ports=") -Quiet)
+    $paintOk = [bool](Select-String -Path $logGame -Pattern ("pick_ready\] pa_paint id=" + [regex]::Escape($RosterId) + ".*surface=folder") -Quiet)
     $annOk = [bool](Select-String -Path $logGame -Pattern ("announcer\] (play name=taunt_" + [regex]::Escape($RosterId) + "|alias id=" + [regex]::Escape($RosterId) + ")") -Quiet)
+    $marioStorm = @(Select-String -Path $logGame -Pattern "pick_ready\] id=mario").Count
 }
-$pass = (($last -eq "OK") -or ($refreshOk -and $annOk)) -and ($nrHits -eq 0)
-Write-Probe ("Responding samples={0} nrHits={1} result={2} refresh={3} ann={4}" -f $samples, $nrHits, $last, $refreshOk, $annOk)
+$pass = ($last -eq "OK") -and $paintOk -and $annOk -and ($nrHits -eq 0) -and ($marioStorm -eq 0)
+Write-Probe ("Responding samples={0} nrHits={1} result={2} paintFolder={3} ann={4} marioStorm={5}" -f $samples, $nrHits, $last, $paintOk, $annOk, $marioStorm)
 if ($pass) {
-    Write-Probe "PASS pick pa+announcer + Responding"
+    Write-Probe "PASS pack charselect PA (not Mario) + announcer + Responding"
     exit 0
 }
-Write-Probe "FAIL last=$last nrHits=$nrHits refresh=$refreshOk ann=$annOk"
+Write-Probe "FAIL last=$last nrHits=$nrHits paintFolder=$paintOk ann=$annOk marioStorm=$marioStorm"
 exit 1
