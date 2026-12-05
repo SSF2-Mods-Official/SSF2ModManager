@@ -263,24 +263,8 @@ namespace SSF2ModManager.Services
             {
                 if (!AssetsLooksIntact(assetsSwf))
                 {
-                    var donor = EnsurePreparedDonor(characterFolder, progress);
-                    try
-                    {
-                        if (donor == null || !File.Exists(donor))
-                        {
-                            progress?.Report("Assets: assemble skipped — no donor assets.swf.");
-                            return false;
-                        }
-                        File.Copy(donor, assetsSwf, overwrite: true);
-                        progress?.Report("Assets: assets.swf ← prepared donor.");
-                    }
-                    finally
-                    {
-                        if (!string.IsNullOrEmpty(donor) && File.Exists(donor))
-                        {
-                            try { File.Delete(donor); } catch { /* temp donor */ }
-                        }
-                    }
+                    progress?.Report("Assets: assemble skipped — no assets.swf.");
+                    return false;
                 }
 
                 var replacements = new List<(string Linkage, string PngPath)>();
@@ -335,44 +319,6 @@ namespace SSF2ModManager.Services
                 progress?.Report("Assets: assemble failed — " + ex.Message);
                 return false;
             }
-        }
-
-        /// <summary>
-        /// Buu (or legacy template) assets.swf with the icon sprite retargeted to empty bits.
-        /// The prepared file is a temp copy. Callers delete it after copying onto the character.
-        /// </summary>
-        public static string? EnsurePreparedDonor(
-            string? characterFolder = null, IProgress<string>? progress = null)
-        {
-            var build = TryBuildRoot(characterFolder);
-            if (build == null) return null;
-
-            var buu = Path.Combine(build, "expansions", "character", "buu", "assets.swf");
-            var legacyDonor = Path.Combine(build, "expansions", "character", "_ui_tpl_donor", "assets.swf");
-            string? source = null;
-            if (File.Exists(buu)) source = buu;
-            else if (File.Exists(legacyDonor)) source = legacyDonor;
-            if (source == null)
-            {
-                progress?.Report("Assets: no Buu/legacy donor assets.swf to prepare.");
-                return null;
-            }
-
-            var raw = File.ReadAllBytes(source);
-            var empty = new byte[40 * 40 * 4];
-            var prepared = StageAssetSwap.AppendBitsAndRetargetPlace(
-                raw, ExpansionAssetsEditor.TemplateIconShapeId, 40, 40, empty);
-            var newId = StageAssetSwap.MaxBitmapId(prepared);
-            if (newId != TemplateIconBitsId)
-            {
-                progress?.Report(
-                    "Assets: prepared donor icon bits id=" + newId + " (expected " + TemplateIconBitsId + ").");
-            }
-
-            var donorPath = Path.Combine(Path.GetTempPath(), "ssf2mm-assets-donor-" + Guid.NewGuid().ToString("N") + ".swf");
-            File.WriteAllBytes(donorPath, prepared);
-            progress?.Report("Assets: prepared donor icon bits.");
-            return donorPath;
         }
 
         public static bool AssetsLooksIntact(string assetsSwfPath)
