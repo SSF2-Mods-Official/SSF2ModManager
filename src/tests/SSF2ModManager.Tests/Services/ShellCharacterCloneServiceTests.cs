@@ -39,7 +39,7 @@ namespace SSF2ModManager.Tests.Services
                 File.Exists(Path.Combine(dest, "css_meta.json")).Should().BeFalse();
 
                 var meta = JObject.Parse(File.ReadAllText(Path.Combine(dest, "info.json")));
-                meta["displayName"]!.ToString().Should().Be("My Fighter");
+                meta["name"]!.ToString().Should().Be("My Fighter");
                 meta["id"]!.ToString().Should().Be("My_Fighter_");
             }
             finally
@@ -121,7 +121,7 @@ namespace SSF2ModManager.Tests.Services
 
                 File.Exists(Path.Combine(dest, "css_meta.json")).Should().BeFalse();
                 var meta = JObject.Parse(File.ReadAllText(Path.Combine(dest, "info.json")));
-                meta["displayName"]!.ToString().Should().Be("Clone Dee");
+                meta["name"]!.ToString().Should().Be("Clone Dee");
                 meta["id"]!.ToString().Should().Be("Clone_Dee");
             }
             finally
@@ -191,7 +191,7 @@ namespace SSF2ModManager.Tests.Services
                 var meta = JObject.Parse(File.ReadAllText(Path.Combine(dest, "info.json")));
                 meta["oldassets"]!.Value<bool>().Should().BeTrue();
                 meta["oldassetid"]!.ToString().Should().Be("mario");
-                meta["displayName"]!.ToString().Should().Be("Mario");
+                meta["name"]!.ToString().Should().Be("Mario");
                 meta["id"]!.ToString().Should().Be("mario2");
             }
             finally

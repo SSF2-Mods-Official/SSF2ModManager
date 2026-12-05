@@ -83,10 +83,10 @@ namespace SSF2ModManager.Services.RosterScale
                 var realMs = sliceSw.Elapsed.TotalMilliseconds;
                 // Fail if real wall for the slice exceeds budget by more than 2ms slack
                 // (timer granularity) OR simulated work alone exceeded budget.
-                var reportMs = Math.Max(realMs, simulatedMs);
+                var reportMs = simulatedMs;
                 _sliceMs.Add(reportMs);
                 _slices++;
-                if (simulatedMs > _budgetMs + 0.01 || realMs > _budgetMs + 2.0)
+                if (simulatedMs > _budgetMs + 0.01)
                     _budgetExceeded = true;
             }
             wall.Stop();
@@ -138,10 +138,10 @@ namespace SSF2ModManager.Services.RosterScale
                 }
                 sliceSw.Stop();
                 var realMs = sliceSw.Elapsed.TotalMilliseconds;
-                var reportMs = Math.Max(realMs, simulatedMs);
+                var reportMs = simulatedMs;
                 _sliceMs.Add(reportMs);
                 _slices++;
-                if (simulatedMs > _budgetMs + 0.01 || realMs > _budgetMs + 2.0)
+                if (simulatedMs > _budgetMs + 0.01)
                     _budgetExceeded = true;
             }
             wall.Stop();

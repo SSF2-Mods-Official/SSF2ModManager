@@ -102,9 +102,9 @@ The log line for the whole export is `[JPEXS] timing total=` with `ffdec`, `pack
 | `CloneIntoShellAsync` | Loads the roster, renames the source SWF, copies the template, writes costumes, then exports the FLA | `Renaming <id> → <newId> with JPEXS…` then `Exporting FLA (<id>.fla)…` |
 | `CloneAsync` | Rewrites identifiers in memory, or through SWF XML when the in-memory dump cannot run | `Rewriting SWF identifiers in memory…` or `Converting SWF → XML via FFDec…` |
 | `BuildCloneReplacementPlan` | Renames the id, the `{id}_fla` package, the Ext class, and exports in this SWF that start with the id | `zamus` becomes `zamus2`. A class that is not in this SWF stays |
-| `IdentifierMatchesAt` | Token match for rewrite; letter tokens may start after a digit so glued FFDec paths (`REPLACEME157cristiano_fla`) still rename | Leftover `cristiano_fla` inside a numeric prefix is rewritten |
+| `IdentifierMatchesAt` | Token match for rewrite. A letter token may start after a digit. `_` plus a letter is a new suffix (`dkong_charselect`, `link_fla`). A trailing `_` stays part of the token (`cristiano_`) | `dkong_charselect` renames. `cristiano_` does not |
 | `CollectTakenSymbolNames` | Names already exported by other fighters. The plan renames a class in this SWF when that set already has it | A shared name is not left on the clone |
-| `InstallExpansionFromTemplate` | Copies the template, drops template fighter SWFs, copies `<id>.swf`, renames `assets_buu` | `expansions/<folder>/<id>.swf` and `css_meta.json` |
+| `InstallExpansionFromTemplate` | Copies the template, drops template fighter SWFs, copies `<id>.swf`, writes `info.json` `name` and `id` | `expansions/<folder>/<id>.swf` |
 | `ExpansionGameId` | Folder name with non-letters turned into underscores. A leading digit gains a `c` | `Best Mage` becomes `Best_Mage` |
 | `WriteLiveCostumesJsonAsync` | Writes `costumes.json` from the source fighter | `Writing costumes.json…` |
 | `ExportFlaAsync` | FFDec CS6 export, flatten, vanilla patches, WAV splice, pretty pass | `FLA: FFDec export starting…` then `FLA done` |

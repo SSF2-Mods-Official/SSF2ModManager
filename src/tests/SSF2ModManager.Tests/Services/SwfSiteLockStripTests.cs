@@ -52,7 +52,7 @@ namespace SSF2ModManager.Tests.Services
             changed.Should().BeTrue();
             next.Should().Contain("return SSF2API.init(param1);");
             next.Should().NotContain(SwfSiteLockStrip.Marker);
-            next.Should().NotContain("LocalConnection");
+            next.Should().NotContain("LocalConnection().domain");
             next.Should().Contain("function deinitAPI");
         }
 

@@ -1732,6 +1732,13 @@ namespace SSF2ModManager.Services
             var after = index + token.Length;
             if (after >= text.Length)
                 return true;
+            // "_" ends the id when a letter suffix follows (dkong_charselect, link_fla).
+            // A trailing underscore alone is part of the token (cristiano_).
+            if (text[after] == '_')
+            {
+                var suffix = after + 1;
+                return suffix < text.Length && IsAsciiLetter(text[suffix]);
+            }
             return IsIdentifierRightBoundaryOk(token, text[after]);
         }
 
