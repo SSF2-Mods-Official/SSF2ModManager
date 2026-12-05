@@ -64,7 +64,7 @@ Soft extract runs right after soft-install (`InstallAsync`) and **before** the K
 | --- | --- |
 | Manager | `src/Services/SoftExtractService.cs` |
 | Job I/O + wait | called from `LauncherWindow` after `InstallAsync` |
-| Expansions | `SSF2 Shell Base/shell/src/mods/expansions/src/com/mcleodgaming/ssf2/util/ExpansionSoftExtract.as` |
+| Expansions | `SSF2 Shell Base/ssf2mm-src/mods/expansions/src/com/mcleodgaming/ssf2/util/ExpansionSoftExtract.as` |
 | Char filter | `ExpansionCssSidecars.as` |
 | Stage filter | `ExpansionStagePreviewCapture.as` |
 | Skip intro / attract | `StreamLaunchPrefs.as` (reads extract.json) |

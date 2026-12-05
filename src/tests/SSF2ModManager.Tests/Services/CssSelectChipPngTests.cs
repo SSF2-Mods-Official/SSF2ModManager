@@ -23,7 +23,7 @@ namespace SSF2ModManager.Tests.Services
             var root = Path.Combine(Path.GetTempPath(), "ssf2mm-chip-" + Path.GetRandomFileName());
             var packAssets = Path.Combine(root, "littlemac", "assets");
             Directory.CreateDirectory(packAssets);
-            // ResolveDonorSelectBase uses Build data/ssf2mm/expansions/select.png when present.
+            // ResolveDonorSelectBase uses Build data/ssf2mm/templates/select.png when present.
             try
             {
                 using (var src = new Bitmap(40, 50, PixelFormat.Format32bppArgb))

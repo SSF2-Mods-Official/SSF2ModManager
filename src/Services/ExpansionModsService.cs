@@ -135,7 +135,9 @@ namespace SSF2ModManager.Services
             CollectSongPacks(Path.Combine(root, "songs", "packs"), sounds);
             CollectContentFolder(Path.Combine(root, "stages"), "stages", stages);
             CollectContentFolder(Path.Combine(root, "events"), "events", events);
-            // Always-on boot packs live in data/ssf2mm next to the game log.
+            // Always-on boot packs: flat SWFs listed in data/ssf2mm/index.json.
+            CollectFlatBuiltIns(Path.Combine(shellRoot, "data", "ssf2mm"), essentials);
+            // Older trees still have data/ssf2mm/<id>/mod.json.
             CollectPackFolder(Path.Combine(shellRoot, "data", "ssf2mm"), "essentials", essentials: true, toggleMods, essentials);
             // Characters: only real packs (assets.swf), never nested folder groups.
             CollectCharacters(Path.Combine(root, "character"), characters);
@@ -243,6 +245,32 @@ namespace SSF2ModManager.Services
             }
         }
 
+        private static void CollectFlatBuiltIns(string ssf2mm, List<ExpansionModEntry> essentialsList)
+        {
+            var indexPath = Path.Combine(ssf2mm, "index.json");
+            if (!File.Exists(indexPath))
+                return;
+            JObject index;
+            try { index = JObject.Parse(File.ReadAllText(indexPath)); }
+            catch { return; }
+            if (index["Mods"] is not JArray mods)
+                return;
+            var seen = new HashSet<string>(essentialsList.Select(m => m.FolderName), StringComparer.OrdinalIgnoreCase);
+            foreach (var token in mods)
+            {
+                if (token is not JObject row)
+                    continue;
+                var id = row["id"]?.ToString() ?? "";
+                var swf = row["swf"]?.ToString();
+                if (id.Length == 0 || string.IsNullOrWhiteSpace(swf) || seen.Contains(id))
+                    continue;
+                if (!File.Exists(Path.Combine(ssf2mm, swf)))
+                    continue;
+                essentialsList.Add(BuiltInEntry(ssf2mm, row, id));
+                seen.Add(id);
+            }
+        }
+
         private static void CollectSongPacks(string packsDir, List<ExpansionModEntry> toggleMods)
         {
             if (!Directory.Exists(packsDir))
@@ -315,6 +343,12 @@ namespace SSF2ModManager.Services
         public static void Save(ExpansionModEntry entry)
         {
             var builtIn = entry.Section.Equals("essentials", StringComparison.OrdinalIgnoreCase);
+            var indexPath = Path.Combine(entry.FolderPath, "index.json");
+            if (builtIn && File.Exists(indexPath) && !File.Exists(Path.Combine(entry.FolderPath, "mod.json")))
+            {
+                SaveBuiltInIndex(entry, indexPath);
+                return;
+            }
             var path = Path.Combine(entry.FolderPath, builtIn ? "mod.json" : "info.json");
             JObject obj;
             if (File.Exists(path))
@@ -595,16 +629,70 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Built-in packs in data/ssf2mm are always on and keep everything in mod.json.
-        /// No info.json is written for them.
+        /// Built-in packs in data/ssf2mm are always on. Settings live on the index.json Mods row.
         /// </summary>
-        private static ExpansionModEntry BuiltInEntry(string folder, JObject mod)
+        private static void SaveBuiltInIndex(ExpansionModEntry entry, string indexPath)
         {
-            var folderName = Path.GetFileName(folder);
+            JObject index;
+            try { index = JObject.Parse(File.ReadAllText(indexPath)); }
+            catch { index = new JObject(); }
+            if (index["Mods"] is not JArray mods)
+            {
+                mods = new JArray();
+                index["Mods"] = mods;
+            }
+            JObject? row = null;
+            foreach (var token in mods)
+            {
+                if (token is JObject o && string.Equals(o["id"]?.ToString(), entry.FolderName, StringComparison.OrdinalIgnoreCase))
+                {
+                    row = o;
+                    break;
+                }
+            }
+            if (row == null)
+            {
+                row = new JObject { ["id"] = entry.FolderName };
+                mods.Add(row);
+            }
+            var settings = SettingsArray(entry);
+            if (settings.Count > 0 || row["settings"] != null)
+                row["settings"] = settings;
+            File.WriteAllText(indexPath, index.ToString(Newtonsoft.Json.Formatting.Indented));
+        }
+
+        private static JArray SettingsArray(ExpansionModEntry entry)
+        {
+            var settings = new JArray();
+            foreach (var s in entry.Settings)
+            {
+                var row = new JObject
+                {
+                    ["id"] = s.Id,
+                    ["label"] = s.Label,
+                    ["type"] = s.Type,
+                    ["value"] = s.Value
+                };
+                if (!string.IsNullOrWhiteSpace(s.OptionsSource))
+                    row["optionsSource"] = s.OptionsSource;
+                if (s.Options is { Count: > 0 })
+                    row["options"] = new JArray(s.Options);
+                settings.Add(row);
+            }
+            return settings;
+        }
+
+        private static ExpansionModEntry BuiltInEntry(string folder, JObject mod) =>
+            BuiltInEntry(folder, mod, Path.GetFileName(folder));
+
+        private static ExpansionModEntry BuiltInEntry(string folder, JObject mod, string folderName)
+        {
             var name = DisplayNames.TryGetValue(folderName, out var displayName)
                 ? displayName
                 : mod["name"]?.ToString() ?? folderName;
-            var modPng = Path.Combine(folder, "mod.png");
+            var modPng = Path.Combine(folder, folderName + ".png");
+            if (!File.Exists(modPng))
+                modPng = Path.Combine(folder, "mod.png");
             return new ExpansionModEntry
             {
                 Section = "essentials",

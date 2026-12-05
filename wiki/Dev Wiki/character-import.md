@@ -67,7 +67,7 @@ Browse picks files and/or a folder. A folder that `BuilderImportService.Detect` 
 | `ReadImportIdentity` | `src/Services/CharacterCloneService.cs` |
 | Browse / name list / Assets | `src/Views/MakeModsWindow.xaml` `PanelImportCharacter` |
 | Builder detect / list / sidecars | `src/Services/BuilderImportService.cs` |
-| Roster scan | `SSF2 Shell Base/shell/src/mods/expansions/src/RealExpansionsMod.as` `autoRegisterPacks` |
+| Roster scan | `SSF2 Shell Base/ssf2mm-src/mods/expansions/src/RealExpansionsMod.as` `autoRegisterPacks` |
 | `SwfNineBApiStub` | `src/Services/SwfNineBApiStub.cs` |
 
 ## Fixed

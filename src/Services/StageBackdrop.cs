@@ -27,13 +27,14 @@ namespace SSF2ModManager.Services
     {
         public static string ReadStageId(string shell)
         {
-            var path = InfoPath(shell);
+            var path = IndexPath(shell);
             if (!File.Exists(path))
                 return "";
             try
             {
                 var obj = JObject.Parse(File.ReadAllText(path));
-                var row = obj["settings"]?.FirstOrDefault(s =>
+                var mod = MenuBackgroundRow(obj);
+                var row = mod?["settings"]?.FirstOrDefault(s =>
                     string.Equals(s?["id"]?.ToString(), "stageId", StringComparison.OrdinalIgnoreCase));
                 return row?["value"]?.ToString() ?? "";
             }
@@ -45,18 +46,16 @@ namespace SSF2ModManager.Services
 
         public static void WriteStageId(string shell, string stageId)
         {
-            var path = InfoPath(shell);
-            var dir = Path.GetDirectoryName(path);
-            if (dir != null)
-                Directory.CreateDirectory(dir);
+            var path = IndexPath(shell);
+            if (!File.Exists(path))
+                return;
             JObject obj;
-            if (File.Exists(path))
-            {
-                try { obj = JObject.Parse(File.ReadAllText(path)); }
-                catch { obj = new JObject(); }
-            }
-            else obj = new JObject();
-            var settings = obj["settings"] as JArray ?? new JArray();
+            try { obj = JObject.Parse(File.ReadAllText(path)); }
+            catch { return; }
+            var mod = MenuBackgroundRow(obj);
+            if (mod == null)
+                return;
+            var settings = mod["settings"] as JArray ?? new JArray();
             JObject? row = null;
             foreach (var token in settings)
             {
@@ -78,8 +77,24 @@ namespace SSF2ModManager.Services
                 settings.Add(row);
             }
             row["value"] = stageId ?? "";
-            obj["settings"] = settings;
+            mod["settings"] = settings;
             File.WriteAllText(path, obj.ToString(Newtonsoft.Json.Formatting.Indented));
+        }
+
+        private static string IndexPath(string shell) =>
+            Path.Combine(shell, "data", "ssf2mm", "index.json");
+
+        private static JObject? MenuBackgroundRow(JObject index)
+        {
+            if (index["Mods"] is not JArray mods)
+                return null;
+            foreach (var token in mods)
+            {
+                if (token is JObject row
+                    && string.Equals(row["id"]?.ToString(), "menu_background", StringComparison.OrdinalIgnoreCase))
+                    return row;
+            }
+            return null;
         }
 
         public static string? FindStageFile(string shell, string stageId)
@@ -107,8 +122,6 @@ namespace SSF2ModManager.Services
             return null;
         }
 
-        private static string InfoPath(string shell) =>
-            Path.Combine(shell, "data", "ssf2mm", "menu_background", "mod.json");
     }
 
     public static class StageBackdrop

@@ -64,7 +64,7 @@ CSS `applyCssIconScale` scales chips from a **42×42** base (`icon_size / 42`). 
 | Labels / scale | `src/Services/MenuSlotService.cs` |
 | Bounds | `src/Services/StageAssetSwap.cs` (`RecenterDefineText`) |
 | Editor | `src/Views/CharacterAssetsWindow.xaml` |
-| Shell | `SSF2 Shell Base/shell/src/mods/expansions/src/RealExpansionsMod.as` |
+| Shell | `SSF2 Shell Base/ssf2mm-src/mods/expansions/src/RealExpansionsMod.as` |
 
 ## Check
 

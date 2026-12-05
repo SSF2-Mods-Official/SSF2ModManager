@@ -140,7 +140,7 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Instant song list for the launcher: AppData cache, else Shell <c>music_player/list.json</c>,
+        /// Instant song list for the launcher: AppData cache, else Shell <c>music-list.json</c>,
         /// else the bundled stock seed. Never exports mappings or scans SWF binaries.
         /// </summary>
         public MusicLibraryCache EnsureFastLibrary(string installRoot)
@@ -725,7 +725,7 @@ namespace SSF2ModManager.Services
         private static List<StockSeedEntry> LoadStockSeedEntries(string installRoot)
         {
             var shellList = Path.Combine(
-                ShellWorkspaceService.Ssf2mmDirectory(installRoot), "music_player", "list.json");
+                ShellWorkspaceService.Ssf2mmDirectory(installRoot), "music-list.json");
             var fromShell = TryParseMusicPlayerList(shellList);
             if (fromShell.Count > 0)
                 return fromShell;

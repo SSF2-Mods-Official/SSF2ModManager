@@ -34,9 +34,9 @@ namespace SSF2ModManager.Tests.Services
             File.WriteAllText(Path.Combine(_root, "data", "sound", "bgm_menu.swf"), "x");
 
             ContentPackService.EnsureRoot(_root);
-            var listDir = Path.Combine(ShellWorkspaceService.Ssf2mmDirectory(_root), "music_player");
+            var listDir = ShellWorkspaceService.Ssf2mmDirectory(_root);
             Directory.CreateDirectory(listDir);
-            File.WriteAllText(Path.Combine(listDir, "list.json"), """
+            File.WriteAllText(Path.Combine(listDir, "music-list.json"), """
                 {"tracks":{
                   "bgm_battlefield":{"title":"Battlefield","artist":"Jacob Tjolsen","loopMs":0},
                   "bgm_menu":{"title":"Menu 1","artist":"","loopMs":0},
@@ -67,9 +67,9 @@ namespace SSF2ModManager.Tests.Services
             File.WriteAllText(Path.Combine(_root, "data", "sound", "bgm_alcatraz.swf"), "x");
 
             ContentPackService.EnsureRoot(_root);
-            var listDir = Path.Combine(ShellWorkspaceService.Ssf2mmDirectory(_root), "music_player");
+            var listDir = ShellWorkspaceService.Ssf2mmDirectory(_root);
             Directory.CreateDirectory(listDir);
-            File.WriteAllText(Path.Combine(listDir, "list.json"), """
+            File.WriteAllText(Path.Combine(listDir, "music-list.json"), """
                 {"tracks":{"bgm_alcatraz":{"title":"Lost Planet Alcatraz","artist":"194","loopMs":0}}}
                 """);
 
@@ -114,9 +114,9 @@ namespace SSF2ModManager.Tests.Services
             bytes.AddRange(System.Text.Encoding.ASCII.GetBytes("12345"));
             File.WriteAllBytes(swf, bytes.ToArray());
             ContentPackService.EnsureRoot(_root);
-            var listDir = Path.Combine(ShellWorkspaceService.Ssf2mmDirectory(_root), "music_player");
+            var listDir = ShellWorkspaceService.Ssf2mmDirectory(_root);
             Directory.CreateDirectory(listDir);
-            File.WriteAllText(Path.Combine(listDir, "list.json"), """
+            File.WriteAllText(Path.Combine(listDir, "music-list.json"), """
                 {"tracks":{"bgm_menu":{"title":"Menu 1","artist":"","loopMs":0}}}
                 """);
 

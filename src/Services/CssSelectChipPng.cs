@@ -22,7 +22,7 @@ namespace SSF2ModManager.Services
         public const string SelectSrcFileName = "select_src.png";
         public const string SelectFileName = "select.png";
         public const string NameFileName = "name.txt";
-        public const string DonorSelectRelative = "data/ssf2mm/expansions/select.png";
+        public const string DonorSelectRelative = "data/ssf2mm/templates/select.png";
 
         public static string WriteSelectChip(string assetsDir, string? displayName = null, IProgress<string>? progress = null)
         {
@@ -42,7 +42,7 @@ namespace SSF2ModManager.Services
             var basePath = ResolveDonorSelectBase(assetsDir);
             if (basePath == null || !File.Exists(basePath))
                 throw new FileNotFoundException(
-                    "Donor select chrome missing (data/ssf2mm/expansions/select.png).", basePath ?? DonorSelectRelative);
+                    "Donor select chrome missing (data/ssf2mm/templates/select.png).", basePath ?? DonorSelectRelative);
 
             using var donor = new Bitmap(basePath);
             // Nearest-neighbor upscale chrome to stock 74×62 (keeps plate color; avoids CSS stretch mush).

@@ -169,15 +169,13 @@ namespace SSF2ModManager.Services
             var shell = ShellWorkspaceService.FindShellFolder();
             if (!string.IsNullOrEmpty(shell))
             {
-                // Dev tree: …/SSF2 Shell Base/shell/src/mods/v09b/assets/
-                var p = Path.GetFullPath(Path.Combine(shell, "..", "shell", "src", "mods", "v09b", "assets", "ssf2event_stub.swf"));
+                var p = Path.Combine(shell, "data", "ssf2mm", "ssf2event_stub.swf");
                 if (File.Exists(p))
                     return p;
-                p = Path.Combine(shell, "data", "ssf2mm", "v09b", "ssf2event_stub.swf");
+                p = Path.GetFullPath(Path.Combine(shell, "..", "ssf2mm-src", "mods", "v09b", "assets", "ssf2event_stub.swf"));
                 if (File.Exists(p))
                     return p;
-                // shell may already be repo root
-                p = Path.Combine(shell, "shell", "src", "mods", "v09b", "assets", "ssf2event_stub.swf");
+                p = Path.Combine(shell, "ssf2mm-src", "mods", "v09b", "assets", "ssf2event_stub.swf");
                 if (File.Exists(p))
                     return p;
             }

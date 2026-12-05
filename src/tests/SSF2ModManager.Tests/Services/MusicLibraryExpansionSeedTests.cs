@@ -16,12 +16,12 @@ namespace SSF2ModManager.Tests.Services
             try
             {
                 Directory.CreateDirectory(Path.Combine(root, "data", "sound"));
-                Directory.CreateDirectory(Path.Combine(root, "data", "ssf2mm", "music_player"));
+                Directory.CreateDirectory(Path.Combine(root, "data", "ssf2mm"));
                 Directory.CreateDirectory(Path.Combine(root, "expansions", "songs", "Uploaded Songs"));
                 Directory.CreateDirectory(Path.Combine(root, "expansions", "user"));
                 File.WriteAllText(Path.Combine(root, "data", "sound", "bgm_stock.swf"), "x");
                 File.WriteAllText(
-                    Path.Combine(root, "data", "ssf2mm", "music_player", "list.json"),
+                    Path.Combine(root, "data", "ssf2mm", "music-list.json"),
                     """{"tracks":{"bgm_stock":{"title":"Stock Song","artist":"","loopMs":0}}}""");
                 var mp3 = Path.Combine(root, "expansions", "songs", "Uploaded Songs", "bgm_v09b_centralhighway2.mp3");
                 File.WriteAllBytes(mp3, new byte[] { 0xFF, 0xFB, 0x90, 0x00 });

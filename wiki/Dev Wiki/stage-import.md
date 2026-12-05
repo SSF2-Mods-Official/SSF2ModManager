@@ -73,7 +73,7 @@ Expansions skip page 1 so they do not fill holes among stock stages. Boot may ru
 | `IsStage`, `IsCharacter` | `src/Services/SwfPackage.cs` |
 | Import button | `src/Views/MakeModsWindow.xaml` `PanelImportStage` (files + folder) |
 | Soft path | `LauncherWindow.SoftInstallAndKeepAsync` |
-| Stage Select auto-place | `SSF2 Shell Base/shell/src/mods/menu_editor/src/StageGridStore.as`, `GridRows.as` |
+| Stage Select auto-place | `SSF2 Shell Base/ssf2mm-src/mods/menu_editor/src/StageGridStore.as`, `GridRows.as` |
 
 ## Fixed
 

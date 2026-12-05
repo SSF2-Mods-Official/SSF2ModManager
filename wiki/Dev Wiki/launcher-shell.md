@@ -49,7 +49,7 @@ The launcher window title and the title-bar label are `SSF2 Beta Mod Manager`.
 | `ListCharacters` | Configure character, Palette Maker, and event character lists: ids from `data/character/*.swf` and `*.ssf`, then `expansions/character` | — |
 | `ListMusic` | Configure music list: `data/sound/bgm_*.swf` and `bgm_*.ssf` | — |
 | `ListEvents` / `ResolveModeFile` | Configure events menu from `data/modes/event_mode.swf` or `event_mode.ssf`, then enabled packs under `expansions/events` | — |
-| `MusicLibraryCacheService.EnsureFastLibrary` | Footer mini player song list: AppData cache, else Shell `music_player/list.json`, else bundled `music-library-stock.json`; refreshes raw names; prefers `.swf`. Then `AppendExpansionSongs` (packs + loose `data/sound`) and `AppendJukeboxSongs` (`expansions/user/songcache.json` titles plus `expansions/songs/Uploaded Songs/*.mp3`, including `bgm_v09b_*`). `LoopChecked` skips a file whose loop was already read | — |
+| `MusicLibraryCacheService.EnsureFastLibrary` | Footer mini player song list: AppData cache, else Shell `music-list.json`, else bundled `music-library-stock.json`; refreshes raw names; prefers `.swf`. Then `AppendExpansionSongs` (packs + loose `data/sound`) and `AppendJukeboxSongs` (`expansions/user/songcache.json` titles plus `expansions/songs/Uploaded Songs/*.mp3`, including `bgm_v09b_*`). `LoopChecked` skips a file whose loop was already read | — |
 | `EnsureMiniQueueAsync` | Shows the saved cache on a background read, then refreshes the list off the window thread | — |
 | `EnsurePreviewMp3Async` | Unwraps `.ssf`, then `BgmPreviewService.ExtractMp3` (fast); FFDec `-export sound` only if that fails | — |
 | `AppendExpansionSongs` | Adds Music content packs under `expansions/packs` and loose `data/sound/bgm_*` `.swf`/`.ssf` that mappings missed | — |
@@ -82,7 +82,7 @@ The launcher window title and the title-bar label are `SSF2 Beta Mod Manager`.
 | `StartLogoBounce` | After 5 idle minutes on the home screen, or F1, hides the home tiles and bounces `SSF2M.png` above them, left of the sidebar. A playing mini player stays. The preview bar says `Click to exit`. A click or any key except Shift+F2 calls `StopLogoBounce`. `Shell_PreviewMouseDown` must not set `e.Handled` so a rail or tile click still runs. A corner runs a 10 second hue cycle and the bar says `whoooo it hit the corner!`. Another corner starts that cycle again. Shift+F2 calls `AimAtCorner` after the next wall so the following hit is a corner | — |
 | `RoundClip_SizeChanged` | Clips the player card and the Play tile to their corner radius | — |
 | `UpdateSidebarClock` | Right-rail clock, `HH:mm`, every 30 seconds | — |
-| `MenuBackgroundStore.ReadStageId` | In-game menu stage from `data/ssf2mm/menu_background/mod.json` | — |
+| `MenuBackgroundStore.ReadStageId` | In-game menu stage from the `menu_background` row in `data/ssf2mm/index.json` | — |
 | `SwfQuickScan.TryReadMusicMeta` | Title, artist, and `musicLoop` ms from the SWF string pool | — |
 
 ## Home

@@ -17,7 +17,7 @@ group: Characters
 | Fighter | `<id>.swf` at folder root — `id` = `ExpansionGameId(folder)` (`Doctor_Eggman.swf`) |
 | UI art | `assets/` = `select.png` + `charselect.png` + `series_icon.png` + `classic.png` + `allstar.png`; optional `select_src.png` (stock temp) / `stock.png` / `trophy.png` |
 | Announcer | Pack-root `announcer.mp3` (CSS callout); missing → shared [Expansion announcer](expansion-announcer.md) `narrator_expansion` |
-| Template | `character-assets-template/_Template Character/` — same parts as a full pack (e.g. `hero`); `select.png` = empty donor plate upscaled 8× to 352×352 (bake donor stays 44×44 at `data/ssf2mm/expansions/select.png`); no `select_src` when `stock.png` ships |
+| Template | `templates/` — same parts as a full pack (e.g. `hero`); `select.png` = empty donor plate upscaled 8× to 352×352 (bake donor stays 44×44 at `data/ssf2mm/templates/select.png`); no `select_src` when `stock.png` ships |
 | Related | [Manage Mods](manage-mods.md), [CSS select from head PA](css-select-from-head.md), [0.9b characters and stages](v09b-compat.md) |
 
 A character pack folder keeps metadata in **one** `info.json`. CSS / icon sidecars live under `assets/`. Root `select.png`, `series_icon.svg` / `series_icon.png`, and `css_meta.json` are legacy.

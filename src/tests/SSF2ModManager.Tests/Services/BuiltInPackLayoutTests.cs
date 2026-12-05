@@ -58,7 +58,8 @@ namespace SSF2ModManager.Tests.Services
                 entry.Settings[0].Value = "finaldestination";
                 ExpansionModsService.Save(entry);
 
-                var mod = JObject.Parse(File.ReadAllText(Path.Combine(entry.FolderPath, "mod.json")));
+                var index = JObject.Parse(File.ReadAllText(Path.Combine(entry.FolderPath, "index.json")));
+                var mod = index["Mods"]!.Single(m => m["id"]!.ToString() == "menu_background");
                 mod["entryClass"]!.ToString().Should().Be("MenuBackgroundMod");
                 mod["settings"]![0]!["value"]!.ToString().Should().Be("finaldestination");
                 File.Exists(Path.Combine(entry.FolderPath, "info.json")).Should().BeFalse();
@@ -82,7 +83,7 @@ namespace SSF2ModManager.Tests.Services
                 var project = Path.Combine(root, "src", "mods", "menu_editor", "asconfig.json");
                 var (resolved, output) = FolderCompileService.ResolveModProject(project);
 
-                output.Should().Be(Path.Combine(root, "data", "ssf2mm", "menu_editor", "mod.swf"));
+                output.Should().Be(Path.Combine(root, "data", "ssf2mm", "menu_editor.swf"));
                 var opts = (JObject)JObject.Parse(File.ReadAllText(resolved))["compilerOptions"]!;
                 opts["source-path"]!.Single().ToString()
                     .Should().Be(Path.Combine(root, "src", "mods", "menu_editor", "src").Replace('\\', '/'));
@@ -178,24 +179,24 @@ namespace SSF2ModManager.Tests.Services
                 Directory.Exists(Path.Combine(dir, "src")).Should().BeFalse(name);
                 File.Exists(Path.Combine(dir, "rebuild.bat")).Should().BeFalse(name);
                 File.Exists(Path.Combine(dir, "asconfig.json")).Should().BeFalse(name);
-                File.Exists(Path.Combine(dir, "info.json")).Should().BeFalse(name);
-                File.Exists(Path.Combine(dir, "mod.json")).Should().BeTrue(name);
             }
         }
 
         private static string NewShell()
         {
             var root = Path.Combine(Path.GetTempPath(), "ssf2mm-builtin-" + Guid.NewGuid().ToString("N"));
+            var ssf2mm = Path.Combine(root, "data", "ssf2mm");
+            Directory.CreateDirectory(ssf2mm);
+            var mods = new JArray();
             foreach (var id in BuiltInIds)
             {
-                var pack = Path.Combine(root, "data", "ssf2mm", id);
-                Directory.CreateDirectory(pack);
                 var mod = new JObject
                 {
                     ["id"] = id,
                     ["name"] = id,
                     ["lifetime"] = "boot",
                     ["entryClass"] = id == "menu_background" ? "MenuBackgroundMod" : "Mod",
+                    ["swf"] = id + ".swf",
                 };
                 if (id == "menu_background")
                 {
@@ -208,14 +209,15 @@ namespace SSF2ModManager.Tests.Services
                         ["optionsSource"] = "stages"
                     });
                 }
-                File.WriteAllText(Path.Combine(pack, "mod.json"), mod.ToString());
-                File.WriteAllBytes(Path.Combine(pack, "mod.swf"), new byte[] { 1 });
+                mods.Add(mod);
+                File.WriteAllBytes(Path.Combine(ssf2mm, id + ".swf"), new byte[] { 1 });
 
                 var src = Path.Combine(root, "src", "mods", id);
                 Directory.CreateDirectory(Path.Combine(src, "src"));
                 File.WriteAllText(Path.Combine(src, "asconfig.json"),
-                    "{\"compilerOptions\":{\"source-path\":[\"src\"],\"output\":\"../../../data/ssf2mm/" + id + "/mod.swf\"},\"mainClass\":\"Mod\"}");
+                    "{\"compilerOptions\":{\"source-path\":[\"src\"],\"output\":\"../../../data/ssf2mm/" + id + ".swf\"},\"mainClass\":\"Mod\"}");
             }
+            File.WriteAllText(Path.Combine(ssf2mm, "index.json"), new JObject { ["Mods"] = mods }.ToString());
             Directory.CreateDirectory(Path.Combine(root, "data", "ssf2mm", "packs"));
             Directory.CreateDirectory(ShellWorkspaceService.StateDirectory(root));
             File.WriteAllText(Path.Combine(ShellWorkspaceService.StateDirectory(root), "boot.json"), "{}");
