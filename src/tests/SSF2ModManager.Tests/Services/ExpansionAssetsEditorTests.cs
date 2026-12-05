@@ -49,7 +49,10 @@ namespace SSF2ModManager.Tests.Services
             {
                 var assets = Path.Combine(root, "assets.swf");
                 // Real expansion assets from Shell Build when present; else skip.
-                var donor = @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\character\buu\assets.swf";
+                var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+                if (string.IsNullOrWhiteSpace(shell))
+                    return;
+                var donor = Path.Combine(shell, "expansions", "character", "buu", "assets.swf");
                 if (!File.Exists(donor))
                     return;
                 File.Copy(donor, assets);

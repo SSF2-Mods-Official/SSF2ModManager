@@ -78,10 +78,46 @@ namespace SSF2ModManager.Services
         public static string ExpansionsRoot(string shellRoot) =>
             Path.Combine(shellRoot, "expansions");
 
+        [ThreadStatic] private static Dictionary<string, int>? PageIds;
+
+        private static int? PageIdFromLoadIndex(string? kind, string folderName)
+        {
+            if (PageIds == null || string.IsNullOrWhiteSpace(kind))
+                return null;
+            return PageIds.TryGetValue(kind + "\n" + folderName, out var id) ? id : null;
+        }
+
+        private static Dictionary<string, int> BuildPageIndex(string shellRoot)
+        {
+            var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in GameBananaInstalls.List(shellRoot, requireExisting: false))
+            {
+                foreach (var slice in entry.Files)
+                {
+                    foreach (var item in slice.Items)
+                        map.TryAdd(item.Kind + "\n" + item.Id, entry.ModId);
+                }
+            }
+            return map;
+        }
+
         public static List<(string Section, List<ExpansionModEntry> Mods)> Load(string shellRoot)
         {
             // Do not ApplyAll normalize here — SWF reads/renames per pack soft-freeze Manage Mods.
             // Normalize runs at import / prepare (CharacterFolderNormalize / StageFolderNormalize).
+            PageIds = BuildPageIndex(shellRoot);
+            try
+            {
+                return LoadSections(shellRoot);
+            }
+            finally
+            {
+                PageIds = null;
+            }
+        }
+
+        private static List<(string Section, List<ExpansionModEntry> Mods)> LoadSections(string shellRoot)
+        {
             var root = ExpansionsRoot(shellRoot);
             var sections = new List<(string, List<ExpansionModEntry>)>();
             if (!Directory.Exists(root) && !Directory.Exists(ShellWorkspaceService.Ssf2mmDirectory(shellRoot)))
@@ -536,7 +572,8 @@ namespace SSF2ModManager.Services
                 : section.Equals("stages", StringComparison.OrdinalIgnoreCase)
                     ? nameof(OneClickKind.Stage)
                     : null;
-            var gb = GameBananaInstalls.TryFindModIdForItem(shellRoot, kind, folderName);
+            var gb = PageIdFromLoadIndex(kind, folderName)
+                ?? GameBananaInstalls.TryFindModIdForItem(shellRoot, kind, folderName);
             if (gb is > 0)
                 return "https://gamebanana.com/mods/" + gb.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var archiveId = ArchiveInstalls.TryFindArchiveIdForItem(shellRoot, kind, folderName);
@@ -679,11 +716,7 @@ namespace SSF2ModManager.Services
         {
             try
             {
-                var preview = ResolveSelectPngPath(characterFolder);
-                if (preview == null)
-                    return null;
-                TrimTransparentPadding(preview);
-                return preview;
+                return ResolveSelectPngPath(characterFolder);
             }
             catch { /* ignore */ }
             return null;

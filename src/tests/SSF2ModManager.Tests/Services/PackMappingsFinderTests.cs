@@ -7,14 +7,18 @@ namespace SSF2ModManager.Tests.Services
 {
     public class PackMappingsFinderTests
     {
-        private static readonly string Fmc =
-            @"C:\Users\glwex\Home\SSF2\Builds\SSF2 Beta FMC v1";
-
-        private static readonly string Sandbox =
-            @"C:\Users\glwex\Home\SSF2\Builds\ssf2-sandbox-overhaul-full-u1 -public (2)";
-
-        private static readonly string MatzZip =
-            @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\install\matz-sandbox.zip";
+        private static string? Fmc => Environment.GetEnvironmentVariable("SSF2_FMC_BETA_ROOT");
+        private static string? Sandbox => Environment.GetEnvironmentVariable("SSF2_SANDBOX_ROOT");
+        private static string? MatzZip
+        {
+            get
+            {
+                var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+                return string.IsNullOrWhiteSpace(shell)
+                    ? null
+                    : Path.Combine(shell, "expansions", "install", "matz-sandbox.zip");
+            }
+        }
 
         [Fact]
         public void Find_Fmc_HasRosterMaps()
@@ -42,7 +46,7 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void Find_MatzZip_HasRosterMaps()
         {
-            if (!File.Exists(MatzZip))
+            if (string.IsNullOrWhiteSpace(MatzZip) || !File.Exists(MatzZip))
                 return;
             var hit = PackMappingsFinder.Find(MatzZip);
             hit.Should().NotBeNull("matz-sandbox.zip must yield mappings");

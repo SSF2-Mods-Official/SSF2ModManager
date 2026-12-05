@@ -34,7 +34,7 @@ Manager cleanup avoids `GetAwaiter().GetResult()` on UI-owned WebView2 bridges a
 | `WikiHost.DownloadTutorialAsync` | GameBanana zip download + extract on async HTTP; WebView2 `downloadTutorial` awaits the host `Task`. | — |
 | `JpexsLinkageMapCache.TryGet` / `Put` | Caches `ExportLinkageMapAsync` results for unchanged SWFs (`CharacterAssetService`, `MenuSlotService`). | — |
 | `BitmapImageCache.Get` / `GetFile` | URI/path decode with optional `DecodePixelWidth`; evicts oldest when over cap (~200). Manage Mods cards use this — never full-size `BitmapImage` per row on open. | — |
-| `ExpansionModsService.Load` | Section lists only; no `ApplyAll` normalize on open (that path soft-freezes large installs). | `[manage_mods] load` |
+| `ExpansionModsService.Load` | Section lists only. One GameBanana index for page URLs. No pixel crop and no `ApplyAll` normalize on open. | `[manage_mods] load` |
 | `LauncherWindow` Download Mods | Keeps `_downloadMods` for the current shell instead of `new DownloadModsPage` every navigation. | `[browse] load … cache=hit` without repeat on tab switch |
 | `BrowseModsCache` | Snapshot + per-mod details TTL; stale snapshot ignored. | `[browse] cache snapshot hit` |
 | `LegacyExpansionMigrators.RunForInstall` | One pass: legacy `data/ssf2mm/packs`, `css_meta.json` merge, `displayName` → `name`. | `[migrate] packs=<n> css_meta=<n> displayName=<n>` |

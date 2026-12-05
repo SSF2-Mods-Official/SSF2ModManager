@@ -12,12 +12,13 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void WriteSelectChip_LittleMac_UsesDonorSizeAndPlateColor()
         {
+            var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+            if (string.IsNullOrWhiteSpace(shell))
+                return;
             var donor = CssSelectChipPng.ResolveDonorSelectBase(
-                Path.Combine(
-                    @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\character\littlemac",
-                    "assets"));
+                Path.Combine(shell, "expansions", "character", "littlemac", "assets"));
             if (donor == null || !File.Exists(donor))
-                return; // no Build tree on this machine
+                return;
 
             var root = Path.Combine(Path.GetTempPath(), "ssf2mm-chip-" + Path.GetRandomFileName());
             var packAssets = Path.Combine(root, "littlemac", "assets");

@@ -1,22 +1,18 @@
-﻿# Handoff — expansion HUD costume PA — 2026-11-29
+﻿# Handoff — manage mods load — 2026-12-04
 
 ## Goal
-Expansion costume pick recolors the player HUD/box PA (same palette as costumes menu).
+Keep private home paths out of tests, and open Manage Mods quickly with a large install.
 
 ## Done
-- `applyPortCostume`: `RM["getCostume"](id, null, costumeId)` + `paintCostumeOntoBd` on folder Bitmap.
-- Fixes: Class static getCostume (not `"getCostume" in RM`); team arg must be `null` (int team → hits=0).
-- Fixture: `costume_bitmap_recolor ok hits=16`; rules `apply=1 bmp=1`.
-- Live: log `costume_apply id=rosy costume=6 applied=1 hits=119907 via=costume`.
-- Wiki `expansion-pick-ready` Fixed: Costume pick left HUD PA natural.
-- Shell branch `cursor/duplicate-mode-resources-9db2`.
+- Nine test files read `SSF2_SHELL_BUILD`, `SSF2_FMC_BETA_ROOT`, or `SSF2_SANDBOX_ROOT` and return when unset.
+- `ExpansionModsService.Load` indexes GameBanana once and does not crop `select.png`.
+- Manage Mods draws the first 24 cards, then the rest on the background dispatcher.
+- `Load_OneThousandCharacters_FinishesUnderTwoSeconds` passed (Release, 2 tests, 0 failed).
 
 ## Not Done / Next
-1. George feel-check: pick expansion costume on Versus CSS — HUD PA recolors.
-2. Optional: PR for Shell shared branch if not open.
+- Live check: open Manage Mods on a large install and confirm the window paints before the rest of the cards arrive.
 
 ## How to Verify
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build-mod.ps1" expansions
+dotnet test src/tests/SSF2ModManager.Tests/SSF2ModManager.Tests.csproj -c Release --filter FullyQualifiedName~ManageModsLoadTests
 ```
-Expect game.log `costume_apply … costume=6 applied=1 hits=<n> via=costume`.

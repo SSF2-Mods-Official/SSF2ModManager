@@ -15,10 +15,10 @@ namespace SSF2ModManager.Tests.Services
     /// </summary>
     public class CheckInstallFolderLiveTests
     {
-        private static readonly string Shell =
-            @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build";
+        private static string Shell =>
+            Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD") ?? "";
 
-        private static readonly string ReportPath =
+        private static string ReportPath =>
             Path.Combine(Shell, "expansions", "check-install-issues.txt");
 
         [Fact]
@@ -28,7 +28,8 @@ namespace SSF2ModManager.Tests.Services
                     StringComparison.Ordinal))
                 return;
 
-            Directory.Exists(Shell).Should().BeTrue("Shell Build folder");
+            if (string.IsNullOrWhiteSpace(Shell) || !Directory.Exists(Shell))
+                return;
             ShellConfigureLaunchService.IsGameRunning().Should().BeFalse("quit SSF2 first");
 
             var folder = InstallFolderService.Ensure(Shell);
@@ -80,7 +81,8 @@ namespace SSF2ModManager.Tests.Services
                     StringComparison.Ordinal))
                 return;
 
-            Directory.Exists(Shell).Should().BeTrue();
+            if (string.IsNullOrWhiteSpace(Shell) || !Directory.Exists(Shell))
+                return;
             ShellConfigureLaunchService.IsGameRunning().Should().BeFalse("quit SSF2 first");
             var stageRoot = ShellWorkspaceService.StageExpansionsDirectory(Shell);
             var missing = Directory.GetDirectories(stageRoot)
@@ -190,7 +192,8 @@ namespace SSF2ModManager.Tests.Services
                     StringComparison.Ordinal))
                 return;
 
-            Directory.Exists(Shell).Should().BeTrue();
+            if (string.IsNullOrWhiteSpace(Shell) || !Directory.Exists(Shell))
+                return;
             ShellConfigureLaunchService.IsGameRunning().Should().BeFalse("quit SSF2 first");
             var logPath = Path.Combine(Shell, "expansions", "state", "game.log");
             var before = File.Exists(logPath) ? File.ReadAllLines(logPath).Length : 0;
@@ -247,7 +250,8 @@ namespace SSF2ModManager.Tests.Services
                     StringComparison.Ordinal))
                 return;
 
-            Directory.Exists(Shell).Should().BeTrue();
+            if (string.IsNullOrWhiteSpace(Shell) || !Directory.Exists(Shell))
+                return;
             ShellConfigureLaunchService.IsGameRunning().Should().BeFalse("quit SSF2 first");
             var charRoot = ShellWorkspaceService.CharacterExpansionsDirectory(Shell);
             var missing = Directory.GetDirectories(charRoot)

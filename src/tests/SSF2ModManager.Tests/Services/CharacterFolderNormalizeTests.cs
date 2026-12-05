@@ -76,9 +76,12 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void UpgradePlaceholderNameFromSwf_UsesSwfDisplayName()
         {
-            var gohanSwf = @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\character\gohan\gohan.swf";
+            var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+            if (string.IsNullOrWhiteSpace(shell))
+                return;
+            var gohanSwf = Path.Combine(shell, "expansions", "character", "gohan", "gohan.swf");
             if (!File.Exists(gohanSwf))
-                return; // local Build only
+                return;
             var parent = Path.Combine(Path.GetTempPath(), "ssf2mm-charfolder-name-" + Guid.NewGuid().ToString("N"));
             var dir = Path.Combine(parent, "gohan");
             Directory.CreateDirectory(dir);

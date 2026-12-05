@@ -33,7 +33,7 @@ Manage Mods lists characters, stages, and other expansion folders for the loaded
 | --- | --- | --- |
 | `ExpansionModsService.Load` | Builds section lists from `expansions/` only. Character `PreviewPath` comes from `TryGetCachedPreview`. Does **not** run `CharacterFolderNormalize.ApplyAll` / `StageFolderNormalize.ApplyAll` (those read every fighter/stage SWF and soft-freeze Manage Mods with large packs). Normalize runs at import / prepare. `CreditsService.Update` runs in the background after the list returns. | `[manage_mods] load chars= stages=` |
 | `BuildCard` preview | Thumbs via `BitmapImageCache.GetFile` with `DecodePixelWidth` (not a fresh full-size decode per row). | — |
-| `CharacterSelectPreviewService.TryGetCachedPreview` | Prefers `assets/select.png` when it exists and is larger/newer than a root `select.png`. Soft extract writes the CSS chip under `assets/`. | — |
+| `CharacterSelectPreviewService.TryGetCachedPreview` | Returns `assets/select.png` or the root chip path. It does not read pixels. Cropping stays on the stamp path. | — |
 | `CharacterSelectPreviewService.NeedsExport` | True only when no usable `assets/select.png` (or root) is newer than `assets.swf`. | — |
 | `ManageModsWindow.BuildCard` | Row: preview chip (character `assets/select.png` or stage `stagepreview.png`), title as `Name by Author`, Page / Share when a page URL resolves, Credits when [Expansion credits](expansion-credits.md) exist, enable/remove. Status uses the launcher bar when hosted (not a left-docked `TxtStatus`). | — |
 | `ManageModsWindow` Check install folder | Scans [Expansions install folder](expansions-install.md), opens 1-Click confirm via the launcher | `[install_folder] check` |

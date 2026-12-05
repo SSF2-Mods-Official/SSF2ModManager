@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using SSF2ModManager.Services;
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
@@ -25,6 +26,7 @@ namespace SSF2ModManager.Views
         private readonly Dictionary<string, Image> _previewSlots = new(StringComparer.OrdinalIgnoreCase);
         private CancellationTokenSource? _previewCts;
         private string? _section;
+        private int _cardFill;
 
         public event Action? SectionChanged;
 
@@ -186,18 +188,37 @@ namespace SSF2ModManager.Views
                     SectionsHost.Children.Add(empty);
                 }
                 var list = new StackPanel();
-                foreach (var mod in mods)
-                {
-                    var card = BuildCard(mod);
-                    card.Margin = new Thickness(0, 0, 0, 4);
-                    list.Children.Add(card);
-                    if (mod.Section.Equals("character", StringComparison.OrdinalIgnoreCase)
-                        && CharacterSelectPreviewService.NeedsExport(mod.FolderPath))
-                        needPreview.Add(mod.FolderPath);
-                }
                 SectionsHost.Children.Add(list);
+                var pending = mods;
+                var fill = ++_cardFill;
+                void AddSlice(int from, int count)
+                {
+                    if (fill != _cardFill)
+                        return;
+                    var end = Math.Min(pending.Count, from + count);
+                    for (var i = from; i < end; i++)
+                    {
+                        var mod = pending[i];
+                        var card = BuildCard(mod);
+                        card.Margin = new Thickness(0, 0, 0, 4);
+                        list.Children.Add(card);
+                        if (mod.Section.Equals("character", StringComparison.OrdinalIgnoreCase)
+                            && CharacterSelectPreviewService.NeedsExport(mod.FolderPath))
+                            needPreview.Add(mod.FolderPath);
+                    }
+                    if (end < pending.Count)
+                    {
+                        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => AddSlice(end, 40));
+                        return;
+                    }
+                    StartPreviewBuild(needPreview);
+                }
+                AddSlice(0, 24);
             }
+        }
 
+        private void StartPreviewBuild(List<string> needPreview)
+        {
             if (needPreview.Count == 0)
             {
                 TxtStatus.Text = "Enable or disable takes effect the next time SSF2 starts.";
@@ -205,18 +226,22 @@ namespace SSF2ModManager.Views
             }
 
             TxtStatus.Text = $"Building {needPreview.Count} character preview(s) in the background…";
-            var token = _previewCts.Token;
+            var cts = _previewCts;
+            if (cts == null)
+                return;
+            var token = cts.Token;
             var progress = new Progress<string>(msg =>
             {
                 if (!token.IsCancellationRequested)
                     TxtStatus.Text = msg;
             });
+            var folders = needPreview.ToList();
             _ = Task.Run(async () =>
             {
                 try
                 {
                     await CharacterSelectPreviewService.WarmPreviewsAsync(
-                        needPreview,
+                        folders,
                         onReady: (folder, path) =>
                         {
                             Dispatcher.BeginInvoke(() => ApplyPreview(folder, path));

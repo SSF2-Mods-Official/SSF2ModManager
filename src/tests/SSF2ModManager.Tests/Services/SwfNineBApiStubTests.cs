@@ -138,9 +138,12 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public async System.Threading.Tasks.Task ApplyInFile_LargeFreddy_FinishesUnderTenSeconds()
         {
-            var swf = @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\character\freddyssj3\freddyssj3.swf";
+            var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+            if (string.IsNullOrWhiteSpace(shell))
+                return;
+            var swf = System.IO.Path.Combine(shell, "expansions", "character", "freddyssj3", "freddyssj3.swf");
             if (!System.IO.File.Exists(swf) || !SwfNineBApiStub.MayContainStub(swf))
-                return; // local Shell Build only; skip when the pack has no embedded stub
+                return;
 
             var jpexs = new JpexsCliService();
             var sw = System.Diagnostics.Stopwatch.StartNew();

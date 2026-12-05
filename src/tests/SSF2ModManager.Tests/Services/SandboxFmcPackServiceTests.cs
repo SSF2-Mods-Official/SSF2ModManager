@@ -8,30 +8,45 @@ namespace SSF2ModManager.Tests.Services
 {
     public class SandboxFmcPackServiceTests
     {
-        private static readonly string Fmc =
-            @"C:\Users\glwex\Home\SSF2\Builds\SSF2 Beta FMC v1";
+        private static string? Fmc => Environment.GetEnvironmentVariable("SSF2_FMC_BETA_ROOT");
+        private static string? Sandbox => Environment.GetEnvironmentVariable("SSF2_SANDBOX_ROOT");
+        private static string? MatzZip
+        {
+            get
+            {
+                var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+                return string.IsNullOrWhiteSpace(shell)
+                    ? null
+                    : Path.Combine(shell, "expansions", "install", "matz-sandbox.zip");
+            }
+        }
 
-        private static readonly string Sandbox =
-            @"C:\Users\glwex\Home\SSF2\Builds\ssf2-sandbox-overhaul-full-u1 -public (2)";
-
-        private static readonly string MatzZip =
-            @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\install\matz-sandbox.zip";
+        private static string? FmcInstallPack
+        {
+            get
+            {
+                var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+                return string.IsNullOrWhiteSpace(shell)
+                    ? null
+                    : Path.Combine(shell, "expansions", "install", "SSF2 Beta FMC v1");
+            }
+        }
 
         [Fact]
         public void TryDetect_ThreeBuilds()
         {
-            if (Directory.Exists(Fmc))
+            if (!string.IsNullOrWhiteSpace(Fmc) && Directory.Exists(Fmc))
                 SandboxFmcPackService.TryDetect(Fmc).Should().Be(SandboxFmcPackService.PackKind.FmcBeta);
-            if (Directory.Exists(Sandbox))
+            if (!string.IsNullOrWhiteSpace(Sandbox) && Directory.Exists(Sandbox))
                 SandboxFmcPackService.TryDetect(Sandbox).Should().Be(SandboxFmcPackService.PackKind.Sandbox);
-            if (File.Exists(MatzZip))
+            if (!string.IsNullOrWhiteSpace(MatzZip) && File.Exists(MatzZip))
                 SandboxFmcPackService.TryDetect(MatzZip).Should().Be(SandboxFmcPackService.PackKind.Sandbox);
         }
 
         [Fact]
         public void ClassifyArchive_Matz_IsSinglePackRow()
         {
-            if (!File.Exists(MatzZip))
+            if (string.IsNullOrWhiteSpace(MatzZip) || !File.Exists(MatzZip))
                 return;
             var receipt = OneClickReceive.ClassifyArchive(MatzZip);
             receipt.Items.Should().ContainSingle();
@@ -55,8 +70,8 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void FindFmcCharCostumeAs_Matches_Gohan_Chickenz()
         {
-            var pack = @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\install\SSF2 Beta FMC v1";
-            if (!Directory.Exists(Path.Combine(pack, "assets", "char_costume")))
+            var pack = FmcInstallPack;
+            if (string.IsNullOrWhiteSpace(pack) || !Directory.Exists(Path.Combine(pack, "assets", "char_costume")))
                 return;
             var hit = BuilderImportService.FindFmcCharCostumeAs(pack, "gohan", "gohan_ChickenZ.swf");
             hit.Should().NotBeNull();
@@ -69,8 +84,8 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void InstallFmcCharCostume_Writes_Palette_CostumesJson()
         {
-            var pack = @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build\expansions\install\SSF2 Beta FMC v1";
-            if (!Directory.Exists(Path.Combine(pack, "assets", "char_costume")))
+            var pack = FmcInstallPack;
+            if (string.IsNullOrWhiteSpace(pack) || !Directory.Exists(Path.Combine(pack, "assets", "char_costume")))
                 return;
             var dest = Path.Combine(Path.GetTempPath(), "ssf2mm-fmc-cos-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dest);
