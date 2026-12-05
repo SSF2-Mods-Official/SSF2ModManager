@@ -95,7 +95,7 @@ namespace SSF2ModManager.Tests.Services
             {
                 Items = { new OneClickItem { Kind = OneClickKind.Stage, RelativePath = "s.ssf", Selected = true } }
             });
-            Assert.Contains(System.IO.Path.GetTempPath(), intro);
+            Assert.Contains(ManagerTemp.Root, intro);
             Assert.Contains("is deleted when you install or cancel", intro);
         }
 

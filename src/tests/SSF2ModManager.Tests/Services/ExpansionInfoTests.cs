@@ -73,7 +73,8 @@ namespace SSF2ModManager.Tests.Services
                 ExpansionInfo.WriteCssFields(dir, "New", "new_id", seriesIcon: "icon", oldAssetId: "mario");
                 Assert.False(File.Exists(Path.Combine(dir, "css_meta.json")));
                 var info = JObject.Parse(File.ReadAllText(Path.Combine(dir, "info.json")));
-                Assert.Equal("New", (string?)info["displayName"]);
+                Assert.Equal("New", (string?)info["name"]);
+                Assert.Null((string?)info["displayName"]);
                 Assert.Equal("new_id", (string?)info["id"]);
                 Assert.Equal("icon", (string?)info["seriesIcon"]);
                 Assert.True((bool)info["oldassets"]!);

@@ -327,9 +327,10 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public async Task Decompress_RealOfficialDat_ProducesFfdecReadableSwf()
         {
-            var source = @"C:\Program Files (x86)\Super Smash Flash 2 Beta\data\DAT0.ssf";
-            var ffdec = @"C:\Program Files (x86)\FFDec";
-            if (!File.Exists(source) || !Directory.Exists(ffdec)) return;
+            var source = Environment.GetEnvironmentVariable("SSF2_VANILLA_DAT0");
+            var ffdec = Environment.GetEnvironmentVariable("SSF2_FFDEC");
+            if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(ffdec)
+                || !File.Exists(source) || !Directory.Exists(ffdec)) return;
 
             var service = new PressorService();
             var swf = service.Decompress(await File.ReadAllBytesAsync(source), out var mode);

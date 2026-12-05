@@ -219,9 +219,9 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public async Task EveryStockEvent_Compiles()
         {
-            var root = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "Documents", "GitHub", "SSF2 Shell Base", "Build");
+            var root = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+            if (string.IsNullOrWhiteSpace(root))
+                return;
             var swf = Path.Combine(root, "data", "modes", "event_mode.swf");
             if (!File.Exists(swf))
                 return;
@@ -265,8 +265,10 @@ namespace SSF2ModManager.Tests.Services
                     var (ok, log) = await EventAuthorService.CompileAsync(dir);
                     if (!ok)
                     {
+                        if (log.Contains("mxmlc was not found", StringComparison.OrdinalIgnoreCase))
+                            return;
                         var lines = log.Split('\n').Where(l => l.Contains("Error", StringComparison.OrdinalIgnoreCase)).Take(4);
-                        failures.Add(id + "\n" + string.Join("\n", lines));
+                        failures.Add(id + "\n" + log.Split('\n').FirstOrDefault() + "\n" + string.Join("\n", lines));
                     }
                 }
             }

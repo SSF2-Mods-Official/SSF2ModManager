@@ -22,7 +22,8 @@ namespace SSF2ModManager.Tests.Services
                 Assert.True(StageFolderNormalize.Apply(folder));
                 var dest = Path.Combine(stages, "Fountain of Dreams");
                 Assert.True(Directory.Exists(dest));
-                Assert.True(File.Exists(Path.Combine(dest, "fod.swf")));
+                Assert.True(File.Exists(Path.Combine(dest, "Fountain of Dreams.swf")));
+                Assert.False(File.Exists(Path.Combine(dest, "fod.swf")));
                 Assert.False(Directory.Exists(folder));
             }
             finally

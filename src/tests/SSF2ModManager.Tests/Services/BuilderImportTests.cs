@@ -60,8 +60,8 @@ namespace SSF2ModManager.Tests.Services
             File.WriteAllBytes(Path.Combine(source, "render.png"), new byte[] { 4 });
             try
             {
-                BuilderImportService.CopyCharacterSidecars(source, dest).Should().Be(3);
-                File.Exists(Path.Combine(dest, "PA.png")).Should().BeTrue();
+                BuilderImportService.CopyCharacterSidecars(source, dest).Should().Be(2);
+                File.Exists(Path.Combine(dest, "PA.png")).Should().BeFalse();
                 File.Exists(Path.Combine(dest, "announcer.mp3")).Should().BeTrue();
                 File.Exists(Path.Combine(dest, "costumes.as")).Should().BeTrue();
                 File.Exists(Path.Combine(dest, "render.png")).Should().BeFalse();
@@ -89,7 +89,7 @@ namespace SSF2ModManager.Tests.Services
             try
             {
                 BuilderImportService.InstallUsableCharacterSidecars(source, dest).Should().BeGreaterThan(0);
-                File.Exists(Path.Combine(dest, "PA.png")).Should().BeTrue();
+                File.Exists(Path.Combine(dest, "PA.png")).Should().BeFalse();
                 // Invalid render.png bytes are ignored; real render seeds trimmed select_src.
                 File.Exists(Path.Combine(dest, "assets", "select_src.png")).Should().BeFalse();
                 File.Exists(Path.Combine(dest, "assets", "render.png")).Should().BeFalse();
