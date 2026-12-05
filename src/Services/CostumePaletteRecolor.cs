@@ -91,7 +91,9 @@ namespace SSF2ModManager.Services
 
         public static byte[] ApplyToBgra(byte[] bgra, IReadOnlyList<CostumePalettePair> pairs)
         {
-            if (bgra == null || pairs == null || pairs.Count == 0)
+            if (bgra == null)
+                return Array.Empty<byte>();
+            if (pairs == null || pairs.Count == 0)
                 return bgra;
             var map = new Dictionary<int, uint>();
             foreach (var p in pairs)

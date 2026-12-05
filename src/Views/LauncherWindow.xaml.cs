@@ -63,7 +63,6 @@ namespace SSF2ModManager.Views
         private DispatcherTimer? _musicSyncTimer;
         private bool _musicSyncMuted;
         private bool _musicSyncWasPlaying;
-        private bool _musicSyncApplying;
         private bool _musicSyncPushed;
         private int _musicSyncHoldTicks;
         private string? _musicSyncSentId;
@@ -3068,16 +3067,8 @@ namespace SSF2ModManager.Views
                 _musicSyncHoldTicks = 0;
                 _musicSyncSentId = null;
                 _miniPlayer.Volume = 0;
-                _musicSyncApplying = true;
-                try
-                {
-                    if (_miniPlayer.IsPlaying)
-                        _miniPlayer.Pause();
-                }
-                finally
-                {
-                    _musicSyncApplying = false;
-                }
+                if (_miniPlayer.IsPlaying)
+                    _miniPlayer.Pause();
                 _musicSyncMuted = true;
             }
             string? id = null;
@@ -3126,19 +3117,11 @@ namespace SSF2ModManager.Views
                 MirrorJukeboxPause(gamePaused);
                 return;
             }
-            _musicSyncApplying = true;
-            try
-            {
-                var queue = _miniPlayer.Queue.Count > 0 ? _miniPlayer.Queue : songs;
-                _miniPlayer.PlayTrack(reported, queue);
-                _miniPlayer.Volume = 0;
-                if (gamePaused)
-                    _miniPlayer.Pause();
-            }
-            finally
-            {
-                _musicSyncApplying = false;
-            }
+            var queue = _miniPlayer.Queue.Count > 0 ? _miniPlayer.Queue : songs;
+            _miniPlayer.PlayTrack(reported, queue);
+            _miniPlayer.Volume = 0;
+            if (gamePaused)
+                _miniPlayer.Pause();
         }
 
         private void MirrorJukeboxPause(bool paused)
@@ -3148,15 +3131,10 @@ namespace SSF2ModManager.Views
             var play = MusicSync.ShouldPlay(paused, _miniPlayer.IsPlaying);
             if (play == null || (play == true && _miniPlayer.Current == null))
                 return;
-            _musicSyncApplying = true;
-            try
-            {
-                if (play == true)
-                    _miniPlayer.Play();
-                else
-                    _miniPlayer.Pause();
-            }
-            finally { _musicSyncApplying = false; }
+            if (play == true)
+                _miniPlayer.Play();
+            else
+                _miniPlayer.Pause();
         }
 
         private void NoteMusicSyncCommand()

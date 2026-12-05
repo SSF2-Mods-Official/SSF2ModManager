@@ -660,6 +660,9 @@ namespace SSF2ModManager.Services
             }
 
             var assets = Path.Combine(characterFolder, "assets");
+            // Root PA.png is a workshop leftover. Shell reads assets/charselect.png.
+            if (File.Exists(Path.Combine(assets, "charselect.png")) || File.Exists(Path.Combine(assets, "select.png")))
+                TryDelete(Path.Combine(characterFolder, "PA.png"));
             TryDelete(Path.Combine(assets, "name.txt"));
             TryDelete(Path.Combine(characterFolder, "name.txt"));
             TryDelete(Path.Combine(assets, "select_from_head.ok"));

@@ -147,7 +147,7 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Copies Shell-usable sidecars: <c>PA.png</c>, <c>stock.png</c>, costumes, announcer.
+        /// Copies Shell-usable sidecars: <c>stock.png</c>, costumes, announcer. Root PA.png is not kept.
         /// Sandbox <c>render.png</c> is installed via <see cref="InstallUsableCharacterSidecars"/> (trimmed PA).
         /// </summary>
         public static int CopyCharacterSidecars(string sourceDir, string destDir)
@@ -155,7 +155,6 @@ namespace SSF2ModManager.Services
             if (!Directory.Exists(sourceDir) || !Directory.Exists(destDir))
                 return 0;
             var copied = 0;
-            copied += CopyFirst(sourceDir, destDir, new[] { "PA.png", "pa.png", "portrait.png" }, "PA.png");
             copied += CopyFirst(sourceDir, destDir, new[] { "stock.png" }, "stock.png");
             copied += CopyFirst(sourceDir, destDir, new[] { "costumes.json", "costumes.as" }, null);
             copied += CopyFirst(sourceDir, destDir, new[] { "announcer.mp3", "annuncer.mp3" }, "announcer.mp3");
@@ -166,7 +165,7 @@ namespace SSF2ModManager.Services
         /// <summary>
         /// Workshop / Sandbox folder → expansion files Shell actually reads.
         /// <c>render.png</c> → trimmed <c>assets/charselect.png</c> + <c>select_src.png</c> (Sandbox PA).
-        /// Optional root <c>PA.png</c> / <c>portrait.png</c> for other tools only — do not seed select from PA.
+        /// Root <c>PA.png</c> is not copied. Shell reads <c>assets/charselect.png</c>.
         /// costumes.as + metal.as → one <c>costumes.json</c>; announcer.mp3.
         /// </summary>
         public static int InstallUsableCharacterSidecars(string sourceDir, string destDir)
@@ -174,8 +173,6 @@ namespace SSF2ModManager.Services
             if (!Directory.Exists(sourceDir) || !Directory.Exists(destDir))
                 return 0;
             var n = 0;
-            // Optional root PA for other tools — do not seed assets/select_src from PA.png.
-            n += CopyFirst(sourceDir, destDir, new[] { "PA.png", "pa.png", "portrait.png" }, "PA.png");
             var assets = Path.Combine(destDir, "assets");
             Directory.CreateDirectory(assets);
             n += SandboxRenderPa.InstallFromWorkshop(sourceDir, destDir);
@@ -183,6 +180,11 @@ namespace SSF2ModManager.Services
             n += CopyFirst(sourceDir, destDir, new[] { "announcer.mp3", "annuncer.mp3" }, "announcer.mp3");
             if (WriteUsableCostumesJson(sourceDir, destDir))
                 n++;
+            var rootPa = Path.Combine(destDir, "PA.png");
+            if (File.Exists(rootPa))
+            {
+                try { File.Delete(rootPa); } catch { /* locked */ }
+            }
             return n;
         }
 

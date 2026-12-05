@@ -90,12 +90,15 @@ namespace SSF2ModManager.Tests.Services
             {
                 BuilderImportService.InstallUsableCharacterSidecars(source, dest).Should().BeGreaterThan(0);
                 File.Exists(Path.Combine(dest, "PA.png")).Should().BeTrue();
-                File.Exists(Path.Combine(dest, "assets", "select_src.png")).Should().BeTrue();
-                File.Exists(Path.Combine(dest, "render.png")).Should().BeFalse();
+                // Invalid render.png bytes are ignored; real render seeds trimmed select_src.
+                File.Exists(Path.Combine(dest, "assets", "select_src.png")).Should().BeFalse();
+                File.Exists(Path.Combine(dest, "assets", "render.png")).Should().BeFalse();
                 File.Exists(Path.Combine(dest, "metal.as")).Should().BeFalse();
                 var json = File.ReadAllText(Path.Combine(dest, "costumes.json"));
                 json.Should().Contain("\"metal\"");
                 json.Should().Contain("\"costumes\"");
+                // Workshop info= labels would hide alts on the CSS strip (isCustomCostume).
+                json.Should().NotContain("\"info\"");
             }
             finally
             {
@@ -105,10 +108,103 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void WriteUsableCostumesJson_SandboxJsonCostumesAs_KeepsPalettesAndMetal()
+        {
+            // Sandbox workshop costumes.as is often a JSON array (not .push ActionScript).
+            var source = Path.Combine(Path.GetTempPath(), "ssf2mm-jsonas-src-" + Guid.NewGuid().ToString("N"));
+            var dest = Path.Combine(Path.GetTempPath(), "ssf2mm-jsonas-dst-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(source);
+            Directory.CreateDirectory(dest);
+            File.WriteAllText(Path.Combine(source, "costumes.as"),
+                "[{\"base\":true,\"paletteSwap\":{\"colors\":[-185,-1],\"replacements\":[-2,-3]},\"paletteSwapPA\":{\"colors\":[-4],\"replacements\":[-5]}},{\"team\":\"red\",\"paletteSwap\":{\"colors\":[1],\"replacements\":[2]},\"paletteSwapPA\":{\"colors\":[3],\"replacements\":[4]}}]");
+            File.WriteAllText(Path.Combine(source, "metal.as"),
+                "{\"paletteSwap\":{\"colors\":[9],\"replacements\":[8]}}");
+            try
+            {
+                BuilderImportService.WriteUsableCostumesJson(source, dest).Should().BeTrue();
+                var tok = Newtonsoft.Json.Linq.JToken.Parse(File.ReadAllText(Path.Combine(dest, "costumes.json")));
+                var list = tok["costumes"] as Newtonsoft.Json.Linq.JArray
+                           ?? tok as Newtonsoft.Json.Linq.JArray;
+                list.Should().NotBeNull();
+                list!.Count.Should().Be(2);
+                list[0]!["paletteSwap"]!["colors"]!.Count().Should().Be(2);
+                tok["metal"].Should().NotBeNull();
+                // Must not look like soft-extract AdjustColor backfill (empty colors + hue).
+                list[0]!["hue"].Should().BeNull();
+            }
+            finally
+            {
+                Directory.Delete(source, recursive: true);
+                Directory.Delete(dest, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void WriteUsableCostumesJson_DioWorkshop_WhenPresent()
+        {
+            var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+            if (string.IsNullOrWhiteSpace(shell))
+                return;
+            var source = Path.Combine(shell, "expansions", "install", "ssf2-sandbox-overhaul", "workshop", "character", "Dio Brando");
+            if (!File.Exists(Path.Combine(source, "costumes.as")))
+                return;
+            var dest = Path.Combine(Path.GetTempPath(), "ssf2mm-dio-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dest);
+            try
+            {
+                BuilderImportService.InstallUsableCharacterSidecars(source, dest).Should().BeGreaterThan(0);
+                File.Exists(Path.Combine(dest, "PA.png")).Should().BeTrue();
+                File.Exists(Path.Combine(dest, "assets", "select_src.png")).Should().BeFalse();
+                File.Exists(Path.Combine(dest, "announcer.mp3")).Should().BeTrue();
+                var tok = Newtonsoft.Json.Linq.JToken.Parse(File.ReadAllText(Path.Combine(dest, "costumes.json")));
+                var list = tok["costumes"] as Newtonsoft.Json.Linq.JArray ?? tok as Newtonsoft.Json.Linq.JArray;
+                list.Should().NotBeNull();
+                list!.Count.Should().BeGreaterThan(5);
+                ((int)list[0]!["paletteSwap"]!["colors"]!.Count()).Should().BeGreaterThan(10);
+                tok["metal"].Should().NotBeNull();
+            }
+            finally
+            {
+                Directory.Delete(dest, recursive: true);
+            }
+        }
+
+        /// <summary>Set SSF2MM_REAPPLY_SIDECARS=1 to refresh live Shell expansion folders from workshop.</summary>
+        [Fact]
+        public void Reapply_Workshop_Sidecars_To_Shell_When_Env_Set()
+        {
+            if (!string.Equals(Environment.GetEnvironmentVariable("SSF2MM_REAPPLY_SIDECARS"), "1", StringComparison.Ordinal))
+                return;
+            var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+            if (string.IsNullOrWhiteSpace(shell))
+                return;
+            var ws = Path.Combine(shell, "expansions", "install", "ssf2-sandbox-overhaul", "workshop", "character");
+            var root = Path.Combine(shell, "expansions", "character");
+            if (!Directory.Exists(ws) || !Directory.Exists(root))
+                return;
+            var applied = 0;
+            foreach (var dir in Directory.GetDirectories(ws))
+            {
+                var name = Path.GetFileName(dir);
+                var dest = Path.Combine(root, name);
+                if (!Directory.Exists(dest))
+                    continue;
+                BuilderImportService.InstallUsableCharacterSidecars(dir, dest).Should().BeGreaterThan(0);
+                // Announcer belongs at pack root (not assets/).
+                var assetsAnn = Path.Combine(dest, "assets", "announcer.mp3");
+                var rootAnn = Path.Combine(dest, "announcer.mp3");
+                if (File.Exists(assetsAnn) && !File.Exists(rootAnn))
+                    File.Move(assetsAnn, rootAnn);
+                applied++;
+            }
+            applied.Should().BeGreaterThan(0);
+        }
+
+        [Fact]
         public void List_Reads_The_Local_Builder_Folders()
         {
-            var nine = @"C:\Users\glwex\Downloads\temp\SSF2DemoV0_9b1982";
-            if (!Directory.Exists(nine))
+            var nine = Environment.GetEnvironmentVariable("SSF2_NINEB_ROOT");
+            if (string.IsNullOrWhiteSpace(nine) || !Directory.Exists(nine))
                 return;
             var match = BuilderImportService.Match(nine, BuilderKind.NineB);
             match.Should().NotBeNull();
@@ -124,8 +220,8 @@ namespace SSF2ModManager.Tests.Services
             BuilderImportService.WriteStagePortrait(nineBattlefield, ninePortrait).Should().BeTrue();
             new FileInfo(ninePortrait).Length.Should().BeGreaterThan(100);
 
-            var fmc9 = @"C:\Users\glwex\Downloads\temp\Public-FMC-main\Public-FMC-main";
-            if (Directory.Exists(fmc9))
+            var fmc9 = Environment.GetEnvironmentVariable("SSF2_FMC9_ROOT");
+            if (!string.IsNullOrWhiteSpace(fmc9) && Directory.Exists(fmc9))
             {
                 var fmc = BuilderImportService.Match(fmc9, BuilderKind.FmcNineB);
                 fmc.Should().NotBeNull();
@@ -140,8 +236,8 @@ namespace SSF2ModManager.Tests.Services
                 new FileInfo(fmcPortrait).Length.Should().BeGreaterThan(100);
             }
 
-            var fmcBeta = @"C:\Users\glwex\Downloads\temp\SSF2 Beta FMC v1";
-            if (Directory.Exists(fmcBeta))
+            var fmcBeta = Environment.GetEnvironmentVariable("SSF2_FMC_BETA_ROOT");
+            if (!string.IsNullOrWhiteSpace(fmcBeta) && Directory.Exists(fmcBeta))
             {
                 var beta = BuilderImportService.Match(fmcBeta, BuilderKind.FmcBeta);
                 beta.Should().NotBeNull();
@@ -149,8 +245,8 @@ namespace SSF2ModManager.Tests.Services
                 BuilderImportService.List(beta!, false).Count.Should().BeGreaterThan(0);
             }
 
-            var sandbox = @"C:\Users\glwex\Downloads\Modding\ssf2-sandbox-overhaul-full-u1 -public";
-            if (Directory.Exists(sandbox))
+            var sandbox = Environment.GetEnvironmentVariable("SSF2_SANDBOX_ROOT");
+            if (!string.IsNullOrWhiteSpace(sandbox) && Directory.Exists(sandbox))
             {
                 var box = BuilderImportService.Match(sandbox, BuilderKind.Sandbox);
                 box.Should().NotBeNull();
@@ -162,8 +258,9 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void Portrait_Keeps_The_Stage_Picture()
         {
-            var menu = @"C:\Users\glwex\Downloads\temp\Public-FMC-main\Public-FMC-main\FMC\data\menu\menu_modes.swf";
-            File.Exists(menu).Should().BeTrue();
+            var menu = Environment.GetEnvironmentVariable("SSF2_FMC_MENU_SWF");
+            if (string.IsNullOrWhiteSpace(menu) || !File.Exists(menu))
+                return;
             var bytes = File.ReadAllBytes(menu);
             var bomb = StageBackdrop.ComposeSymbol(bytes, "bombfactory_stage_select");
             bomb.Should().NotBeNull();

@@ -68,7 +68,7 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
-        public void Install_WritesAltsJson_PerFolder()
+        public void Install_WritesCharacterPack_InfoJson()
         {
             var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-alts-" + Guid.NewGuid().ToString("N"));
             var src = Path.Combine(shell, "_src");
@@ -81,14 +81,46 @@ namespace SSF2ModManager.Tests.Services
                 CharacterAltsService.Install(shell, 641874, "mario", null, new[] { ("mario", a) }, "Mario");
                 CharacterAltsService.Install(shell, 641874, "mario", "Mario (Kevin Z. Afghani)", new[] { ("mario", a) }, "Mario (Kevin Z. Afghani)");
 
-                var doc = JObject.Parse(File.ReadAllText(CharacterAltsService.IndexPath(shell)));
-                var list = (JArray)doc["characters"]!["mario"]!;
-                Assert.Equal(2, list.Count);
-                var named = list.Single(e => e["name"] != null);
-                Assert.Equal("Mario (Kevin Z. Afghani)", (string?)named["name"]);
-                Assert.Equal("expansions/alts/641874/mario/Mario (Kevin Z. Afghani)/DAT222.ssf", (string?)named["files"]!["mario"]);
-                Assert.True(File.Exists(Path.Combine(shell, "expansions", "alts", "641874", "mario", "Mario", "DAT222.ssf")));
+                Assert.False(File.Exists(CharacterAltsService.IndexPath(shell)));
+                var listed = CharacterAltsService.List(shell);
+                Assert.Equal(2, listed.Count);
+                Assert.All(listed, e => Assert.Equal("mario", e.CharacterId));
+                Assert.All(listed, e => Assert.Equal(CharacterAltsService.AltKindFull, e.AltKind));
+                Assert.All(listed, e => Assert.False(e.Legacy));
+                var named = listed.Single(e => e.Name == "Mario (Kevin Z. Afghani)");
+                var info = ExpansionInfo.Load(named.Folder);
+                Assert.Equal("mario", (string?)info["alts"]);
+                Assert.Equal("full", (string?)info["altKind"]);
+                Assert.True(File.Exists(Path.Combine(named.Folder, "mario.ssf"))
+                    || Directory.GetFiles(named.Folder, "*.ssf").Length > 0
+                    || Directory.GetFiles(named.Folder, "*.swf").Length > 0);
                 Assert.Equal(2, CharacterAltsService.Count(shell, "mario"));
+            }
+            finally
+            {
+                Directory.Delete(shell, true);
+            }
+        }
+
+        [Fact]
+        public void InstallVoice_CopiesSwf_NoSoundsExport()
+        {
+            var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-altvoice-" + Guid.NewGuid().ToString("N"));
+            var src = Path.Combine(shell, "_src");
+            Directory.CreateDirectory(src);
+            try
+            {
+                var a = Path.Combine(src, "voice.swf");
+                File.WriteAllText(a, "x");
+                var rel = CharacterAltsService.InstallSounds(shell, "mario", a, "Ice Mario", "Ice Mario");
+                Assert.StartsWith("character/", rel.Replace('\\', '/'));
+                var folder = Path.Combine(ShellWorkspaceService.ExpansionsRoot(shell), rel.Replace('/', Path.DirectorySeparatorChar));
+                Assert.True(Directory.Exists(folder));
+                Assert.False(Directory.Exists(Path.Combine(folder, "sounds")));
+                var info = ExpansionInfo.Load(folder);
+                Assert.Equal("mario", (string?)info["alts"]);
+                Assert.Equal("voice", (string?)info["altKind"]);
+                Assert.True(CharacterAltsService.IsAltPack(info));
             }
             finally
             {
@@ -157,6 +189,9 @@ namespace SSF2ModManager.Tests.Services
                 Assert.Equal("New Name", entry.Name);
                 Assert.Equal("costume", entry.Scope);
                 Assert.Equal(3, entry.Costume);
+                var info = ExpansionInfo.Load(entry.Folder);
+                Assert.Equal("costume", (string?)info["scope"]);
+                Assert.Equal(3, (int?)info["costume"]);
             }
             finally
             {

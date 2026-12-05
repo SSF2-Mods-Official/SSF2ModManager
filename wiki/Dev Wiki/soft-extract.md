@@ -131,7 +131,7 @@ Symptom: Soft extract for a single stage sat on the progress HUD for a long time
 
 ### Soft extract skipped almost every character then quit
 
-Symptom: Job listed 29 folders (`Dio Brando`, …) but log only queued `megamanx` / `X` / `zero` then `chars done`; game exited with most packs missing `assets/select.png`. Cause: `wantsCharacter` exact-matched job strings; CSS scan uses sanitized `Dio_Brando`. Fix: register sanitize aliases in `load`, match in `wantsCharacter`; manager job writes both leaf + sanitized id. Log: `select_from_head queue id=… via=extract` for each missing chip. Checklist: `work/THREE-PACK-PORT-CHECKLIST.md` / `scripts/verify-three-pack-port.ps1`.
+Symptom: Job listed 29 folders (`Dio Brando`, …) but log only queued `megamanx` / `X` / `zero` then `chars done`; game exited with most packs missing `assets/select.png`. Cause: `wantsCharacter` exact-matched job strings; CSS scan uses sanitized `Dio_Brando`. Fix: register sanitize aliases in `load`, match in `wantsCharacter`; manager job writes both leaf + sanitized id. Log: `select_from_head queue id=… via=extract` for each missing chip.
 
 ### Progress HUD stuck on one character count
 

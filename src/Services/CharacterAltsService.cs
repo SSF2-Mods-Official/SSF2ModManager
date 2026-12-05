@@ -8,72 +8,62 @@ using Newtonsoft.Json.Linq;
 namespace SSF2ModManager.Services
 {
     /// <summary>
-    /// Alternate files for a character the build already has: <c>expansions/alts/alts.json</c>.
-    /// The engine (<c>CharacterAlts.as</c>) loads them in place of the stock files when jump picks them on Character Select.
+    /// Character alts install under <c>expansions/character/</c> with <c>info.json</c>
+    /// <c>alts</c> = parent id. Legacy <c>expansions/alts/alts.json</c> is still dual-read.
+    /// See Dev Wiki character-alts.
     /// </summary>
     public static class CharacterAltsService
     {
+        public const string AltKindFull = "full";
+        public const string AltKindVoice = "voice";
+
+        /// <summary>Legacy root; new installs do not write here.</summary>
         public static string AltsRoot(string shellRoot) =>
             Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), "alts");
 
         public static string IndexPath(string shellRoot) => Path.Combine(AltsRoot(shellRoot), "alts.json");
 
+        public static bool IsAltPack(JObject? info)
+        {
+            var alts = info?["alts"]?.ToString()?.Trim();
+            return !string.IsNullOrWhiteSpace(alts);
+        }
+
+        public static bool IsAltPackFolder(string folder) => IsAltPack(ExpansionInfo.Load(folder));
+
         /// <summary>
-        /// Copies the alt's files to <c>expansions/alts/&lt;gb id&gt;/&lt;character&gt;/&lt;name&gt;/</c> and lists it in alts.json.
-        /// Returns the folder relative to <c>expansions</c>.
+        /// Full alt: copy SWF into <c>expansions/character/&lt;name&gt;/</c>, write <c>info.json</c>
+        /// with <c>alts</c> + <c>altKind:full</c>. No <c>alts.json</c> row.
         /// </summary>
-        /// <param name="costume">
-        /// When set, the alt applies only when that <c>PlayerSetting.costume</c> is selected (−1 = base).
-        /// When null, scope is all costumes (jump cycles it).
-        /// </param>
         public static string Install(string shellRoot, int gameBananaId, string characterId, string? name,
             IReadOnlyList<(string ResourceId, string Path)> files, string? sourceFolderName = null,
-            int? costume = null)
+            int? costume = null, bool altDefault = false)
         {
             if (string.IsNullOrWhiteSpace(characterId))
                 throw new ArgumentException("An alt needs a character id.", nameof(characterId));
             if (files.Count == 0)
                 throw new ArgumentException("An alt needs at least one file.", nameof(files));
-            var group = gameBananaId > 0 ? gameBananaId.ToString(System.Globalization.CultureInfo.InvariantCulture) : "local";
-            var folderName = SafeFolder(!string.IsNullOrWhiteSpace(sourceFolderName) ? sourceFolderName!
-                : !string.IsNullOrWhiteSpace(name) ? name! : characterId + " alt");
-            var dest = Path.Combine(AltsRoot(shellRoot), group, SafeFolder(characterId), folderName);
-            Directory.CreateDirectory(dest);
 
-            var map = new JObject();
-            foreach (var (resourceId, source) in files)
-            {
-                var target = Path.Combine(dest, Path.GetFileName(source));
-                if (!string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
-                    File.Copy(source, target, overwrite: true);
-                map[resourceId] = Path.GetRelativePath(shellRoot, target).Replace('\\', '/');
-            }
+            var owner = files.FirstOrDefault(f =>
+                string.Equals(f.ResourceId, characterId, StringComparison.OrdinalIgnoreCase));
+            var source = !string.IsNullOrWhiteSpace(owner.Path) ? owner.Path : files[0].Path;
+            if (string.IsNullOrWhiteSpace(source) || !File.Exists(source))
+                throw new FileNotFoundException("Alt SWF missing for " + characterId, source);
 
-            return WriteIndexEntry(shellRoot, characterId, dest, gameBananaId, name, costume, map, mode: null);
+            return InstallPack(shellRoot, characterId, source, name, sourceFolderName, gameBananaId, costume, AltKindFull, altDefault);
         }
 
         /// <summary>
-        /// Local voice alt: stock character SWF stays loaded; clips live under <c>sounds/</c> (<c>mode: sounds</c>).
-        /// Does not copy a character SWF into the alt folder.
+        /// Local voice alt from a SWF (Make Mods). Copies the SWF; audio comes from that SWF in-game.
         /// </summary>
-        public static string InstallSounds(string shellRoot, string characterId, string? name,
-            string? sourceFolderName = null, int? costume = null)
-        {
-            if (string.IsNullOrWhiteSpace(characterId))
-                throw new ArgumentException("An alt needs a character id.", nameof(characterId));
-            var folderName = SafeFolder(!string.IsNullOrWhiteSpace(sourceFolderName) ? sourceFolderName!
-                : !string.IsNullOrWhiteSpace(name) ? name! : characterId + " alt");
-            var dest = Path.Combine(AltsRoot(shellRoot), "local", SafeFolder(characterId), folderName);
-            Directory.CreateDirectory(dest);
-            Directory.CreateDirectory(Path.Combine(dest, "sounds"));
-            return WriteIndexEntry(shellRoot, characterId, dest, 0, name, costume, files: null, mode: "sounds");
-        }
+        public static string InstallSounds(string shellRoot, string characterId, string sourceSwf, string? name,
+            string? sourceFolderName = null, int? costume = null) =>
+            InstallPack(shellRoot, characterId, sourceSwf, name, sourceFolderName, 0, costume, AltKindVoice, altDefault: false);
 
         /// <summary>
-        /// One-click / GameBanana voice pack: export sounds from the alt SWF into <c>mode:sounds</c>
-        /// (stock character stays loaded). Marks every exported clip replaced so they play in-game.
+        /// One-click / GameBanana voice pack: copy SWF only (<c>altKind:voice</c>). No JPEXS / sounds/ export.
         /// </summary>
-        public static async Task<string> InstallVoicePackAsync(
+        public static Task<string> InstallVoicePackAsync(
             string shellRoot,
             string characterId,
             string sourceSwf,
@@ -83,50 +73,108 @@ namespace SSF2ModManager.Services
             int? costume = null,
             CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult(
+                InstallPack(shellRoot, characterId, sourceSwf, name, sourceFolderName, gameBananaId, costume, AltKindVoice, altDefault: false));
+        }
+
+        private static string InstallPack(
+            string shellRoot,
+            string characterId,
+            string sourceSwf,
+            string? name,
+            string? sourceFolderName,
+            int gameBananaId,
+            int? costume,
+            string altKind,
+            bool altDefault)
+        {
             if (string.IsNullOrWhiteSpace(characterId))
                 throw new ArgumentException("An alt needs a character id.", nameof(characterId));
             if (string.IsNullOrWhiteSpace(sourceSwf) || !File.Exists(sourceSwf))
                 throw new FileNotFoundException("Alt SWF not found.", sourceSwf);
 
-            var folderName = SafeFolder(!string.IsNullOrWhiteSpace(sourceFolderName) ? sourceFolderName!
-                : !string.IsNullOrWhiteSpace(name) ? name! : characterId + " alt");
-            var group = gameBananaId > 0 ? gameBananaId.ToString(System.Globalization.CultureInfo.InvariantCulture) : "local";
-            var dest = Path.Combine(AltsRoot(shellRoot), group, SafeFolder(characterId), folderName);
+            var display = !string.IsNullOrWhiteSpace(name) ? name!.Trim()
+                : !string.IsNullOrWhiteSpace(sourceFolderName) && !IsGenericFolderName(sourceFolderName)
+                    ? sourceFolderName!.Trim()
+                    : characterId + " alt";
+            var folderName = CharacterCloneService.SanitizeExpansionFolderName(display);
+            if (string.IsNullOrWhiteSpace(folderName))
+                folderName = SafeFolder(display);
+
+            // Same display name reinstalls into the same folder (overwrite SWF + info).
+            var root = ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot);
+            Directory.CreateDirectory(root);
+            var dest = Path.Combine(root, folderName);
             Directory.CreateDirectory(dest);
-            var sounds = Path.Combine(dest, "sounds");
-            if (Directory.Exists(sounds))
-                Directory.Delete(sounds, recursive: true);
-            Directory.CreateDirectory(sounds);
 
-            var work = ManagerTemp.NewJob("altvoice");
-            Directory.CreateDirectory(work);
-            try
-            {
-                var plain = SwfPackage.EnsurePlainSwf(sourceSwf, work);
-                var jpexs = new JpexsCliService();
-                await jpexs.ExportAsync("", plain, sounds, "sound", ct).ConfigureAwait(false);
-            }
-            finally
-            {
-                try { Directory.Delete(work, recursive: true); } catch { /* ignore */ }
-            }
+            var swfName = PreferSwfName(sourceSwf, characterId);
+            var target = Path.Combine(dest, swfName);
+            if (!string.Equals(Path.GetFullPath(sourceSwf), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+                File.Copy(sourceSwf, target, overwrite: true);
 
-            await AltSoundEditService.ConvertNonAirSoundsToWavAsync(sounds, ct).ConfigureAwait(false);
-            var links = AltSoundEditService.WriteLinkagesJson(sounds);
-            var marked = AltSoundEditService.MarkAllExportedAsReplaced(dest);
-            if (marked == 0)
-                throw new InvalidOperationException("No sounds were exported from " + Path.GetFileName(sourceSwf) + ".");
-
-            foreach (var leftover in Directory.GetFiles(dest, "*.swf"))
-                try { File.Delete(leftover); } catch { /* ignore */ }
-
-            var rel = WriteIndexEntry(shellRoot, characterId, dest, gameBananaId, name, costume, files: null, mode: "sounds");
-            DebugLogger.Log($"[alts] voicepack character={characterId} sounds={marked} linkages={links} folder={rel}");
+            WriteAltInfo(dest, characterId, display, gameBananaId, costume, altKind, altDefault);
+            var rel = RelativeToExpansions(shellRoot, dest);
+            DebugLogger.Log($"[alts] install character={characterId} alt={display} altKind={altKind} default={(altDefault ? 1 : 0)} folder={rel}");
             return rel;
+        }
+
+        private static string PreferSwfName(string sourceSwf, string characterId)
+        {
+            var ext = Path.GetExtension(sourceSwf);
+            if (string.IsNullOrWhiteSpace(ext))
+                ext = ".swf";
+            var baseName = Path.GetFileNameWithoutExtension(sourceSwf);
+            if (string.IsNullOrWhiteSpace(baseName)
+                || Regex.IsMatch(baseName, @"^DAT\d+$", RegexOptions.IgnoreCase)
+                || IsGenericFolderName(baseName))
+                return SafeFolder(characterId) + ext.ToLowerInvariant();
+            return SafeFolder(baseName) + ext.ToLowerInvariant();
+        }
+
+        public static void WriteAltInfo(
+            string folder,
+            string parentId,
+            string? name,
+            int gameBananaId,
+            int? costume,
+            string altKind,
+            bool altDefault = false)
+        {
+            var info = ExpansionInfo.Load(folder);
+            info["alts"] = parentId;
+            info["altKind"] = string.Equals(altKind, AltKindFull, StringComparison.OrdinalIgnoreCase)
+                ? AltKindFull
+                : AltKindVoice;
+            if (!string.IsNullOrWhiteSpace(name))
+                info["name"] = name.Trim();
+            var scope = costume.HasValue ? "costume" : "all";
+            info["scope"] = scope;
+            if (costume.HasValue)
+                info["costume"] = costume.Value;
+            else
+                info.Remove("costume");
+            if (gameBananaId > 0)
+                info["gamebanana"] = gameBananaId;
+            if (altDefault)
+                info["default"] = true;
+            else
+                info.Remove("default");
+            if (info["enabled"] == null)
+                info["enabled"] = true;
+            // Do not register as a roster fighter — omit / clear id so RealExpansionsMod skips via alts.
+            info.Remove("id");
+            ExpansionInfo.Save(folder, info);
+            ExpansionInfo.FillMissing(folder, new ExpansionInfo.Stamp
+            {
+                Name = name,
+                GameBananaModId = gameBananaId
+            });
         }
 
         /// <summary>
         /// Convert a legacy <c>files</c> / UrlOverride voice alt into <c>mode:sounds</c> using the owner character SWF.
+        /// Legacy path only.
         /// </summary>
         public static async Task MigrateUrlOverrideToSoundsAsync(
             string shellRoot, string characterId, string altFolder, CancellationToken ct = default)
@@ -165,11 +213,12 @@ namespace SSF2ModManager.Services
 
         /// <summary>
         /// Convert a copied-SWF local alt to sound-only: set <c>mode:sounds</c>, clear <c>files</c>, delete character .swf copies.
+        /// Legacy <c>alts.json</c> only.
         /// </summary>
         public static void MigrateToSoundsMode(string shellRoot, string altFolder)
         {
             var rel = RelativeToExpansions(shellRoot, altFolder);
-            var doc = Load(shellRoot);
+            var doc = LoadLegacy(shellRoot);
             if (doc["characters"] is not JObject characters)
                 return;
             JObject? entry = null;
@@ -196,47 +245,6 @@ namespace SSF2ModManager.Services
                 try { File.Delete(swf); } catch { }
             }
             DebugLogger.Log($"[alts] migrate mode=sounds folder={rel}");
-        }
-
-        private static string WriteIndexEntry(string shellRoot, string characterId, string dest,
-            int gameBananaId, string? name, int? costume, JObject? files, string? mode)
-        {
-            var doc = Load(shellRoot);
-            if (doc["characters"] is not JObject characters)
-            {
-                characters = new JObject();
-                doc["characters"] = characters;
-            }
-            if (characters[characterId] is not JArray list)
-            {
-                list = new JArray();
-                characters[characterId] = list;
-            }
-            var rel = RelativeToExpansions(shellRoot, dest);
-            foreach (var old in list.OfType<JObject>()
-                         .Where(e => (string?)e["folder"] == rel)
-                         .ToList())
-                list.Remove(old);
-            var scope = costume.HasValue ? "costume" : "all";
-            var entry = new JObject
-            {
-                ["folder"] = rel,
-                ["gamebanana"] = gameBananaId,
-                ["scope"] = scope
-            };
-            if (files != null && files.Count > 0)
-                entry["files"] = files;
-            if (!string.IsNullOrWhiteSpace(mode))
-                entry["mode"] = mode;
-            if (costume.HasValue)
-                entry["costume"] = costume.Value;
-            if (!string.IsNullOrWhiteSpace(name))
-                entry["name"] = name;
-            list.Add(entry);
-            Directory.CreateDirectory(AltsRoot(shellRoot));
-            File.WriteAllText(IndexPath(shellRoot), doc.ToString(Formatting.Indented));
-            DebugLogger.Log($"[alts] install character={characterId} alt={name} mode={mode ?? "swf"} scope={scope}");
-            return rel;
         }
 
         /// <summary>The alt's name, or null when the folder only repeats the character (the engine shows "X Alt N").</summary>
@@ -271,13 +279,75 @@ namespace SSF2ModManager.Services
             public string Scope { get; init; } = "all";
             /// <summary>When <see cref="Scope"/> is costume: <c>PlayerSetting.costume</c> (−1 = base).</summary>
             public int? Costume { get; init; }
+            /// <summary><see cref="AltKindFull"/>, <see cref="AltKindVoice"/>, or legacy <c>sounds</c>.</summary>
+            public string AltKind { get; init; } = AltKindVoice;
+            /// <summary>True when backed by legacy <c>alts.json</c> / <c>expansions/alts/</c>.</summary>
+            public bool Legacy { get; init; }
         }
 
-        /// <summary>Every alt in alts.json whose folder still exists.</summary>
+        /// <summary>Every live alt: character-folder packs plus legacy alts.json rows.</summary>
         public static List<AltEntry> List(string shellRoot)
         {
             var list = new List<AltEntry>();
-            if (Load(shellRoot)["characters"] is not JObject characters)
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var e in ListFromCharacterFolders(shellRoot))
+            {
+                if (!seen.Add(e.Folder))
+                    continue;
+                list.Add(e);
+            }
+            foreach (var e in ListFromLegacyIndex(shellRoot))
+            {
+                if (!seen.Add(e.Folder))
+                    continue;
+                list.Add(e);
+            }
+            return list;
+        }
+
+        public static List<AltEntry> ListFromCharacterFolders(string shellRoot)
+        {
+            var list = new List<AltEntry>();
+            var root = ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot);
+            if (!Directory.Exists(root))
+                return list;
+            foreach (var folder in Directory.GetDirectories(root))
+            {
+                var name = Path.GetFileName(folder);
+                if (name.StartsWith('.') || name.StartsWith('_'))
+                    continue;
+                var info = ExpansionInfo.Load(folder);
+                if (!IsAltPack(info))
+                    continue;
+                var parent = info["alts"]!.ToString()!.Trim();
+                var scope = ((string?)info["scope"] ?? "all").Trim();
+                if (scope.Length == 0) scope = "all";
+                int? costume = info["costume"]?.Type == JTokenType.Integer ? (int)info["costume"]! : null;
+                if (string.Equals(scope, "costume", StringComparison.OrdinalIgnoreCase) && costume == null)
+                    costume = -1;
+                var kind = ((string?)info["altKind"] ?? AltKindVoice).Trim().ToLowerInvariant();
+                if (kind != AltKindFull)
+                    kind = AltKindVoice;
+                list.Add(new AltEntry
+                {
+                    CharacterId = parent,
+                    Name = (string?)info["name"],
+                    Folder = folder,
+                    GameBananaId = (int?)info["gamebanana"] ?? 0,
+                    Scope = string.Equals(scope, "costume", StringComparison.OrdinalIgnoreCase) ? "costume" : "all",
+                    Costume = costume,
+                    AltKind = kind,
+                    Legacy = false
+                });
+            }
+            return list;
+        }
+
+        private static List<AltEntry> ListFromLegacyIndex(string shellRoot)
+        {
+            var list = new List<AltEntry>();
+            if (LoadLegacy(shellRoot)["characters"] is not JObject characters)
                 return list;
             foreach (var prop in characters.Properties())
             {
@@ -291,6 +361,8 @@ namespace SSF2ModManager.Services
                     int? costume = e["costume"]?.Type == JTokenType.Integer ? (int)e["costume"]! : null;
                     if (string.Equals(scope, "costume", StringComparison.OrdinalIgnoreCase) && costume == null)
                         costume = -1;
+                    var mode = ((string?)e["mode"] ?? "").Trim().ToLowerInvariant();
+                    var kind = mode == "sounds" ? "sounds" : AltKindFull;
                     list.Add(new AltEntry
                     {
                         CharacterId = prop.Name,
@@ -298,30 +370,37 @@ namespace SSF2ModManager.Services
                         Folder = folder,
                         GameBananaId = (int?)e["gamebanana"] ?? 0,
                         Scope = string.Equals(scope, "costume", StringComparison.OrdinalIgnoreCase) ? "costume" : "all",
-                        Costume = costume
+                        Costume = costume,
+                        AltKind = kind,
+                        Legacy = true
                     });
                 }
             }
             return list;
         }
 
-        /// <summary>Deletes the alt folder and its alts.json entry.</summary>
+        /// <summary>Deletes the alt folder and any legacy alts.json entry.</summary>
         public static void Remove(string shellRoot, string folder)
         {
             var rel = RelativeToExpansions(shellRoot, folder);
-            var doc = Load(shellRoot);
+            var doc = LoadLegacy(shellRoot);
             if (doc["characters"] is JObject characters)
             {
+                var dirty = false;
                 foreach (var prop in characters.Properties().ToList())
                 {
                     if (prop.Value is not JArray list)
                         continue;
                     foreach (var old in list.OfType<JObject>().Where(e => string.Equals((string?)e["folder"], rel, StringComparison.OrdinalIgnoreCase)).ToList())
+                    {
                         list.Remove(old);
+                        dirty = true;
+                    }
                     if (list.Count == 0)
                         prop.Remove();
                 }
-                File.WriteAllText(IndexPath(shellRoot), doc.ToString(Formatting.Indented));
+                if (dirty)
+                    File.WriteAllText(IndexPath(shellRoot), doc.ToString(Formatting.Indented));
             }
             if (Directory.Exists(folder))
                 Directory.Delete(folder, recursive: true);
@@ -329,13 +408,31 @@ namespace SSF2ModManager.Services
         }
 
         public static int Count(string shellRoot, string characterId) =>
-            (Load(shellRoot)["characters"]?[characterId] as JArray)?.Count ?? 0;
+            List(shellRoot).Count(a => string.Equals(a.CharacterId, characterId, StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>Updates name / scope / costume on an existing alt.json entry (folder unchanged).</summary>
+        /// <summary>Updates name / scope / costume on info.json or legacy alts.json.</summary>
         public static void Update(string shellRoot, string folder, string? name, string scope, int? costume)
         {
+            if (IsAltPackFolder(folder))
+            {
+                var info = ExpansionInfo.Load(folder);
+                var useCostume = string.Equals(scope, "costume", StringComparison.OrdinalIgnoreCase);
+                info["scope"] = useCostume ? "costume" : "all";
+                if (useCostume)
+                    info["costume"] = costume ?? -1;
+                else
+                    info.Remove("costume");
+                if (string.IsNullOrWhiteSpace(name))
+                    info.Remove("name");
+                else
+                    info["name"] = name.Trim();
+                ExpansionInfo.Save(folder, info);
+                DebugLogger.Log($"[alts] update folder={RelativeToExpansions(shellRoot, folder)} scope={info["scope"]} costume={info["costume"]}");
+                return;
+            }
+
             var rel = RelativeToExpansions(shellRoot, folder);
-            var doc = Load(shellRoot);
+            var doc = LoadLegacy(shellRoot);
             if (doc["characters"] is not JObject characters)
                 throw new InvalidOperationException("No alts.json characters list.");
             JObject? entry = null;
@@ -352,10 +449,10 @@ namespace SSF2ModManager.Services
                 if (entry != null) break;
             }
             if (entry == null)
-                throw new InvalidOperationException("Alt not found in alts.json: " + rel);
-            var useCostume = string.Equals(scope, "costume", StringComparison.OrdinalIgnoreCase);
-            entry["scope"] = useCostume ? "costume" : "all";
-            if (useCostume)
+                throw new InvalidOperationException("Alt not found: " + rel);
+            var useCostumeLegacy = string.Equals(scope, "costume", StringComparison.OrdinalIgnoreCase);
+            entry["scope"] = useCostumeLegacy ? "costume" : "all";
+            if (useCostumeLegacy)
                 entry["costume"] = costume ?? -1;
             else
                 entry.Remove("costume");
@@ -367,10 +464,19 @@ namespace SSF2ModManager.Services
             DebugLogger.Log($"[alts] update folder={rel} scope={entry["scope"]} costume={entry["costume"]}");
         }
 
+        /// <summary>Path of the primary SWF under an alt folder, relative to shell root (forward slashes).</summary>
+        public static string? ResolveAltSwfUrl(string shellRoot, string folder)
+        {
+            var swf = ExpansionInfo.FindPrimarySwf(folder);
+            if (swf == null)
+                return null;
+            return Path.GetRelativePath(shellRoot, swf).Replace('\\', '/');
+        }
+
         private static string RelativeToExpansions(string shellRoot, string folder) =>
             Path.GetRelativePath(ShellWorkspaceService.ExpansionsRoot(shellRoot), folder).Replace('\\', '/');
 
-        /// <summary>Folder name safe for <c>expansions/alts/…</c> paths.</summary>
+        /// <summary>Folder name safe for filesystem paths.</summary>
         public static string SafeFolder(string name)
         {
             var invalid = Path.GetInvalidFileNameChars();
@@ -378,7 +484,7 @@ namespace SSF2ModManager.Services
             return clean.Length == 0 ? "alt" : clean;
         }
 
-        private static JObject Load(string shellRoot)
+        private static JObject LoadLegacy(string shellRoot)
         {
             var path = IndexPath(shellRoot);
             try

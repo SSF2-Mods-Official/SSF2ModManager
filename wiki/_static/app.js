@@ -72,10 +72,6 @@
     ["how do I use the music player", "Mod Manager Features/music-player.md"],
     ["how do I change settings", "Mod Manager Features/settings.md"],
     ["how do I debug", "Mod Manager Features/debug.md"],
-    ["how do I open the jukebox", "SSF2 Shell Features/my-jukebox.md"],
-    ["how do I add music to my build", "SSF2 Shell Features/my-jukebox.md"],
-    ["how do I upload a song", "SSF2 Shell Features/my-jukebox.md"],
-    ["how do I add a song to a stage", "SSF2 Shell Features/my-jukebox.md"],
     ["how do I add a character", "Mod Manager Features/add-character.md"],
     ["how do I clone a character", "Mod Manager Features/add-character.md"],
     ["how do I import a character", "Mod Manager Features/add-character.md"],
@@ -85,18 +81,7 @@
     ["how do I add an event", "Mod Manager Features/add-event.md"],
     ["how do I make an event", "Mod Manager Features/add-event.md"],
     ["how do I package a mod", "Mod Manager Features/package-mods.md"],
-    ["how do I upload a mod to GameBanana", "Mod Manager Features/package-mods.md"],
-    ["how do I set a nametag", "SSF2 Shell Features/nametags.md"],
-    ["how do I add a stage background", "SSF2 Shell Features/stage-backgrounds.md"],
-    ["how do I use palette maker", "SSF2 Shell Features/palette-maker.md"],
-    ["how do I recolor a character", "SSF2 Shell Features/palette-maker.md"],
-    ["how do I watch a replay", "SSF2 Shell Features/replay-menu.md"],
-    ["how do I change the menu background", "SSF2 Shell Features/menu-background.md"],
-    ["how do I change the camera background", "SSF2 Shell Features/camera-background.md"],
-    ["how do I open the mod menu", "SSF2 Shell Features/mod-menu.md"],
-    ["how do I edit the character select screen", "SSF2 Shell Features/character-select-editor.md"],
-    ["how do I edit the stage select screen", "SSF2 Shell Features/stage-select-editor.md"],
-    ["how do I turn on rumble", "SSF2 Shell Features/rumble.md"]
+    ["how do I upload a mod to GameBanana", "Mod Manager Features/package-mods.md"]
   ];
 
   function localStore() {

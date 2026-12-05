@@ -394,6 +394,38 @@ namespace SSF2ModManager.Tests.Services
             OneClickReceive.ReadSongGuid(bytes).Should().Be(value);
         }
 
+        [Fact]
+        public void ReadSongGuid_PrefersMainDocumentClassKey()
+        {
+            // Stock ABC guid first, then Main_bgm_*$packKey (what the game validates).
+            var stock = "6b874fce-beb1-11e6-a4a6-cec0c932ce01";
+            var pack = "9809fad5-7f80-4f1b-9a88-911f240cb62d";
+            var main = "Main_bgm_fdbrawl$" + pack;
+            var bytes = new byte[6 + stock.Length + 2 + main.Length];
+            bytes[0] = 4;
+            Encoding.ASCII.GetBytes("guid").CopyTo(bytes, 1);
+            bytes[5] = (byte)stock.Length;
+            Encoding.ASCII.GetBytes(stock).CopyTo(bytes, 6);
+            var at = 6 + stock.Length;
+            bytes[at++] = (byte)'X';
+            bytes[at++] = (byte)'Y';
+            Encoding.ASCII.GetBytes(main).CopyTo(bytes, at);
+            OneClickReceive.ReadSongGuid(bytes).Should().Be(pack);
+        }
+
+        [Fact]
+        public void ReadSongGuid_FdbrawlSwf_WhenPresent()
+        {
+            var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+            if (string.IsNullOrWhiteSpace(shell))
+                return;
+            var path = Path.Combine(shell, "data", "sound", "bgm_fdbrawl.swf");
+            if (!File.Exists(path))
+                return;
+            var guid = OneClickReceive.ReadSongGuid(File.ReadAllBytes(path));
+            guid.Should().Be("9809fad5-7f80-4f1b-9a88-911f240cb62d");
+        }
+
         private static byte[] Swf(string documentClass, string extra, byte version = 15)
         {
             var name = Encoding.UTF8.GetBytes(documentClass);

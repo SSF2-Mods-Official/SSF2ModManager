@@ -30,9 +30,9 @@ namespace SSF2ModManager.Tests.Services
                 Assert.Contains(149685, GameBananaInstalls.InstalledModIds(shell));
                 Assert.Empty(GameBananaInstalls.InstalledModIds(other));
 
-                Directory.CreateDirectory(Path.Combine(ShellWorkspaceService.ExpansionsRoot(shell), "alts", "641874", "mario", "Mario (Kevin Z. Afghani)"));
+                Directory.CreateDirectory(Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shell), "Mario (Kevin Z. Afghani)"));
                 GameBananaInstalls.Record(shell, 641874, 1766520, "Alternate Voices Plus",
-                    new[] { (OneClickKind.Alt, "alts/641874/mario/Mario (Kevin Z. Afghani)") });
+                    new[] { (OneClickKind.Alt, "character/Mario (Kevin Z. Afghani)") });
                 Assert.Contains(149685, GameBananaInstalls.InstalledModIds(shell));
                 Assert.Contains(641874, GameBananaInstalls.InstalledModIds(shell));
 

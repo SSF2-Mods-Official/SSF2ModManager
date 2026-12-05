@@ -104,8 +104,7 @@ namespace SSF2ModManager.Services
                     }
                     // Prefer assets PA; drop unused root leftover from sidecars.
                     var rootPa = Path.Combine(dest, "PA.png");
-                    if ((wrote > 0 || File.Exists(selectPath)) && File.Exists(rootPa)
-                        && File.Exists(charselectPath))
+                    if (File.Exists(rootPa) && File.Exists(charselectPath))
                     {
                         try { File.Delete(rootPa); } catch { /* ignore */ }
                     }
@@ -129,11 +128,6 @@ namespace SSF2ModManager.Services
                     if (!Directory.Exists(dest))
                         continue;
                     var outPng = Path.Combine(dest, "stagepreview.png");
-                    if (File.Exists(outPng) && new FileInfo(outPng).Length >= 1000)
-                    {
-                        stagesHit++;
-                        continue;
-                    }
                     var stamped = false;
                     foreach (var id in CandidateIds(dest, folder))
                     {
@@ -150,7 +144,9 @@ namespace SSF2ModManager.Services
                             break;
                         }
                     }
-                    if (!stamped)
+                    if (!stamped && File.Exists(outPng) && new FileInfo(outPng).Length >= 1000)
+                        stagesHit++;
+                    else if (!stamped)
                         DebugLogger.Log($"[pack_install] fmc_art stage miss folder={folder}");
                 }
             }

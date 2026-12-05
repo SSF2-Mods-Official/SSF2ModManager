@@ -48,9 +48,11 @@ namespace SSF2ModManager.Tests.Services
                 var entry = Assert.Single(CharacterAltsService.List(shell));
                 Assert.Equal("costume", entry.Scope);
                 Assert.Equal(2, entry.Costume);
-                var json = File.ReadAllText(CharacterAltsService.IndexPath(shell));
-                Assert.Contains("\"scope\": \"costume\"", json);
-                Assert.Contains("\"costume\": 2", json);
+                Assert.Equal(CharacterAltsService.AltKindFull, entry.AltKind);
+                var info = File.ReadAllText(Path.Combine(entry.Folder, "info.json"));
+                Assert.Contains("\"scope\": \"costume\"", info);
+                Assert.Contains("\"costume\": 2", info);
+                Assert.Contains("\"alts\": \"wario\"", info);
             }
             finally
             {
@@ -59,20 +61,24 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
-        public void InstallSounds_WritesModeWithoutFilesOrSwf()
+        public void InstallSounds_CopiesSwfUnderCharacter_NoSoundsFolder()
         {
             var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-altsounds-" + Path.GetRandomFileName());
-            Directory.CreateDirectory(Path.Combine(shell, "expansions"));
+            var src = Path.Combine(shell, "_src");
+            Directory.CreateDirectory(src);
             try
             {
-                var rel = CharacterAltsService.InstallSounds(shell, "blackmage", "Back May", "Back May");
-                Assert.Equal("alts/local/blackmage/Back May", rel.Replace('\\', '/'));
-                var folder = Path.Combine(shell, "expansions", "alts", "local", "blackmage", "Back May");
-                Assert.True(Directory.Exists(Path.Combine(folder, "sounds")));
-                Assert.Empty(Directory.GetFiles(folder, "*.swf"));
-                var json = File.ReadAllText(CharacterAltsService.IndexPath(shell));
-                Assert.Contains("\"mode\": \"sounds\"", json);
-                Assert.DoesNotContain("\"files\"", json);
+                var a = Path.Combine(src, "voice.swf");
+                File.WriteAllBytes(a, BuildToySwf());
+                var rel = CharacterAltsService.InstallSounds(shell, "blackmage", a, "Back May", "Back May");
+                Assert.Equal("character/Back May", rel.Replace('\\', '/'));
+                var folder = Path.Combine(shell, "expansions", "character", "Back May");
+                Assert.False(Directory.Exists(Path.Combine(folder, "sounds")));
+                Assert.NotEmpty(Directory.GetFiles(folder, "*.swf"));
+                var info = File.ReadAllText(Path.Combine(folder, "info.json"));
+                Assert.Contains("\"alts\": \"blackmage\"", info);
+                Assert.Contains("\"altKind\": \"voice\"", info);
+                Assert.False(File.Exists(CharacterAltsService.IndexPath(shell)));
             }
             finally
             {

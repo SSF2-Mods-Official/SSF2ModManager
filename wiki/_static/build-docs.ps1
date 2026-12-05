@@ -190,7 +190,7 @@ Get-ChildItem -LiteralPath $docsRoot -Directory |
 		}
 	}
 
-$preferred = @("Start Here", "Mod Manager Features", "SSF2 Shell Features")
+$preferred = @("Start Here", "Mod Manager Features")
 $sections = @(
 	$preferred | ForEach-Object {
 		$want = $_
