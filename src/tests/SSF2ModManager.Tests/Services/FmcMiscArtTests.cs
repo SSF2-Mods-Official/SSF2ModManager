@@ -7,12 +7,14 @@ namespace SSF2ModManager.Tests.Services
 {
     public class FmcMiscArtTests
     {
-        private static readonly string FmcRoot =
-            @"C:\Users\glwex\Home\SSF2\Builds\SSF2 Beta FMC v1";
+        private static readonly string? FmcRoot =
+            Environment.GetEnvironmentVariable("SSF2_FMC_BETA_ROOT");
 
         [Fact]
         public void Compose_MarioCircuit_StageSelect_From_MiscFmcStage()
         {
+            if (string.IsNullOrWhiteSpace(FmcRoot))
+                return;
             var misc = Path.Combine(FmcRoot, "data", "misc", "misc_fmc_stage.ssf");
             if (!File.Exists(misc))
                 return;
@@ -26,6 +28,8 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void Compose_Gohan_Select_From_MiscFmcCharacter()
         {
+            if (string.IsNullOrWhiteSpace(FmcRoot))
+                return;
             var misc = Path.Combine(FmcRoot, "data", "misc", "misc_fmc_character.ssf");
             if (!File.Exists(misc))
                 return;
@@ -41,7 +45,7 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void StampFromPack_Writes_Select_And_Stagepreview()
         {
-            if (!Directory.Exists(FmcRoot))
+            if (string.IsNullOrWhiteSpace(FmcRoot) || !Directory.Exists(FmcRoot))
                 return;
             var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-fmc-art-" + Guid.NewGuid().ToString("N"));
             var charDir = Path.Combine(shell, "expansions", "character", "Gohan");
@@ -59,6 +63,10 @@ namespace SSF2ModManager.Tests.Services
                 new FileInfo(Path.Combine(charDir, "assets", "select.png")).Length.Should().BeGreaterThan(500);
                 new FileInfo(Path.Combine(charDir, "assets", "charselect.png")).Length.Should().BeGreaterThan(500);
                 new FileInfo(Path.Combine(stageDir, "stagepreview.png")).Length.Should().BeGreaterThan(1000);
+                var info = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(charDir, "info.json")));
+                info["selectFromHead"].Should().NotBeNull();
+                info["selectFromHead"]!.ToString().Should().NotBeNullOrWhiteSpace();
+                info["selectFromHead"]!.ToString().Should().NotBe("False");
             }
             finally
             {

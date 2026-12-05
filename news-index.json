@@ -1,6 +1,6 @@
 {
     "version":  1,
-    "updated":  "2026-10-31T03:26:06.8982602Z",
+    "updated":  "2026-11-25T04:17:09.6087349Z",
     "articles":  [
                      {
                          "id":  "2026-06-07-v1-release",
@@ -179,6 +179,34 @@
                          "date":  "2026-10-30",
                          "tags":  [
                                       "shell"
+                                  ],
+                         "draft":  false,
+                         "assets":  [
+                                        "article.md",
+                                        "hero.svg"
+                                    ]
+                     },
+                     {
+                         "id":  "2026-11-24-shell-v0-9-6",
+                         "path":  "src/News/2026-11-24-shell-v0-9-6",
+                         "title":  "SSF2 Shell v0.9.6",
+                         "date":  "2026-11-24",
+                         "tags":  [
+                                      "shell"
+                                  ],
+                         "draft":  false,
+                         "assets":  [
+                                        "article.md",
+                                        "hero.svg"
+                                    ]
+                     },
+                     {
+                         "id":  "2026-11-24-v0-9-6",
+                         "path":  "src/News/2026-11-24-v0-9-6",
+                         "title":  "SSF2 Beta Mod Manager v0.9.6",
+                         "date":  "2026-11-24",
+                         "tags":  [
+                                      "release"
                                   ],
                          "draft":  false,
                          "assets":  [

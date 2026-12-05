@@ -739,61 +739,27 @@ namespace SSF2ModManager.Views
             }
             try
             {
-                TxtAltWork.Text = "Extracting sounds…";
+                TxtAltWork.Text = "Installing voice alt…";
                 await LoadRosterAsync();
                 var swf = MusicEditService.ResolveCharacterSwfPath(_shell, _doc ?? new JObject(), character);
                 if (string.IsNullOrWhiteSpace(swf) || !File.Exists(swf))
                     throw new FileNotFoundException("Character SWF not found for " + character + ".");
                 var name = string.IsNullOrWhiteSpace(TxtAltName.Text) ? null : TxtAltName.Text.Trim();
                 var folderName = SafeAltFolder(name, character);
-                // Sound-only alt: export into sounds/, no character SWF copy — stock SWF stays loaded in-game.
-                var dest = Path.Combine(CharacterAltsService.AltsRoot(_shell), "local",
-                    CharacterAltsService.SafeFolder(character), folderName);
-                Directory.CreateDirectory(dest);
-                var sounds = Path.Combine(dest, "sounds");
-                if (Directory.Exists(sounds))
-                    Directory.Delete(sounds, recursive: true);
-                Directory.CreateDirectory(sounds);
-                var work = Path.Combine(Path.GetTempPath(), "ssf2mm-alt-export-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(work);
-                try
-                {
-                    var plain = SwfPackage.EnsurePlainSwf(swf, work);
-                    var jpexs = new JpexsCliService();
-                    await jpexs.ExportAsync("", plain, sounds, "sound", default);
-                }
-                finally
-                {
-                    try { Directory.Delete(work, recursive: true); } catch { }
-                }
-                await AltSoundEditService.ConvertNonAirSoundsToWavAsync(sounds);
-                var links = AltSoundEditService.WriteLinkagesJson(sounds);
-                var count = Directory.GetFiles(sounds, "*.*", SearchOption.TopDirectoryOnly)
-                    .Count(f =>
-                    {
-                        var e = Path.GetExtension(f).ToLowerInvariant();
-                        return e is ".wav" or ".mp3";
-                    });
-                if (count == 0)
-                    throw new InvalidOperationException("No sounds were exported from " + Path.GetFileName(swf) + ".");
-                // Remove any leftover character SWF from older installs.
-                foreach (var leftover in Directory.GetFiles(dest, "*.swf"))
-                    try { File.Delete(leftover); } catch { }
-                TxtAltWork.Text = "Extracted " + count + " sound file(s) (" + links + " linkages). Registering…";
-                var folder = CharacterAltsService.InstallSounds(_shell, character, name, folderName, costume);
+                // Voice alt pack under expansions/character — audio from this SWF's library in-game.
+                var folder = CharacterAltsService.InstallSounds(_shell, character, swf, name, folderName, costume);
                 _altPickTimer?.Stop();
                 var scopeNote = costume.HasValue ? "costume " + costume : "all costumes";
-                TxtAltWork.Text = "Installed " + folder + " (" + scopeNote + ") sounds-only — stock SWF + sounds\\.";
-                AppendLog("Installed alt " + (name ?? character) + " → " + folder + " mode=sounds " + scopeNote
-                    + " sounds=" + count);
-                try { System.Diagnostics.Process.Start("explorer.exe", sounds); } catch { }
-                var msg = "Alt installed (" + scopeNote + ").\n\nSounds only — no character SWF copy.\n"
-                    + sounds
-                    + "\n\nThe game keeps the stock character and plays these files when the alt is active.";
+                var abs = Path.Combine(ShellWorkspaceService.ExpansionsRoot(_shell), folder.Replace('/', Path.DirectorySeparatorChar));
+                TxtAltWork.Text = "Installed " + folder + " (" + scopeNote + ") voice alt — SWF library audio.";
+                AppendLog("Installed alt " + (name ?? character) + " → " + folder + " altKind=voice " + scopeNote);
+                try { System.Diagnostics.Process.Start("explorer.exe", abs); } catch { }
+                var msg = "Alt installed (" + scopeNote + ").\n\nVoice alt under expansions/character.\n"
+                    + abs
+                    + "\n\ninfo.json alts=" + character + ". No CSS chip — Jump on "
+                    + character + " cycles to it; audio comes from the SWF library.";
                 if (costume.HasValue)
                     msg += "\n\nJump cycles to this alt and selects costume " + costume + ".";
-                else
-                    msg += "\n\nOn Character Select, put a token on " + character + " and press jump to cycle to it.";
                 MessageBox.Show(msg, "Character Alts", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)

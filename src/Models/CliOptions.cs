@@ -66,6 +66,11 @@ namespace SSF2ModManager.Models
         /// <summary>Install root for CMD debug host (listen only).</summary>
         public string? DebugListenRoot { get; set; }
 
+        /// <summary>Compile one Fraytools stage folder and exit.</summary>
+        public string? FrayStageExport { get; set; }
+        /// <summary>Stay up and accept Fraytools stage export posts.</summary>
+        public bool FrayExportListen { get; set; }
+
         // Automation
         public bool CiMode { get; set; }
         public bool Yes { get; set; }

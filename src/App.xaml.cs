@@ -31,7 +31,8 @@ public partial class App : System.Windows.Application
         var cli = ParseCliOptions(e.Args);
         var debugHost = !string.IsNullOrWhiteSpace(cli.DebugLaunchRoot)
                         || !string.IsNullOrWhiteSpace(cli.DebugListenRoot);
-        var headlessCli = cli.Help || cli.Version || debugHost ||
+        var frayExport = cli.FrayExportListen || !string.IsNullOrWhiteSpace(cli.FrayStageExport);
+        var headlessCli = cli.Help || cli.Version || debugHost || frayExport ||
             IsHeadlessNewsRefresh(cli) ||
             (cli.Diagnostics && !cli.OpenNews && cli.Install.Count == 0 && !cli.RegisterProtocol && !cli.UnregisterProtocol);
 
@@ -104,6 +105,31 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (!string.IsNullOrWhiteSpace(cli.FrayStageExport))
+        {
+            base.OnStartup(e);
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            var build = new BuildSwfWindow(cli.FrayStageExport);
+            MainWindow = build;
+            build.Show();
+            build.Activate();
+            return;
+        }
+
+        if (cli.FrayExportListen)
+        {
+            if (!FrayStageExportServer.StartBackground())
+            {
+                Environment.ExitCode = 1;
+                Shutdown();
+                return;
+            }
+            Console.WriteLine("Fray stage export listening on 127.0.0.1:" + FrayStageExportServer.Port);
+            FrayStageExportServer.ListenForever();
+            Shutdown();
+            return;
+        }
+
         if (cli.Diagnostics)
         {
             Console.WriteLine(ProtocolService.GetRegistrationStatus());
@@ -147,6 +173,7 @@ public partial class App : System.Windows.Application
 
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnMainWindowClose;
+        FrayStageExportServer.StartBackground();
 
         SingleInstanceService.StartListening(args =>
         {
@@ -411,6 +438,12 @@ public partial class App : System.Windows.Application
                 cli.DebugListenRoot = arg.Substring("--debug-listen=".Length).Trim('"');
                 continue;
             }
+            if (arg.StartsWith("--fray-stage-export=", StringComparison.OrdinalIgnoreCase))
+            {
+                cli.FrayStageExport = arg.Substring("--fray-stage-export=".Length).Trim('"');
+                continue;
+            }
+            if (arg == "--fray-export-listen") { cli.FrayExportListen = true; continue; }
             if (arg.StartsWith("--screenshot-news=", StringComparison.OrdinalIgnoreCase)) { cli.ScreenshotNews = arg.Substring("--screenshot-news=".Length).Trim('"'); continue; }
             if (arg == "--diagnostics") { cli.Diagnostics = true; continue; }
             if (arg == "--ci-mode") { cli.CiMode = true; continue; }
@@ -463,6 +496,10 @@ public partial class App : System.Windows.Application
         Game debug:
           --debug-launch=<folder> Open a CMD debug console, listen, and launch SSF2.exe
           --debug-listen=<folder> Open a CMD debug console and listen only
+
+        Fraytools stages:
+          --fray-stage-export=<folder>  Pull library classes and compile the stage SWF
+          --fray-export-listen          Accept export posts from the Fraytools plugin
         """;
 
     private static bool IsHeadlessNewsRefresh(CliOptions cli) =>

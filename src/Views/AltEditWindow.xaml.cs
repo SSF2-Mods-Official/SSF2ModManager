@@ -44,8 +44,18 @@ namespace SSF2ModManager.Views
             {
                 try
                 {
-                    CharacterAltsService.MigrateToSoundsMode(_shell, _entry.Folder);
-                    ReloadSounds();
+                    // Disk sound editor is legacy (expansions/alts + sounds/). New voice alts use the SWF library.
+                    if (_entry.Legacy || Directory.Exists(Path.Combine(_entry.Folder, "sounds")))
+                    {
+                        if (_entry.Legacy)
+                            CharacterAltsService.MigrateToSoundsMode(_shell, _entry.Folder);
+                        ReloadSounds();
+                    }
+                    else
+                    {
+                        TxtSoundStatus.Text = "Voice alt uses SWF library audio (no sounds/ folder to edit).";
+                        CmbSounds.IsEnabled = false;
+                    }
                 }
                 catch (Exception ex)
                 {
