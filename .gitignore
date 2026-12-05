@@ -28,10 +28,8 @@ _recover/
 __pycache__/
 *.pyc
 
-# Local work scratch (keep only tracked check-*.py at work root)
+# Local work scratch. work/youtube-archive output stays on this PC.
 work/*
-!work/check-move.py
-!work/check-wiki-names.py
 work/**/bin/
 work/**/obj/
 

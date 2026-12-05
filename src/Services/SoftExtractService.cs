@@ -266,7 +266,8 @@ namespace SSF2ModManager.Services
                         });
                     })
                     .Where(d => !string.IsNullOrWhiteSpace(d))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)!;
+                    .Select(d => d!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
             }
             else
             {
@@ -338,7 +339,8 @@ namespace SSF2ModManager.Services
                         });
                     })
                     .Where(d => !string.IsNullOrWhiteSpace(d))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)!;
+                    .Select(d => d!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
             }
             else
             {
@@ -434,7 +436,8 @@ namespace SSF2ModManager.Services
                         });
                     })
                     .Where(d => !string.IsNullOrWhiteSpace(d))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)!
+                    .Select(d => d!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
                 : Directory.GetDirectories(root);
             var n = 0;
             foreach (var dir in dirs)

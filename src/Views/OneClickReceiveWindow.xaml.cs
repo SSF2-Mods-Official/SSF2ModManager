@@ -336,7 +336,8 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private static BitmapImage? Load(string? path) => BitmapImageCache.GetFile(path, 320);
+        private static BitmapImage? Load(string? path) =>
+            string.IsNullOrEmpty(path) ? null : BitmapImageCache.GetFile(path, 320);
 
         public IReadOnlyList<OneClickItem> Chosen =>
             CollectChoices().SelectMany(c => c.Chosen).ToList();
