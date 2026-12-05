@@ -264,13 +264,23 @@ namespace SSF2ModManager.Services
                 if (!AssetsLooksIntact(assetsSwf))
                 {
                     var donor = EnsurePreparedDonor(characterFolder, progress);
-                    if (donor == null || !File.Exists(donor))
+                    try
                     {
-                        progress?.Report("Assets: assemble skipped — no donor assets.swf.");
-                        return false;
+                        if (donor == null || !File.Exists(donor))
+                        {
+                            progress?.Report("Assets: assemble skipped — no donor assets.swf.");
+                            return false;
+                        }
+                        File.Copy(donor, assetsSwf, overwrite: true);
+                        progress?.Report("Assets: assets.swf ← prepared donor.");
                     }
-                    File.Copy(donor, assetsSwf, overwrite: true);
-                    progress?.Report("Assets: assets.swf ← prepared donor.");
+                    finally
+                    {
+                        if (!string.IsNullOrEmpty(donor) && File.Exists(donor))
+                        {
+                            try { File.Delete(donor); } catch { /* temp donor */ }
+                        }
+                    }
                 }
 
                 var replacements = new List<(string Linkage, string PngPath)>();
@@ -328,25 +338,15 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Buu donor with icon sprite retargeted to empty bits 27 (pixels-only swaps thereafter).
+        /// Buu (or legacy template) assets.swf with the icon sprite retargeted to empty bits.
+        /// The prepared file is a temp copy. Callers delete it after copying onto the character.
         /// </summary>
         public static string? EnsurePreparedDonor(
             string? characterFolder = null, IProgress<string>? progress = null)
         {
             var build = TryBuildRoot(characterFolder);
             if (build == null) return null;
-            var donorDir = Path.Combine(build, "data", "ssf2mm", "expansions");
-            var donorPath = Path.Combine(donorDir, "assets_donor.swf");
-            if (File.Exists(donorPath) && AssetsLooksIntact(donorPath))
-            {
-                // Already prepared if icon sprite places bits 27.
-                var places = ExpansionAssetsEditor.ListSpriteCharacterPlacements(
-                    File.ReadAllBytes(donorPath), 18);
-                if (places.Any(p => p.CharacterId == TemplateIconBitsId))
-                    return donorPath;
-            }
 
-            // Prefer a remaining Buu assets.swf; else copy a previously prepared donor.
             var buu = Path.Combine(build, "expansions", "character", "buu", "assets.swf");
             var legacyDonor = Path.Combine(build, "expansions", "character", "_ui_tpl_donor", "assets.swf");
             string? source = null;
@@ -355,32 +355,23 @@ namespace SSF2ModManager.Services
             if (source == null)
             {
                 progress?.Report("Assets: no Buu/legacy donor assets.swf to prepare.");
-                return File.Exists(donorPath) ? donorPath : null;
+                return null;
             }
 
-            Directory.CreateDirectory(donorDir);
             var raw = File.ReadAllBytes(source);
-            var empty = new byte[40 * 40 * 4]; // transparent
+            var empty = new byte[40 * 40 * 4];
             var prepared = StageAssetSwap.AppendBitsAndRetargetPlace(
                 raw, ExpansionAssetsEditor.TemplateIconShapeId, 40, 40, empty);
-            // AppendBits picks new id = max+1; force it to be 27 by checking.
             var newId = StageAssetSwap.MaxBitmapId(prepared);
             if (newId != TemplateIconBitsId)
             {
-                // Retarget places of newId → 27 is messy; rename by rewriting place to whatever newId is
-                // and record that id in assets.json. Prefer: if newId != 27, update constant usage via json.
                 progress?.Report(
                     "Assets: prepared donor icon bits id=" + newId + " (expected " + TemplateIconBitsId + ").");
-                // If not 27, copy file anyway; AssembleFromFolder will swap MaxBitmapId under icon sprite.
-                File.WriteAllBytes(donorPath, prepared);
-                // Patch assets.json template later — for now rewrite Assemble to discover icon bits from sprite 18.
-            }
-            else
-            {
-                File.WriteAllBytes(donorPath, prepared);
             }
 
-            progress?.Report("Assets: prepared data/ssf2mm/expansions/assets_donor.swf (icon bits).");
+            var donorPath = Path.Combine(Path.GetTempPath(), "ssf2mm-assets-donor-" + Guid.NewGuid().ToString("N") + ".swf");
+            File.WriteAllBytes(donorPath, prepared);
+            progress?.Report("Assets: prepared donor icon bits.");
             return donorPath;
         }
 
