@@ -122,10 +122,27 @@ namespace SSF2ModManager.Services
             catch { }
 
             RaiseGameStarting();
-            return Process.Start(new ProcessStartInfo(exe)
+            StartOffUi(new ProcessStartInfo(exe)
             {
                 UseShellExecute = true,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot
+            });
+            return null;
+        }
+
+        /// <summary>Test seam. Production calls <see cref="Process.Start(ProcessStartInfo)"/>.</summary>
+        public static Func<ProcessStartInfo, Process?> StartProcess { get; set; } =
+            static psi => Process.Start(psi);
+
+        /// <summary>
+        /// Shell execute waits until the new process is idle. That wait must not run on the UI thread.
+        /// </summary>
+        public static void StartOffUi(ProcessStartInfo psi)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { StartProcess(psi); }
+                catch (Exception ex) { DebugLogger.Log("[launch] " + ex.Message); }
             });
         }
     }

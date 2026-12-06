@@ -78,7 +78,7 @@ The launcher window title and the title-bar label are `SSF2 Beta Mod Manager`.
 | `GetClockUseAmPm` | Sidebar clock format. Off is `HH:mm`, on is `h:mm tt` | — |
 | `GetPauseMusicOnLaunch` | Pauses the mini player when a launch starts SSF2. Default on. Sync music calls `ClearCurrent` and leaves playback paused. A `now-playing.json` older than the launch is ignored, so the cleared song does not start again | — |
 | `GetSyncMusicWithGame` | Default on. While SSF2 is running, `PollMusicSync` sets the mini player volume to 0 and follows `now-playing.json`. A menu change updates that file from My Jukebox. Play, pause, seek, and song changes go through `managerPlay`, `managerPause`, `managerResume`, and `managerSeek`. Closing SSF2 pauses the mini player and restores the volume | — |
-| `ShellDirectLaunchService.GameStarting` | Raised just before `Process.Start` on the game exe | — |
+| `ShellDirectLaunchService.StartOffUi` | Play and Configure start `SSF2.exe` on a thread-pool thread. `Process.Start` with the shell waits until the game is idle, so that call does not run on the window thread | `[launch]` |
 | `StartLogoBounce` | After 5 idle minutes on the home screen, or F1, hides the home tiles and bounces `SSF2M.png` above them, left of the sidebar. A playing mini player stays. The preview bar says `Click to exit`. A click or any key except Shift+F2 calls `StopLogoBounce`. `Shell_PreviewMouseDown` must not set `e.Handled` so a rail or tile click still runs. A corner runs a 10 second hue cycle and the bar says `whoooo it hit the corner!`. Another corner starts that cycle again. Shift+F2 calls `AimAtCorner` after the next wall so the following hit is a corner | — |
 | `RoundClip_SizeChanged` | Clips the player card and the Play tile to their corner radius | — |
 | `UpdateSidebarClock` | Right-rail clock, `HH:mm`, every 30 seconds | — |
@@ -115,6 +115,10 @@ The News page lists each article as a preview: title, date, and excerpt. **Check
 The title-bar Discord button draws `DiscordMarkGeometry` in the button foreground, then the word Discord.
 
 ## Fixed
+
+### Play freezes the Mod Manager window
+
+Symptom: Play starts SSF2 and the Mod Manager window stops painting until the game is up. Function: `ShellDirectLaunchService.Launch` and `ShellConfigureLaunchService.Launch`. Cause: `Process.Start` with `UseShellExecute` waited on the UI thread. Fix: `StartOffUi` queues that start on the thread pool and returns. Check: `StartOffUi_DoesNotWaitOnTheCallingThread`.
 
 ### Preview mouse move fatals on text Runs
 

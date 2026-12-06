@@ -1,7 +1,17 @@
-﻿# Handoff — bundled ffmpeg — 2026-12-06
+﻿# Handoff — play stays responsive — 2026-12-06
 
 ## Goal
-The release zip must contain one `runtime/ffmpeg/ffmpeg.exe`.
+Play starts SSF2 without freezing the Mod Manager window.
+
+## Done
+- `ShellDirectLaunchService.StartOffUi` queues `Process.Start` on the thread pool. Play and Configure both call it.
+- `StartOffUi_DoesNotWaitOnTheCallingThread` passed.
+- Earlier today: release publish keeps one `runtime/ffmpeg/ffmpeg.exe` (`7f3af26`).
+
+## Not Done / Next
+- No new GitHub release. v0.9.5 players still lack bundled ffmpeg until the next ship.
+- Live check: Play, and the Mod Manager window still paints while SSF2 starts.
+- Live check: Manage Mods on a large install (first cards paint, rest follow).
 
 ## Done
 - `publish.ps1` publishes with `RequireBundledFfmpeg` and the zip test fails if that entry is missing.

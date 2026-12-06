@@ -777,7 +777,7 @@ namespace SSF2ModManager.Services
                           installRoot);
             try { CreditsService.Update(installRoot); } catch { }
             ShellDirectLaunchService.RaiseGameStarting();
-            Process.Start(new ProcessStartInfo(exe)
+            ShellDirectLaunchService.StartOffUi(new ProcessStartInfo(exe)
             {
                 UseShellExecute = true,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot
