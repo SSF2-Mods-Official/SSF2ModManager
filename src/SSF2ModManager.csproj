@@ -58,9 +58,11 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <DestinationRelativePath>runtime\ArchiveMods\%(RecursiveDir)%(Filename)%(Extension)</DestinationRelativePath>
     </None>
-    <None Include="ffmpeg\**\*" Condition="Exists('ffmpeg\ffmpeg.exe') Or Exists('ffmpeg\bin\ffmpeg.exe')">
+    <None Include="ffmpeg\ffmpeg.exe" Condition="Exists('ffmpeg\ffmpeg.exe')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <DestinationRelativePath>runtime\ffmpeg\%(RecursiveDir)%(Filename)%(Extension)</DestinationRelativePath>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <TargetPath>runtime\ffmpeg\ffmpeg.exe</TargetPath>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
   </ItemGroup>
   <ItemGroup Condition="'$(SkipRuntimeSidecars)' != 'true'">
@@ -94,5 +96,15 @@
     </None>
   </ItemGroup>
 
+  <!-- FindFfmpeg reads runtime\ffmpeg\ffmpeg.exe. ffprobe.exe and ffplay.exe are not shipped. -->
+  <Target Name="PlaceBundledFfmpeg" AfterTargets="Publish" Condition="'$(SkipRuntimeSidecars)' != 'true'">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\ffmpeg\ffmpeg.exe"
+          DestinationFiles="$(PublishDir)runtime\ffmpeg\ffmpeg.exe"
+          Condition="Exists('$(MSBuildProjectDirectory)\ffmpeg\ffmpeg.exe')"
+          SkipUnchangedFiles="true" />
+    <Delete Files="$(PublishDir)ffmpeg\ffmpeg.exe;$(PublishDir)ffmpeg\ffplay.exe;$(PublishDir)ffmpeg\ffprobe.exe;$(PublishDir)runtime\ffmpeg\ffplay.exe;$(PublishDir)runtime\ffmpeg\ffprobe.exe;$(PublishDir)ffplay.exe;$(PublishDir)ffprobe.exe" />
+    <Error Condition="'$(RequireBundledFfmpeg)' == 'true' and !Exists('$(PublishDir)runtime\ffmpeg\ffmpeg.exe')"
+           Text="publish output is missing runtime/ffmpeg/ffmpeg.exe" />
+  </Target>
 
 </Project>

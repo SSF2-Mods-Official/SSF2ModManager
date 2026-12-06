@@ -35,17 +35,19 @@ if (-not (Test-FfmpegBundle)) {
     if (-not $bin) { throw "ffmpeg.exe not found in downloaded archive." }
     if (Test-Path $ffmpegDir) { Remove-Item $ffmpegDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $ffmpegDir | Out-Null
-    Copy-Item (Join-Path $bin.DirectoryName "*") $ffmpegDir -Recurse -Force
-    $pkgRoot = $bin.Directory.Parent
-    if ($pkgRoot) {
-        foreach ($name in @("LICENSE", "LICENSE.txt", "README.txt", "README.md")) {
-            $lic = Join-Path $pkgRoot.FullName $name
-            if (Test-Path $lic) { Copy-Item $lic $ffmpegDir -Force }
-        }
-    }
+    Copy-Item (Join-Path $bin.DirectoryName "ffmpeg.exe") $ffmpegDir -Force
     Write-Host "  -> $ffmpegDir\ffmpeg.exe"
 } else {
     Write-Host "ffmpeg bundle already present."
+}
+
+# ffprobe and ffplay are the other ~100 MB gyan binaries. Nothing in the manager starts them.
+foreach ($extra in @("ffprobe.exe", "ffplay.exe")) {
+    $path = Join-Path $ffmpegDir $extra
+    if (Test-Path -LiteralPath $path) {
+        Remove-Item -LiteralPath $path -Force
+        Write-Host "  removed $extra"
+    }
 }
 
 if (-not (Test-JreBundle)) {

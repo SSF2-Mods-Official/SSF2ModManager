@@ -45,6 +45,7 @@ try {
         -p:IncludeAllContentForSelfExtract=false `
         -p:SatelliteResourceLanguages=en `
         -p:DebugType=none `
+        -p:RequireBundledFfmpeg=true `
         -o $outDir
 
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
@@ -70,7 +71,7 @@ Release folder layout:
   SSF2ModManager.exe
   README.txt
   extensions\   ssf2-stream.vsix
-  ffmpeg\       music trim / 44.1 kHz convert / FLV to WAV
+  runtime\ffmpeg\ffmpeg.exe   44.1 kHz MP3, FLV, waveform
   Languages\ News\ Themes\
 
 On first launch, setup downloads Next2Flash, asks for your SSF2 Beta 1.4.0.1
@@ -88,6 +89,11 @@ Your settings and mod data are stored in:
     $zip = Join-Path $distDir "SSF2ModManager-win-x64.zip"
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path (Join-Path $outDir "*") -DestinationPath $zip -Force
+
+    $env:SSF2MM_PUBLISH_ZIP = $zip
+    dotnet test (Join-Path $root "src\tests\SSF2ModManager.Tests\SSF2ModManager.Tests.csproj") `
+        -c Release --filter "FullyQualifiedName~PublishZip_FromEnvironment_MatchesReleaseZip" --verbosity minimal
+    if ($LASTEXITCODE -ne 0) { throw "publish zip is missing runtime/ffmpeg/ffmpeg.exe" }
 
     $files = Get-ChildItem $outDir -Recurse -File
     $totalMb = [math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)
