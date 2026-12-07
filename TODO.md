@@ -1,4 +1,4 @@
 ﻿# TODO
 
-1. Live check: Play starts the Shell folder exe and the launcher window still paints. Log line: `[launch] exe=`.
-2. Next manager release must ship `runtime/ffmpeg/ffmpeg.exe` (v0.9.5 zip did not). Do not push until the release note is written.
+1. Playtest Classic with Kid Naruto: stock log is `captainfalcon_stock`, opponent id is set, chars=2, no #1010.
+2. Leave the expansions compile failure alone unless a start needs that SWF.

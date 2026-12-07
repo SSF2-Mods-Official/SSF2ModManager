@@ -1,21 +1,27 @@
-﻿# Handoff — CSS solo pages and Classic #1010 — 2026-12-06
+﻿# Handoff — Classic map stock and first fight — 2026-12-06
 
 ## Goal
-Next-page and hand/chip scale on solo CSS (Home Run Contest matches Versus). Classic `getNextStage` must not split a missing stage pool for a 9b id.
+Kid Naruto Classic start: map icon is not random, opponent spawns, no #1010.
 
 ## Done
-- `CssShow.accepts` includes Home Run Contest, Target Test, Crystal Smash, and Race to the Finish. `layoutLiveCss` then places the next tile and scales the hand and chip.
-- `ClassicMode.getNextStage` in `Build/data/modes/classic_mode.swf` splits a string pool only. Missing series uses `misc`, then `battlefield`. `getRandomTeammate` returns `mario` when the id has no teammate string. Script copy: `patches/modes/ClassicMode.as`.
-- `mergeClassicInfoFolder` also writes `seriesList` on `info.json` `id` (`kidnaruto`). Expansions did not compile here (`Resource` missing), so that alias is source-only until the next expansions build.
-- Fixture: `CssPagesFixture` OK (Home Run Contest is a CSS menu; `kidnaruto` with no series returns the misc pool).
-- Home Run Contest log: `show …HomeRunContestMenu`, `nav=1 … next=271,157`, `cursor page=0 scale=56 handSx=0.568 chipSx=0.568`. Window stayed Responding.
+- `ClassicModeMenu.stockLinkage` uses `<id>_stock`, else the first `seriesCharList` id for `seriesList` or `info.json` `classicMode.series` (`fzero` → `captainfalcon_stock`). Log: `[classic] stock id= via=`.
+- `ClassicMode.getNextOpponent` only returns a `seriesList` id, else `mario`. Log: `[classic] opponent id=`.
+- `ClassicMode1V1EasyMatch.update` skips `getPlayers()[1].getLives()` until that player exists.
+- Imported into `Build/data/modes/classic_mode.swf` (5583783 bytes, 10:02 PM PT). Source: `patches/modes/ClassicMode.as`, `ClassicModeMenu.as`, `ClassicMode1V1EasyMatch.as`.
+- Wiki: `wiki/Dev Wiki/classic-mode-xp.md`.
+- Normal launch reached MainMenu. Window Responding. No `launch.json`. No `#1010` on boot.
 
 ## Not Done / Next
-- Classic start with Kid Naruto was not confirmed. A direct `launch.json` menu boots black (`BEFORE_INITIAL_MENU skipped`). Do not use that path until it paints.
-- Rebuild `expansions` when the compiler can see `Resource`, so `seriesList["kidnaruto"]` is `fzero`.
+- Open Classic, pick Kid Naruto, start the first fight. Confirm `[classic] stock id=kidnaruto via=captainfalcon_stock`, `[classic] opponent id=`, `chars=2`, and no `#1010`.
+
+## Key Decisions & Context
+- Do not deep-link (`launch.json` blacks the stage).
+- Do not run full `build.ps1`. Do not push.
+- Expansions compile is still broken. The icon fix is in the classic mode SWF, which treats a library `random_stock` clip as a miss.
 
 ## How to Verify
-Quit `SSF2.exe`. Start `SSF2 Shell Base\Build\SSF2.exe` from the title (not a direct menu launch). Open Home Run Contest, then Classic, pick Kid Naruto and one other 9b character, and start. Log must have no `#1010`.
+- Quit `SSF2.exe`, start `SSF2 Shell Base\Build\SSF2.exe`, Solo → Classic → Kid Naruto.
+- `Build/expansions/state/game.log` lines above.
 
 ## Open Questions
-- Why a direct menu deep link leaves a black stage after `BEFORE_INITIAL_MENU skipped`.
+- None.
