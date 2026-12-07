@@ -67,6 +67,35 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void StartGame_StartsAnyExeInTheFolder()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-play-any-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, "CustomGame.exe"), "");
+            var previous = ShellDirectLaunchService.StartProcess;
+            ProcessStartInfo? started = null;
+            var entered = new ManualResetEventSlim(false);
+            try
+            {
+                ShellDirectLaunchService.StartProcess = psi =>
+                {
+                    started = psi;
+                    entered.Set();
+                    return null;
+                };
+
+                ShellDirectLaunchService.StartGame(root);
+                entered.Wait(TimeSpan.FromSeconds(2)).Should().BeTrue();
+                Path.GetFileName(started!.FileName).Should().Be("CustomGame.exe");
+            }
+            finally
+            {
+                ShellDirectLaunchService.StartProcess = previous;
+                try { Directory.Delete(root, true); } catch { /* ignore */ }
+            }
+        }
+
+        [Fact]
         public void StoreRemember_WritesStateThePlayLabelReads()
         {
             var root = Path.Combine(Path.GetTempPath(), "ssf2mm-remember-" + Guid.NewGuid().ToString("N"));

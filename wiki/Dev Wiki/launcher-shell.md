@@ -80,7 +80,7 @@ The launcher window title and the title-bar label are `SSF2 Beta Mod Manager`.
 | `GetPauseMusicOnLaunch` | Pauses the mini player when a launch starts SSF2. Default on. Sync music calls `ClearCurrent` and leaves playback paused. A `now-playing.json` older than the launch is ignored, so the cleared song does not start again | — |
 | `GetSyncMusicWithGame` | Default on. While SSF2 is running, `PollMusicSync` sets the mini player volume to 0 and follows `now-playing.json`. A menu change updates that file from My Jukebox. Play, pause, seek, and song changes go through `managerPlay`, `managerPause`, `managerResume`, and `managerSeek`. Closing SSF2 pauses the mini player and restores the volume | — |
 | `BtnPlay_Click` | Starts the game. The click calls `StartGame` and returns | `[launch] exe=Super Smash Flash 2 Beta.exe` |
-| `ShellDirectLaunchService.StartGame` | Starts `Super Smash Flash 2 Beta.exe` through `StartOffUi`. It does not write boot prefs, merge controller profiles, update credits, or clear `launch.json` | `[launch] exe=Super Smash Flash 2 Beta.exe` |
+| `ShellDirectLaunchService.StartGame` | Starts the `.exe` in the Shell folder through `StartOffUi` (`FindGameExecutable`: a known game name, otherwise any other exe). It does not write boot prefs, merge controller profiles, update credits, or clear `launch.json` | `[launch] exe=` |
 | `ShellDirectLaunchService.StartOffUi` | `Process.Start` with the shell waits until the game is idle, so that call runs on a thread-pool thread. The launcher window stays responding | `[launch]` |
 | `ShellConfigureLaunchService.StoreRemember` | Configure save writes `expansions/state/remember.json`. When Remember is checked it also writes `boot.json` and `launch.json`. `TryReadRemember` is what the Play label and the Configure checkbox read | — |
 | `LauncherWindow.ApplyCli` | `--open-page`, `--open-news`, install, and mod on/off args open the launcher. They do not open `MainWindow` | `[cli] page=` |
@@ -121,7 +121,7 @@ The title-bar Discord button draws `DiscordMarkGeometry` in the button foregroun
 
 ## Play
 
-`BtnPlay_Click` finds `Super Smash Flash 2 Beta.exe` and starts it. Remember is a Configure checkbox. Saving Configure writes that choice to `expansions/state/remember.json`. When it is checked, the same save writes `boot.json` and `launch.json` for the game to read. Play does not write those files.
+`BtnPlay_Click` starts the `.exe` in the Shell folder. A known game name wins. Otherwise it starts any other exe there. Remember is a Configure checkbox. Saving Configure writes that choice to `expansions/state/remember.json`. When it is checked, the same save writes `boot.json` and `launch.json` for the game to read. Play does not write those files.
 
 ## Fixed
 
