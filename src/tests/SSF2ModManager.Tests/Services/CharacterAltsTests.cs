@@ -195,6 +195,38 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void ClassifyArchive_AlternateVoicesPlus_PrefersVoicesPlusJson()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "ssf2mm-avpjson-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var zip = Path.Combine(dir, "alternate_voices_plus.zip");
+            try
+            {
+                using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                {
+                    void Add(string name, string body)
+                    {
+                        var entry = archive.CreateEntry(name);
+                        using var w = new StreamWriter(entry.Open());
+                        w.Write(body);
+                    }
+                    Add("pack/voicesplus.json",
+                        "[{\"character\":\"wario\",\"path\":\"pack/Custom (New Voice)/DAT999.ssf\",\"name\":\"New Voice\"}]");
+                    Add("pack/Custom (New Voice)/DAT999.ssf", "not-a-swf");
+                    Add("pack/Vanilla Voices/Announcer (Skip)/DAT141.ssf", "not-a-swf");
+                }
+                var receipt = OneClickReceive.ClassifyArchive(zip);
+                Assert.Single(receipt.Items);
+                Assert.Equal("wario", receipt.Items[0].Id);
+                Assert.Equal("New Voice", receipt.Items[0].DisplayName);
+            }
+            finally
+            {
+                try { Directory.Delete(dir, true); } catch { }
+            }
+        }
+
+        [Fact]
         public void NameFromFolder_RepeatOfCharacterIsUnnamed()
         {
             Assert.Equal("Mario (Kevin Z. Afghani)", CharacterAltsService.NameFromFolder("Mario (Kevin Z. Afghani)", "mario"));

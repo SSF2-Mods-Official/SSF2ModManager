@@ -21,7 +21,7 @@ An alt is a whole character SWF under a character the game already has. It is no
 
 It is an alt when the linkage id matches an existing character and the display name is unchanged. `CharacterAltIdentity.Decide` is that check. Costumes and PA stay on the original id (`shareCostumes`, `sharePa`). `CharacterAltsService.MarkAsAlt` is the Manage Mods hook to set the parent later.
 
-Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf`. `AlternateVoicesPlus.ParentId` plus `OneClickReceive.PlanAlts` installs each file as its own alt. The display name is the text in parentheses (`VoiceLabel`). A zip with both `Vanilla Voices` and `DLC Voices` is classified from those names (`via=known-list`) and the SWFs are not opened. Shadow and Tails both use DAT64 and stay separate. Announcer and SFX banks are not fighter alts.
+Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf`. `OneClickReceive.TryAlternateVoicesPlus` installs each file as its own alt. A zip that contains `voicesplus.json` uses that list (`via=voicesplus`): each row is `character`, `path`, and `name`. A zip without that file and with both `Vanilla Voices` and `DLC Voices` uses `AlternateVoicesPlus.ParentId` (`via=known-list`). The display name is the parentheses text (`VoiceLabel`). Shadow and Tails both use DAT64 and stay separate. Announcer and SFX banks are not fighter alts.
 
 ## Contents
 
@@ -55,7 +55,7 @@ Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf
 | `CharacterAlts.apply` | UrlOverride the parent to the alt SWF. Costumes and PA stay on the parent. | `[alts] apply mode=full character=<id>` / `[alts] costumes owner=<id> pa=<id>` |
 | `CharacterAlts.tryGetAltSound` | Active voice alt: sound class from alt SWF `ApplicationDomain`; else legacy disk. | `[alts] sound library name=` |
 | `AltSoundPackService.IsFullCharacterAlt` | DoABC + `SwfPackage.IsCharacter` → full; else voice | — |
-| `OneClickReceive` alt install | Full → `Install`. Voice → `InstallVoicePackAsync`. | `[oneclick] alt kind=full\|voice` |
+| `OneClickReceive.TryAlternateVoicesPlus` | `voicesplus.json` when the zip has it; otherwise the known list. | `[oneclick] avp fast alts=<n> via=voicesplus` |
 | `Chip.checkControls` | JUMP1 cycles every alt; costume-tied sets costume. | `[alts] cycle …` |
 | `CharacterAlts.placeVoiceMark` | Draws the mic at 128.9, 51.55 when the character has alts. A mouse click on that point, or the hand box overlapping the mic, runs `cycle` and `refreshAltName`. | `[alts] voice mark character=` / `[alts] mic click p=` |
 | `CharacterAlts.hudName` | Always null. The match HUD uses the vanilla display name. | — |

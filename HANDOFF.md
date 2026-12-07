@@ -1,7 +1,7 @@
 ﻿# Handoff — CSS mic click — 2026-12-07
 
 ## Goal
-Clicking the mic on the character select screen cycles that player's alt. The hand and the mouse both go through the portrait click.
+`voicesplus.json` is the list the Alternate Voices Plus creator can ship. A zip that contains it installs from that file. A zip that does not still uses the known list.
 
 ## Done
 - Mouse: `nextCostume_CLICK` uses `hitVoiceMark`. Hand: `Chip` uses `handOnVoiceMark` against `m_hand.hitBox`, because the hand click has no stage point.

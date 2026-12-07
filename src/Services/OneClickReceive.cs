@@ -983,23 +983,58 @@ namespace SSF2ModManager.Services
             if (!File.Exists(archivePath)
                 || !Path.GetExtension(archivePath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
                 return null;
-            List<ZipArchiveEntry> voices;
             using (var zip = ZipFile.OpenRead(archivePath))
             {
                 var names = zip.Entries.Select(e => e.FullName.Replace('\\', '/')).ToList();
-                if (!names.Any(n => n.Contains("Vanilla Voices", StringComparison.OrdinalIgnoreCase))
-                    || !names.Any(n => n.Contains("DLC Voices", StringComparison.OrdinalIgnoreCase)))
+                var catalogEntry = zip.Entries.FirstOrDefault(e =>
+                    e.FullName.Replace('\\', '/').EndsWith("voicesplus.json", StringComparison.OrdinalIgnoreCase)
+                    && !e.FullName.EndsWith("/")
+                    && !e.FullName.EndsWith("\\"));
+                IReadOnlyList<(string Character, string Path, string Name)>? catalog = null;
+                if (catalogEntry != null)
+                {
+                    using var catalogStream = catalogEntry.Open();
+                    catalog = AlternateVoicesPlus.ReadCatalog(catalogStream);
+                }
+                var useCatalog = catalog != null && catalog.Count > 0;
+                if (!useCatalog
+                    && (!names.Any(n => n.Contains("Vanilla Voices", StringComparison.OrdinalIgnoreCase))
+                        || !names.Any(n => n.Contains("DLC Voices", StringComparison.OrdinalIgnoreCase))))
                     return null;
-                voices = zip.Entries
-                    .Where(e =>
+
+                var planned = new List<(ZipArchiveEntry Entry, string Parent, string Label)>();
+                if (useCatalog)
+                {
+                    foreach (var row in catalog!)
                     {
-                        var n = e.FullName.Replace('\\', '/');
-                        return (n.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase)
-                                || n.EndsWith(".swf", StringComparison.OrdinalIgnoreCase))
-                               && AlternateVoicesPlus.ParentId(n) != null;
-                    })
-                    .ToList();
-                if (voices.Count == 0)
+                        var entry = zip.Entries.FirstOrDefault(e =>
+                            e.FullName.Replace('\\', '/').Equals(row.Path, StringComparison.OrdinalIgnoreCase));
+                        if (entry == null)
+                            continue;
+                        planned.Add((entry, row.Character, row.Name));
+                    }
+                }
+                else
+                {
+                    foreach (var entry in zip.Entries)
+                    {
+                        var n = entry.FullName.Replace('\\', '/');
+                        if (!n.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase)
+                            && !n.EndsWith(".swf", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var parent = AlternateVoicesPlus.ParentId(n);
+                        if (string.IsNullOrWhiteSpace(parent))
+                            continue;
+                        var voiceFolder = Path.GetFileName(Path.GetDirectoryName(n.Replace('/', Path.DirectorySeparatorChar)) ?? "");
+                        var label = AlternateVoicesPlus.VoiceLabel(voiceFolder);
+                        if (string.IsNullOrWhiteSpace(label))
+                            label = string.IsNullOrWhiteSpace(voiceFolder)
+                                ? Path.GetFileNameWithoutExtension(n)
+                                : voiceFolder;
+                        planned.Add((entry, parent, label));
+                    }
+                }
+                if (planned.Count == 0)
                     return null;
 
                 var temp = ManagerTemp.NewJob("oneclick");
@@ -1010,18 +1045,10 @@ namespace SSF2ModManager.Services
                     DeleteExtractOnCleanup = true
                 };
                 var usedLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var entry in voices)
+                foreach (var (entry, parent, rawLabel) in planned)
                 {
                     var rel = entry.FullName.Replace('\\', '/');
-                    var parent = AlternateVoicesPlus.ParentId(rel);
-                    if (string.IsNullOrWhiteSpace(parent))
-                        continue;
-                    var voiceFolder = Path.GetFileName(Path.GetDirectoryName(rel.Replace('/', Path.DirectorySeparatorChar)) ?? "");
-                    var label = AlternateVoicesPlus.VoiceLabel(voiceFolder);
-                    if (string.IsNullOrWhiteSpace(label))
-                        label = string.IsNullOrWhiteSpace(voiceFolder)
-                            ? Path.GetFileNameWithoutExtension(rel)
-                            : voiceFolder;
+                    var label = rawLabel;
                     if (!usedLabels.Add(parent + "|" + label))
                         label = label + " " + Path.GetFileNameWithoutExtension(rel);
                     var dest = Path.Combine(temp, rel.Replace('/', Path.DirectorySeparatorChar));
@@ -1039,7 +1066,7 @@ namespace SSF2ModManager.Services
                         Files = new List<(string ResourceId, string Path)> { (parent, dest) }
                     });
                 }
-                DebugLogger.Log($"[oneclick] avp fast alts={receipt.Items.Count} via=known-list");
+                DebugLogger.Log($"[oneclick] avp fast alts={receipt.Items.Count} via={(useCatalog ? "voicesplus" : "known-list")}");
                 return receipt.Items.Count > 0 ? receipt : null;
             }
         }

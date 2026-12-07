@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace SSF2ModManager.Services
@@ -53,6 +55,35 @@ namespace SSF2ModManager.Services
             [374] = "pacman",
             [240] = "zelda"
         };
+
+        /// <summary>
+        /// Rows from a <c>voicesplus.json</c> in the zip. Null when the file is missing or not a list.
+        /// Each row is the parent character, the zip path, and the parentheses display name.
+        /// </summary>
+        public static IReadOnlyList<(string Character, string Path, string Name)>? ReadCatalog(Stream json)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                    return null;
+                var rows = new List<(string, string, string)>();
+                foreach (var el in doc.RootElement.EnumerateArray())
+                {
+                    var character = el.TryGetProperty("character", out var c) ? c.GetString() : null;
+                    var path = el.TryGetProperty("path", out var p) ? p.GetString() : null;
+                    var name = el.TryGetProperty("name", out var n) ? n.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(character) || string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(name))
+                        continue;
+                    rows.Add((character.Trim(), path.Replace('\\', '/').Trim(), name.Trim()));
+                }
+                return rows;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
 
         /// <summary>Text inside the parentheses of a voice folder, e.g. Mario (Kevin Z. Afghani) → Kevin Z. Afghani.</summary>
         public static string? VoiceLabel(string? folderName)
