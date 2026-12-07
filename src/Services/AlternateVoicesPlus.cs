@@ -54,6 +54,15 @@ namespace SSF2ModManager.Services
             [240] = "zelda"
         };
 
+        /// <summary>Text inside the parentheses of a voice folder, e.g. Mario (Kevin Z. Afghani) → Kevin Z. Afghani.</summary>
+        public static string? VoiceLabel(string? folderName)
+        {
+            if (string.IsNullOrWhiteSpace(folderName))
+                return null;
+            var m = Regex.Match(folderName, @"\(([^)]+)\)\s*$");
+            return m.Success ? m.Groups[1].Value.Trim() : null;
+        }
+
         /// <summary>Parent character id for one voice file, or null when it is not a fighter alt.</summary>
         public static string? ParentId(string relativePath)
         {

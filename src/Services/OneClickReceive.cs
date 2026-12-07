@@ -1,4 +1,5 @@
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Text;
 using Newtonsoft.Json.Linq;
@@ -182,6 +183,10 @@ namespace SSF2ModManager.Services
 
         public static OneClickReceipt ClassifyArchive(string archivePath)
         {
+            var voices = TryAlternateVoicesPlus(archivePath);
+            if (voices != null)
+                return voices;
+
             // Sandbox/FMC client zips — one pack row; do not explode every DAT.
             var packKind = SandboxFmcPackService.TryDetect(archivePath);
             if (packKind != null && !IsSwfOrSsfFile(archivePath))
@@ -858,6 +863,7 @@ namespace SSF2ModManager.Services
                 }
                 rest.Add(f);
             }
+            var usedLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var group in rest.GroupBy(f => Path.GetDirectoryName(f.RelativePath.Replace('/', Path.DirectorySeparatorChar)) ?? "",
                          StringComparer.OrdinalIgnoreCase))
             {
@@ -873,8 +879,13 @@ namespace SSF2ModManager.Services
                     var parent = AlternateVoicesPlus.ParentId(member.RelativePath) ?? owner.RegisterId;
                     if (string.IsNullOrWhiteSpace(parent))
                         continue;
-                    var label = Path.GetFileName(group.Key);
-                    if (members.Count > 1)
+                    var voiceFolder = Path.GetFileName(group.Key);
+                    var label = AlternateVoicesPlus.VoiceLabel(voiceFolder);
+                    if (string.IsNullOrWhiteSpace(label))
+                        label = string.IsNullOrWhiteSpace(voiceFolder)
+                            ? Path.GetFileNameWithoutExtension(member.RelativePath)
+                            : voiceFolder;
+                    if (!usedLabels.Add(parent + "|" + label))
                         label = label + " " + Path.GetFileNameWithoutExtension(member.RelativePath);
                     plan.Alts.Add((Path.Combine(group.Key, label), parent, new List<(string, string)> { (parent, member.RelativePath) }));
                 }
@@ -913,10 +924,19 @@ namespace SSF2ModManager.Services
         {
             if (receipt.IsPack || string.IsNullOrWhiteSpace(receipt.ExtractedRoot) || !Directory.Exists(receipt.ExtractedRoot))
                 return;
+            if (receipt.Items.Count > 0 && receipt.Items.All(i => i.Kind == OneClickKind.Alt))
+                return;
             var scanned = new List<(string RelativePath, string? RegisterId, bool IsCharacter)>();
             foreach (var path in Directory.GetFiles(receipt.ExtractedRoot, "*.*", SearchOption.AllDirectories)
                          .Where(p => p.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".swf", StringComparison.OrdinalIgnoreCase)))
             {
+                var rel = Path.GetRelativePath(receipt.ExtractedRoot, path);
+                var known = AlternateVoicesPlus.ParentId(rel);
+                if (known != null)
+                {
+                    scanned.Add((rel, known, true));
+                    continue;
+                }
                 string? id = null;
                 var character = false;
                 try
@@ -929,7 +949,7 @@ namespace SSF2ModManager.Services
                 {
                     DebugLogger.Log($"[oneclick] alts read skip {Path.GetFileName(path)} {ex.Message}");
                 }
-                scanned.Add((Path.GetRelativePath(receipt.ExtractedRoot, path), id, character));
+                scanned.Add((rel, id, character));
             }
             var plan = PlanAlts(scanned, takenCharacterIds);
             if (plan.Claimed.Count == 0)
@@ -945,12 +965,83 @@ namespace SSF2ModManager.Services
                     FullPath = Path.Combine(receipt.ExtractedRoot, folder),
                     Selected = true,
                     OriginalName = Path.GetFileName(folder),
+                    DisplayName = Path.GetFileName(folder),
                     Files = files.Select(f => (f.ResourceId, Path.Combine(receipt.ExtractedRoot, f.Path))).ToList()
                 });
             }
             receipt.LeftOutVanilla += plan.Vanilla;
             receipt.LeftOutAnnouncer += plan.Announcer;
             DebugLogger.Log($"[oneclick] alts groups={plan.Alts.Count} vanilla={plan.Vanilla} announcer={plan.Announcer}");
+        }
+
+        /// <summary>
+        /// Alternate Voices Plus (GameBanana 641874). The character is the folder plus the DAT name,
+        /// so the zip is classified from its entry names and only those voice files are extracted.
+        /// </summary>
+        private static OneClickReceipt? TryAlternateVoicesPlus(string archivePath)
+        {
+            if (!File.Exists(archivePath)
+                || !Path.GetExtension(archivePath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+                return null;
+            List<ZipArchiveEntry> voices;
+            using (var zip = ZipFile.OpenRead(archivePath))
+            {
+                var names = zip.Entries.Select(e => e.FullName.Replace('\\', '/')).ToList();
+                if (!names.Any(n => n.Contains("Vanilla Voices", StringComparison.OrdinalIgnoreCase))
+                    || !names.Any(n => n.Contains("DLC Voices", StringComparison.OrdinalIgnoreCase)))
+                    return null;
+                voices = zip.Entries
+                    .Where(e =>
+                    {
+                        var n = e.FullName.Replace('\\', '/');
+                        return (n.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase)
+                                || n.EndsWith(".swf", StringComparison.OrdinalIgnoreCase))
+                               && AlternateVoicesPlus.ParentId(n) != null;
+                    })
+                    .ToList();
+                if (voices.Count == 0)
+                    return null;
+
+                var temp = ManagerTemp.NewJob("oneclick");
+                Directory.CreateDirectory(temp);
+                var receipt = new OneClickReceipt
+                {
+                    ExtractedRoot = temp,
+                    DeleteExtractOnCleanup = true
+                };
+                var usedLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in voices)
+                {
+                    var rel = entry.FullName.Replace('\\', '/');
+                    var parent = AlternateVoicesPlus.ParentId(rel);
+                    if (string.IsNullOrWhiteSpace(parent))
+                        continue;
+                    var voiceFolder = Path.GetFileName(Path.GetDirectoryName(rel.Replace('/', Path.DirectorySeparatorChar)) ?? "");
+                    var label = AlternateVoicesPlus.VoiceLabel(voiceFolder);
+                    if (string.IsNullOrWhiteSpace(label))
+                        label = string.IsNullOrWhiteSpace(voiceFolder)
+                            ? Path.GetFileNameWithoutExtension(rel)
+                            : voiceFolder;
+                    if (!usedLabels.Add(parent + "|" + label))
+                        label = label + " " + Path.GetFileNameWithoutExtension(rel);
+                    var dest = Path.Combine(temp, rel.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    entry.ExtractToFile(dest, overwrite: true);
+                    receipt.Items.Add(new OneClickItem
+                    {
+                        Kind = OneClickKind.Alt,
+                        Id = parent,
+                        RelativePath = rel,
+                        FullPath = dest,
+                        Selected = true,
+                        OriginalName = label,
+                        DisplayName = label,
+                        Files = new List<(string ResourceId, string Path)> { (parent, dest) }
+                    });
+                }
+                DebugLogger.Log($"[oneclick] avp fast alts={receipt.Items.Count} via=known-list");
+                return receipt.Items.Count > 0 ? receipt : null;
+            }
         }
 
         /// <summary>The error shown before download when GameBanana's file list has no SSF2 game files.</summary>

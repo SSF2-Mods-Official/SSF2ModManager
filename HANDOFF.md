@@ -1,15 +1,13 @@
-﻿# Handoff — Character alts are full SWFs — 2026-12-07
+﻿# Handoff — Alternate Voices Plus fast install — 2026-12-07
 
 ## Goal
-Jump cycles a whole character SWF under an existing fighter. Alternate Voices Plus installs one alt per voice file.
+Alternate Voices Plus installs one alt per voice file. A zip with Vanilla Voices and DLC Voices uses the known list and does not open the SWFs.
 
 ## Done
-- `CharacterAltIdentity.Decide` — same linkage and unchanged display name; kind is always `full`; costumes and PA stay on the parent.
-- `CharacterAltsService.MarkAsAlt` — Manage Mods hook, no new screen.
-- `AlternateVoicesPlus.ParentId` + `PlanAlts` — one alt per file; Shadow and Tails both DAT64 stay separate; announcer and SFX are not fighter alts.
-- Engine `CharacterAlts.load` scans `expansions/character/*/info.json` and UrlOverrides the SWF. Log: `[alts] apply mode=full`, `[alts] costumes owner=`.
-- Make Mods home no longer shows Character Alts, Edit assets, Create a stage background, or Stage asset swap.
-- Tests: `CharacterAlts|AltSoundPack` — 15 passed.
+- `TryAlternateVoicesPlus` classifies that zip from entry names. Log: `[oneclick] avp fast alts=<n> via=known-list`.
+- Display name is the parentheses text. Folder is `<character id> <display>` so shared names do not collide.
+- 111 alts are in `SSF2 Shell Base\Build\expansions\character`. Example: `mario Kevin Z. Afghani`.
+- Voice packs are not detected as Sandbox packs.
 
 ## Not Done / Next
 - Engine was not rebuilt (`build.ps1` was not run). The patch is source-only until the next engine compile.

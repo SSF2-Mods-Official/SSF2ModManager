@@ -400,8 +400,11 @@ namespace SSF2ModManager.Services
                 names.Any(n => n.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0);
             if (Has("assets/config/mappings.json"))
                 return PackKind.FmcBeta;
+            var voicePack = names.Any(n => n.Contains("Voices/", StringComparison.OrdinalIgnoreCase)
+                                           || n.Contains("Voices\\", StringComparison.OrdinalIgnoreCase));
             if (Has("Sandbox.exe") || Has("SSF2 Sandbox.exe") || Has("META-INF/AIR/version.xml")
-                || Has("workshop/") || names.Count(n => Regex.IsMatch(Path.GetFileName(n), @"^DAT\d+\.ssf$", RegexOptions.IgnoreCase)) > 20)
+                || Has("workshop/")
+                || (!voicePack && names.Count(n => Regex.IsMatch(Path.GetFileName(n), @"^DAT\d+\.ssf$", RegexOptions.IgnoreCase)) > 20))
                 return PackKind.Sandbox;
             if (Has("data/character/") && Has("data/stage/"))
                 return PackKind.FmcNineB;

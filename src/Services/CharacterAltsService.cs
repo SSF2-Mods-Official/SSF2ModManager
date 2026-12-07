@@ -98,11 +98,11 @@ namespace SSF2ModManager.Services
                 : !string.IsNullOrWhiteSpace(sourceFolderName) && !IsGenericFolderName(sourceFolderName)
                     ? sourceFolderName!.Trim()
                     : characterId + " alt";
-            var folderName = CharacterCloneService.SanitizeExpansionFolderName(display);
+            var folderName = CharacterCloneService.SanitizeExpansionFolderName(characterId + " " + display);
             if (string.IsNullOrWhiteSpace(folderName))
-                folderName = SafeFolder(display);
+                folderName = SafeFolder(characterId + " " + display);
 
-            // Same display name reinstalls into the same folder (overwrite SWF + info).
+            // Folder is parent id plus display name so two characters can share a voice label.
             var root = ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot);
             Directory.CreateDirectory(root);
             var dest = Path.Combine(root, folderName);

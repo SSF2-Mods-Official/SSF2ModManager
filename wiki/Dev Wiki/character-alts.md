@@ -21,7 +21,7 @@ An alt is a whole character SWF under a character the game already has. It is no
 
 It is an alt when the linkage id matches an existing character and the display name is unchanged. `CharacterAltIdentity.Decide` is that check. Costumes and PA stay on the original id (`shareCostumes`, `sharePa`). `CharacterAltsService.MarkAsAlt` is the Manage Mods hook to set the parent later.
 
-Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf`. `AlternateVoicesPlus.ParentId` plus `OneClickReceive.PlanAlts` installs each file as its own alt. Shadow and Tails both use DAT64 and stay separate. Announcer and SFX banks are not fighter alts.
+Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf`. `AlternateVoicesPlus.ParentId` plus `OneClickReceive.PlanAlts` installs each file as its own alt. The display name is the text in parentheses (`VoiceLabel`). A zip with both `Vanilla Voices` and `DLC Voices` is classified from those names (`via=known-list`) and the SWFs are not opened. Shadow and Tails both use DAT64 and stay separate. Announcer and SFX banks are not fighter alts.
 
 ## Contents
 

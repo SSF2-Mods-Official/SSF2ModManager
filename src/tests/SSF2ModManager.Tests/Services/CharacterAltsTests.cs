@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
@@ -150,6 +151,47 @@ namespace SSF2ModManager.Tests.Services
             Assert.Null(AlternateVoicesPlus.ParentId("Vanilla Voices/Announcer + SFX/Announcer (SSBB)/DAT141.ssf"));
             Assert.Null(AlternateVoicesPlus.ParentId("Vanilla Voices/Announcer + SFX/SFX (SSBM)/DAT141.ssf"));
             Assert.Equal("knuckles", AlternateVoicesPlus.ParentId("DLC Voices/Knuckles (Project PS Smash Fan Cut)/Knuckles (Dan Green)/knuckles.ssf"));
+            Assert.Equal("Kevin Z. Afghani", AlternateVoicesPlus.VoiceLabel("Mario (Kevin Z. Afghani)"));
+            Assert.Equal("Dan Green", AlternateVoicesPlus.VoiceLabel("Knuckles (Dan Green)"));
+        }
+
+        [Fact]
+        public void ClassifyArchive_AlternateVoicesPlus_UsesKnownList()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "ssf2mm-avp-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var zip = Path.Combine(dir, "alternate_voices_plus.zip");
+            try
+            {
+                using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                {
+                    void Add(string name)
+                    {
+                        var entry = archive.CreateEntry(name);
+                        using var w = new StreamWriter(entry.Open());
+                        w.Write("not-a-swf");
+                    }
+                    Add("Alternate Voices Plus/Vanilla Voices/Mario (Kevin Z. Afghani)/DAT357.ssf");
+                    Add("Alternate Voices Plus/Vanilla Voices/Tails/Tails (Japanese)/DAT64.ssf");
+                    Add("Alternate Voices Plus/DLC Voices/Shadow (MoonarchMezi)/Shadow (Japanese)/DAT64.ssf");
+                    Add("Alternate Voices Plus/Vanilla Voices/Announcer + SFX/Announcer (SSBB)/DAT141.ssf");
+                    Add("Alternate Voices Plus/Vanilla Voices/Luigi (Classic)/DAT118.ssf");
+                    Add("Alternate Voices Plus/Vanilla Voices/Luigi (Classic)/DAT170.ssf");
+                }
+                var receipt = OneClickReceive.ClassifyArchive(zip);
+                Assert.Equal(5, receipt.Items.Count);
+                Assert.All(receipt.Items, i => Assert.Equal(OneClickKind.Alt, i.Kind));
+                Assert.Equal("Kevin Z. Afghani", receipt.Items.Single(i => i.Id == "mario").DisplayName);
+                Assert.Equal("tails", receipt.Items.Single(i => i.DisplayName == "Japanese" && i.Id == "tails").Id);
+                Assert.Equal("shadow", receipt.Items.Single(i => i.DisplayName == "Japanese" && i.Id == "shadow").Id);
+                Assert.Contains(receipt.Items, i => i.Id == "luigi" && i.DisplayName == "Classic");
+                Assert.Contains(receipt.Items, i => i.Id == "luigi" && i.DisplayName != "Classic");
+                Assert.DoesNotContain(receipt.Items, i => i.RelativePath.Contains("Announcer", StringComparison.OrdinalIgnoreCase));
+            }
+            finally
+            {
+                try { Directory.Delete(dir, true); } catch { }
+            }
         }
 
         [Fact]
