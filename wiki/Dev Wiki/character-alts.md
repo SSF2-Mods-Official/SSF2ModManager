@@ -57,7 +57,7 @@ Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf
 | `AltSoundPackService.IsFullCharacterAlt` | DoABC + `SwfPackage.IsCharacter` → full; else voice | — |
 | `OneClickReceive` alt install | Full → `Install`. Voice → `InstallVoicePackAsync`. | `[oneclick] alt kind=full\|voice` |
 | `Chip.checkControls` | JUMP1 cycles every alt; costume-tied sets costume. | `[alts] cycle …` |
-| `CharacterAlts.placeVoiceMark` | Draws a mic beside the CSS name when the character has alts. The name stays vanilla. | `[alts] voice mark character=` |
+| `CharacterAlts.placeVoiceMark` | Draws the mic at 128.9, 51.55 when the character has alts. A portrait click that hits the mic runs `cycle` and `refreshAltName`. | `[alts] voice mark character=` / `[alts] mic click p=` |
 | `CharacterAlts.hudName` | Always null. The match HUD uses the vanilla display name. | — |
 
 ## Files
