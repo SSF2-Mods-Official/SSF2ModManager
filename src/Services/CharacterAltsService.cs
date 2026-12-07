@@ -143,9 +143,11 @@ namespace SSF2ModManager.Services
         {
             var info = ExpansionInfo.Load(folder);
             info["alts"] = parentId;
-            info["altKind"] = string.Equals(altKind, AltKindFull, StringComparison.OrdinalIgnoreCase)
-                ? AltKindFull
-                : AltKindVoice;
+            // Whole SWF. Voice-only and sounds mode are not installed.
+            info["altKind"] = AltKindFull;
+            info["shareCostumes"] = true;
+            info["sharePa"] = true;
+            _ = altKind;
             if (!string.IsNullOrWhiteSpace(name))
                 info["name"] = name.Trim();
             var scope = costume.HasValue ? "costume" : "all";
@@ -170,6 +172,22 @@ namespace SSF2ModManager.Services
                 Name = name,
                 GameBananaModId = gameBananaId
             });
+        }
+
+        /// <summary>
+        /// Manage Mods hook: mark an existing character folder as an alt of <paramref name="parentId"/>.
+        /// Does not open UI. Jump cycles the whole SWF. Costumes and PA stay on the parent.
+        /// </summary>
+        public static void MarkAsAlt(string shellRoot, string characterFolder, string parentId)
+        {
+            if (string.IsNullOrWhiteSpace(parentId))
+                throw new ArgumentException("An alt needs the character it sits under.", nameof(parentId));
+            if (!Directory.Exists(characterFolder))
+                throw new DirectoryNotFoundException(characterFolder);
+            var info = ExpansionInfo.Load(characterFolder);
+            var name = (string?)info["name"];
+            WriteAltInfo(characterFolder, parentId.Trim(), name, (int?)info["gamebanana"] ?? 0, null, AltKindFull, altDefault: false);
+            DebugLogger.Log($"[alts] mark character={parentId} folder={RelativeToExpansions(shellRoot, characterFolder)}");
         }
 
         /// <summary>
@@ -326,9 +344,7 @@ namespace SSF2ModManager.Services
                 int? costume = info["costume"]?.Type == JTokenType.Integer ? (int)info["costume"]! : null;
                 if (string.Equals(scope, "costume", StringComparison.OrdinalIgnoreCase) && costume == null)
                     costume = -1;
-                var kind = ((string?)info["altKind"] ?? AltKindVoice).Trim().ToLowerInvariant();
-                if (kind != AltKindFull)
-                    kind = AltKindVoice;
+                var kind = AltKindFull;
                 list.Add(new AltEntry
                 {
                     CharacterId = parent,

@@ -77,7 +77,9 @@ namespace SSF2ModManager.Tests.Services
                 Assert.NotEmpty(Directory.GetFiles(folder, "*.swf"));
                 var info = File.ReadAllText(Path.Combine(folder, "info.json"));
                 Assert.Contains("\"alts\": \"blackmage\"", info);
-                Assert.Contains("\"altKind\": \"voice\"", info);
+                Assert.Contains("\"altKind\": \"full\"", info);
+                Assert.Contains("\"shareCostumes\": true", info);
+                Assert.Contains("\"sharePa\": true", info);
                 Assert.False(File.Exists(CharacterAltsService.IndexPath(shell)));
             }
             finally

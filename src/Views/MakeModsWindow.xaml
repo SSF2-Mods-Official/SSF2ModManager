@@ -75,12 +75,6 @@
                             <TextBlock Text="Character" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFE07020" Foreground="White" Margin="4" Click="BtnAltsSection_Click" Tag="Add a voice alt.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8B8;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Character Alts" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
-                    </Button>
                     <Button Style="{StaticResource MakeTile}" Background="#FFA63D00" Foreground="White" Margin="4" Click="BtnPackage_Click" Tag="Package a mod for sharing.">
                         <StackPanel Margin="8">
                             <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
@@ -295,18 +289,6 @@
                             <TextBlock Text="Stage select" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFC0392B" Click="BtnStageBackground_Click" Tag="Upload a picture or video as a stage background.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Create a stage background" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FF8E44AD" Click="BtnStageAsset_Click" Tag="Export a stage's pictures, edit them, and play that stage with the new pictures.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE91B;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Stage asset swap" FontSize="15" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
                 </UniformGrid>
 
                 <StackPanel x:Name="PanelMakeStage" Visibility="Collapsed">
@@ -409,12 +391,6 @@
                         <StackPanel Margin="8">
                             <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
                             <TextBlock Text="Import a character" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFE67E22" Click="BtnEditAssets_Click" Tag="Preview and inject art into assets.swf.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE91B;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Edit assets" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource MakeTile}" Background="#FFF07A1A" Click="BtnManageCss_Click" Tag="Open the character select editor.">

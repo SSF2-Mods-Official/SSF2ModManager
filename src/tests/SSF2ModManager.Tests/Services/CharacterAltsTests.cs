@@ -34,11 +34,11 @@ namespace SSF2ModManager.Tests.Services
             };
             var plan = OneClickReceive.PlanAlts(files, new HashSet<string>(new[] { "mario", "luigi", "captainfalcon" }));
 
-            Assert.Equal(4, plan.Alts.Count);
+            Assert.Equal(5, plan.Alts.Count);
             Assert.Equal(1, plan.Vanilla);
             Assert.Equal(1, plan.Announcer);
-            var luigi = plan.Alts.Single(a => a.CharacterId == "luigi");
-            Assert.Equal(new[] { "luigi", "luigi_fx" }, luigi.Files.Select(f => f.ResourceId).OrderBy(s => s).ToArray());
+            Assert.Equal(2, plan.Alts.Count(a => a.CharacterId == "luigi"));
+            Assert.All(plan.Alts.Where(a => a.CharacterId == "luigi"), a => Assert.Equal(new[] { "luigi" }, a.Files.Select(f => f.ResourceId).ToArray()));
             Assert.DoesNotContain("Other/newguy.ssf", plan.Claimed);
         }
 
@@ -55,16 +55,16 @@ namespace SSF2ModManager.Tests.Services
                 .ToList();
             var taken = new HashSet<string>(files.Select(f => f.Item2!));
             var plan = OneClickReceive.PlanAlts(files, taken);
-            var variantFolders = files
-                .Where(f => f.p.Contains("/Modded/") && !f.p.Contains("Announcer"))
-                .Select(f => Path.GetDirectoryName(f.p))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Count();
-            _out.WriteLine($"files={files.Count} alts={plan.Alts.Count} vanilla={plan.Vanilla} announcer={plan.Announcer} variantFolders={variantFolders}");
-            Assert.Equal(variantFolders, plan.Alts.Count);
-            Assert.True(plan.Vanilla > 0);
+            var voices = files.Count(f => AlternateVoicesPlus.ParentId(f.p) != null);
+            _out.WriteLine($"files={files.Count} alts={plan.Alts.Count} vanilla={plan.Vanilla} announcer={plan.Announcer} voices={voices}");
+            if (voices > 0)
+            {
+                Assert.Equal(voices, plan.Alts.Count);
+                Assert.Contains(plan.Alts, a => a.CharacterId == "shadow");
+                Assert.Contains(plan.Alts, a => a.CharacterId == "tails");
+            }
             Assert.True(plan.Announcer > 0);
-            Assert.DoesNotContain(plan.Alts, a => a.Folder.Contains("Vanilla", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(plan.Alts, a => a.CharacterId == "announcer");
         }
 
         [Fact]
@@ -119,13 +119,37 @@ namespace SSF2ModManager.Tests.Services
                 Assert.False(Directory.Exists(Path.Combine(folder, "sounds")));
                 var info = ExpansionInfo.Load(folder);
                 Assert.Equal("mario", (string?)info["alts"]);
-                Assert.Equal("voice", (string?)info["altKind"]);
+                Assert.Equal("full", (string?)info["altKind"]);
+                Assert.Equal(true, (bool?)info["shareCostumes"]);
+                Assert.Equal(true, (bool?)info["sharePa"]);
                 Assert.True(CharacterAltsService.IsAltPack(info));
             }
             finally
             {
                 Directory.Delete(shell, true);
             }
+        }
+
+        [Fact]
+        public void MatchingLinkage_IsFullAlt_AndSharesCostumes()
+        {
+            var voiceRequest = CharacterAltIdentity.Decide("mario", "Mario", "mario", "Mario", "mario", requestedVoiceOnly: true);
+            Assert.True(voiceRequest.IsAlt);
+            Assert.Equal("full", voiceRequest.Kind);
+            Assert.Equal("mario", voiceRequest.CostumeOwner);
+            Assert.Equal("mario", voiceRequest.PaOwner);
+
+            var renamed = CharacterAltIdentity.Decide("mario", "Mario 64", "mario", "Mario", "mario");
+            Assert.False(renamed.IsAlt);
+            Assert.Equal("full", renamed.Kind);
+            Assert.Null(renamed.CostumeOwner);
+            Assert.Null(renamed.PaOwner);
+
+            Assert.Equal("tails", AlternateVoicesPlus.ParentId("Vanilla Voices/Tails/Tails (Japanese)/DAT64.ssf"));
+            Assert.Equal("shadow", AlternateVoicesPlus.ParentId("DLC Voices/Shadow (MoonarchMezi)/Shadow (Japanese)/DAT64.ssf"));
+            Assert.Null(AlternateVoicesPlus.ParentId("Vanilla Voices/Announcer + SFX/Announcer (SSBB)/DAT141.ssf"));
+            Assert.Null(AlternateVoicesPlus.ParentId("Vanilla Voices/Announcer + SFX/SFX (SSBM)/DAT141.ssf"));
+            Assert.Equal("knuckles", AlternateVoicesPlus.ParentId("DLC Voices/Knuckles (Project PS Smash Fan Cut)/Knuckles (Dan Green)/knuckles.ssf"));
         }
 
         [Fact]

@@ -17,14 +17,11 @@ group: Characters
 | Example | `"alts": "mario"`, `"altKind": "voice"` — Jump on Mario, stock art, SWF library sounds |
 | Related | [One-click install](one-click-install.md), [Expansion character folder](expansion-character-folder.md), [Engine resources](resource-cache.md) |
 
-An alt is a character pack under `expansions/character` that names a parent in `info.json`. It is **not** a CSS chip. Jump on the parent cycles stock, then each alt.
+An alt is a whole character SWF under a character the game already has. It is not a CSS chip and not a voice-only pack. Jump on the parent cycles stock, then each alt, and `UrlOverride` loads that SWF.
 
-| Kind | When | Install | In game |
-| --- | --- | --- | --- |
-| Voice | SWF has sounds but no playable DoABC character | Copy SWF + `altKind: voice` | Stock art/moves; clips from that SWF’s library via `tryGetAltSound` |
-| Full | SWF is a playable character (`DoABC` + character marks) | Copy SWF + `altKind: full` | Jump `UrlOverride`s the parent to that SWF |
+It is an alt when the linkage id matches an existing character and the display name is unchanged. `CharacterAltIdentity.Decide` is that check. Costumes and PA stay on the original id (`shareCostumes`, `sharePa`). `CharacterAltsService.MarkAsAlt` is the Manage Mods hook to set the parent later.
 
-Legacy installs under `expansions/alts/` with `alts.json` / `mode:sounds` still load until removed.
+Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf`. `AlternateVoicesPlus.ParentId` plus `OneClickReceive.PlanAlts` installs each file as its own alt. Shadow and Tails both use DAT64 and stay separate. Announcer and SFX banks are not fighter alts.
 
 ## Contents
 
@@ -54,8 +51,8 @@ Legacy installs under `expansions/alts/` with `alts.json` / `mode:sounds` still 
 | `CharacterAltsService.InstallVoicePackAsync` | Voice alt: copy SWF only; `altKind:voice`. No JPEXS / `sounds/`. | `[alts] install … altKind=voice` |
 | `CharacterAltsService.IsAltPack` | `info.json` has non-empty `alts` string. | — |
 | `RealExpansionsMod.autoRegisterPacks` | Skips folders with `alts` so they never get a CSS chip. | `[expansions] skip alts-only folder=` |
-| `CharacterAlts.load` | Merges legacy `alts.json` + scan of `character/*/info.json` with `alts`. | `[alts] load characters=<n> alts=<n> via=json+character` |
-| `CharacterAlts.apply` | Full: `UrlOverride` parent → pack SWF. Voice: clear override + load SWF library. Legacy `mode:sounds` still uses `sounds/`. | `[alts] apply mode=full\|voice\|sounds character=<id>` |
+| `CharacterAlts.load` | Reads legacy `alts.json`, then scans `character/*/info.json` with `alts`. | `[alts] load characters=<n> alts=<n> via=json+character` |
+| `CharacterAlts.apply` | UrlOverride the parent to the alt SWF. Costumes and PA stay on the parent. | `[alts] apply mode=full character=<id>` / `[alts] costumes owner=<id> pa=<id>` |
 | `CharacterAlts.tryGetAltSound` | Active voice alt: sound class from alt SWF `ApplicationDomain`; else legacy disk. | `[alts] sound library name=` |
 | `AltSoundPackService.IsFullCharacterAlt` | DoABC + `SwfPackage.IsCharacter` → full; else voice | — |
 | `OneClickReceive` alt install | Full → `Install`. Voice → `InstallVoicePackAsync`. | `[oneclick] alt kind=full\|voice` |

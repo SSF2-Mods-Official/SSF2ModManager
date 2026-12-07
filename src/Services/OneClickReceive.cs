@@ -862,10 +862,22 @@ namespace SSF2ModManager.Services
                          StringComparer.OrdinalIgnoreCase))
             {
                 var owner = group.FirstOrDefault(f => f.IsCharacter && f.RegisterId != null && takenCharacterIds.Contains(f.RegisterId));
-                if (owner.RegisterId == null)
+                var voiced = group.Any(f => AlternateVoicesPlus.ParentId(f.RelativePath) != null);
+                if (owner.RegisterId == null && !voiced)
                     continue;
-                var members = group.Where(f => f.IsCharacter && !string.IsNullOrWhiteSpace(f.RegisterId)).ToList();
-                plan.Alts.Add((group.Key, owner.RegisterId, members.Select(f => (f.RegisterId!, f.RelativePath)).ToList()));
+                var members = group.Where(f =>
+                    AlternateVoicesPlus.ParentId(f.RelativePath) != null
+                    || (f.IsCharacter && !string.IsNullOrWhiteSpace(f.RegisterId))).ToList();
+                foreach (var member in members)
+                {
+                    var parent = AlternateVoicesPlus.ParentId(member.RelativePath) ?? owner.RegisterId;
+                    if (string.IsNullOrWhiteSpace(parent))
+                        continue;
+                    var label = Path.GetFileName(group.Key);
+                    if (members.Count > 1)
+                        label = label + " " + Path.GetFileNameWithoutExtension(member.RelativePath);
+                    plan.Alts.Add((Path.Combine(group.Key, label), parent, new List<(string, string)> { (parent, member.RelativePath) }));
+                }
                 foreach (var f in group)
                     plan.Claimed.Add(f.RelativePath);
             }
@@ -1255,20 +1267,10 @@ namespace SSF2ModManager.Services
                     ?? alt.Files.FirstOrDefault().Path;
                 if (string.IsNullOrWhiteSpace(source) || !File.Exists(source))
                     throw new FileNotFoundException("Alt SWF missing for " + alt.Id);
-                string folder;
-                if (AltSoundPackService.IsFullCharacterAlt(source))
-                {
-                    folder = CharacterAltsService.Install(
-                        shellRoot, gameBananaModId, alt.Id!, name,
-                        new[] { (alt.Id!, source) }, alt.OriginalName);
-                    DebugLogger.Log($"[oneclick] alt kind=full id={alt.Id} folder={folder}");
-                }
-                else
-                {
-                    folder = await CharacterAltsService.InstallVoicePackAsync(
-                        shellRoot, alt.Id!, source, name, alt.OriginalName, gameBananaModId, costume: null, cancellationToken);
-                    DebugLogger.Log($"[oneclick] alt kind=voice id={alt.Id} folder={folder}");
-                }
+                var folder = CharacterAltsService.Install(
+                    shellRoot, gameBananaModId, alt.Id!, name,
+                    new[] { (alt.Id!, source) }, alt.OriginalName);
+                DebugLogger.Log($"[oneclick] alt kind=full id={alt.Id} folder={folder}");
                 alt.InstalledId = folder;
                 installed.Add((OneClickKind.Alt, folder));
             }

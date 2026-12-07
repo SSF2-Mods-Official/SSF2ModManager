@@ -1,0 +1,102 @@
+using System.Text.RegularExpressions;
+
+namespace SSF2ModManager.Services
+{
+    /// <summary>
+    /// Alternate Voices Plus is many copies of the same <c>DATnnn.ssf</c>.
+    /// Each copy is its own alt of that fighter. Shadow and Tails both use DAT64
+    /// and stay separate. Announcer and SFX banks are not fighter alts.
+    /// </summary>
+    public static class AlternateVoicesPlus
+    {
+        private static readonly Dictionary<int, string> DatParent = new()
+        {
+            [0] = "luffy",
+            [7] = "wario",
+            [35] = "sonic",
+            [59] = "lucario",
+            [64] = "tails",
+            [69] = "bomberman",
+            [87] = "rayman",
+            [91] = "ness",
+            [96] = "captainfalcon",
+            [106] = "marth",
+            [110] = "krystal",
+            [112] = "ryu",
+            [114] = "donkeykong",
+            [117] = "kirby",
+            [118] = "luigi",
+            [124] = "jigglypuff",
+            [140] = "kingdedede",
+            [144] = "ichigo",
+            [162] = "metaknight",
+            [170] = "luigi",
+            [198] = "falco",
+            [199] = "pit",
+            [222] = "bowser",
+            [230] = "ganondorf",
+            [239] = "lloyd",
+            [263] = "sora",
+            [267] = "peach",
+            [269] = "megaman",
+            [278] = "goku",
+            [316] = "zerosuitsamus",
+            [322] = "naruto",
+            [323] = "samus",
+            [325] = "fox",
+            [333] = "simon",
+            [357] = "mario",
+            [359] = "blackmage",
+            [362] = "pikachu",
+            [368] = "yoshi",
+            [370] = "link",
+            [374] = "pacman",
+            [240] = "zelda"
+        };
+
+        /// <summary>Parent character id for one voice file, or null when it is not a fighter alt.</summary>
+        public static string? ParentId(string relativePath)
+        {
+            var norm = (relativePath ?? "").Replace('\\', '/');
+            var parts = norm.Split('/');
+            var file = parts.Length == 0 ? "" : parts[^1];
+            if (parts.Any(p => p.Contains("Announcer", StringComparison.OrdinalIgnoreCase)))
+                return null;
+            if (file.Equals("DAT43.ssf", StringComparison.OrdinalIgnoreCase)
+                || file.Equals("DAT141.ssf", StringComparison.OrdinalIgnoreCase)
+                || file.Equals("DAT43.swf", StringComparison.OrdinalIgnoreCase)
+                || file.Equals("DAT141.swf", StringComparison.OrdinalIgnoreCase))
+                return null;
+            if (parts.Any(p => p.StartsWith("SFX", StringComparison.OrdinalIgnoreCase)))
+                return null;
+            if (!parts.Any(p => p.Contains("Voices", StringComparison.OrdinalIgnoreCase)))
+                return null;
+
+            if (parts.Any(p => p.Contains("Knuckles", StringComparison.OrdinalIgnoreCase))
+                || file.Equals("knuckles.ssf", StringComparison.OrdinalIgnoreCase)
+                || file.Equals("knuckles.swf", StringComparison.OrdinalIgnoreCase))
+                return "knuckles";
+            if (parts.Any(p => p.Contains("Shadow", StringComparison.OrdinalIgnoreCase)))
+                return "shadow";
+            if (parts.Any(p => p.Contains("Tails", StringComparison.OrdinalIgnoreCase)))
+                return "tails";
+
+            var dat = DatNumber(file);
+            if (dat == null)
+                return null;
+            if (parts.Any(p => p.Contains("Waluigi", StringComparison.OrdinalIgnoreCase)) && dat == 170)
+                return "waluigi";
+            if (DatParent.TryGetValue(dat.Value, out var id))
+                return id;
+            return null;
+        }
+
+        private static int? DatNumber(string file)
+        {
+            var m = Regex.Match(file, @"^DAT(\d+)\.(?:ssf|swf)$", RegexOptions.IgnoreCase);
+            if (!m.Success)
+                return null;
+            return int.Parse(m.Groups[1].Value);
+        }
+    }
+}
