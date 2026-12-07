@@ -4,7 +4,7 @@
 Clicking the mic on the character select screen cycles that player's alt. The hand and the mouse both go through the portrait click.
 
 ## Done
-- `nextCostume_CLICK` calls `CharacterAlts.hitVoiceMark`. A hit runs `cycle` and `refreshAltName` and does not open the costume menu.
+- Mouse: `nextCostume_CLICK` uses `hitVoiceMark`. Hand: `Chip` uses `handOnVoiceMark` against `m_hand.hitBox`, because the hand click has no stage point.
 - Mic stays at 128.9, 51.55. It is not draggable. `mouseEnabled` is false so the portrait receives the click.
 - Engine compiled to `SSF2 Shell Base\Build\data\engine\engine2.swf` (606508 bytes). Shell commit `2b2f206` on master. Game launched.
 
