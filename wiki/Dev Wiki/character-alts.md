@@ -41,7 +41,7 @@ Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf
 
 **Manage Mods → Alts:** edit name / scope / costume; **Remove** deletes the pack folder. Disk sound editor applies only to legacy `sounds/` alts.
 
-**Match HUD / CSS nameplate:** The name stays the vanilla display name. When the character has alts, `CharacterAlts.placeVoiceMark` draws a mic beside that name. The match HUD has no mic.
+**Match HUD / CSS nameplate:** While an alt is picked, the CSS name is that alt's name. Stock shows the vanilla name. A draggable mic sits beside the name when the character has alts, and hides when it does not. The match HUD stays the vanilla name.
 
 ## How it works
 
