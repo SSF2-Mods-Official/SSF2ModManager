@@ -41,7 +41,7 @@ Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf
 
 **Manage Mods → Alts:** edit name / scope / costume; **Remove** deletes the pack folder. Disk sound editor applies only to legacy `sounds/` alts.
 
-**Match HUD / CSS nameplate:** CSS shows the alt name with `*` and `i/n` when the character has alts. The match HUD keeps the vanilla display name.
+**Match HUD / CSS nameplate:** CSS shows the vanilla name plus `*` when that character has alts (`Mario*`). The match HUD keeps the vanilla name with no asterisk.
 
 ## How it works
 
@@ -57,7 +57,7 @@ Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf
 | `AltSoundPackService.IsFullCharacterAlt` | DoABC + `SwfPackage.IsCharacter` → full; else voice | — |
 | `OneClickReceive` alt install | Full → `Install`. Voice → `InstallVoicePackAsync`. | `[oneclick] alt kind=full\|voice` |
 | `Chip.checkControls` | JUMP1 cycles every alt; costume-tied sets costume. | `[alts] cycle …` |
-| `CharacterAlts.label` | CSS nameplate `Name* i/n` when the character has alts. The `*` is the alt mark. | `[alts] label p=` |
+| `CharacterAlts.label` | CSS nameplate is the vanilla name plus `*` when the character has alts (`Mario*`). | `[alts] label p=` |
 | `CharacterAlts.hudName` | Always null. The match HUD uses the vanilla display name. | — |
 
 ## Files
