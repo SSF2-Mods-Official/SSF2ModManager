@@ -107,10 +107,7 @@ namespace SSF2ModManager.Services
                 return null;
             }
 
-            var exe = ShellWorkspaceService.FindGameExecutable(installRoot)
-                      ?? throw new FileNotFoundException(
-                          "Could not find Super Smash Flash 2 Beta.exe in the SSF2 Shell build folder.",
-                          installRoot);
+            var exe = FindBetaExe(installRoot);
 
             try { CreditsService.Update(installRoot); } catch { }
             try
@@ -128,6 +125,36 @@ namespace SSF2ModManager.Services
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot
             });
             return null;
+        }
+
+        /// <summary>
+        /// Play. Starts Super Smash Flash 2 Beta.exe and returns. Does not write boot prefs,
+        /// merge controller profiles, update credits, or clear launch.json.
+        /// </summary>
+        public static void StartGame(string installRoot)
+        {
+            var exe = FindBetaExe(installRoot);
+            DebugLogger.Log("[launch] exe=" + Path.GetFileName(exe));
+            RaiseGameStarting();
+            StartOffUi(new ProcessStartInfo(exe)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot
+            });
+        }
+
+        private static string FindBetaExe(string installRoot)
+        {
+            var name = ShellWorkspaceService.GameExeName;
+            var direct = Path.Combine(installRoot, name);
+            if (File.Exists(direct))
+                return direct;
+            var found = ShellWorkspaceService.FindGameExecutable(installRoot);
+            if (found != null && found.EndsWith(name, StringComparison.OrdinalIgnoreCase))
+                return found;
+            throw new FileNotFoundException(
+                "Could not find Super Smash Flash 2 Beta.exe in the SSF2 Shell build folder.",
+                installRoot);
         }
 
         /// <summary>Test seam. Production calls <see cref="Process.Start(ProcessStartInfo)"/>.</summary>

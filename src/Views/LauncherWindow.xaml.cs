@@ -2347,22 +2347,78 @@ namespace SSF2ModManager.Views
                     SetStatus("Play", "Soft extract is still finishing.");
                     return;
                 }
-                var prefs = _settings.GetLaunchConfigure();
                 ShowLogBeforeGame();
-                if (prefs.UseOnEveryLaunch)
-                {
-                    ControllerProfilesSyncService.MergeIntoPrefs(shell, prefs);
-                    ControllerProfilesSyncService.WriteFromPrefs(shell, prefs);
-                    ShellConfigureLaunchService.Launch(shell, prefs);
-                }
-                else
-                    ShellDirectLaunchService.Launch(shell);
+                ShellDirectLaunchService.StartGame(shell);
                 SetStatus("Playing", "Launched SSF2.");
             }
             catch (Exception ex)
             {
                 MessageBox.Show(ex.Message, "Play", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        /// <summary>CLI and protocol args that used to open the old manager window.</summary>
+        internal void ApplyCli(CliOptions cli)
+        {
+            if (cli.OpenNews)
+                BtnNews_Click(this, new RoutedEventArgs());
+            if (!string.IsNullOrWhiteSpace(cli.OpenPage))
+                OpenCliPage(cli.OpenPage);
+            if (cli.Uninstall.Count > 0 || cli.Enable.Count > 0 || cli.Disable.Count > 0)
+                BtnManageMods_Click(this, new RoutedEventArgs());
+            foreach (var t in cli.Install)
+                OpenCliInstall(t);
+            foreach (var t in cli.Update)
+                OpenCliInstall(t);
+        }
+
+        private void OpenCliPage(string page)
+        {
+            var name = page.Trim().ToLowerInvariant();
+            DebugLogger.Log("[cli] page=" + name);
+            switch (name)
+            {
+                case "home":
+                    return;
+                case "news":
+                    BtnNews_Click(this, new RoutedEventArgs());
+                    return;
+                case "browse":
+                case "download":
+                case "downloadmods":
+                    BtnDownloadMods_Click(this, new RoutedEventArgs());
+                    return;
+                case "installed":
+                case "manage":
+                case "managemods":
+                    BtnManageMods_Click(this, new RoutedEventArgs());
+                    return;
+                case "settings":
+                case "builds":
+                case "log":
+                    BtnSettings_Click(this, new RoutedEventArgs());
+                    return;
+                case "configure":
+                    BtnConfigure_Click(this, new RoutedEventArgs());
+                    return;
+                default:
+                    BtnMakeMods_Click(this, new RoutedEventArgs());
+                    return;
+            }
+        }
+
+        private void OpenCliInstall(string target)
+        {
+            if (string.IsNullOrWhiteSpace(target))
+                return;
+            if (ProtocolService.IsOneClickLaunch(target))
+                return;
+            if (ProtocolService.TryParse(target, out _))
+            {
+                ReceiveOneClick(target);
+                return;
+            }
+            BtnDownloadMods_Click(this, new RoutedEventArgs());
         }
 
         private void BtnConfigure_Click(object sender, RoutedEventArgs e)
@@ -3264,7 +3320,13 @@ namespace SSF2ModManager.Views
             if (BtnPlay == null)
                 return;
             if (TxtPlayLabel != null)
-                TxtPlayLabel.Text = _settings.GetLaunchConfigure().UseOnEveryLaunch ? "Play*" : "Play";
+            {
+                var shell = ResolveShellRoot();
+                var remember = shell != null
+                    && ShellConfigureLaunchService.TryReadRemember(shell, out var on)
+                    && on;
+                TxtPlayLabel.Text = remember ? "Play*" : "Play";
+            }
         }
 
         private void LinkOpenLog_Click(object sender, RoutedEventArgs e) => OpenLogWindow();

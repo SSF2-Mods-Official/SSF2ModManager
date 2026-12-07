@@ -80,6 +80,8 @@ namespace SSF2ModManager.Views
             PlayerRows.ItemsSource = _players;
 
             var prefs = _settings.GetLaunchConfigure();
+            if (ShellConfigureLaunchService.TryReadRemember(_installRoot, out var remember))
+                prefs.UseOnEveryLaunch = remember;
             if (ShellConfigureLaunchService.TryImportStreamIntros(_installRoot, prefs))
             {
                 _settings.SetLaunchConfigure(prefs);
@@ -301,6 +303,7 @@ namespace SSF2ModManager.Views
         {
             _settings.SetLaunchConfigure(prefs);
             ControllerProfilesSyncService.WriteFromPrefs(_installRoot, prefs);
+            ShellConfigureLaunchService.StoreRemember(_installRoot, prefs);
         }
 
         private void RebuildBootChoices(LaunchConfigurePrefs prefs)

@@ -784,6 +784,37 @@ namespace SSF2ModManager.Services
             });
         }
 
+        public static void StoreRemember(string installRoot, LaunchConfigurePrefs prefs)
+        {
+            prefs.EnsureDefaults();
+            var dir = MmDir(installRoot);
+            File.WriteAllText(Path.Combine(dir, "remember.json"), new JObject
+            {
+                ["useOnEveryLaunch"] = prefs.UseOnEveryLaunch
+            }.ToString(Newtonsoft.Json.Formatting.Indented));
+            if (!prefs.UseOnEveryLaunch)
+                return;
+            WriteBoot(installRoot, prefs);
+            WriteLaunch(installRoot, prefs);
+        }
+
+        public static bool TryReadRemember(string installRoot, out bool useOnEveryLaunch)
+        {
+            useOnEveryLaunch = false;
+            try
+            {
+                var path = Path.Combine(ShellWorkspaceService.StateDirectory(installRoot), "remember.json");
+                if (!File.Exists(path))
+                    return false;
+                useOnEveryLaunch = JObject.Parse(File.ReadAllText(path)).Value<bool?>("useOnEveryLaunch") == true;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static void WriteBoot(string installRoot, LaunchConfigurePrefs prefs)
         {
             prefs.EnsureDefaults();

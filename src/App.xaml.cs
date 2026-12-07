@@ -18,7 +18,6 @@ public partial class App : System.Windows.Application
 
     private static System.Threading.Mutex? _mutex;
     private static LauncherWindow? _launcher;
-    private static MainWindow? _manager;
     private static bool _exiting;
 
     private static void TryAttachParentConsole()
@@ -182,56 +181,46 @@ public partial class App : System.Windows.Application
 
         var protocolArg = ProtocolArgument(e.Args);
         var oneClick = ProtocolService.IsOneClickLaunch(protocolArg);
-        if (!oneClick && NeedsFullManager(cli, e.Args))
+        LauncherUpdateService.DeleteLeftoverOld();
+        Localization.Load(lang);
+        if (SetupService.IsNeeded(SetupService.Read(new SettingsService())))
         {
-            Localization.Load(lang);
-            ShowManager(cli, e.Args, startMinimized: cli.StartMinimized, startHidden: cli.StartHidden);
-            if (!cli.UnregisterProtocol)
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var setup = new SetupWindow(gate: true);
+            var finished = setup.ShowDialog() == true && setup.Completed;
+            if (!finished)
             {
-                try { ProtocolService.Register(); } catch { }
+                Shutdown();
+                return;
             }
         }
-        else
+        _launcher = new LauncherWindow();
+        MainWindow = _launcher;
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        if (cli.StartMinimized)
+            _launcher.WindowState = WindowState.Minimized;
+        if (!cli.StartHidden)
+            _launcher.Show();
+
+        var clickUrl = oneClick ? protocolArg : cli.Install.FirstOrDefault(ProtocolService.IsOneClickLaunch);
+        if (!string.IsNullOrWhiteSpace(clickUrl))
+            Dispatcher.BeginInvoke(() => _launcher.ReceiveOneClick(clickUrl));
+        if (OpensLauncherWork(cli))
+            Dispatcher.BeginInvoke(() => _launcher.ApplyCli(cli));
+
+        Dispatcher.BeginInvoke(() =>
         {
-            LauncherUpdateService.DeleteLeftoverOld();
-            Localization.Load(lang);
-            if (SetupService.IsNeeded(SetupService.Read(new SettingsService())))
+            try { Localization.Load(lang); } catch { }
+            try
             {
-                ShutdownMode = ShutdownMode.OnExplicitShutdown;
-                var setup = new SetupWindow(gate: true);
-                var finished = setup.ShowDialog() == true && setup.Completed;
-                if (!finished)
-                {
-                    Shutdown();
-                    return;
-                }
+                if (!cli.UnregisterProtocol)
+                    ProtocolService.Register();
             }
-            _launcher = new LauncherWindow();
-            MainWindow = _launcher;
-            ShutdownMode = ShutdownMode.OnMainWindowClose;
-            if (cli.StartMinimized)
-                _launcher.WindowState = WindowState.Minimized;
-            if (!cli.StartHidden)
-                _launcher.Show();
-
-            var clickUrl = oneClick ? protocolArg : cli.Install.FirstOrDefault(ProtocolService.IsOneClickLaunch);
-            if (!string.IsNullOrWhiteSpace(clickUrl))
-                Dispatcher.BeginInvoke(() => _launcher.ReceiveOneClick(clickUrl));
-
-            Dispatcher.BeginInvoke(() =>
-            {
-                try { Localization.Load(lang); } catch { }
-                try
-                {
-                    if (!cli.UnregisterProtocol)
-                        ProtocolService.Register();
-                }
-                catch { }
-            }, System.Windows.Threading.DispatcherPriority.Background);
-        }
+            catch { }
+        }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
-    private static bool NeedsFullManager(CliOptions cli, string[] args)
+    private static bool OpensLauncherWork(CliOptions cli)
     {
         if (!string.IsNullOrWhiteSpace(cli.OpenPage)) return true;
         if (cli.OpenNews) return true;
@@ -246,13 +235,13 @@ public partial class App : System.Windows.Application
 
     internal static LauncherWindow EnsureLauncher()
     {
-        if (_launcher == null || !_launcher.IsLoaded)
-        {
-            _launcher = new LauncherWindow();
-            if (_manager == null && Current != null)
-                Current.MainWindow = _launcher;
-            _launcher.Show();
-        }
+            if (_launcher == null || !_launcher.IsLoaded)
+            {
+                _launcher = new LauncherWindow();
+                if (Current != null)
+                    Current.MainWindow = _launcher;
+                _launcher.Show();
+            }
         else
         {
             _launcher.Activate();
@@ -267,7 +256,6 @@ public partial class App : System.Windows.Application
             if (args.Length == 1 && args[0].Equals("--activate", StringComparison.OrdinalIgnoreCase))
             {
                 _launcher?.Activate();
-                _manager?.Activate();
                 return;
             }
 
@@ -278,63 +266,16 @@ public partial class App : System.Windows.Application
                 EnsureLauncher().ReceiveOneClick(forwardedProtocol!);
                 return;
             }
-            if (NeedsFullManager(cli, args))
-            {
-                ShowManager(cli, args, startMinimized: false, startHidden: false);
-                return;
-            }
-
-            _launcher?.Activate();
+            var launcher = EnsureLauncher();
+            if (OpensLauncherWork(cli))
+                launcher.ApplyCli(cli);
+            else
+                launcher.Activate();
         }
         catch (Exception ex)
         {
             DebugLogger.Error("HandleForwardedArguments failed", ex);
         }
-    }
-
-    private static void ShowManager(CliOptions cli, string[] args, bool startMinimized, bool startHidden)
-    {
-        if (_manager == null || !_manager.IsLoaded)
-        {
-            _manager = new MainWindow();
-            _manager.Closed += OnManagerClosed;
-            if (_launcher == null)
-                Current.MainWindow = _manager;
-            if (startMinimized)
-                _manager.WindowState = WindowState.Minimized;
-            if (!startHidden)
-                _manager.Show();
-        }
-        else
-        {
-            _manager.Activate();
-        }
-
-        try { DispatchArguments(_manager, args, cli); }
-        catch (Exception ex) { DebugLogger.Error("DispatchArguments failed", ex); }
-    }
-
-    /// <summary>Used by the launcher hub to open a manager page.</summary>
-    internal static MainWindow EnsureManagerWindow()
-    {
-        if (_manager == null || !_manager.IsLoaded)
-        {
-            _manager = new MainWindow();
-            _manager.Closed += OnManagerClosed;
-            if (_launcher == null)
-                Current.MainWindow = _manager;
-            _manager.Show();
-        }
-        return _manager;
-    }
-
-    private static void OnManagerClosed(object? sender, EventArgs e)
-    {
-        _manager = null;
-        if (_exiting) return;
-        if (_launcher != null && _launcher.IsVisible)
-            return;
-        RequestFullExit();
     }
 
     /// <summary>
@@ -375,12 +316,6 @@ public partial class App : System.Windows.Application
         try { _mutex?.ReleaseMutex(); } catch { }
         try { _mutex?.Dispose(); } catch { }
         _mutex = null;
-    }
-
-    internal static void DispatchArguments(MainWindow main, string[] args, CliOptions? cli = null)
-    {
-        cli ??= ParseCliOptions(args);
-        main.ApplyCliOptions(cli);
     }
 
     private static CliOptions ParseCliOptions(string[] args)

@@ -29,8 +29,9 @@ The launcher window title and the title-bar label are `SSF2 Beta Mod Manager`.
 5. [Manage Mods text](#manage-mods-text)
 6. [News](#news)
 7. [Discord button](#discord-button)
-8. [Fixed](#fixed)
-9. [References](#references)
+8. [Play](#play)
+9. [Fixed](#fixed)
+10. [References](#references)
 
 ## How it works
 
@@ -78,7 +79,11 @@ The launcher window title and the title-bar label are `SSF2 Beta Mod Manager`.
 | `GetClockUseAmPm` | Sidebar clock format. Off is `HH:mm`, on is `h:mm tt` | — |
 | `GetPauseMusicOnLaunch` | Pauses the mini player when a launch starts SSF2. Default on. Sync music calls `ClearCurrent` and leaves playback paused. A `now-playing.json` older than the launch is ignored, so the cleared song does not start again | — |
 | `GetSyncMusicWithGame` | Default on. While SSF2 is running, `PollMusicSync` sets the mini player volume to 0 and follows `now-playing.json`. A menu change updates that file from My Jukebox. Play, pause, seek, and song changes go through `managerPlay`, `managerPause`, `managerResume`, and `managerSeek`. Closing SSF2 pauses the mini player and restores the volume | — |
-| `ShellDirectLaunchService.StartOffUi` | Play and Configure start `SSF2.exe` on a thread-pool thread. `Process.Start` with the shell waits until the game is idle, so that call does not run on the window thread | `[launch]` |
+| `BtnPlay_Click` | Starts the game. The click calls `StartGame` and returns | `[launch] exe=Super Smash Flash 2 Beta.exe` |
+| `ShellDirectLaunchService.StartGame` | Starts `Super Smash Flash 2 Beta.exe` through `StartOffUi`. It does not write boot prefs, merge controller profiles, update credits, or clear `launch.json` | `[launch] exe=Super Smash Flash 2 Beta.exe` |
+| `ShellDirectLaunchService.StartOffUi` | `Process.Start` with the shell waits until the game is idle, so that call runs on a thread-pool thread. The launcher window stays responding | `[launch]` |
+| `ShellConfigureLaunchService.StoreRemember` | Configure save writes `expansions/state/remember.json`. When Remember is checked it also writes `boot.json` and `launch.json`. `TryReadRemember` is what the Play label and the Configure checkbox read | — |
+| `LauncherWindow.ApplyCli` | `--open-page`, `--open-news`, install, and mod on/off args open the launcher. They do not open `MainWindow` | `[cli] page=` |
 | `StartLogoBounce` | After 5 idle minutes on the home screen, or F1, hides the home tiles and bounces `SSF2M.png` above them, left of the sidebar. A playing mini player stays. The preview bar says `Click to exit`. A click or any key except Shift+F2 calls `StopLogoBounce`. `Shell_PreviewMouseDown` must not set `e.Handled` so a rail or tile click still runs. A corner runs a 10 second hue cycle and the bar says `whoooo it hit the corner!`. Another corner starts that cycle again. Shift+F2 calls `AimAtCorner` after the next wall so the following hit is a corner | — |
 | `RoundClip_SizeChanged` | Clips the player card and the Play tile to their corner radius | — |
 | `UpdateSidebarClock` | Right-rail clock, `HH:mm`, every 30 seconds | — |
@@ -114,7 +119,15 @@ The News page lists each article as a preview: title, date, and excerpt. **Check
 
 The title-bar Discord button draws `DiscordMarkGeometry` in the button foreground, then the word Discord.
 
+## Play
+
+`BtnPlay_Click` finds `Super Smash Flash 2 Beta.exe` and starts it. Remember is a Configure checkbox. Saving Configure writes that choice to `expansions/state/remember.json`. When it is checked, the same save writes `boot.json` and `launch.json` for the game to read. Play does not write those files.
+
 ## Fixed
+
+### Play click wrote launch state
+
+Symptom: Play merged controller profiles, wrote boot prefs, updated credits, and cleared `launch.json` before the exe started. Function: `BtnPlay_Click`. Fix: the click calls `StartGame` only. Remember is `StoreRemember` on Configure save. Check: `StartGame_StartsBetaExeAndLeavesState`.
 
 ### Play freezes the Mod Manager window
 
