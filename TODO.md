@@ -1,4 +1,3 @@
 ﻿# TODO
 
-1. Playtest Classic with Kid Naruto: stock log is `captainfalcon_stock`, opponent id is set, chars=2, no #1010.
-2. Leave the expansions compile failure alone unless a start needs that SWF.
+1. Press Special on the character select editor, stage select editor, and menu background picker. Confirm the three `special back` log lines and no Chip #1009.

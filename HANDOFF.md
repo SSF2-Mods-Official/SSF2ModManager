@@ -1,28 +1,25 @@
-﻿# Handoff — Classic map stock and first fight — 2026-12-06
+﻿# Handoff — Profiles, Special back, 9b logs — 2026-12-07
 
 ## Goal
-Kid Naruto Classic start: map icon is not random, opponent spawns, no #1010.
+Drop the 9b hitch logs, keep Default on the player who saved it, and make Special leave the three editors without Chip #1009.
 
 ## Done
-- `ClassicModeMenu.stockLinkage` uses `<id>_stock`, else the first `seriesCharList` id for `seriesList` or `info.json` `classicMode.series` (`fzero` → `captainfalcon_stock`). Log: `[classic] stock id= via=`.
-- `ClassicModeMenu.updateCharTag` uses `displayName` when it is a real name. The first visit often has none, so the tag uses `playerSettings.name`, then `info.json` `name`. Log: `[classic] name id=kidnaruto via=Kid Naruto`.
-- `ClassicMode.getNextOpponent` only returns a `seriesList` id, else `mario`. Log: `[classic] opponent id=`.
-- `ClassicMode1V1EasyMatch.update` skips `getPlayers()[1].getLives()` until that player exists.
-- Imported into `Build/data/modes/classic_mode.swf` (5583783 bytes, 10:02 PM PT). Source: `patches/modes/ClassicMode.as`, `ClassicModeMenu.as`, `ClassicMode1V1EasyMatch.as`.
-- Wiki: `wiki/Dev Wiki/classic-mode-xp.md`.
-- Normal launch reached MainMenu. Window Responding. No `launch.json`. No `#1010` on boot.
+- Removed `[v09b] hitch` timers from `V09bApi`, `V09bActor`, and `V09bApiHost`. `hasProperty` still returns false for `getOwnStats`, `getAttackStats`, `getItemStats`, and `getProjectileStats`. Rebuilt `Build/data/ssf2mm/v09b.swf` (31973 bytes). Engine2 was not rebuilt.
+- `ProfileBind.keyboardBlob` reads `profiles.Default.players[pid]`. The shared Default keyboard is not pushed to other ports. `controller_profiles.json` last is P1 `Wex` only.
+- Special leaves character select (`CssEditorMod.leaveOnSpecial`), stage select (`StageEditorMod.leaveOnSpecial`), and the menu-background picker (`cancelMenuPick`). `ChipBack.cancelUpdate` cancels `BEFORE_CHIP_UPDATE` when `GameObj` is missing or that menu is hidden.
+- Profile fixture result ends in `OK`. Boot of `Build/SSF2.exe` stayed Responding and loaded v09b at 31973 bytes. No hitch line on that boot.
 
 ## Not Done / Next
-- Open Classic once, pick Kid Naruto. Confirm the tag is KID NARUTO on that first visit. Log: `[classic] name id=kidnaruto via=Kid Naruto`.
+- Press Special on the character select editor, the stage select editor, and the menu background picker. Logs: `[css_editor] special back`, `[stage_editor] special back`, `[menu_background] special back`. No `TypeError #1009` at `Chip/checkControls`.
 
 ## Key Decisions & Context
-- Do not deep-link (`launch.json` blacks the stage).
-- Do not run full `build.ps1`. Do not push.
-- Expansions compile is still broken. The icon fix is in the classic mode SWF, which treats a library `random_stock` clip as a miss.
+- Do not push. Do not run full `build.ps1`.
+- Default is per player. Named profiles still share one keyboard.
+- A hidden character-select chip still runs `checkGrab`. Cancelling the update is what keeps `checkControls` off `GameObj`.
 
 ## How to Verify
-- Quit `SSF2.exe`, start `SSF2 Shell Base\Build\SSF2.exe`, Solo → Classic → Kid Naruto.
-- `Build/expansions/state/game.log` lines above.
+- `Build/data/ssf2mm/v09b.swf`, `controller_profiles.swf`, `menu_editor.swf`, `menu_background.swf`.
+- Profile fixture: `ssf2mm-src/mods/controller_profiles/fixture` with `C:\aflex_sdk\bin\adl.exe`.
 
 ## Open Questions
 - None.

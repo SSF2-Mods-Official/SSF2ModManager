@@ -28,7 +28,9 @@ group: Match
 | Function | What it does | Log line |
 | --- | --- | --- |
 | `selectName` | Writes the name when `PlayerSettings` has that row. A short list is left alone. | `[controller_profiles] selectName failed:` |
+| `ProfileBind.keyboardBlob` | Default reads `profiles.Default.players[pid].keyboard`. The shared `Default.keyboard` is not applied to other ports. A named profile still uses its one keyboard. | — |
 | `ControllerProfilesMod.onChip` | If `PlayerChips` has an empty slot, it cancels `BEFORE_CHIP_UPDATE` so `Chip.checkGrab` does not read `Held` on null. | `[controller_profiles] chip slot empty` |
+| `ControllerProfilesMod.cancelChipBack` | Cancels the same update when `GameObj` is missing or the menu is not showing, so `Chip.checkControls` does not read `GameMode` on null. | `[controller_profiles] chip back skip game=` |
 
 
 ## References

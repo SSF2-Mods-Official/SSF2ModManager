@@ -27,7 +27,8 @@ Manage Character Select writes `expansions/state/launch.json` with `screen` `css
 3. [Files](#files)
 4. [Rebuild](#rebuild)
 5. [Check](#check)
-6. [References](#references)
+6. [Fixed](#fixed)
+7. [References](#references)
 
 ## How it opens
 
@@ -49,6 +50,7 @@ A game that is already running receives the same `cssedit` screen on `applyLaunc
 | `notifyCssEdit` | Emits `css_editor.open` after the grid is ready. | `cssedit menu ready` |
 | `onCssEditOpen` | Calls `enterLiveEdit` on the host event. A late menu waits on `m_host.stage`. | `cssedit open tries=` |
 | `onCssMenuShow` | Lays the saved grid onto Versus, Training, Classic, All-Star, Online, and the event character menu. | `[css_editor] show ` |
+| `CssEditorMod.leaveOnSpecial` | Special leaves the character select editor. It does not call `Chip.checkControls`. | `[css_editor] special back` |
 | `CssGridLayout.pinReadyPrompt` | After the grid fit, finds `SubMenu.readyToFight` (or name fallbacks), raises it to the top, pins near `m_hudY`, calls `updateGameIsReady`, then forces `visible` when the menu reports ready. Log only when vis/name changes. | `[css_editor] ready prompt name=` |
 
 ## Files
@@ -71,6 +73,24 @@ Full quit, then Make Mods → Manage Character Select. The log has `opened CSS v
 
 The fixture, from `ssf2_stream/fixture`: `run-fixture.ps1`. `%APPDATA%\LaunchScreenFixture\Local Store\launch-screen-fixture.txt` says `OK`.
 
+
+## Fixed
+
+### Next page needs a mouse click
+
+Symptom: the hand can sit on the next-page tile and Attack does nothing. `pollGamepadEdit` ran only while editing. Function: `CssEditorMod` compact frame. Play mode calls that poll, and Attack on the tile runs `activatePageTile`. Log: `css page=`.
+
+### Page 2 stays on Versus outside Versus
+
+Symptom: the next-page tile in Training or Classic does not show that mode's page 2. `layoutVersusPage` always laid out `vsMenu`. Function: `CssEditorMod.layoutVersusPage`. It refreshes and lays out `m_menu`, the menu on screen. Log: `css page=`.
+
+### Classic CSS loading mask stays up
+
+Symptom: Classic character select shows the loading cover and it never leaves. The cover was shown while the icon hash was one short of the saved roster. Layout then finished that icon in the same call, so the retry that hides the cover never started. Function: `CssEditorMod.timeCssShowWork`. When the hash has caught the roster, `hideRosterLoad` runs. Log: `roster load hide hash=`.
+
+### Training CSS fatal after a full Versus page
+
+Symptom: Training character select crashes with `TypeError #1034` in `Chip/checkCollision` after Versus was showing the large page. The page-next tile was a `Sprite` in the icon list, and the hand casts each hit to `MovieClip`. Function: `CssPaging.pageClip`. The tile is a `MovieClip`. Log: `[css_editor] cursor page=`.
 
 ## References
 
