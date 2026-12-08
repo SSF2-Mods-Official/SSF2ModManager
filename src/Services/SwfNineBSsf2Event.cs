@@ -92,9 +92,11 @@ namespace SSF2ModManager.Services
                 return false;
 
             var dir = Path.GetDirectoryName(swfPath)!;
-            var bak = Path.Combine(dir, Path.GetFileNameWithoutExtension(swfPath) + ".swf.bak-pre-ssf2event");
-            if (!File.Exists(bak))
-                File.Copy(swfPath, bak);
+            if (Encoding.Latin1.GetString(body).Contains("StubMain", StringComparison.Ordinal))
+            {
+                DeleteMergeFiles(dir);
+                return true;
+            }
 
             var merged = new byte[endAt + abcTags.Sum(t => t.Length) + (body.Length - endAt)];
             Buffer.BlockCopy(body, 0, merged, 0, endAt);
@@ -106,8 +108,28 @@ namespace SSF2ModManager.Services
             }
             Buffer.BlockCopy(body, endAt, merged, at, body.Length - endAt);
             WriteCws(swfPath, ver, merged);
-            File.WriteAllText(Path.Combine(dir, MarkerFileName), "merged DoABC2 eager from ssf2event_stub\n");
+            DeleteMergeFiles(dir);
             return true;
+        }
+
+        /// <summary>The character folder does not keep the merge marker or the pre-merge backup.</summary>
+        public static void DeleteMergeFiles(string? dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+                return;
+            try
+            {
+                var marker = Path.Combine(dir, MarkerFileName);
+                if (File.Exists(marker))
+                    File.Delete(marker);
+            }
+            catch { /* locked */ }
+            try
+            {
+                foreach (var bak in Directory.GetFiles(dir, "*.bak-pre-ssf2event", SearchOption.TopDirectoryOnly))
+                    File.Delete(bak);
+            }
+            catch { /* locked */ }
         }
 
         /// <summary>
@@ -145,9 +167,7 @@ namespace SSF2ModManager.Services
             if (!changed)
                 return false;
             WriteCws(swfPath, ver, body);
-            var dir = Path.GetDirectoryName(swfPath);
-            if (!string.IsNullOrEmpty(dir))
-                File.WriteAllText(Path.Combine(dir, MarkerFileName), "merged DoABC2 eager from ssf2event_stub\n");
+            DeleteMergeFiles(Path.GetDirectoryName(swfPath));
             return true;
         }
 

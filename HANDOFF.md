@@ -10,7 +10,7 @@ Five manager fixes on local main: character row actions, Download Mods cache, se
 - Play: `StartGame` calls `Process.Start` on the exe in the shell folder (`FindGameExecutableAtRoot`). Fixture `PlayDirectTests`.
 - Convert to FLA: Choose file fills the combo via `DecompileFileChoice`. Fixture `DecompileFileChoiceTests`.
 
-- Riku's folder was the GameBanana filename `riku_f0240_17e72`. It is now `expansions/character/Riku` with `info.json` name `Riku` and id `rikuSBox`. `DownloadJobLabel` ignores hash filenames. Fixture `DownloadJobLabel_HashFileName_UsesModTitle` passed.
+- Downloaded characters: `PlaceDownloaded` names the folder and the SWF from the display name, copies the mod `assets/`, and deletes `.ssf2event-merged` and `*.bak-pre-ssf2event`. Fixture `PlaceDownloaded_UsesDisplayName_FillsAssets_DropsMergeFiles` (Nights, not Riku) passed.
 
 ## Not Done / Next
 - In-game check that an Alt row cycles under the parent (`[alts] mark character=`).

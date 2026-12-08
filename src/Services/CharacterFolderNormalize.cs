@@ -176,6 +176,49 @@ namespace SSF2ModManager.Services
         /// <c>register("id")</c> when that linkage is real (not <c>data</c>); otherwise from the name.
         /// Skips folder rename on collision or reserved <c>metal</c>.
         /// </summary>
+        /// <summary>
+        /// Download install: folder and fighter SWF use the display name, <c>assets/</c> is filled
+        /// from the mod, and the SSF2Event marker and backup are removed.
+        /// </summary>
+        public static string PlaceDownloaded(string characterFolder, string? modDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(characterFolder) || !Directory.Exists(characterFolder))
+                return characterFolder;
+            AlignFromDisplayName(characterFolder, out characterFolder);
+            CopyModAssets(modDirectory, characterFolder);
+            SwfNineBSsf2Event.DeleteMergeFiles(characterFolder);
+            DropLitter(characterFolder);
+            var leaf = Path.GetFileName(characterFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            DebugLogger.Log($"[charfolder] download folder={leaf} assets={CountAssets(characterFolder)}");
+            return characterFolder;
+        }
+
+        private static int CountAssets(string characterFolder)
+        {
+            var assets = Path.Combine(characterFolder, "assets");
+            if (!Directory.Exists(assets))
+                return 0;
+            return Directory.GetFiles(assets, "*", SearchOption.AllDirectories).Length;
+        }
+
+        private static void CopyModAssets(string? modDirectory, string characterFolder)
+        {
+            if (string.IsNullOrWhiteSpace(modDirectory) || !Directory.Exists(modDirectory))
+                return;
+            var source = Path.Combine(modDirectory, "assets");
+            if (!Directory.Exists(source))
+                return;
+            var dest = Path.Combine(characterFolder, "assets");
+            Directory.CreateDirectory(dest);
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(source, file);
+                var target = Path.Combine(dest, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, overwrite: true);
+            }
+        }
+
         public static bool AlignFromDisplayName(string characterFolder, out string alignedFolder)
         {
             alignedFolder = characterFolder;
@@ -233,7 +276,7 @@ namespace SSF2ModManager.Services
                 var baseName = Path.GetFileNameWithoutExtension(swf)!;
                 if (!baseName.Equals(wantId, StringComparison.Ordinal))
                 {
-                    var dest = Path.Combine(characterFolder, wantId + ".swf");
+                    var dest = Path.Combine(characterFolder, wantFolder + ".swf");
                     var samePathIgnoreCase = string.Equals(swf, dest, StringComparison.OrdinalIgnoreCase);
                     if (File.Exists(dest) && !samePathIgnoreCase)
                     {
@@ -255,7 +298,7 @@ namespace SSF2ModManager.Services
                                 File.Move(swf, dest);
                             }
                             dirty = true;
-                            DebugLogger.Log($"[charfolder] align swf {baseName}.swf -> {wantId}.swf");
+                            DebugLogger.Log($"[charfolder] align swf {baseName}.swf -> {wantFolder}.swf");
                         }
                         catch (Exception ex)
                         {
@@ -672,13 +715,9 @@ namespace SSF2ModManager.Services
             TryDelete(Path.Combine(characterFolder, "css_meta.json"));
             TryDelete(Path.Combine(characterFolder, "classic.json"));
 
-            // 0.9b SSF2Event merge backup once the marker says the SWF is patched.
-            var merged = Path.Combine(characterFolder, SwfNineBSsf2Event.MarkerFileName);
-            if (File.Exists(merged))
-            {
-                foreach (var bak in Directory.GetFiles(characterFolder, "*.bak-pre-ssf2event", SearchOption.TopDirectoryOnly))
-                    TryDelete(bak);
-            }
+            TryDelete(Path.Combine(characterFolder, SwfNineBSsf2Event.MarkerFileName));
+            foreach (var bak in Directory.GetFiles(characterFolder, "*.bak-pre-ssf2event", SearchOption.TopDirectoryOnly))
+                TryDelete(bak);
 
             // FLA / misc step backups left beside the pack.
             foreach (var bak in Directory.GetFiles(characterFolder, "*.bak", SearchOption.TopDirectoryOnly))

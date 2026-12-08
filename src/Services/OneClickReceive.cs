@@ -1529,8 +1529,8 @@ namespace SSF2ModManager.Services
                     charStamp = CloneStamp(stamp, name: character.DisplayName, displayName: character.DisplayName);
                 var charFolder = result.ExpansionFolder;
                 StampInfo(charFolder, charStamp);
-                // Folder / info.id / <id>.swf from chip name (ImportFolderName already preferred display).
-                CharacterFolderNormalize.AlignFromDisplayName(charFolder, out charFolder);
+                charFolder = CharacterFolderNormalize.PlaceDownloaded(
+                    charFolder, Path.GetDirectoryName(character.FullPath));
                 if (!string.IsNullOrWhiteSpace(character.SidecarDirectory))
                 {
                     var copied = BuilderImportService.CopyCharacterSidecars(

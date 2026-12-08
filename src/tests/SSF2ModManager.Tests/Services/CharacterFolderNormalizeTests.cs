@@ -103,6 +103,38 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void PlaceDownloaded_UsesDisplayName_FillsAssets_DropsMergeFiles()
+        {
+            var parent = Path.Combine(Path.GetTempPath(), "ssf2mm-download-" + Guid.NewGuid().ToString("N"));
+            var mod = Path.Combine(parent, "mod");
+            var pack = Path.Combine(parent, "shell", "nightsId");
+            Directory.CreateDirectory(Path.Combine(mod, "assets"));
+            Directory.CreateDirectory(pack);
+            try
+            {
+                File.WriteAllBytes(Path.Combine(mod, "assets", "select.png"), new byte[] { 9, 8, 7 });
+                File.WriteAllText(Path.Combine(pack, "info.json"),
+                    "{\"name\":\"Nights\",\"id\":\"nightsId\",\"enabled\":true}");
+                File.WriteAllBytes(Path.Combine(pack, "nightsId.swf"), new byte[] { 1, 2, 3, 4 });
+                File.WriteAllText(Path.Combine(pack, ".ssf2event-merged"), "merged");
+                File.WriteAllBytes(Path.Combine(pack, "nightsId.swf.bak-pre-ssf2event"), new byte[] { 1 });
+
+                var placed = CharacterFolderNormalize.PlaceDownloaded(pack, mod);
+
+                Assert.Equal("Nights", Path.GetFileName(placed));
+                Assert.True(File.Exists(Path.Combine(placed, "Nights.swf")));
+                Assert.False(File.Exists(Path.Combine(placed, "nightsId.swf")));
+                Assert.True(File.Exists(Path.Combine(placed, "assets", "select.png")));
+                Assert.False(File.Exists(Path.Combine(placed, ".ssf2event-merged")));
+                Assert.Empty(Directory.GetFiles(placed, "*.bak-pre-ssf2event"));
+            }
+            finally
+            {
+                try { Directory.Delete(parent, true); } catch { }
+            }
+        }
+
+        [Fact]
         public void AlignFromDisplayName_RenamesSwfAndIdToMatchName()
         {
             var parent = Path.Combine(Path.GetTempPath(), "ssf2mm-charfolder-" + Guid.NewGuid().ToString("N"));

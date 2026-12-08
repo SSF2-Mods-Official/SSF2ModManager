@@ -14,7 +14,7 @@ group: Characters
 | Normalize | `CharacterFolderNormalize.Apply` |
 | Info | `info.json` — display label is **`name` only** (no `displayName` key). Pack id = game id of that name |
 | Folder | `SanitizeExpansionFolderName(name)` — spaces kept (`Doctor Eggman`) |
-| Fighter | `<id>.swf` at folder root — `id` = `ExpansionGameId(folder)` (`Doctor_Eggman.swf`) |
+| Fighter | `<display name>.swf` at folder root (`Riku.swf`). `info.id` stays the SWF linkage |
 | UI art | `assets/` = `select.png` + `charselect.png` + `series_icon.png` + `classic.png` + `allstar.png`; optional `select_src.png` (stock temp) / `stock.png` / `trophy.png` |
 | Announcer | Pack-root `announcer.mp3` (CSS callout); missing → shared [Expansion announcer](expansion-announcer.md) `narrator_expansion` |
 | Template | `templates/` — same parts as a full pack (e.g. `hero`); `select.png` = empty donor plate upscaled 8× to 352×352 (bake donor stays 44×44 at `data/ssf2mm/templates/select.png`); no `select_src` when `stock.png` ships |
@@ -52,8 +52,8 @@ expansions/character/<Folder>/
 | --- | --- | --- |
 | `css_meta.json` | Old CSS sidecar; writers must use `info.json` | No — normalize deletes |
 | `classic.json` | Legacy Classic route; migrate into `info.json` `classicMode` | No — normalize migrates then deletes |
-| `*.swf.bak-pre-ssf2event` | Backup before merging 0.9b `SSF2Event` ABC into the fighter (`SwfNineBSsf2Event`) | No once `.ssf2event-merged` exists |
-| `.ssf2event-merged` | Marker so the merge does not run again | Yes (tiny); or delete both marker + bak after merge is confirmed |
+| `*.swf.bak-pre-ssf2event` | Backup written by an older merge | No — `DeleteMergeFiles` removes it |
+| `.ssf2event-merged` | Marker from an older merge | No — `DeleteMergeFiles` removes it. A second merge sees `StubMain` in the SWF |
 
 ## Assets table
 
@@ -90,7 +90,8 @@ Chip label and select-from-head stamp stay on `info.json` `name` / `selectFromHe
 
 | Function | What it does | Log |
 | --- | --- | --- |
-| `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art, fills missing PNGs, deletes litter, drops `assets.swf` when select exists. **UpgradePlaceholderNameFromSwf**: when `name` is missing or exactly the pack id (`gohan`), set `name` from fighter SWF `displayName` (`Gohan`). Then **AlignFromDisplayName**: folder from `name`; `info.id` + fighter basename = SWF `register("id")` when that linkage is real (not `data`); only fall back to `ExpansionGameId(name)` when the SWF id is missing/generic. Never invent `Black_Len` while the SWF still says `len`. | `[charfolder] normalize id=` / `[charfolder] name id= via=swf` / `[charfolder] align id=` `via=swf\|name` |
+| `CharacterFolderNormalize.PlaceDownloaded` | Download install. Folder and fighter SWF are the display name. Copies the mod's `assets/` into the pack. Deletes `.ssf2event-merged` and `*.bak-pre-ssf2event`. | `[charfolder] download folder=` |
+| `CharacterFolderNormalize.Apply` | Merges `css_meta` / `displayName` into `info.json` `name`, migrates `classic.json` → `classicMode`, parks root art, fills missing PNGs, deletes litter, drops `assets.swf` when select exists. **UpgradePlaceholderNameFromSwf**: when `name` is missing or exactly the pack id (`gohan`), set `name` from fighter SWF `displayName` (`Gohan`). Then **AlignFromDisplayName**: folder and fighter SWF from `name`; `info.id` stays SWF `register("id")` when that linkage is real (not `data`). Never invent `Black_Len` while the SWF still says `len`. | `[charfolder] normalize id=` / `[charfolder] name id= via=swf` / `[charfolder] align id=` `via=swf\|name` |
 | `ExpansionFolderUi.tryFolderAssetMC` (`stock`) | `stock.png` wins; else `select_src.png` as stock temp (cached as `stock_temp`, never as `stock`). Never plated `select.png`. `select`/`charselect` decode also warms `select_src` so match HUD does not miss. | `via=stock.png` / `via=select_src.png (stock temp)` |
 | `ExpansionFolderUi.tryFolderAssetMC` (`classic` / PA slots) | Map / All-Star / results / cssp / trophy reuse `charselect`; if that file is still decoding, warm `select_src` interim. Never plated `select.png`. | `via=charselect.png` / `via=select_src.png (classic warm)` |
 | `ExpansionPortraitResources.refreshClassicMapPa` | After `charselect`/`select_src` COMPLETE, re-`updateCharPA` on live `menu_classic_mode` slots for that id (clears sad `placeholder_classic`). | `[real_expansions] map pa refresh id=` |
