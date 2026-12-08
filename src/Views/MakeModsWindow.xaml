@@ -650,7 +650,11 @@
                     <TextBlock Text="Folder" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                     <ComboBox x:Name="CmbDecompileFolder" Margin="0,0,0,8" SelectionChanged="CmbDecompileFolder_SelectionChanged"/>
                     <TextBlock Text="File" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <ComboBox x:Name="CmbDecompileSwf" DisplayMemberPath="Label" Margin="0,0,0,10"/>
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="Choose file" Style="{StaticResource ModernButton}"
+                                Padding="12,6" Margin="8,0,0,0" Click="BtnChooseDecompileFile_Click"/>
+                        <ComboBox x:Name="CmbDecompileSwf" DisplayMemberPath="Label"/>
+                    </DockPanel>
                     <Button Content="Convert to FLA" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnRunDecompile_Click"/>
                 </StackPanel>

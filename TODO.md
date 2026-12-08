@@ -1,4 +1,4 @@
 ﻿# TODO
 
-1. Rebuild engine2 when a shell ship is wanted so `CharacterAlts.scanCharacterFolders` is in the played SWF.
-2. Manage Mods can call `CharacterAltsService.MarkAsAlt` when a parent picker is added. Do not add that screen until asked.
+1. Confirm in game that Manage Mods Alt saves `info.json` `alts` and Jump cycles that parent (`[alts] mark character=`).
+2. Confirm Play log `[launch] exe= via=direct` and that the window opens without a hash prompt.

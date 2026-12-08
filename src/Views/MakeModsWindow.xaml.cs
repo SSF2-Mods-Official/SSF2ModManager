@@ -532,6 +532,28 @@ namespace SSF2ModManager.Views
                 CmbDecompileSwf.SelectedIndex = 0;
         }
 
+        private void BtnChooseDecompileFile_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "SWF or SSF|*.swf;*.ssf",
+                Title = "Choose file"
+            };
+            if (dialog.ShowDialog(this) != true)
+                return;
+            if (!DecompileFileChoice.TryFromPath(dialog.FileName, out var full, out var label))
+            {
+                MessageBox.Show("Pick a .swf or .ssf file.", "Convert to FLA",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var items = (CmbDecompileSwf.ItemsSource as IEnumerable<DataSwfItem>)?.ToList()
+                        ?? new List<DataSwfItem>();
+            items.Insert(0, new DataSwfItem { Label = label, Relative = full, FullPath = full });
+            CmbDecompileSwf.ItemsSource = items;
+            CmbDecompileSwf.SelectedIndex = 0;
+        }
+
         private async void BtnRunDecompile_Click(object sender, RoutedEventArgs e)
         {
             if (CmbDecompileSwf.SelectedItem is not DataSwfItem swf)
