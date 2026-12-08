@@ -36,6 +36,10 @@ namespace SSF2ModManager.Services
         /// <summary>True when info.json / credits.txt has pack art credits.</summary>
         public bool HasCredits { get; set; }
         public List<ModSettingEntry> Settings { get; set; } = new();
+        /// <summary>Parent character id when this folder is an alt. Empty for a normal character.</summary>
+        public string? AltOf { get; set; }
+        /// <summary>Id stored in info.json, or the folder name. The Alt dropdown writes this.</summary>
+        public string CharacterKey { get; set; } = "";
     }
 
     /// <summary>
@@ -144,7 +148,7 @@ namespace SSF2ModManager.Services
 
             if (toggleMods.Count > 0)
                 sections.Add(("Mods", toggleMods.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList()));
-            sections.Add(("Characters", characters.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList()));
+            sections.Add(("Characters", ManageCharacterList.OrderUnderParents(characters)));
             var alts = CollectAlts(shellRoot);
             if (alts.Count > 0)
                 sections.Add(("Alts", alts));
@@ -317,10 +321,13 @@ namespace SSF2ModManager.Services
                     continue;
                 if (!IsCharacterPackFolder(folder))
                     continue;
-                // Alts are listed under Alts — not as roster characters / CSS chips.
-                if (CharacterAltsService.IsAltPackFolder(folder))
-                    continue;
-                characters.Add(EnsureInfo(folder, "character", forceEssential: false));
+                var entry = EnsureInfo(folder, "character", forceEssential: false);
+                var info = ExpansionInfo.Load(folder);
+                var id = info["id"]?.ToString()?.Trim();
+                entry.CharacterKey = string.IsNullOrWhiteSpace(id) ? entry.FolderName : id;
+                var parent = info["alts"]?.ToString()?.Trim();
+                entry.AltOf = string.IsNullOrWhiteSpace(parent) ? null : parent;
+                characters.Add(entry);
             }
         }
 

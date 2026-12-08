@@ -191,6 +191,26 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
+        /// Manage Mods hook: clear <c>alts</c> so the folder is a normal character again.
+        /// Restores <c>id</c> from the folder name when <see cref="MarkAsAlt"/> removed it.
+        /// </summary>
+        public static void ClearAlt(string shellRoot, string characterFolder)
+        {
+            if (!Directory.Exists(characterFolder))
+                throw new DirectoryNotFoundException(characterFolder);
+            var info = ExpansionInfo.Load(characterFolder);
+            info.Remove("alts");
+            info.Remove("altKind");
+            info.Remove("shareCostumes");
+            info.Remove("sharePa");
+            var id = info["id"]?.ToString()?.Trim();
+            if (string.IsNullOrWhiteSpace(id))
+                info["id"] = Path.GetFileName(characterFolder);
+            ExpansionInfo.Save(characterFolder, info);
+            DebugLogger.Log($"[alts] clear folder={RelativeToExpansions(shellRoot, characterFolder)}");
+        }
+
+        /// <summary>
         /// Convert a legacy <c>files</c> / UrlOverride voice alt into <c>mode:sounds</c> using the owner character SWF.
         /// Legacy path only.
         /// </summary>

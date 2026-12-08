@@ -35,7 +35,7 @@ Manage Mods lists characters, stages, and other expansion folders for the loaded
 | `BuildCard` preview | Thumbs via `BitmapImageCache.GetFile` with `DecodePixelWidth` (not a fresh full-size decode per row). | — |
 | `CharacterSelectPreviewService.TryGetCachedPreview` | Returns `assets/select.png` or the root chip path. It does not read pixels. Cropping stays on the stamp path. | — |
 | `CharacterSelectPreviewService.NeedsExport` | True only when no usable `assets/select.png` (or root) is newer than `assets.swf`. | — |
-| `ManageModsWindow.BuildCard` | Row: preview chip (character `assets/select.png` or stage `stagepreview.png`), title as `Name by Author`, Page / Share when a page URL resolves, Credits when [Expansion credits](expansion-credits.md) exist, enable/remove. Status uses the launcher bar when hosted (not a left-docked `TxtStatus`). | — |
+| `ManageModsWindow.BuildCard` | Row: preview chip (character `assets/select.png` or stage `stagepreview.png`), title as `Name by Author`, Page / Share when a page URL resolves, Credits when [Expansion credits](expansion-credits.md) exist, enable/remove. A character row also has **Open folder** and **Alt**. Status uses the launcher bar when hosted (not a left-docked `TxtStatus`). | `[manage_mods] open folder=` |
 | `ManageModsWindow` Check install folder | Scans [Expansions install folder](expansions-install.md), opens 1-Click confirm via the launcher | `[install_folder] check` |
 | Choose what mods to keep | Home checkbox → `Settings.ChooseWhatModsToKeep`. On = full Keep list after import; off = only name packs that still need a display name | — |
 | `ExpansionModsService.PageUrlFromInfo` | Builds GameBanana / YouTube / explicit page URL from `info.json`. | — |

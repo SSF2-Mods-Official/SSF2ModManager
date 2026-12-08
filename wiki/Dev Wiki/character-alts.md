@@ -39,6 +39,8 @@ Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf
 
 **Make Mods → Character Alts:** Install copies the chosen SWF into `expansions/character/` with `altKind: voice` (audio from that SWF). No `sounds/` export.
 
+**Manage Mods → Characters:** each row has **Open folder** and an **Alt** checkbox. Checked shows a dropdown of the other characters. The chosen id is saved with `MarkAsAlt`, and that row is listed under the parent. Unchecked calls `ClearAlt` and the row is a normal character again.
+
 **Manage Mods → Alts:** edit name / scope / costume; **Remove** deletes the pack folder. Disk sound editor applies only to legacy `sounds/` alts.
 
 **Match HUD / CSS nameplate:** While an alt is picked, the CSS name is that alt's name. Stock shows the vanilla name. A draggable mic sits beside the name when the character has alts, and hides when it does not. The match HUD stays the vanilla name.
@@ -50,6 +52,9 @@ Alternate Voices Plus (GameBanana 641874) is many copies of the same `DATnnn.ssf
 | `CharacterAltsService.Install` | Full alt under `expansions/character/`; `info.json` `alts` + `altKind:full`; no `alts.json` row. | `[alts] install … altKind=full` |
 | `CharacterAltsService.InstallVoicePackAsync` | Voice alt: copy SWF only; `altKind:voice`. No JPEXS / `sounds/`. | `[alts] install … altKind=voice` |
 | `CharacterAltsService.IsAltPack` | `info.json` has non-empty `alts` string. | — |
+| `CharacterAltsService.ClearAlt` | Removes `alts` so the folder is a normal character and restores `id` from the folder name. | `[alts] clear folder=` |
+| `ManageCharacterList.OrderUnderParents` | Characters list: each alt row sits immediately under the parent it names. | — |
+| `ManageCharacterList.OpenFolder` | Opens that character folder in Explorer. | `[manage_mods] open folder=` |
 | `RealExpansionsMod.autoRegisterPacks` | Skips folders with `alts` so they never get a CSS chip. | `[expansions] skip alts-only folder=` |
 | `CharacterAlts.load` | Reads legacy `alts.json`, then scans `character/*/info.json` with `alts`. | `[alts] load characters=<n> alts=<n> via=json+character` |
 | `CharacterAlts.apply` | UrlOverride the parent to the alt SWF. Costumes and PA stay on the parent. | `[alts] apply mode=full character=<id>` / `[alts] costumes owner=<id> pa=<id>` |

@@ -199,8 +199,8 @@ namespace SSF2ModManager.Views
                     for (var i = from; i < end; i++)
                     {
                         var mod = pending[i];
-                        var card = BuildCard(mod);
-                        card.Margin = new Thickness(0, 0, 0, 4);
+                        var card = BuildCard(mod, pending);
+                        card.Margin = new Thickness(string.IsNullOrWhiteSpace(mod.AltOf) ? 0 : 18, 0, 0, 4);
                         list.Children.Add(card);
                         if (mod.Section.Equals("character", StringComparison.OrdinalIgnoreCase)
                             && CharacterSelectPreviewService.NeedsExport(mod.FolderPath))
@@ -380,7 +380,7 @@ namespace SSF2ModManager.Views
             host.Children.Add(button);
         }
 
-        private Border BuildCard(ExpansionModEntry mod)
+        private Border BuildCard(ExpansionModEntry mod, IReadOnlyList<ExpansionModEntry> sectionRows)
         {
             var essentials = mod.Section.Equals("essentials", StringComparison.OrdinalIgnoreCase);
             var isCharacter = mod.Section.Equals("character", StringComparison.OrdinalIgnoreCase);
@@ -528,6 +528,74 @@ namespace SSF2ModManager.Views
                 enabled.Checked += (_, _) => SetEnabled(mod, true);
                 enabled.Unchecked += (_, _) => SetEnabled(mod, false);
                 buttons.Children.Add(enabled);
+            }
+            if (isCharacter)
+            {
+                var open = new Button
+                {
+                    Content = "Open folder",
+                    Padding = new Thickness(10, 4, 10, 4),
+                    Margin = new Thickness(8, 0, 0, 0),
+                    Style = (Style)FindResource("ModernButton")
+                };
+                open.Click += (_, _) =>
+                {
+                    try { ManageCharacterList.OpenFolder(mod.FolderPath); }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(ex.Message, "Open folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                };
+                buttons.Children.Add(open);
+
+                var parents = new ComboBox
+                {
+                    Width = 140,
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ItemsSource = ManageCharacterList.ParentChoices(sectionRows, mod.FolderPath),
+                    Visibility = string.IsNullOrWhiteSpace(mod.AltOf) ? Visibility.Collapsed : Visibility.Visible
+                };
+                if (!string.IsNullOrWhiteSpace(mod.AltOf))
+                    parents.SelectedItem = mod.AltOf;
+                var alt = new CheckBox
+                {
+                    Content = "Alt",
+                    IsChecked = !string.IsNullOrWhiteSpace(mod.AltOf),
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                alt.Checked += (_, _) => parents.Visibility = Visibility.Visible;
+                alt.Unchecked += (_, _) =>
+                {
+                    try
+                    {
+                        CharacterAltsService.ClearAlt(_shellRoot, mod.FolderPath);
+                        Reload();
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(ex.Message, "Alt", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                };
+                parents.SelectionChanged += (_, _) =>
+                {
+                    if (parents.SelectedItem is not string parentId || string.IsNullOrWhiteSpace(parentId))
+                        return;
+                    if (string.Equals(parentId, mod.AltOf, StringComparison.OrdinalIgnoreCase))
+                        return;
+                    try
+                    {
+                        CharacterAltsService.MarkAsAlt(_shellRoot, mod.FolderPath, parentId);
+                        Reload();
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(ex.Message, "Alt", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                };
+                buttons.Children.Add(alt);
+                buttons.Children.Add(parents);
             }
             if (mod.Section.Equals("alts", StringComparison.OrdinalIgnoreCase))
             {
