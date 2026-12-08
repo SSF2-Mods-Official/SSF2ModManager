@@ -10,6 +10,8 @@ Five manager fixes on local main: character row actions, Download Mods cache, se
 - Play: `StartGame` calls `Process.Start` on the exe in the shell folder (`FindGameExecutableAtRoot`). Fixture `PlayDirectTests`.
 - Convert to FLA: Choose file fills the combo via `DecompileFileChoice`. Fixture `DecompileFileChoiceTests`.
 
+- Riku's folder was the GameBanana filename `riku_f0240_17e72`. It is now `expansions/character/Riku` with `info.json` name `Riku` and id `rikuSBox`. `DownloadJobLabel` ignores hash filenames. Fixture `DownloadJobLabel_HashFileName_UsesModTitle` passed.
+
 ## Not Done / Next
 - In-game check that an Alt row cycles under the parent (`[alts] mark character=`).
 - Play was not launched here. Log line is `[launch] exe= via=direct`.

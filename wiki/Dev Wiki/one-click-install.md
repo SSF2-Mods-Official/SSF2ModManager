@@ -105,6 +105,14 @@ Symptom: Beta stage packs ship companion songs under stock linkages; install rep
 ### YouTube redirect paste failed MediaFire resolve
 Symptom: paste `youtube.com/redirect?…&q=https%3A%2F%2Fwww.mediafire.com%2F…` logged `host=mediafire` then `MediaFire page has no download button`. Cause: `HostName` matched `mediafire` inside the query and fetched the YouTube HTML. Fix: `UnwrapRedirectTarget` reads `q=`; `HostName` uses URI host only. Check: `UnwrapRedirectTarget_youtube_q_to_mediafire`.
 
+### Riku's folder was the download filename
+
+Symptom: GameBanana file `riku_f0240_17e72` installed as folder `riku f0240 17e72`. The character name is `Riku`.
+
+Function: `DownloadJobLabel` ignores a filename that is a word plus hex chunks and uses the mod title. `ChipLabel` drops a trailing `(v0.9b)`.
+
+Log line: `[charfolder] rename from=rikuSBox to=Riku`
+
 ### Name in game used YouTube Archive title
 Symptom: Super Janemba (and other Archive rows) filled **Name in game** with `[SSF2 Mods v0.9b]: Super Janemba Mod Release!` and baked that into `select.png`. Function: `DefaultDisplayName` took the lone-item `modName` (Archive `name` = video title). Fix: treat listing titles as bad; prefer SWF `OriginalName`, else `CleanListingTitle` (strip `[…]` / `Mod Release`). Check: `DefaultDisplayName_YoutubeListingTitle_UsesCleanName`.
 

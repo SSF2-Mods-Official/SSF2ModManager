@@ -470,15 +470,8 @@ namespace SSF2ModManager.Views
             return jobs;
         }
 
-        private static string JobLabelForFile(string modName, GameBananaFile file)
-        {
-            if (!string.IsNullOrWhiteSpace(file.Description))
-                return file.Description.Trim().TrimEnd('!');
-            var name = Path.GetFileNameWithoutExtension(file.FileName ?? "");
-            if (!string.IsNullOrWhiteSpace(name))
-                return name.Replace('_', ' ').Trim();
-            return modName;
-        }
+        private static string JobLabelForFile(string modName, GameBananaFile file) =>
+            OneClickReceive.DownloadJobLabel(modName, file.Description, file.FileName);
 
         private async Task LoadAllAsync(bool refresh)
         {

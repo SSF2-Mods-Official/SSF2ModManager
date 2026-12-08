@@ -176,6 +176,28 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void DownloadJobLabel_HashFileName_UsesModTitle()
+        {
+            Assert.True(OneClickReceive.IsHashFileLabel("riku_f0240_17e72"));
+            Assert.Equal(
+                "Riku",
+                OneClickReceive.DownloadJobLabel("Riku (v0.9b)", null, "riku_f0240_17e72.7z"));
+            var character = new OneClickItem
+            {
+                Kind = OneClickKind.Character,
+                Id = "rikuSBox",
+                OriginalName = "rikuSBox",
+                Selected = true
+            };
+            Assert.Equal(
+                "Riku",
+                OneClickReceive.DefaultDisplayName(
+                    new OneClickReceipt { Items = { character } },
+                    character,
+                    "Riku (v0.9b)"));
+        }
+
+        [Fact]
         public void DefaultDisplayName_YoutubeListingTitle_UsesCleanName()
         {
             const string listing = "[SSF2 Mods v0.9b]: Super Janemba Mod Release!";

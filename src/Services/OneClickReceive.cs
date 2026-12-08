@@ -2189,6 +2189,51 @@ namespace SSF2ModManager.Services
         /// mod name; a YouTube Archive listing title is cleaned or replaced by the SWF label.
         /// Otherwise the name the file stores; a song prefers id3 <c>songName</c>.
         /// </summary>
+        /// <summary>
+        /// Label for a queued GameBanana file. A download filename like <c>riku_f0240_17e72</c>
+        /// is not a character name; the mod title is.
+        /// </summary>
+        public static string DownloadJobLabel(string? modName, string? fileDescription, string? fileName)
+        {
+            if (!string.IsNullOrWhiteSpace(fileDescription) && !IsHashFileLabel(fileDescription))
+                return ChipLabel(fileDescription.Trim().TrimEnd('!'));
+            var leaf = Path.GetFileNameWithoutExtension(fileName ?? "");
+            if (!string.IsNullOrWhiteSpace(leaf) && !IsHashFileLabel(leaf))
+                return ChipLabel(leaf.Replace('_', ' ').Trim());
+            return ChipLabel(modName);
+        }
+
+        /// <summary>True for <c>riku f0240 17e72</c> / <c>riku_f0240_17e72</c>.</summary>
+        public static bool IsHashFileLabel(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return false;
+            var parts = name.Replace('_', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2)
+                return false;
+            var hex = 0;
+            foreach (var part in parts)
+            {
+                if (part.Length >= 4 && part.All(Uri.IsHexDigit))
+                    hex++;
+            }
+            return hex >= 1 && hex >= parts.Length - 1;
+        }
+
+        /// <summary>Drops a trailing version such as <c>(v0.9b)</c>.</summary>
+        public static string ChipLabel(string? name)
+        {
+            var t = DecodeDisplayLabel(name);
+            if (string.IsNullOrWhiteSpace(t))
+                return "";
+            t = System.Text.RegularExpressions.Regex.Replace(
+                t,
+                @"\s*\((?:v|ver|version)?\s*\d[^)]*\)\s*$",
+                "",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+            return t;
+        }
+
         public static string DefaultDisplayName(OneClickReceipt receipt, OneClickItem item, string? modName)
         {
             if (item.Kind == OneClickKind.Song)
@@ -2213,7 +2258,7 @@ namespace SSF2ModManager.Services
             }
             var alone = receipt.Items.Count(i => i.Kind == item.Kind && i.Selected) == 1 && item.Selected;
             if (alone && !string.IsNullOrWhiteSpace(modName))
-                return PreferListingOrStored(DecodeDisplayLabel(modName), item);
+                return PreferListingOrStored(ChipLabel(modName), item);
             if (!string.IsNullOrWhiteSpace(item.OriginalName))
                 return DecodeDisplayLabel(item.OriginalName);
             return item.Id ?? Path.GetFileNameWithoutExtension(item.RelativePath);
