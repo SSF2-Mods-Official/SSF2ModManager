@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using System.Windows.Documents;
 using System.Windows.Media.Imaging;
 using SSF2ModManager.Models;
@@ -108,8 +109,31 @@ namespace SSF2ModManager.Views
         private async Task EnsureSourcesAsync()
         {
             _addedNew = 0;
-            await LoadArchiveAsync();
-            await LoadAllAsync();
+            await LoadArchiveAsync(allowNetwork: false);
+            await LoadAllAsync(refresh: false);
+        }
+
+        private DispatcherTimer? _searchTimer;
+
+        private void Search_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_ready)
+                return;
+            if (BrowseSearchInput.RefetchOnKeystroke)
+                return;
+            if (TryStartPasteDownload())
+                return;
+            _searchTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(BrowseSearchInput.DebounceMs) };
+            _searchTimer.Stop();
+            _searchTimer.Tick -= OnSearchTick;
+            _searchTimer.Tick += OnSearchTick;
+            _searchTimer.Start();
+        }
+
+        private void OnSearchTick(object? sender, EventArgs e)
+        {
+            _searchTimer?.Stop();
+            ApplyFilter();
         }
 
         private async void Filter_Changed(object sender, RoutedEventArgs e)
@@ -119,8 +143,8 @@ namespace SSF2ModManager.Views
             if (TryStartPasteDownload())
                 return;
             ApplyFilter();
-            if (!_gbIndexComplete && HasMoreForFilter())
-                await LoadAllAsync();
+            if (!_gbIndexComplete && HasMoreForFilter() && BrowseModsCache.ShouldFetchNetwork(refreshRequested: false))
+                await LoadAllAsync(refresh: false);
         }
 
         /// <summary>
@@ -388,15 +412,24 @@ namespace SSF2ModManager.Views
             return modName;
         }
 
-        private async Task LoadAllAsync()
+        private void BtnRefresh_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_ready || _loading)
+                return;
+            _gbRows.Clear();
+            _archiveLoaded = false;
+            _ = LoadAllAsync(refresh: true);
+        }
+
+        private async Task LoadAllAsync(bool refresh)
         {
             if (_loading)
                 return;
             _loading = true;
             try
             {
-                if (!_archiveLoaded)
-                    await LoadArchiveAsync();
+                if (!_archiveLoaded || refresh)
+                    await LoadArchiveAsync(allowNetwork: refresh);
 
                 var priorIds = new HashSet<int>(_gbRows.Select(r => r.Mod.Id));
                 var cachePaint = false;
@@ -428,11 +461,22 @@ namespace SSF2ModManager.Views
                     var suppressed = SuppressArchiveDupes(_gbRows);
                     ApplyFilter();
                     cachePaint = true;
+                    foreach (var row in _gbRows)
+                        ApplyCachedDetails(row);
                     DebugLogger.Log(
                         $"[browse] cache paint mods={_gbRows.Count} shown={VisibleCount()} suppressNew={suppressed}");
                 }
 
-                // Always refresh GameBanana feeds so new releases appear even when a snapshot painted.
+                if (!BrowseModsCache.ShouldFetchNetwork(refresh) && _gbRows.Count > 0)
+                {
+                    _gbIndexComplete = true;
+                    _addedNew = 0;
+                    ApplyFilter();
+                    DebugLogger.Log(
+                        $"[browse] load pages=0 shown={VisibleCount()} added=0 cache=fresh");
+                    return;
+                }
+
                 ResetFeeds();
                 var pages = 0;
                 var addedNew = 0;
@@ -486,14 +530,16 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private async Task LoadArchiveAsync()
+        private async Task LoadArchiveAsync(bool allowNetwork)
         {
             var priorIds = new HashSet<string>(
                 _archiveRows.Select(r => (r.Archive?.Id ?? "").Trim())
                     .Where(id => id.Length > 0),
                 StringComparer.OrdinalIgnoreCase);
             TxtStatus.Text = "Loading YouTube Archive…";
-            var sync = await ArchiveModsSyncService.SyncAsync();
+            var sync = allowNetwork
+                ? await ArchiveModsSyncService.SyncAsync(forceRemote: true)
+                : new ArchiveModsSyncResult { Success = true, Source = "cache" };
             if (!sync.Success && !string.IsNullOrWhiteSpace(sync.ErrorMessage))
                 DebugLogger.Log("[archive] sync soft-fail " + sync.ErrorMessage);
             LoadSuppressFile();
@@ -637,6 +683,22 @@ namespace SSF2ModManager.Views
                 added.Add(row);
             }
             return added;
+        }
+
+        private static void ApplyCachedDetails(BrowseRow row)
+        {
+            if (row.Mod == null)
+                return;
+            if (!BrowseModsCache.TryGetDetails(row.Mod, out var details) || details == null)
+                return;
+            row.Mod.FullText = details.FullText;
+            row.Mod.Downloads = details.Downloads;
+            row.Mod.Files = details.Files;
+            row.Mod.EmbeddedMedia = details.EmbeddedMedia;
+            if ((row.Mod.PreviewMedia?.Images?.Count ?? 0) == 0
+                && (details.PreviewMedia?.Images?.Count ?? 0) > 0)
+                row.Mod.PreviewMedia = details.PreviewMedia;
+            row.Checked = true;
         }
 
         private async Task LoadDetailsAsync(List<BrowseRow> rows)

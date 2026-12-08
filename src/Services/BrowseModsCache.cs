@@ -12,11 +12,14 @@ namespace SSF2ModManager.Services
     {
         public static TimeSpan SnapshotTtl { get; set; } = TimeSpan.FromHours(6);
 
+        /// <summary>Test seam. Production uses AppData BrowseMods.</summary>
+        public static string? FolderOverride { get; set; }
+
         public static string Folder
         {
             get
             {
-                var dir = Path.Combine(AppPaths.AppDataDir, "BrowseMods");
+                var dir = FolderOverride ?? Path.Combine(AppPaths.AppDataDir, "BrowseMods");
                 Directory.CreateDirectory(dir);
                 return dir;
             }
@@ -36,6 +39,14 @@ namespace SSF2ModManager.Services
             public long Modified { get; set; }
             public string Version { get; set; } = "";
             public GameBananaMod? Mod { get; set; }
+        }
+
+        /// <summary>True when a refresh was not asked and the snapshot is still inside the TTL.</summary>
+        public static bool ShouldFetchNetwork(bool refreshRequested)
+        {
+            if (refreshRequested)
+                return true;
+            return !TryLoadSnapshot(out _);
         }
 
         public static bool TryLoadSnapshot(out List<GameBananaMod> mods)
