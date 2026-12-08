@@ -24,9 +24,9 @@ namespace SSF2ModManager.Views
     {
         private readonly string _shellRoot;
         private readonly Dictionary<string, Image> _previewSlots = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _previewQueued = new(StringComparer.OrdinalIgnoreCase);
         private CancellationTokenSource? _previewCts;
         private string? _section;
-        private int _cardFill;
 
         public event Action? SectionChanged;
 
@@ -78,7 +78,11 @@ namespace SSF2ModManager.Views
             _previewCts?.Dispose();
             _previewCts = new CancellationTokenSource();
             _previewSlots.Clear();
+            _previewQueued.Clear();
             SectionsHost.Children.Clear();
+            ModList.ItemsSource = null;
+            ModList.Visibility = Visibility.Collapsed;
+            Grid.SetRowSpan(HomeScroll, 2);
 
             List<(string Section, List<ExpansionModEntry> Mods)> sections;
             try
@@ -176,45 +180,57 @@ namespace SSF2ModManager.Views
             };
             SectionsHost.Children.Add(back);
 
-            var needPreview = new List<string>();
+            List<ExpansionModEntry>? rows = null;
             foreach (var (section, mods) in sections)
             {
-                if (section != _section)
-                    continue;
-                if (mods.Count == 0)
+                if (section == _section)
+                    rows = mods;
+            }
+            if (rows == null || rows.Count == 0)
+            {
+                ModList.ItemsSource = null;
+                ModList.Visibility = Visibility.Collapsed;
+                Grid.SetRowSpan(HomeScroll, 2);
+                if (rows != null)
                 {
                     var empty = new TextBlock { Text = "Nothing here yet.", Margin = new Thickness(0, 0, 0, 8) };
                     empty.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
                     SectionsHost.Children.Add(empty);
                 }
-                var list = new StackPanel();
-                SectionsHost.Children.Add(list);
-                var pending = mods;
-                var fill = ++_cardFill;
-                void AddSlice(int from, int count)
-                {
-                    if (fill != _cardFill)
-                        return;
-                    var end = Math.Min(pending.Count, from + count);
-                    for (var i = from; i < end; i++)
-                    {
-                        var mod = pending[i];
-                        var card = BuildCard(mod, pending);
-                        card.Margin = new Thickness(string.IsNullOrWhiteSpace(mod.AltOf) ? 0 : 18, 0, 0, 4);
-                        list.Children.Add(card);
-                        if (mod.Section.Equals("character", StringComparison.OrdinalIgnoreCase)
-                            && CharacterSelectPreviewService.NeedsExport(mod.FolderPath))
-                            needPreview.Add(mod.FolderPath);
-                    }
-                    if (end < pending.Count)
-                    {
-                        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => AddSlice(end, 40));
-                        return;
-                    }
-                    StartPreviewBuild(needPreview);
-                }
-                AddSlice(0, 24);
+                return;
             }
+            Grid.SetRowSpan(HomeScroll, 1);
+            var shown = rows;
+            ModList.CardFactory = item =>
+            {
+                var mod = (ExpansionModEntry)item;
+                if (mod.Section.Equals("character", StringComparison.OrdinalIgnoreCase)
+                    && CharacterSelectPreviewService.NeedsExport(mod.FolderPath))
+                    QueuePreview(mod.FolderPath);
+                return BuildCard(mod, shown);
+            };
+            ModList.ItemsSource = shown;
+            ModList.Visibility = Visibility.Visible;
+        }
+
+        private void QueuePreview(string folder)
+        {
+            if (_previewQueued.Contains(folder))
+                return;
+            _previewQueued.Add(folder);
+            _previewCts ??= new CancellationTokenSource();
+            var token = _previewCts.Token;
+            var batch = new List<string> { folder };
+            _ = CharacterSelectPreviewService.WarmPreviewsAsync(
+                batch,
+                onReady: (path, preview) =>
+                {
+                    if (token.IsCancellationRequested)
+                        return;
+                    Dispatcher.BeginInvoke(() => ApplyPreview(path, preview));
+                },
+                progress: null,
+                cancellationToken: token);
         }
 
         private void StartPreviewBuild(List<string> needPreview)
@@ -414,11 +430,14 @@ namespace SSF2ModManager.Views
                 grid.Children.Add(previewHost);
                 if (isCharacter)
                     _previewSlots[mod.FolderPath] = img;
-                if (!string.IsNullOrWhiteSpace(mod.PreviewPath) && File.Exists(mod.PreviewPath))
+                var previewPath = isCharacter
+                    ? CharacterSelectPreviewService.TryGetCachedPreview(mod.FolderPath)
+                    : mod.PreviewPath;
+                if (!string.IsNullOrWhiteSpace(previewPath) && File.Exists(previewPath))
                 {
                     try
                     {
-                        var bmp = BitmapImageCache.GetFile(mod.PreviewPath, decodePixelWidth: chipW * 2);
+                        var bmp = BitmapImageCache.GetFile(previewPath, decodePixelWidth: chipW * 2);
                         if (bmp != null)
                             img.Source = bmp;
                     }
@@ -553,11 +572,21 @@ namespace SSF2ModManager.Views
                     Width = 140,
                     Margin = new Thickness(8, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
-                    ItemsSource = ManageCharacterList.ParentChoices(sectionRows, mod.FolderPath),
+                    ItemsSource = null,
                     Visibility = string.IsNullOrWhiteSpace(mod.AltOf) ? Visibility.Collapsed : Visibility.Visible
                 };
+                parents.DropDownOpened += (_, _) =>
+                {
+                    if (parents.ItemsSource == null)
+                        parents.ItemsSource = ManageCharacterList.ParentChoices(sectionRows, mod.FolderPath);
+                    if (!string.IsNullOrWhiteSpace(mod.AltOf))
+                        parents.SelectedItem = mod.AltOf;
+                };
                 if (!string.IsNullOrWhiteSpace(mod.AltOf))
+                {
+                    parents.ItemsSource = ManageCharacterList.ParentChoices(sectionRows, mod.FolderPath);
                     parents.SelectedItem = mod.AltOf;
+                }
                 var alt = new CheckBox
                 {
                     Content = "Alt",

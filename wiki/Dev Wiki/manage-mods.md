@@ -31,15 +31,16 @@ Manage Mods lists characters, stages, and other expansion folders for the loaded
 
 | Function | What it does | Log |
 | --- | --- | --- |
-| `ExpansionModsService.Load` | Builds section lists from `expansions/` only. Character `PreviewPath` comes from `TryGetCachedPreview`. Does **not** run `CharacterFolderNormalize.ApplyAll` / `StageFolderNormalize.ApplyAll` (those read every fighter/stage SWF and soft-freeze Manage Mods with large packs). Normalize runs at import / prepare. `CreditsService.Update` runs in the background after the list returns. | `[manage_mods] load chars= stages=` |
+| `ExpansionModsService.Load` | One pass over `expansions/`. Install records are indexed once. A character folder with `info.json` is not scanned for SWFs, and preview files are not statted. Does not write `info.json` or run folder normalize. `CreditsService.Update` runs after the list returns. | `[manage_mods] load chars= stages=` |
 | `BuildCard` preview | Thumbs via `BitmapImageCache.GetFile` with `DecodePixelWidth` (not a fresh full-size decode per row). | — |
 | `CharacterSelectPreviewService.TryGetCachedPreview` | Returns `assets/select.png` or the root chip path. It does not read pixels. Cropping stays on the stamp path. | — |
 | `CharacterSelectPreviewService.NeedsExport` | True only when no usable `assets/select.png` (or root) is newer than `assets.swf`. | — |
-| `ManageModsWindow.BuildCard` | Row: preview chip (character `assets/select.png` or stage `stagepreview.png`), title as `Name by Author`, Page / Share when a page URL resolves, Credits when [Expansion credits](expansion-credits.md) exist, enable/remove. A character row also has **Open folder** and **Alt**. Status uses the launcher bar when hosted (not a left-docked `TxtStatus`). | `[manage_mods] open folder=` |
+| `ManageModsRowList` | Section submenu. Virtualized. `RowsForFirstPaint` is at most 24, so a thousand mods do not build a card each before the first paint. | — |
+| `ManageModsWindow.BuildCard` | Row: preview chip (character `assets/select.png` or stage `stagepreview.png`), title as `Name by Author`, Page / Share when a page URL resolves, Credits when [Expansion credits](expansion-credits.md) exist, enable/remove. A character row also has **Open folder** and **Alt**. The parent dropdown fills when it opens. Status uses the launcher bar when hosted (not a left-docked `TxtStatus`). | `[manage_mods] open folder=` |
 | `ManageModsWindow` Check install folder | Scans [Expansions install folder](expansions-install.md), opens 1-Click confirm via the launcher | `[install_folder] check` |
 | Choose what mods to keep | Home checkbox → `Settings.ChooseWhatModsToKeep`. On = full Keep list after import; off = only name packs that still need a display name | — |
 | `ExpansionModsService.PageUrlFromInfo` | Builds GameBanana / YouTube / explicit page URL from `info.json`. | — |
-| `ExpansionModsService.ResolvePageUrl` | `PageUrlFromInfo`, else `GameBananaInstalls` / `ArchiveInstalls` lookup by item id → GB mod page or `youtu.be/<archiveId>`. | — |
+| `ExpansionModsService.ResolvePageUrl` | `PageUrlFromInfo`, else the install index built for this `Load`. It does not re-read the install files per row. | — |
 
 ## Files
 

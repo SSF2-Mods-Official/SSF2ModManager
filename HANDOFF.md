@@ -12,6 +12,7 @@ Five manager fixes on local main: character row actions, Download Mods cache, se
 ## Not Done / Next
 - In-game check that an Alt row cycles under the parent (`[alts] mark character=`).
 - Play was not launched here. Log line is `[launch] exe= via=direct`.
+- Download Mods still waits on the network when the catalog cache is missing. That is the one open that cannot be instant.
 
 ## Key Decisions & Context
 - A fresh catalog is the 6 hour snapshot. Refresh is the network path.

@@ -83,6 +83,7 @@ namespace SSF2ModManager.Services
             Path.Combine(shellRoot, "expansions");
 
         [ThreadStatic] private static Dictionary<string, int>? PageIds;
+        [ThreadStatic] private static Dictionary<string, string>? ArchiveIds;
 
         private static int? PageIdFromLoadIndex(string? kind, string folderName)
         {
@@ -105,11 +106,36 @@ namespace SSF2ModManager.Services
             return map;
         }
 
+        private static Dictionary<string, string> BuildArchiveIndex(string shellRoot)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var path = ArchiveInstalls.PathFor(shellRoot);
+            if (!File.Exists(path))
+                return map;
+            JObject doc;
+            try { doc = JObject.Parse(File.ReadAllText(path)); }
+            catch { return map; }
+            if (doc["mods"] is not JObject mods)
+                return map;
+            foreach (var prop in mods.Properties())
+            {
+                foreach (var row in (prop.Value["items"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
+                {
+                    var id = (string?)row["id"];
+                    var kind = (string?)row["kind"];
+                    if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(kind))
+                        map.TryAdd(kind + "\n" + id, prop.Name);
+                }
+            }
+            return map;
+        }
+
         public static List<(string Section, List<ExpansionModEntry> Mods)> Load(string shellRoot)
         {
             // Do not ApplyAll normalize here — SWF reads/renames per pack soft-freeze Manage Mods.
             // Normalize runs at import / prepare (CharacterFolderNormalize / StageFolderNormalize).
             PageIds = BuildPageIndex(shellRoot);
+            ArchiveIds = BuildArchiveIndex(shellRoot);
             try
             {
                 return LoadSections(shellRoot);
@@ -117,6 +143,7 @@ namespace SSF2ModManager.Services
             finally
             {
                 PageIds = null;
+                ArchiveIds = null;
             }
         }
 
@@ -321,13 +348,7 @@ namespace SSF2ModManager.Services
                     continue;
                 if (!IsCharacterPackFolder(folder))
                     continue;
-                var entry = EnsureInfo(folder, "character", forceEssential: false);
-                var info = ExpansionInfo.Load(folder);
-                var id = info["id"]?.ToString()?.Trim();
-                entry.CharacterKey = string.IsNullOrWhiteSpace(id) ? entry.FolderName : id;
-                var parent = info["alts"]?.ToString()?.Trim();
-                entry.AltOf = string.IsNullOrWhiteSpace(parent) ? null : parent;
-                characters.Add(entry);
+                characters.Add(EnsureInfo(folder, "character", forceEssential: false));
             }
         }
 
@@ -335,10 +356,12 @@ namespace SSF2ModManager.Services
             File.Exists(Path.Combine(folder, "mod.json"))
             || File.Exists(Path.Combine(folder, "mod.swf"));
 
-        private static bool IsCharacterPackFolder(string folder) =>
-            Directory.Exists(Path.Combine(folder, "assets"))
-            || File.Exists(Path.Combine(folder, "info.json"))
-            || Directory.GetFiles(folder, "*.ssf").Length > 0
+        private static bool IsCharacterPackFolder(string folder)
+        {
+            if (File.Exists(Path.Combine(folder, "info.json"))
+                || Directory.Exists(Path.Combine(folder, "assets")))
+                return true;
+            return Directory.GetFiles(folder, "*.ssf").Length > 0
             || Directory.GetFiles(folder, "*.swf")
                 .Any(f =>
                 {
@@ -346,6 +369,19 @@ namespace SSF2ModManager.Services
                     return !name.Equals("assets.swf", StringComparison.OrdinalIgnoreCase)
                         && !name.StartsWith("assets_", StringComparison.OrdinalIgnoreCase);
                 });
+        }
+
+        private static string? AltParent(JObject info)
+        {
+            var parent = info["alts"]?.ToString()?.Trim();
+            return string.IsNullOrWhiteSpace(parent) ? null : parent;
+        }
+
+        private static string CharacterKeyOf(JObject info, string folderName)
+        {
+            var id = info["id"]?.ToString()?.Trim();
+            return string.IsNullOrWhiteSpace(id) ? folderName : id;
+        }
 
         public static void Save(ExpansionModEntry entry)
         {
@@ -463,7 +499,7 @@ namespace SSF2ModManager.Services
             var infoPath = Path.Combine(folder, "info.json");
             var modPath = Path.Combine(folder, "mod.json");
             JObject? mod = null;
-            if (File.Exists(modPath))
+            if (!section.Equals("character", StringComparison.OrdinalIgnoreCase) && File.Exists(modPath))
             {
                 try { mod = JObject.Parse(File.ReadAllText(modPath)); }
                 catch { mod = null; }
@@ -485,67 +521,40 @@ namespace SSF2ModManager.Services
             var isShellPack = section.Equals("mods", StringComparison.OrdinalIgnoreCase)
                               || section.Equals("essentials", StringComparison.OrdinalIgnoreCase);
             var alwaysOn = forceEssential || section.Equals("essentials", StringComparison.OrdinalIgnoreCase);
-            var dirty = false;
 
             if (DisplayNames.TryGetValue(folderName, out var displayName))
             {
                 if (!string.Equals(info["name"]?.ToString(), displayName, StringComparison.Ordinal))
-                {
                     info["name"] = displayName;
-                    dirty = true;
-                }
             }
             else if (info["name"] == null || string.IsNullOrWhiteSpace(info["name"]?.ToString()))
-            {
                 info["name"] = mod?["name"]?.ToString() ?? folderName;
-                dirty = true;
-            }
 
             if (isShellPack)
             {
                 if (!string.Equals(info["creator"]?.ToString(), "SSF2 Mod Manager", StringComparison.Ordinal))
-                {
                     info["creator"] = "SSF2 Mod Manager";
-                    dirty = true;
-                }
             }
             else if (info["creator"] == null)
-            {
                 info["creator"] = mod?["author"]?.ToString() ?? mod?["creator"]?.ToString() ?? "";
-                dirty = true;
-            }
 
             if (info["type"] == null || string.IsNullOrWhiteSpace(info["type"]?.ToString()))
-            {
                 info["type"] = TypeFor(section, mod);
-                dirty = true;
-            }
             if (info["description"] == null)
-            {
                 info["description"] = mod?["description"]?.ToString() ?? "";
-                dirty = true;
-            }
 
             if (alwaysOn)
             {
                 if (info["enabled"]?.Value<bool?>() != true)
-                {
                     info["enabled"] = true;
-                    dirty = true;
-                }
             }
             else if (info["enabled"] == null)
-            {
                 info["enabled"] = true;
-                dirty = true;
-            }
 
-            if (dirty || !File.Exists(infoPath))
-                File.WriteAllText(infoPath, info.ToString(Newtonsoft.Json.Formatting.Indented));
-
+            // Do not write info.json or stat preview files while listing. Open stays on the UI thread.
             string? preview = null;
             if (isCharacter)
-                preview = CharacterSelectPreviewService.TryGetCachedPreview(folder);
+                preview = null;
             else if (section.Equals("stages", StringComparison.OrdinalIgnoreCase))
             {
                 var stagePreview = Path.Combine(folder, "stagepreview.png");
@@ -572,8 +581,10 @@ namespace SSF2ModManager.Services
                 CanToggleEnabled = !alwaysOn,
                 PreviewPath = preview,
                 PageUrl = ResolvePageUrl(ShellRootFromPack(folder) ?? "", section, folderName, info),
-                HasCredits = ExpansionPackCredits.HasCredits(info) || File.Exists(ExpansionPackCredits.PathFor(folder)),
-                Settings = ReadSettings(info["settings"] as JArray)
+                HasCredits = ExpansionPackCredits.HasCredits(info),
+                Settings = ReadSettings(info["settings"] as JArray),
+                AltOf = AltParent(info),
+                CharacterKey = CharacterKeyOf(info, folderName)
             };
         }
 
@@ -613,6 +624,18 @@ namespace SSF2ModManager.Services
                 : section.Equals("stages", StringComparison.OrdinalIgnoreCase)
                     ? nameof(OneClickKind.Stage)
                     : null;
+            // Load already indexed install records once. A miss must not scan them again per folder.
+            if (PageIds != null)
+            {
+                var indexed = PageIdFromLoadIndex(kind, folderName);
+                if (indexed is > 0)
+                    return "https://gamebanana.com/mods/" + indexed.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (ArchiveIds != null
+                    && !string.IsNullOrWhiteSpace(kind)
+                    && ArchiveIds.TryGetValue(kind + "\n" + folderName, out var indexedArchive))
+                    return "https://youtu.be/" + indexedArchive;
+                return null;
+            }
             var gb = PageIdFromLoadIndex(kind, folderName)
                 ?? GameBananaInstalls.TryFindModIdForItem(shellRoot, kind, folderName);
             if (gb is > 0)
