@@ -43,16 +43,77 @@ namespace SSF2ModManager.Services
             return ordered;
         }
 
-        public static List<string> ParentChoices(IEnumerable<ExpansionModEntry> characters, string selfFolder)
+        public sealed class AltParentChoice
         {
-            return characters
-                .Where(c => string.IsNullOrWhiteSpace(c.AltOf))
-                .Where(c => !string.Equals(c.FolderPath, selfFolder, StringComparison.OrdinalIgnoreCase))
-                .Select(c => string.IsNullOrWhiteSpace(c.CharacterKey) ? c.FolderName : c.CharacterKey)
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+            public string Id { get; init; } = "";
+            public string Name { get; init; } = "";
+            public override string ToString() => Name;
+        }
+
+        /// <summary>
+        /// Parents for the Alt dropdown. Name is the display name. Id is what <c>MarkAsAlt</c> stores.
+        /// Vanilla fighters come from mappings plus <c>data/character</c>. Installed characters use their pack name.
+        /// </summary>
+        public static List<AltParentChoice> ParentChoices(
+            string shellRoot, IEnumerable<ExpansionModEntry> characters, string selfFolder)
+        {
+            var rows = characters as IList<ExpansionModEntry> ?? characters.ToList();
+            var self = rows.FirstOrDefault(c =>
+                string.Equals(c.FolderPath, selfFolder, StringComparison.OrdinalIgnoreCase));
+            var selfId = self == null
+                ? ""
+                : (string.IsNullOrWhiteSpace(self.CharacterKey) ? self.FolderName : self.CharacterKey);
+            var byId = new Dictionary<string, AltParentChoice>(StringComparer.OrdinalIgnoreCase);
+
+            var mappings = TryLoadMappings(shellRoot);
+            if (mappings != null)
+            {
+                foreach (var fighter in ShellCharacterCloneService.ListPlayableCharacters(shellRoot, mappings))
+                {
+                    if (string.IsNullOrWhiteSpace(fighter.Id))
+                        continue;
+                    if (string.Equals(fighter.Id, selfId, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var name = string.IsNullOrWhiteSpace(fighter.DisplayName) ? fighter.Id : fighter.DisplayName;
+                    byId[fighter.Id] = new AltParentChoice { Id = fighter.Id, Name = name };
+                }
+            }
+
+            foreach (var row in rows)
+            {
+                if (!string.IsNullOrWhiteSpace(row.AltOf))
+                    continue;
+                if (string.Equals(row.FolderPath, selfFolder, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var id = string.IsNullOrWhiteSpace(row.CharacterKey) ? row.FolderName : row.CharacterKey;
+                if (string.IsNullOrWhiteSpace(id) || string.Equals(id, selfId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var name = string.IsNullOrWhiteSpace(row.Name) ? id : row.Name.Trim();
+                if (!byId.TryGetValue(id, out var existing) || existing.Name.Equals(existing.Id, StringComparison.OrdinalIgnoreCase))
+                    byId[id] = new AltParentChoice { Id = id, Name = name };
+            }
+
+            return byId.Values
+                .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(c => c.Id, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+        }
+
+        private static Newtonsoft.Json.Linq.JObject? TryLoadMappings(string shellRoot)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot))
+                return null;
+            var path = Path.Combine(shellRoot, MappingsEditService.PlaintextRelativePath);
+            if (!File.Exists(path))
+                return null;
+            try
+            {
+                return Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(path));
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         public static void OpenFolder(string folder)

@@ -396,6 +396,14 @@ namespace SSF2ModManager.Views
             host.Children.Add(button);
         }
 
+        private static void SelectAltParent(ComboBox parents, string? parentId)
+        {
+            if (string.IsNullOrWhiteSpace(parentId) || parents.ItemsSource is not IEnumerable<ManageCharacterList.AltParentChoice> choices)
+                return;
+            parents.SelectedItem = choices.FirstOrDefault(c =>
+                string.Equals(c.Id, parentId, StringComparison.OrdinalIgnoreCase));
+        }
+
         private Border BuildCard(ExpansionModEntry mod, IReadOnlyList<ExpansionModEntry> sectionRows)
         {
             var essentials = mod.Section.Equals("essentials", StringComparison.OrdinalIgnoreCase);
@@ -572,20 +580,20 @@ namespace SSF2ModManager.Views
                     Width = 140,
                     Margin = new Thickness(8, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
+                    DisplayMemberPath = "Name",
                     ItemsSource = null,
                     Visibility = string.IsNullOrWhiteSpace(mod.AltOf) ? Visibility.Collapsed : Visibility.Visible
                 };
                 parents.DropDownOpened += (_, _) =>
                 {
                     if (parents.ItemsSource == null)
-                        parents.ItemsSource = ManageCharacterList.ParentChoices(sectionRows, mod.FolderPath);
-                    if (!string.IsNullOrWhiteSpace(mod.AltOf))
-                        parents.SelectedItem = mod.AltOf;
+                        parents.ItemsSource = ManageCharacterList.ParentChoices(_shellRoot, sectionRows, mod.FolderPath);
+                    SelectAltParent(parents, mod.AltOf);
                 };
                 if (!string.IsNullOrWhiteSpace(mod.AltOf))
                 {
-                    parents.ItemsSource = ManageCharacterList.ParentChoices(sectionRows, mod.FolderPath);
-                    parents.SelectedItem = mod.AltOf;
+                    parents.ItemsSource = ManageCharacterList.ParentChoices(_shellRoot, sectionRows, mod.FolderPath);
+                    SelectAltParent(parents, mod.AltOf);
                 }
                 var alt = new CheckBox
                 {
@@ -609,13 +617,14 @@ namespace SSF2ModManager.Views
                 };
                 parents.SelectionChanged += (_, _) =>
                 {
-                    if (parents.SelectedItem is not string parentId || string.IsNullOrWhiteSpace(parentId))
+                    if (parents.SelectedItem is not ManageCharacterList.AltParentChoice parent
+                        || string.IsNullOrWhiteSpace(parent.Id))
                         return;
-                    if (string.Equals(parentId, mod.AltOf, StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(parent.Id, mod.AltOf, StringComparison.OrdinalIgnoreCase))
                         return;
                     try
                     {
-                        CharacterAltsService.MarkAsAlt(_shellRoot, mod.FolderPath, parentId);
+                        CharacterAltsService.MarkAsAlt(_shellRoot, mod.FolderPath, parent.Id);
                         Reload();
                     }
                     catch (Exception ex)

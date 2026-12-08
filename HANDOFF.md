@@ -4,7 +4,7 @@
 Five manager fixes on local main: character row actions, Download Mods cache, search filtering, a direct Play start, and a Choose file button on Convert to FLA.
 
 ## Done
-- Characters: Open folder, Alt checkbox + parent dropdown, row ordered under that parent. `ClearAlt` restores a normal character. Fixture `ManageCharacterRowTests`.
+- Characters: Open folder, Alt checkbox. Dropdown shows display names, including vanilla. `MarkAsAlt` stores the id. Fixture `AltParentChoiceTests`.
 - Download Mods: fresh `BrowseModsCache` snapshot skips GameBanana until Refresh. Search debounces and calls `ApplyFilter` only. Fixtures `BrowseModsCacheFreshTests`, `BrowseSearchInputTests`.
 - Play: `StartGame` calls `Process.Start` on the exe in the shell folder (`FindGameExecutableAtRoot`). Fixture `PlayDirectTests`.
 - Convert to FLA: Choose file fills the combo via `DecompileFileChoice`. Fixture `DecompileFileChoiceTests`.
