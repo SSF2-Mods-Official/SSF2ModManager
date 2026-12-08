@@ -701,7 +701,7 @@ namespace SSF2ModManager.Services
                 // Sandbox pack install can hang for minutes with no SSF2 process.
                 // BuildTrust hashes expansion SWFs — keep that off the UI thread, and stream progress.
                 proc = await Task.Run(
-                        () => LaunchExtractGame(installRoot, progress), cancellationToken)
+                        () => StartGame(installRoot, progress), cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -744,7 +744,10 @@ namespace SSF2ModManager.Services
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (File.Exists(DonePath(installRoot)))
+                {
+                    DebugLogger.Log("[soft_extract] reached done");
                     break;
+                }
                 if (proc.HasExited)
                     break;
 
@@ -830,6 +833,10 @@ namespace SSF2ModManager.Services
             ClearProgress(installRoot);
             ClearQuietBoot(installRoot);
         }
+
+        /// <summary>Test seam. Production starts SSF2. A fixture process must write <c>extract.done</c> and exit.</summary>
+        public static Func<string, IProgress<string>?, Process> StartGame { get; set; } =
+            LaunchExtractGame;
 
         /// <summary>Start SSF2 for soft extract without mappings drop / credits work.</summary>
         private static Process LaunchExtractGame(string installRoot, IProgress<string>? progress = null)
