@@ -187,7 +187,7 @@ namespace SSF2ModManager.Services
             AlignFromDisplayName(characterFolder, out characterFolder);
             CopyModAssets(modDirectory, characterFolder);
             SwfNineBSsf2Event.DeleteMergeFiles(characterFolder);
-            DropLitter(characterFolder);
+            DeleteDownloadLitter(characterFolder);
             var leaf = Path.GetFileName(characterFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             DebugLogger.Log($"[charfolder] download folder={leaf} assets={CountAssets(characterFolder)}");
             return characterFolder;
@@ -201,22 +201,42 @@ namespace SSF2ModManager.Services
             return Directory.GetFiles(assets, "*", SearchOption.AllDirectories).Length;
         }
 
+        /// <summary>
+        /// Copies every archive file into the character folder. The primary SWF is already
+        /// stored under the display name, so a root fighter SWF is not copied again.
+        /// </summary>
         private static void CopyModAssets(string? modDirectory, string characterFolder)
         {
             if (string.IsNullOrWhiteSpace(modDirectory) || !Directory.Exists(modDirectory))
                 return;
-            var source = Path.Combine(modDirectory, "assets");
-            if (!Directory.Exists(source))
+            var root = Path.GetFullPath(modDirectory);
+            var destRoot = Path.GetFullPath(characterFolder);
+            if (string.Equals(root, destRoot, StringComparison.OrdinalIgnoreCase))
                 return;
-            var dest = Path.Combine(characterFolder, "assets");
-            Directory.CreateDirectory(dest);
-            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            foreach (var file in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
             {
-                var rel = Path.GetRelativePath(source, file);
-                var target = Path.Combine(dest, rel);
+                var rel = Path.GetRelativePath(root, file);
+                if (IsInstallLitter(rel) || IsPrimarySwf(rel))
+                    continue;
+                var target = Path.Combine(destRoot, rel);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(file, target, overwrite: true);
             }
+        }
+
+        private static bool IsInstallLitter(string relativePath)
+        {
+            var name = Path.GetFileName(relativePath);
+            if (name.Equals(".ssf2event-merged", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return name.EndsWith(".bak-pre-ssf2event", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsPrimarySwf(string relativePath)
+        {
+            return !relativePath.Contains(Path.DirectorySeparatorChar)
+                && !relativePath.Contains(Path.AltDirectorySeparatorChar)
+                && relativePath.EndsWith(".swf", StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool AlignFromDisplayName(string characterFolder, out string alignedFolder)
@@ -318,8 +338,17 @@ namespace SSF2ModManager.Services
                 var sameFolderIgnoreCase = curFolder.Equals(wantFolder, StringComparison.OrdinalIgnoreCase);
                 if (Directory.Exists(destFolder) && !sameFolderIgnoreCase)
                 {
-                    DebugLogger.Log($"[charfolder] rename skip from={curFolder} to={wantFolder} (exists)");
-                    return dirty;
+                    foreach (var file in Directory.GetFiles(characterFolder, "*", SearchOption.AllDirectories))
+                    {
+                        var rel = Path.GetRelativePath(characterFolder, file);
+                        var target = Path.Combine(destFolder, rel);
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        File.Copy(file, target, overwrite: true);
+                    }
+                    Directory.Delete(characterFolder, true);
+                    alignedFolder = destFolder;
+                    DebugLogger.Log($"[charfolder] rename merge from={curFolder} to={wantFolder}");
+                    return true;
                 }
                 try
                 {
@@ -690,6 +719,19 @@ namespace SSF2ModManager.Services
             }
             try { File.Delete(classicPath); } catch { /* locked */ }
             return true;
+        }
+
+        private static void DeleteDownloadLitter(string characterFolder)
+        {
+            var marker = Path.Combine(characterFolder, SwfNineBSsf2Event.MarkerFileName);
+            if (File.Exists(marker))
+            {
+                try { File.Delete(marker); } catch { }
+            }
+            foreach (var bak in Directory.GetFiles(characterFolder, "*.bak-pre-ssf2event", SearchOption.AllDirectories))
+            {
+                try { File.Delete(bak); } catch { }
+            }
         }
 
         private static bool DropLitter(string characterFolder)

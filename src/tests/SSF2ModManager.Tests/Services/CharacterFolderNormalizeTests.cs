@@ -163,39 +163,136 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void Download_Keeps_Every_Archive_File()
+        {
+            var parent = Path.Combine(Path.GetTempPath(), "ssf2mm-archive-" + Guid.NewGuid().ToString("N"));
+            var archive = Path.Combine(parent, "archive");
+            var installed = Path.Combine(parent, "Chip");
+            Directory.CreateDirectory(Path.Combine(archive, "assets"));
+            Directory.CreateDirectory(Path.Combine(archive, "shots"));
+            Directory.CreateDirectory(installed);
+            try
+            {
+                var costumes = "{\"costumes\":[{\"name\":\"base\"}]}";
+                var png = Convert.FromBase64String(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+                var jpeg = new byte[64];
+                jpeg[0] = 0xFF; jpeg[1] = 0xD8; jpeg[2] = 0xFF; jpeg[3] = 0xE0;
+                jpeg[6] = 0x4A; jpeg[7] = 0x46; jpeg[8] = 0x49; jpeg[9] = 0x46;
+                jpeg[62] = 0xFF; jpeg[63] = 0xD9;
+                File.WriteAllText(Path.Combine(archive, "costumes.json"), costumes);
+                File.WriteAllBytes(Path.Combine(archive, "assets", "select.png"), png);
+                File.WriteAllBytes(Path.Combine(archive, "shots", "portrait.jpg"), jpeg);
+                File.WriteAllBytes(Path.Combine(archive, "chip_aa11_bb22.swf"), new byte[] { 0x46, 0x57, 0x53, 9 });
+                File.WriteAllText(Path.Combine(archive, ".ssf2event-merged"), "x");
+                File.WriteAllText(Path.Combine(archive, "chip.swf.bak-pre-ssf2event"), "y");
+                File.WriteAllText(Path.Combine(installed, "info.json"),
+                    "{\"name\":\"Chip\",\"id\":\"chipId\",\"enabled\":true}");
+                File.WriteAllBytes(Path.Combine(installed, "chipId.swf"), new byte[] { 0x46, 0x57, 0x53, 9 });
+
+                var folder = CharacterFolderNormalize.PlaceDownloaded(installed, archive);
+
+                Assert.Equal("Chip", Path.GetFileName(folder));
+                Assert.True(File.Exists(Path.Combine(folder, "Chip.swf")));
+                Assert.False(File.Exists(Path.Combine(folder, "costumes.json")) == false);
+                Assert.Equal(costumes, File.ReadAllText(Path.Combine(folder, "costumes.json")));
+                AssertRealImage(Path.Combine(folder, "assets", "select.png"), png);
+                AssertRealImage(Path.Combine(folder, "shots", "portrait.jpg"), jpeg);
+                Assert.False(File.Exists(Path.Combine(folder, ".ssf2event-merged")));
+                Assert.Empty(Directory.GetFiles(folder, "*.bak-pre-ssf2event"));
+                foreach (var file in Directory.GetFiles(archive, "*", SearchOption.AllDirectories))
+                {
+                    var rel = Path.GetRelativePath(archive, file);
+                    var name = Path.GetFileName(rel);
+                    if (name.EndsWith(".swf", StringComparison.OrdinalIgnoreCase)
+                        && !rel.Contains(Path.DirectorySeparatorChar))
+                        continue;
+                    if (name.Equals(".ssf2event-merged", StringComparison.OrdinalIgnoreCase)
+                        || name.EndsWith(".bak-pre-ssf2event", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var copied = Path.Combine(folder, rel);
+                    Assert.True(File.Exists(copied), rel);
+                    Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(copied));
+                }
+            }
+            finally
+            {
+                try { Directory.Delete(parent, true); } catch { }
+            }
+        }
+
+        private static void AssertRealImage(string path, byte[] expected)
+        {
+            Assert.True(File.Exists(path), path);
+            var bytes = File.ReadAllBytes(path);
+            Assert.True(bytes.Length > 24, path);
+            var png = bytes.Length > 4 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+            var jpeg = bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+            Assert.True(png || jpeg, path);
+            Assert.Equal(expected, bytes);
+        }
+
+        [Fact]
         public async Task Download_Path_Lands_Display_Name_Folder()
         {
             if (!string.Equals(Environment.GetEnvironmentVariable("SSF2MM_E2E_ONE_CHAR"), "1", StringComparison.Ordinal))
                 return;
             var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
-            if (string.IsNullOrWhiteSpace(shell))
-                shell = @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build";
-            var donor = Path.Combine(shell, "expansions", "character", "Riku", "rikuSBox.swf");
-            Assert.True(File.Exists(donor), donor);
-            var work = Path.Combine(Path.GetTempPath(), "ssf2mm-onechar");
-            if (Directory.Exists(work))
-                Directory.Delete(work, true);
-            Directory.CreateDirectory(Path.Combine(work, "assets"));
-            var swf = Path.Combine(work, "nights_f0240_17e72.swf");
-            File.Copy(donor, swf);
-            File.WriteAllBytes(Path.Combine(work, "assets", "select.png"), new byte[] { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4 });
+            var archive = Environment.GetEnvironmentVariable("SSF2MM_E2E_ARCHIVE");
+            Assert.False(string.IsNullOrWhiteSpace(shell));
+            Assert.False(string.IsNullOrWhiteSpace(archive));
+            Assert.True(File.Exists(Path.Combine(archive!, "costumes.json")));
+            var info = JObject.Parse(File.ReadAllText(Path.Combine(archive, "info.json")));
+            var display = (string?)info["name"] ?? "";
+            var id = (string?)info["id"] ?? display;
+            var swf = Directory.GetFiles(archive, "*.swf").FirstOrDefault();
+            Assert.False(string.IsNullOrWhiteSpace(swf));
+            var work = Path.Combine(Path.GetTempPath(), "ssf2mm-onechar-" + Guid.NewGuid().ToString("N"));
+            CopyTree(archive, work);
+            var hashName = Path.GetFileNameWithoutExtension(swf) + "_f0240_17e72.swf";
+            var hashed = Path.Combine(work, hashName);
+            File.Move(Path.Combine(work, Path.GetFileName(swf!)), hashed);
             var item = new OneClickItem
             {
                 Kind = OneClickKind.Character,
-                Id = "rikuSBox",
-                OriginalName = "rikuSBox",
-                DisplayName = "nights f0240 17e72",
-                FullPath = swf,
+                Id = id,
+                OriginalName = id,
+                DisplayName = Path.GetFileNameWithoutExtension(hashName).Replace('_', ' '),
+                FullPath = hashed,
                 Selected = true
             };
             var receipt = new OneClickReceipt { Items = new System.Collections.Generic.List<OneClickItem> { item } };
-            await OneClickReceive.InstallAsync(shell, receipt, new[] { item }, modName: "Nights (v0.9b)");
-            var folder = Path.Combine(shell, "expansions", "character", "Nights");
+            await OneClickReceive.InstallAsync(shell!, receipt, new[] { item }, modName: display);
+            var folder = Path.Combine(shell, "expansions", "character", display);
             Assert.True(Directory.Exists(folder), folder);
-            Assert.True(File.Exists(Path.Combine(folder, "Nights.swf")));
-            Assert.NotEmpty(Directory.GetFiles(Path.Combine(folder, "assets")));
+            Assert.True(File.Exists(Path.Combine(folder, display + ".swf")));
+            Assert.True(File.Exists(Path.Combine(folder, "costumes.json")));
             Assert.False(File.Exists(Path.Combine(folder, ".ssf2event-merged")));
-            Assert.Empty(Directory.GetFiles(folder, "*.bak-pre-ssf2event"));
+            Assert.Empty(Directory.GetFiles(folder, "*.bak-pre-ssf2event", SearchOption.AllDirectories));
+            foreach (var file in Directory.GetFiles(archive, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(archive, file);
+                if (rel.EndsWith(".swf", StringComparison.OrdinalIgnoreCase)
+                    && !rel.Contains(Path.DirectorySeparatorChar))
+                    continue;
+                var copied = Path.Combine(folder, rel);
+                Assert.True(File.Exists(copied), rel);
+                if (rel.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                    || rel.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+                    || rel.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase))
+                    AssertRealImage(copied, File.ReadAllBytes(file));
+            }
+        }
+
+        private static void CopyTree(string source, string dest)
+        {
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(source, file);
+                var target = Path.Combine(dest, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, overwrite: true);
+            }
         }
     }
 }

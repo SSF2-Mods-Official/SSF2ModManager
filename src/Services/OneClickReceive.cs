@@ -2252,7 +2252,11 @@ namespace SSF2ModManager.Services
                 return fromFile;
             if (IsUsableCharacterName(fromMod, item.Id))
                 return fromMod;
-            return shown.Length > 0 ? shown : (item.Id ?? "");
+            if (!string.IsNullOrWhiteSpace(fromFile) && !IsHashFileLabel(fromFile))
+                return fromFile;
+            if (!string.IsNullOrWhiteSpace(item.Id) && !IsHashFileLabel(item.Id))
+                return item.Id!;
+            return shown;
         }
 
         private static bool IsUsableCharacterName(string? name, string? id)
