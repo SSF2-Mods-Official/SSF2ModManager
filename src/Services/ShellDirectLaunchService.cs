@@ -133,10 +133,13 @@ namespace SSF2ModManager.Services
         /// </summary>
         public static void StartGame(string installRoot)
         {
-            var exe = FindPlayExe(installRoot);
-            DebugLogger.Log("[launch] exe=" + Path.GetFileName(exe));
+            var exe = ShellWorkspaceService.FindGameExecutableAtRoot(installRoot)
+                      ?? throw new FileNotFoundException(
+                          "Could not find an .exe in the SSF2 Shell folder.",
+                          installRoot);
+            DebugLogger.Log("[launch] exe=" + Path.GetFileName(exe) + " via=direct");
             RaiseGameStarting();
-            StartOffUi(new ProcessStartInfo(exe)
+            StartProcess(new ProcessStartInfo(exe)
             {
                 UseShellExecute = true,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot

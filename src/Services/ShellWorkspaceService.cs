@@ -156,6 +156,22 @@ namespace SSF2ModManager.Services
             return shell;
         }
 
+        /// <summary>
+        /// Play click path. Known exe names in the shell folder only. No recursive scan.
+        /// </summary>
+        public static string? FindGameExecutableAtRoot(string? installRoot)
+        {
+            if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
+                return null;
+            foreach (var name in GameExeNames)
+            {
+                var direct = Path.Combine(installRoot, name);
+                if (File.Exists(direct))
+                    return direct;
+            }
+            return null;
+        }
+
         public static string? FindGameExecutable(string? installRoot = null)
         {
             var root = string.IsNullOrWhiteSpace(installRoot) ? FindBuildFolder() : installRoot;

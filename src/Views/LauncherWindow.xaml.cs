@@ -2340,14 +2340,6 @@ namespace SSF2ModManager.Views
                         "Play", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                if (!VanillaHashPrompt.ConfirmPlay(_settings, shell, AskVanilla))
-                    return;
-                if (SoftExtractService.IsBusy)
-                {
-                    SetStatus("Play", "Soft extract is still finishing.");
-                    return;
-                }
-                ShowLogBeforeGame();
                 ShellDirectLaunchService.StartGame(shell);
                 SetStatus("Playing", "Launched SSF2.");
             }
