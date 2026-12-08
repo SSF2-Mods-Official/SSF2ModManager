@@ -38,7 +38,7 @@ On launch or Check Updates, the manager offers updates when GameBanana has a new
 
 ## How it works
 
-The expansion folder name is still the game id (`expansions/stages/<id>`, `expansions/character/<id>`), because the engine loads by that name. The GameBanana id goes into that folder's `info.json` as `gamebanana` and into the install record.
+A downloaded character folder and its SWF use the display name (`expansions/character/Riku/Riku.swf`). `info.id` stays the linkage. `CharacterInstallName` refuses a hash filename such as `riku f0240 17e72`. The GameBanana id goes into that folder's `info.json` as `gamebanana` and into the install record.
 
 Soft-install calls `Record` with a provisional `files[]` slice. After Keep (or Cancel), `RecordKept` / `Clear` rewrites the truth: only surviving items, or the mod entry is removed.
 

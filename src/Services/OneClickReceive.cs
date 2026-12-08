@@ -1519,6 +1519,10 @@ namespace SSF2ModManager.Services
             foreach (var character in characters)
             {
                 progress?.Report("Importing character " + (character.Id ?? character.RelativePath) + "…");
+                var installName = CharacterInstallName(character, modName);
+                if (IsHashFileLabel(character.DisplayName) || IsHashFileLabel(installName))
+                    DebugLogger.Log($"[oneclick] rename skip Character id={character.Id} reason=hash-filename stored={character.DisplayName}");
+                character.DisplayName = installName;
                 var path = rewritten.TryGetValue(character, out var swapped) ? swapped : character.FullPath;
                 var result = await characterImport.ImportIntoShellAsync(
                     shellRoot, path, progress, cancellationToken, skipFla: true, skipAssets: true,
@@ -2232,6 +2236,32 @@ namespace SSF2ModManager.Services
                 "",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
             return t;
+        }
+
+        /// <summary>
+        /// Name stored for a downloaded character. A hash filename and the linkage id are not it.
+        /// </summary>
+        public static string CharacterInstallName(OneClickItem item, string? modName)
+        {
+            var shown = ChipLabel(item.DisplayName);
+            var fromFile = ChipLabel(item.OriginalName);
+            var fromMod = ChipLabel(modName);
+            if (IsUsableCharacterName(shown, item.Id))
+                return shown;
+            if (IsUsableCharacterName(fromFile, item.Id))
+                return fromFile;
+            if (IsUsableCharacterName(fromMod, item.Id))
+                return fromMod;
+            return shown.Length > 0 ? shown : (item.Id ?? "");
+        }
+
+        private static bool IsUsableCharacterName(string? name, string? id)
+        {
+            if (string.IsNullOrWhiteSpace(name) || IsHashFileLabel(name))
+                return false;
+            if (!string.IsNullOrWhiteSpace(id) && name.Equals(id, StringComparison.OrdinalIgnoreCase))
+                return false;
+            return true;
         }
 
         public static string DefaultDisplayName(OneClickReceipt receipt, OneClickItem item, string? modName)

@@ -10,7 +10,8 @@ Five manager fixes on local main: character row actions, Download Mods cache, se
 - Play: `StartGame` calls `Process.Start` on the exe in the shell folder (`FindGameExecutableAtRoot`). Fixture `PlayDirectTests`.
 - Convert to FLA: Choose file fills the combo via `DecompileFileChoice`. Fixture `DecompileFileChoiceTests`.
 
-- Downloaded characters: `PlaceDownloaded` names the folder and the SWF from the display name, copies the mod `assets/`, and deletes `.ssf2event-merged` and `*.bak-pre-ssf2event`. Fixture `PlaceDownloaded_UsesDisplayName_FillsAssets_DropsMergeFiles` (Nights, not Riku) passed.
+- `CharacterInstallName` refuses a hash filename. Fixture `CharacterInstallName_HashFile_DoesNotStayTheStoredName` passed. The Riku folder already on disk was not reinstalled.
+- CSS hash stayed at 120 because `CSS_WARM_CAP` stopped PNG warm and `CharMCHash` only counted library clips. `RosterPump.afterSlice` adds 16 ids per retry until the saved roster count. `GridRowsFixture` checks 120 reaches 232. Not compiled here (`build.ps1` was not run).
 
 ## Not Done / Next
 - In-game check that an Alt row cycles under the parent (`[alts] mark character=`).

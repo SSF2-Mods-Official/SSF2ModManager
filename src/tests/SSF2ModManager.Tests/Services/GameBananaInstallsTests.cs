@@ -176,6 +176,23 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void CharacterInstallName_HashFile_DoesNotStayTheStoredName()
+        {
+            var character = new OneClickItem
+            {
+                Kind = OneClickKind.Character,
+                Id = "rikuSBox",
+                OriginalName = "rikuSBox",
+                DisplayName = "riku f0240 17e72",
+                Selected = true
+            };
+            var name = OneClickReceive.CharacterInstallName(character, "Riku (v0.9b)");
+            Assert.Equal("Riku", name);
+            Assert.False(OneClickReceive.IsHashFileLabel(name));
+            Assert.NotEqual(character.Id, name);
+        }
+
+        [Fact]
         public void DownloadJobLabel_HashFileName_UsesModTitle()
         {
             Assert.True(OneClickReceive.IsHashFileLabel("riku_f0240_17e72"));

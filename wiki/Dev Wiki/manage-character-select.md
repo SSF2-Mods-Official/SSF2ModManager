@@ -51,6 +51,8 @@ A game that is already running receives the same `cssedit` screen on `applyLaunc
 | `onCssEditOpen` | Calls `enterLiveEdit` on the host event. A late menu waits on `m_host.stage`. | `cssedit open tries=` |
 | `onCssMenuShow` | Lays the saved grid onto Versus, Training, Classic, All-Star, Online, and the event character menu. | `[css_editor] show ` |
 | `CssEditorMod.leaveOnSpecial` | Special leaves the character select editor. It does not call `Chip.checkControls`. | `[css_editor] special back` |
+| `RosterPump.afterSlice` | One retry adds at most 16 missing ids. A warm cap of 120 left `CharMCHash` there while `need` was 232, so the loading mask stayed. The slice continues until the hash meets the saved roster. PNG warm is the full roster, not 120. | `[css_editor] roster retry hash=` |
+| `ExpansionPortraitResources.flushCssIconsDirty` | When the roster index is on, a select decode does not call `updateIcons`. | `[real_expansions] css select fill via=roster-scale skip=updateIcons` |
 | `CssGridLayout.pinReadyPrompt` | After the grid fit, finds `SubMenu.readyToFight` (or name fallbacks), raises it to the top, pins near `m_hudY`, calls `updateGameIsReady`, then forces `visible` when the menu reports ready. Log only when vis/name changes. | `[css_editor] ready prompt name=` |
 
 ## Files
@@ -59,7 +61,9 @@ A game that is already running receives the same `cssedit` screen on `applyLaunc
 | --- | --- |
 | Screen map | `data/ssf2mm/ssf2_stream/src/LaunchScreen.as` |
 | Open path | `Ssf2StreamMod.tickWaitHome`, `notifyCssEdit` |
-| Editor | `SSF2 Shell/src/mods/menu_editor/src/CssEditorMod.as` |
+| Editor | `SSF2 Shell Base/ssf2mm-src/mods/menu_editor/src/CssEditorMod.as` |
+| Slice | `RosterFill.as`, `CssGridLayout.spawnMissingSlice` |
+| Fixture | `ssf2mm-src/mods/menu_editor/fixture/RosterFillFixture.as` |
 | Button | `MakeModsWindow.BtnManageCss_Click` |
 | Fixture | `data/ssf2mm/ssf2_stream/fixture` |
 
@@ -75,6 +79,10 @@ The fixture, from `ssf2_stream/fixture`: `run-fixture.ps1`. `%APPDATA%\LaunchScr
 
 
 ## Fixed
+
+### Roster fill stops at hash 50
+
+Symptom: Versus and Edit Character Select log `roster retry hash=50 need=117` and the window stops responding. `retryIncompleteRoster` called `updateIcons` for the whole shortfall, which sync-loads every missing select. Function: `RosterFill.action`. Scale takes `slice`. `CssGridLayout.spawnMissingSlice` places at most four missing ids. `flushCssIconsDirty` does not call `updateIcons` while the roster index is on. Log: `[css_editor] roster slice hash=`.
 
 ### Next page needs a mouse click
 
