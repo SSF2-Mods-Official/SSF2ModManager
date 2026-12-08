@@ -55,6 +55,7 @@ Soft extract runs right after soft-install (`InstallAsync`) and **before** the K
 | `hydrateAndExtractExpansionCss` | Queue only job character ids; stages-only → `startExtract` immediately. Loads **one** fighter SWF at a time, and does not load that resource again when a later job id resolves to it. A job id that is not a resource (`Black_Len`) loads the registered `info.json` id (`len`). Stamp writes into that folder. Never `ensureResourcesLoaded` the whole job list (OOM) | `[real_expansions] select_from_head id Black_Len -> len` / `ensure batch id=` / `skip reload id=` / `[soft_extract] stages-only` |
 | `ExpansionWinStamp.startExtract` | Fallback gradient only if classic/allstar still missing | `[win_stamp] fallback packs=` |
 | `ExpansionStagePreviewCapture.startExtract` | Queue only job stage ids missing PNG | `[stage_preview] queue n= via=extract` |
+| `Ssf2StreamMod.startSoftExtractHydrate` | Played `engine2.swf` never calls `loadRealExpansionUiTemplates`, so the job stays on `phase=boot`. This calls it when `extract.json` exists | `[ssf2_stream] soft extract hydrate start` |
 | `StreamBootIntro.routeInitialMenu` | Soft extract: `cancel` disclaimer/intro and **do not** `showTitleAfterBootSkip` | `BEFORE_INITIAL_MENU soft extract — no title` |
 | `ExpansionSoftExtract.tryFinish` | Write `extract.done` and exit | `[soft_extract] exit chars=1 stages=1` |
 
@@ -81,6 +82,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "SSF2 Shell Base/tools/build
 Install a character and a stage with no `stagepreview.png`. Log: `[soft_extract] start`, `[soft_extract] load`, `select_from_head … via=extract`, `[stage_preview] queue n= via=extract`, `capture id= via=match`, `[soft_extract] exit`. Next Play opens without a long CSS bake for those ids.
 
 ## Fixed
+
+### Soft extract stayed on starting and opened the title
+
+Symptom: `extract.progress.json` stayed `phase=boot` detail `starting…`. The log was `BEFORE_INITIAL_MENU skip intro → title` and never `select_from_head … via=extract`.
+
+Function: `Ssf2StreamMod.startSoftExtractHydrate` calls `ModHost.loadRealExpansionUiTemplates`. `StreamBootIntro.routeInitialMenu` returns when `extract.json` exists. `ExpansionCssSidecars.hydrateAndExtractExpansionCss` leaves boot.
+
+Log line: `BEFORE_INITIAL_MENU soft extract — no title`
 
 ### Play overlapped the extract process
 

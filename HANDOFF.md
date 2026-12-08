@@ -6,7 +6,7 @@ Five manager fixes on local main: character row actions, Download Mods cache, se
 ## Done
 - Characters: Open folder, Alt checkbox. Dropdown shows display names, including vanilla. `MarkAsAlt` stores the id. Fixture `AltParentChoiceTests`.
 - Download Mods paints the cache, then checks in the background. Fixture `DownloadModsOpenTests`.
-- Soft extract fixture `SoftExtractEndTests.Install_Reaches_Done_Then_Play_Allowed` runs the job until `extract.done`, then checks `play allowed`. The process is a stand-in that writes the done file. Real SSF2 was not launched.
+- Soft extract fixture `SoftExtractEndTests.Download_Install_Runs_Ssf2_Until_Done` installs FixtureGaw into Shell Base Build and starts real `SSF2.exe`. It passed: hydrate queued the character, `[soft_extract] exit`, then `play allowed`, about 37s. Title is skipped while `extract.json` exists. `Ssf2StreamMod.startSoftExtractHydrate` calls `loadRealExpansionUiTemplates` because the played engine never does.
 - Play: `StartGame` calls `Process.Start` on the exe in the shell folder (`FindGameExecutableAtRoot`). Fixture `PlayDirectTests`.
 - Convert to FLA: Choose file fills the combo via `DecompileFileChoice`. Fixture `DecompileFileChoiceTests`.
 

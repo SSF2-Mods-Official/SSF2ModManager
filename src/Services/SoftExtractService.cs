@@ -834,12 +834,12 @@ namespace SSF2ModManager.Services
             ClearQuietBoot(installRoot);
         }
 
-        /// <summary>Test seam. Production starts SSF2. A fixture process must write <c>extract.done</c> and exit.</summary>
+        /// <summary>Test seam. Production is <see cref="LaunchForReal"/>.</summary>
         public static Func<string, IProgress<string>?, Process> StartGame { get; set; } =
-            LaunchExtractGame;
+            LaunchForReal;
 
         /// <summary>Start SSF2 for soft extract without mappings drop / credits work.</summary>
-        private static Process LaunchExtractGame(string installRoot, IProgress<string>? progress = null)
+        public static Process LaunchForReal(string installRoot, IProgress<string>? progress = null)
         {
             ShellWorkspaceService.EnsureExpansionsLayout(installRoot);
             ShellDirectLaunchService.ClearCommand(installRoot);
