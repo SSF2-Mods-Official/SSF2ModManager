@@ -11,10 +11,10 @@ Five manager fixes on local main: character row actions, Download Mods cache, se
 - Convert to FLA: Choose file fills the combo via `DecompileFileChoice`. Fixture `DecompileFileChoiceTests`.
 
 - `CharacterInstallName` refuses a hash filename. Fixture `CharacterInstallName_HashFile_DoesNotStayTheStoredName` passed. The Riku folder already on disk was not reinstalled.
-- CSS hash stayed at 120 because `CSS_WARM_CAP` stopped PNG warm and `CharMCHash` only counted library clips. `RosterPump.afterSlice` adds 16 ids per retry until the saved roster count. `GridRowsFixture` checks 120 reaches 232. Not compiled here (`build.ps1` was not run).
+- `RosterIndexService.EntryFromFolder` now skips alt packs (`info.json` `"alts"`) and disabled packs (`"enabled": false`), and `RosterManifestIndex.CurrentVersion` bumped to `2` so `EnsureIndex` auto-rebuilds stale `v1` `roster-index.json` files. `Build\expansions\state\roster-index.json` rebuilt (`Version=2`, `Count=75`). Fixture `RosterScaleLoadTests` passed (7/7).
 
 ## Not Done / Next
-- In-game check that an Alt row cycles under the parent (`[alts] mark character=`).
+- User in-game confirmation in `SSF2.exe` (`Group -> Smash`) that the full CSS renders with all stamped icons and no retry loop.
 - Play was not launched here. Log line is `[launch] exe= via=direct`.
 - Download Mods still waits on the network when the catalog cache is missing. That is the one open that cannot be instant.
 

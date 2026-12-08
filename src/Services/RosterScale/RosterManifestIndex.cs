@@ -14,12 +14,14 @@ namespace SSF2ModManager.Services.RosterScale
     public sealed class RosterManifestIndex
     {
         public const string FileName = "roster-index.json";
+        public const int CurrentVersion = 2;
         public const int TargetCapacity = 1000;
 
         private readonly Dictionary<string, RosterEntry> _byId =
             new(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _order = new();
 
+        public int Version { get; private set; } = CurrentVersion;
         public int Count => _byId.Count;
         public IReadOnlyList<string> OrderedIds => _order;
 
@@ -113,7 +115,7 @@ namespace SSF2ModManager.Services.RosterScale
         {
             var dto = new ManifestDto
             {
-                Version = 1,
+                Version = CurrentVersion,
                 UpdatedAtUtc = DateTime.UtcNow,
                 Entries = _order.Select(id => _byId[id]).ToList()
             };
@@ -132,6 +134,7 @@ namespace SSF2ModManager.Services.RosterScale
             var dto = JsonSerializer.Deserialize<ManifestDto>(File.ReadAllText(path));
             if (dto?.Entries == null)
                 return index;
+            index.Version = dto.Version;
             foreach (var e in dto.Entries)
                 index.Register(e);
             return index;

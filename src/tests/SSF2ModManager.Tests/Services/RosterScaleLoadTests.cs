@@ -160,5 +160,48 @@ namespace SSF2ModManager.Tests.Services
                 try { Directory.Delete(root, true); } catch { /* temp */ }
             }
         }
+
+        [Fact]
+        public void RebuildFromFolders_SkipsAltsAndDisabled_AndEnsureIndexUpgradesStaleVersion()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-roster-alts-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var charDir = Path.Combine(root, "expansions", "character");
+                var hero = Path.Combine(charDir, "Hero");
+                Directory.CreateDirectory(Path.Combine(hero, "assets"));
+                File.WriteAllText(Path.Combine(hero, "info.json"), """{"id":"hero","name":"Hero","enabled":true}""");
+                File.WriteAllBytes(Path.Combine(hero, "assets", "select.png"), new byte[] { 1, 2, 3, 4 });
+                File.WriteAllBytes(Path.Combine(hero, "hero.swf"), new byte[] { 0x46, 0x57, 0x53 });
+
+                var alt = Path.Combine(charDir, "blackmage Vivi");
+                Directory.CreateDirectory(alt);
+                File.WriteAllText(Path.Combine(alt, "info.json"), """{"alts":"blackmage","name":"Vivi","enabled":true}""");
+                File.WriteAllBytes(Path.Combine(alt, "blackmage.ssf"), new byte[] { 1, 2, 3 });
+
+                var off = Path.Combine(charDir, "DisabledChar");
+                Directory.CreateDirectory(off);
+                File.WriteAllText(Path.Combine(off, "info.json"), """{"id":"disabled_c","name":"Disabled","enabled":false}""");
+                File.WriteAllBytes(Path.Combine(off, "disabled_c.swf"), new byte[] { 0x46, 0x57, 0x53 });
+
+                // Write a stale v1 index that mistakenly included the alt.
+                var stateDir = Path.Combine(root, "expansions", "state");
+                Directory.CreateDirectory(stateDir);
+                File.WriteAllText(
+                    Path.Combine(stateDir, RosterManifestIndex.FileName),
+                    """{"Version":1,"Entries":[{"Id":"blackmage_Vivi","FolderRelative":"expansions/character/blackmage Vivi","FighterRelative":"expansions/character/blackmage Vivi/blackmage.ssf","StampPresent":false}]}""");
+
+                var upgraded = RosterIndexService.EnsureIndex(root);
+                upgraded.Version.Should().Be(RosterManifestIndex.CurrentVersion);
+                upgraded.Count.Should().Be(1);
+                upgraded.Get("hero").Should().NotBeNull();
+                upgraded.Get("blackmage_Vivi").Should().BeNull();
+                upgraded.Get("disabled_c").Should().BeNull();
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { /* temp */ }
+            }
+        }
     }
 }

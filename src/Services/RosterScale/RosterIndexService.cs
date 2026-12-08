@@ -93,14 +93,14 @@ namespace SSF2ModManager.Services.RosterScale
             }
         }
 
-        /// <summary>Ensure index exists (one-shot migrate). No-op if already present and non-empty.</summary>
+        /// <summary>Ensure index exists (one-shot migrate). Rebuilds stale schema versions that included alts.</summary>
         public static RosterManifestIndex EnsureIndex(string installRoot)
         {
             var path = IndexPath(installRoot);
             if (File.Exists(path))
             {
                 var existing = RosterManifestIndex.Load(path);
-                if (existing.Count > 0)
+                if (existing.Count > 0 && existing.Version >= RosterManifestIndex.CurrentVersion)
                     return existing;
             }
             return RebuildFromFolders(installRoot);
@@ -124,6 +124,13 @@ namespace SSF2ModManager.Services.RosterScale
                 {
                     using var doc = JsonDocument.Parse(File.ReadAllText(infoPath));
                     var root = doc.RootElement;
+                    if (root.TryGetProperty("enabled", out var enabledEl)
+                        && enabledEl.ValueKind == JsonValueKind.False)
+                        return null;
+                    if (root.TryGetProperty("alts", out var altsEl)
+                        && altsEl.ValueKind == JsonValueKind.String
+                        && !string.IsNullOrWhiteSpace(altsEl.GetString()))
+                        return null;
                     if (root.TryGetProperty("id", out var idEl))
                         infoId = idEl.GetString()?.Trim();
                     if (root.TryGetProperty("name", out var nameEl))
