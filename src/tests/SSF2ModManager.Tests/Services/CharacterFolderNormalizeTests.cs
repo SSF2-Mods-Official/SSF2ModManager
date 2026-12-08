@@ -161,5 +161,41 @@ namespace SSF2ModManager.Tests.Services
                 try { Directory.Delete(parent, true); } catch { }
             }
         }
+
+        [Fact]
+        public async Task Download_Path_Lands_Display_Name_Folder()
+        {
+            if (!string.Equals(Environment.GetEnvironmentVariable("SSF2MM_E2E_ONE_CHAR"), "1", StringComparison.Ordinal))
+                return;
+            var shell = Environment.GetEnvironmentVariable("SSF2_SHELL_BUILD");
+            if (string.IsNullOrWhiteSpace(shell))
+                shell = @"C:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build";
+            var donor = Path.Combine(shell, "expansions", "character", "Riku", "rikuSBox.swf");
+            Assert.True(File.Exists(donor), donor);
+            var work = Path.Combine(Path.GetTempPath(), "ssf2mm-onechar");
+            if (Directory.Exists(work))
+                Directory.Delete(work, true);
+            Directory.CreateDirectory(Path.Combine(work, "assets"));
+            var swf = Path.Combine(work, "nights_f0240_17e72.swf");
+            File.Copy(donor, swf);
+            File.WriteAllBytes(Path.Combine(work, "assets", "select.png"), new byte[] { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4 });
+            var item = new OneClickItem
+            {
+                Kind = OneClickKind.Character,
+                Id = "rikuSBox",
+                OriginalName = "rikuSBox",
+                DisplayName = "nights f0240 17e72",
+                FullPath = swf,
+                Selected = true
+            };
+            var receipt = new OneClickReceipt { Items = new System.Collections.Generic.List<OneClickItem> { item } };
+            await OneClickReceive.InstallAsync(shell, receipt, new[] { item }, modName: "Nights (v0.9b)");
+            var folder = Path.Combine(shell, "expansions", "character", "Nights");
+            Assert.True(Directory.Exists(folder), folder);
+            Assert.True(File.Exists(Path.Combine(folder, "Nights.swf")));
+            Assert.NotEmpty(Directory.GetFiles(Path.Combine(folder, "assets")));
+            Assert.False(File.Exists(Path.Combine(folder, ".ssf2event-merged")));
+            Assert.Empty(Directory.GetFiles(folder, "*.bak-pre-ssf2event"));
+        }
     }
 }
