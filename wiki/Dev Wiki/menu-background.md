@@ -33,6 +33,8 @@ An uploaded picture is decoded once. The next menu takes that same bitmap.
 | `attachFileBitmap` | Parents the decoded bitmap on the menu that just opened. | `[menu_background] picture reuse` |
 | `onMenuShow` | Calls `paintFile` when a file is the backdrop. | — |
 | `MenuBackgroundMod.cancelMenuPick` | Special leaves the menu-background picker and cancels `BEFORE_CHIP_UPDATE` while the picker is open. | `[menu_background] special back` |
+| `StageEditBar.placeMenuBgButtons` | Back is the same bar size as Add and sits to the left of Upload. `hookSssHandClip` puts it on the hand. | |
+| `StreamCrash.handleUncaughtStorm` | A stage script error while a menu is still up is logged. Recovery runs only when the menu stack is empty. | `[ssf2_stream] uncaught tolerate — stay on menu` |
 
 ## Files
 
