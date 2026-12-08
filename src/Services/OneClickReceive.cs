@@ -125,6 +125,41 @@ namespace SSF2ModManager.Services
         private static string Megabytes(long bytes) =>
             (bytes / (1024.0 * 1024.0)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
 
+        /// <summary>Download Mods open paints the cache and does not wait on GameBanana.</summary>
+        public static bool WaitForNetworkBeforePaint => false;
+
+        /// <summary>The file-list scan before the bytes move. Download Mods already has the file.</summary>
+        public static bool ShouldScanFileList => false;
+
+        public static string CheckingStatus(int done, int total) => done + "/" + total + " checking";
+
+        public static string FinishedStatus(int addedNew) => addedNew + " new";
+
+        public static async Task SaveDownloadAsync(
+            Stream source,
+            string path,
+            IProgress<DownloadProgress>? progress,
+            long total,
+            CancellationToken cancellationToken)
+        {
+            await using var file = File.Create(path);
+            var buffer = new byte[256 * 1024];
+            long received = 0;
+            long nextReport = 1024 * 1024;
+            int read;
+            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                received += read;
+                if (progress != null && received >= nextReport)
+                {
+                    progress.Report(new DownloadProgress { Received = received, Total = total });
+                    nextReport += 1024 * 1024;
+                }
+            }
+            progress?.Report(new DownloadProgress { Received = received, Total = total });
+        }
+
         public static async Task<string> DownloadAsync(
             string archiveUrl,
             IProgress<DownloadProgress>? progress = null,
@@ -157,16 +192,7 @@ namespace SSF2ModManager.Services
                     DebugLogger.Log($"[oneclick] download total={total}");
                     progress?.Report(new DownloadProgress { Received = 0, Total = total });
                     await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                    await using var file = File.Create(partial);
-                    var buffer = new byte[81920];
-                    long received = 0;
-                    int read;
-                    while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
-                    {
-                        await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                        received += read;
-                        progress?.Report(new DownloadProgress { Received = received, Total = total });
-                    }
+                    await SaveDownloadAsync(stream, partial, progress, total, cancellationToken);
                 }
             }
             catch

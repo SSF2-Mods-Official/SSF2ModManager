@@ -10,9 +10,6 @@
                 <ComboBox x:Name="CmbSort" Width="130" Margin="0,0,8,0"
                           Style="{StaticResource DarkComboBox}" SelectionChanged="Filter_Changed"
                           ToolTip="Sort by"/>
-                <Button x:Name="BtnRefresh" DockPanel.Dock="Right" Content="Refresh"
-                        Style="{StaticResource ModernButton}" Padding="12,4" Margin="8,0,0,0"
-                        Click="BtnRefresh_Click" ToolTip="Load GameBanana again"/>
                 <Button x:Name="BtnViewQueue" DockPanel.Dock="Right" Content="View queue"
                         Style="{StaticResource ModernButton}" Padding="12,4" Margin="8,0,0,0"
                         Click="BtnViewQueue_Click"/>

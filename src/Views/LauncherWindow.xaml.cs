@@ -1632,8 +1632,12 @@ namespace SSF2ModManager.Views
             {
                 Activate();
                 LockForWork(true, isArchive ? "Preparing download…" : "Checking the download on GameBanana…");
-                using (var api = new GameBananaApiClient())
+                if (req.ModId is int cachedId && cachedId > 0
+                    && BrowseModsCache.TryGetDetails(new GameBananaMod { Id = cachedId }, out var cachedDetails))
+                    details = cachedDetails;
+                if (OneClickReceive.ShouldScanFileList)
                 {
+                    using var api = new GameBananaApiClient();
                     if (fileId > 0)
                     {
                         try
@@ -1655,7 +1659,7 @@ namespace SSF2ModManager.Views
                             DebugLogger.Log("[oneclick] rawlist skip " + ex.Message);
                         }
                     }
-                    if (req.ModId is int modId && modId > 0)
+                    if (details == null && req.ModId is int modId && modId > 0)
                     {
                         try { details = await api.GetModDetailsAsync(modId); }
                         catch (Exception ex) { DebugLogger.Log("[oneclick] details skip " + ex.Message); }

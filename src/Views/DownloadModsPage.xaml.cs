@@ -49,6 +49,11 @@ namespace SSF2ModManager.Views
         private bool _ready;
         private bool _archiveLoaded;
         private bool _gbIndexComplete;
+        private bool _painted;
+        private bool _left;
+        private bool _checking;
+        private int _checkDone;
+        private int _checkTotal;
         /// <summary>GameBanana + Archive rows added on the last refresh (not in the prior paint).</summary>
         private int _addedNew;
 
@@ -71,7 +76,7 @@ namespace SSF2ModManager.Views
             CmbSort.Items.Add("Title Z–A");
             CmbSort.SelectedIndex = 0;
             _ready = true;
-            Loaded += async (_, _) =>
+            Loaded += (_, _) =>
             {
                 try { ManagerTemp.Sweep(); } catch { }
                 if (Window.GetWindow(this) is LauncherWindow launcher)
@@ -80,12 +85,21 @@ namespace SSF2ModManager.Views
                     launcher.OneClickQueueChanged += OnLauncherQueueChanged;
                     RefreshQueueButton(launcher);
                 }
-                await EnsureSourcesAsync();
+                PaintFromCache();
+                _ = CheckForNewAsync();
             };
             IsVisibleChanged += (_, _) =>
             {
-                if (IsVisible && (_gbRows.Count > 0 || _archiveRows.Count > 0))
-                    ApplyFilter();
+                if (!IsVisible)
+                {
+                    _left = true;
+                    return;
+                }
+                if (!_painted || !_left)
+                    return;
+                _left = false;
+                ApplyFilter();
+                _ = CheckForNewAsync();
             };
         }
 
@@ -106,11 +120,65 @@ namespace SSF2ModManager.Views
                 ApplyFilter();
         }
 
-        private async Task EnsureSourcesAsync()
+        private void PaintFromCache()
         {
+            if (OneClickReceive.WaitForNetworkBeforePaint)
+                return;
+            if (!_archiveLoaded)
+                _ = LoadArchiveAsync(allowNetwork: false);
+            if (_gbRows.Count == 0 && BrowseModsCache.TryLoadSnapshot(out var cached))
+                AddCachedRows(cached);
+            _painted = true;
+            _gbIndexComplete = _gbRows.Count > 0;
             _addedNew = 0;
-            await LoadArchiveAsync(allowNetwork: false);
-            await LoadAllAsync(refresh: false);
+            ApplyFilter();
+        }
+
+        private void AddCachedRows(List<GameBananaMod> cached)
+        {
+            foreach (var mod in cached)
+            {
+                var owner = FeedFor(BrowseModFilter.KindFor(mod.RootCategory?.Name)) ?? FeedFor("mod")!;
+                var row = new BrowseRow
+                {
+                    Mod = mod,
+                    CategoryName = owner.CategoryName,
+                    Kind = owner.Kind,
+                    CategoryLabel = string.IsNullOrWhiteSpace(mod.RootCategory?.Name)
+                        ? owner.Label
+                        : mod.RootCategory!.Name,
+                    Checked = !string.IsNullOrWhiteSpace(mod.FullText) || (mod.Files?.Count ?? 0) > 0
+                };
+                if (BrowseModFilter.IsUnsupported(row.Mod))
+                {
+                    row.Kind = "other";
+                    row.CategoryLabel = "Other";
+                    row.CategoryName = "Other";
+                }
+                _gbRows.Add(row);
+                ApplyCachedDetails(row);
+            }
+            SuppressArchiveDupes(_gbRows);
+        }
+
+        private async Task CheckForNewAsync()
+        {
+            if (_loading)
+                return;
+            _checking = true;
+            _checkDone = 0;
+            _checkTotal = Math.Max(_gbRows.Count, 1);
+            SetBrowseStatus();
+            try
+            {
+                await LoadAllAsync(refresh: true);
+            }
+            finally
+            {
+                _checking = false;
+                _loading = false;
+                SetBrowseStatus();
+            }
         }
 
         private DispatcherTimer? _searchTimer;
@@ -412,15 +480,6 @@ namespace SSF2ModManager.Views
             return modName;
         }
 
-        private void BtnRefresh_Click(object sender, RoutedEventArgs e)
-        {
-            if (!_ready || _loading)
-                return;
-            _gbRows.Clear();
-            _archiveLoaded = false;
-            _ = LoadAllAsync(refresh: true);
-        }
-
         private async Task LoadAllAsync(bool refresh)
         {
             if (_loading)
@@ -496,7 +555,9 @@ namespace SSF2ModManager.Views
                         if (!priorIds.Contains(row.Mod.Id))
                             addedNew++;
                     }
-                    TxtStatus.Text = $"Loading… {VisibleCount()} mod(s) so far, checking {added.Count} more";
+                    _checkDone += added.Count;
+                    _checkTotal = Math.Max(_checkTotal, _checkDone);
+                    SetBrowseStatus();
                     await LoadDetailsAsync(added);
                     ApplyFilter();
                 }
@@ -798,15 +859,20 @@ namespace SSF2ModManager.Views
             var total = query.IsEmpty
                 ? shown.Count
                 : EnumerateVisible(filter, BrowseSearchQuery.Empty).Count();
-            var newSuffix = !_gbIndexComplete
-                ? ""
-                : $" · {_addedNew} new";
-            TxtStatus.Text = shown.Count + "/" + total + newSuffix;
+            _ = total;
+            SetBrowseStatus();
             DebugLogger.Log(
                 $"[browse] shown={shown.Count} total={total} added={_addedNew} gb={_gbRows.Count} archive={_archiveRows.Count} " +
                 $"suppress={_suppressYoutubeIds.Count}");
             if (launcher != null)
                 RefreshQueueButton(launcher);
+        }
+
+        private void SetBrowseStatus()
+        {
+            TxtStatus.Text = _checking
+                ? OneClickReceive.CheckingStatus(_checkDone, _checkTotal)
+                : OneClickReceive.FinishedStatus(_addedNew);
         }
 
         private IEnumerable<CategoryFeed> FeedsForFilter()

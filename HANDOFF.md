@@ -5,7 +5,7 @@ Five manager fixes on local main: character row actions, Download Mods cache, se
 
 ## Done
 - Characters: Open folder, Alt checkbox. Dropdown shows display names, including vanilla. `MarkAsAlt` stores the id. Fixture `AltParentChoiceTests`.
-- Download Mods: fresh `BrowseModsCache` snapshot skips GameBanana until Refresh. Search debounces and calls `ApplyFilter` only. Fixtures `BrowseModsCacheFreshTests`, `BrowseSearchInputTests`.
+- Download Mods paints the cache, then checks in the background (`n/n checking`, then `N new`). Reopening the page is the refresh. Download save does not scan the file list. Fixture `DownloadModsOpenTests`.
 - Play: `StartGame` calls `Process.Start` on the exe in the shell folder (`FindGameExecutableAtRoot`). Fixture `PlayDirectTests`.
 - Convert to FLA: Choose file fills the combo via `DecompileFileChoice`. Fixture `DecompileFileChoiceTests`.
 
