@@ -325,6 +325,7 @@ namespace SSF2ModManager.Services
                 CopyFlattenedFlaOutput(flaWork, outputDirectory);
                 PruneEmptyFlaSidecars(outputDirectory);
                 RelocateFlaScriptsToCommon(outputDirectory);
+                PruneEmptyDirectories(outputDirectory);
                 var flaFile = Path.Combine(outputDirectory, baseName + ".fla");
                 if (!File.Exists(flaFile))
                     throw new InvalidOperationException("FLA export did not produce a .fla file.");
@@ -346,6 +347,7 @@ namespace SSF2ModManager.Services
 
                 var prettySw = Stopwatch.StartNew();
                 ApplyFlaPrettyPass(flaFile, outputDirectory, baseName, progress, characterPretty, stageLibrary);
+                PruneEmptyDirectories(outputDirectory);
                 var prettyMs = prettySw.ElapsedMilliseconds;
                 LogFlaTiming("pretty-pass", prettyMs);
 
@@ -790,6 +792,43 @@ namespace SSF2ModManager.Services
                 catch { /* locked */ }
             }
             return moved;
+        }
+
+        /// <summary>
+        /// Removes empty subdirectories recursively under <paramref name="rootDirectory"/>
+        /// (e.g. empty FFDec package folders left behind after empty <c>.as</c> stubs are pruned).
+        /// Never deletes <paramref name="rootDirectory"/> itself.
+        /// </summary>
+        public static int PruneEmptyDirectories(string rootDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(rootDirectory) || !Directory.Exists(rootDirectory))
+                return 0;
+
+            var removed = 0;
+            foreach (var dir in Directory.GetDirectories(rootDirectory))
+            {
+                removed += PruneEmptyDirectoriesRecursive(dir);
+            }
+            return removed;
+        }
+
+        private static int PruneEmptyDirectoriesRecursive(string dir)
+        {
+            var removed = 0;
+            try
+            {
+                foreach (var sub in Directory.GetDirectories(dir))
+                {
+                    removed += PruneEmptyDirectoriesRecursive(sub);
+                }
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir, recursive: false);
+                    removed++;
+                }
+            }
+            catch { /* locked or in use */ }
+            return removed;
         }
 
         /// <summary>

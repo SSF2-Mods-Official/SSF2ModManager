@@ -224,19 +224,37 @@ public static class FlaCleanupSteps
             RegexOptions.CultureInvariant);
     }
 
+    private static readonly HashSet<string> KnownFlaExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".xml", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp",
+        ".wav", ".mp3", ".flv", ".mpa", ".dat", ".psd", ".ai", ".swf", ".as"
+    };
+
+    private static string KnownExtension(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+            return "";
+        var ext = Path.GetExtension(path);
+        return !string.IsNullOrEmpty(ext) && KnownFlaExtensions.Contains(ext) ? ext : "";
+    }
+
+    private static string StripKnownExtension(string path)
+    {
+        var ext = KnownExtension(path);
+        return string.IsNullOrEmpty(ext) ? path : path[..^ext.Length];
+    }
+
     private static string WithSourceExtension(string source, string dest)
     {
-        var ext = Path.GetExtension(source);
+        var ext = KnownExtension(source);
         if (string.IsNullOrEmpty(ext))
             return dest;
         if (dest.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
             return dest;
-        var destExt = Path.GetExtension(dest);
+        var destExt = KnownExtension(dest);
         if (!string.IsNullOrEmpty(destExt) &&
             !destExt.Equals(ext, StringComparison.OrdinalIgnoreCase))
             return dest[..^destExt.Length] + ext;
-        if (dest.IndexOf('.', dest.LastIndexOf('/') + 1) >= 0)
-            return dest;
         return dest + ext;
     }
 
@@ -521,7 +539,7 @@ public static class FlaCleanupSteps
         map[key] = dest;
         var leaf = Leaf(key);
         map[leaf] = dest;
-        var stem = Path.GetFileNameWithoutExtension(leaf);
+        var stem = StripKnownExtension(leaf);
         if (!string.IsNullOrEmpty(stem))
             map[stem] = dest;
     }
@@ -537,11 +555,11 @@ public static class FlaCleanupSteps
 
     public static string KeepMediaExtension(string sourceLeaf, string destLeaf)
     {
-        var srcExt = Path.GetExtension(sourceLeaf);
+        var srcExt = KnownExtension(sourceLeaf);
         if (string.IsNullOrEmpty(srcExt))
             return destLeaf;
         var destName = Leaf(destLeaf);
-        if (!string.IsNullOrEmpty(Path.GetExtension(destName)))
+        if (!string.IsNullOrEmpty(KnownExtension(destName)))
             return destLeaf;
         return destLeaf + srcExt;
     }
@@ -553,11 +571,11 @@ public static class FlaCleanupSteps
         var leaf = Leaf(current);
         if (map.TryGetValue(leaf, out dest))
             return dest;
-        var stem = Path.GetFileNameWithoutExtension(leaf);
+        var stem = StripKnownExtension(leaf);
         if (!string.IsNullOrEmpty(stem) && map.TryGetValue(stem, out dest))
         {
-            var ext = Path.GetExtension(leaf);
-            if (!string.IsNullOrEmpty(ext) && dest.IndexOf('.', dest.LastIndexOf('/') + 1) < 0)
+            var ext = KnownExtension(leaf);
+            if (!string.IsNullOrEmpty(ext) && string.IsNullOrEmpty(KnownExtension(dest)))
                 return dest + ext;
             return dest;
         }
@@ -1572,6 +1590,8 @@ public static class FlaCleanupSteps
             var n = (string?)layer.Attribute("name") ?? "";
             if (IsScript(n) || n.StartsWith("Labels Layer", StringComparison.OrdinalIgnoreCase))
                 continue;
+            if (IsArtLayerName(n, art) || IsStanceLayer(layer))
+                continue;
             ground.Add(layer);
         }
         if (ground.Count == 0)
@@ -1710,7 +1730,7 @@ public static class FlaCleanupSteps
         foreach (var layer in layers.Elements().Where(e => e.Name.LocalName == "DOMLayer"))
         {
             var name = (string?)layer.Attribute("name") ?? "";
-            var isArt = IsArtLayerName(name, art);
+            var isArt = IsArtLayerName(name, art) || IsStanceLayer(layer);
             if (isArt)
                 layer.Attribute("locked")?.Remove();
             else
@@ -1750,16 +1770,43 @@ public static class FlaCleanupSteps
         name.Equals("Actions", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("Action", StringComparison.OrdinalIgnoreCase);
 
-    private static XElement? FindStanceLayer(XElement layers) =>
-        layers.Elements().FirstOrDefault(e =>
+    private static int CountStanceInstances(XElement layer) =>
+        layer.Descendants().Count(e =>
+            e.Name.LocalName == "DOMSymbolInstance" &&
+            string.Equals((string?)e.Attribute("name"), "stance", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsStanceLayer(XElement layer)
+    {
+        if (layer.Name.LocalName != "DOMLayer")
+            return false;
+        if (string.Equals((string?)layer.Attribute("layerType"), "folder", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var name = (string?)layer.Attribute("name") ?? "";
+        if (name.Equals("stance", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return CountStanceInstances(layer) > 0;
+    }
+
+    private static XElement? FindStanceLayer(XElement layers)
+    {
+        XElement? best = null;
+        var bestCount = -1;
+        var bestArtScore = -1;
+        foreach (var layer in layers.Elements())
         {
-            if (e.Name.LocalName != "DOMLayer")
-                return false;
-            var name = (string?)e.Attribute("name") ?? "";
-            if (name.Equals("stance", StringComparison.OrdinalIgnoreCase))
-                return true;
-            return string.Equals(FirstInstance(e), "stance", StringComparison.OrdinalIgnoreCase);
-        });
+            if (!IsStanceLayer(layer))
+                continue;
+            var count = CountStanceInstances(layer);
+            var artScore = ArtScore(layer);
+            if (count > bestCount || (count == bestCount && artScore > bestArtScore))
+            {
+                best = layer;
+                bestCount = count;
+                bestArtScore = artScore;
+            }
+        }
+        return best;
+    }
 
     private static XElement? PickArtLayer(XElement layers)
     {

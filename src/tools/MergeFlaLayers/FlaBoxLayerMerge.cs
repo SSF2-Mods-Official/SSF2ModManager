@@ -797,6 +797,34 @@ internal static class FlaBoxLayerMerge
         }
     }
 
+    // Adobe Flash/FFDec emits linkageExportForAS="true" + linkageClassName="<doc>_fla.<Symbol>_<N>"
+    // for any MovieClip with a frame script (such as `this.visible = false;` on SSF2 collision boxes).
+    // Allow that compiler-generated *_fla timeline class while still rejecting custom AS3 classes.
+    private static bool HasAllowedCollisionLinkage(XElement root)
+    {
+        var linkageAttrs = root.Attributes()
+            .Where(a => a.Name.LocalName.StartsWith("linkage", StringComparison.OrdinalIgnoreCase) &&
+                        a.Value != "false" && a.Value != "")
+            .ToList();
+        if (linkageAttrs.Count == 0)
+            return true;
+        var className = (string?)root.Attribute("linkageClassName") ?? "";
+        if (!Regex.IsMatch(className, @"\A[A-Za-z0-9_]+_fla\.[A-Za-z0-9_]+\z", RegexOptions.CultureInvariant))
+            return false;
+        foreach (var attr in linkageAttrs)
+        {
+            if (attr.Name.LocalName.Equals("linkageClassName", StringComparison.OrdinalIgnoreCase) ||
+                attr.Name.LocalName.Equals("linkageExportForAS", StringComparison.OrdinalIgnoreCase) ||
+                attr.Name.LocalName.Equals("linkageExportInFirstFrame", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (attr.Name.LocalName.Equals("linkageBaseClass", StringComparison.OrdinalIgnoreCase) &&
+                attr.Value.Equals("flash.display.MovieClip", StringComparison.Ordinal))
+                continue;
+            return false;
+        }
+        return true;
+    }
+
     // Splitting held keys is safe only for static collision graphics, not animated or
     // scripted symbols whose playheads could restart at the newly introduced keys.
     private static HashSet<string> FindStaticCollisionSymbols(Dictionary<string, byte[]> entries)
@@ -813,8 +841,7 @@ internal static class FlaBoxLayerMerge
             var name = (string?)root.Attribute("name");
             if (string.IsNullOrEmpty(name)) continue;
             if (!seenNames.Add(name)) { duplicateNames.Add(name); continue; }
-            if (root.Attributes().Any(a => a.Name.LocalName.StartsWith("linkage", StringComparison.OrdinalIgnoreCase) &&
-                                          a.Value != "false" && a.Value != "")) continue;
+            if (!HasAllowedCollisionLinkage(root)) continue;
             var timelines = root.Descendants().Where(e => e.Name.LocalName == "DOMTimeline").ToList();
             var layers = root.Descendants().Where(e => e.Name.LocalName == "DOMLayer").ToList();
             var frames = root.Descendants().Where(e => e.Name.LocalName == "DOMFrame").ToList();

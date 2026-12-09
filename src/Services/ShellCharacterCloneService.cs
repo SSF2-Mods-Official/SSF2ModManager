@@ -326,10 +326,12 @@ namespace SSF2ModManager.Services
                     result.Notes.Add($"Keeping {sourceId}'s stock, costumes, and Classic / All-Star art.");
 
                 Directory.CreateDirectory(Path.Combine(folder, "assets"));
-                progress?.Report("Writing costumes.json and announcer.mp3…");
+                progress?.Report("Writing costumes.json, stock.png, and announcer.mp3…");
                 await Task.WhenAll(
                     LivePackRuntimeService.WriteLiveCostumesJsonAsync(
                         installRoot, sourceId, newId, folder, jpexsPath, progress, cancellationToken),
+                    EnsureDonorStockPngAsync(
+                        installRoot, sourceId, folder, jpexsPath, progress, cancellationToken),
                     EnsureAnnouncerMp3Async(folder, shown, progress, cancellationToken));
 
                 if (!skipFla)
@@ -1015,9 +1017,12 @@ namespace SSF2ModManager.Services
 
                 if (IsDataCharacterFile(sourceSwf))
                 {
-                    progress?.Report("Writing costumes.json…");
-                    await LivePackRuntimeService.WriteLiveCostumesJsonAsync(
-                        installRoot, sourceLinkage, newId!, folder, null, progress, cancellationToken);
+                    progress?.Report("Writing costumes.json and stock.png…");
+                    await Task.WhenAll(
+                        LivePackRuntimeService.WriteLiveCostumesJsonAsync(
+                            installRoot, sourceLinkage, newId!, folder, null, progress, cancellationToken),
+                        EnsureDonorStockPngAsync(
+                            installRoot, sourceLinkage, folder, null, progress, cancellationToken));
                 }
 
                 if (!skipFla)
@@ -1047,6 +1052,56 @@ namespace SSF2ModManager.Services
                 ClaimedLinkages.TryRemove(assigned, out _);
                 try { Directory.Delete(work, recursive: true); } catch { }
             }
+        }
+
+        /// <summary>
+        /// Exports the donor character's stock icon (<c>{donorId}_stock</c> from misc2) to
+        /// <c>&lt;destFolder&gt;\assets\stock.png</c> if not already present.
+        /// </summary>
+        public async Task<bool> EnsureDonorStockPngAsync(
+            string installRoot,
+            string donorId,
+            string destFolder,
+            string? jpexsPath = null,
+            IProgress<string>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(installRoot) || string.IsNullOrWhiteSpace(donorId) ||
+                string.IsNullOrWhiteSpace(destFolder) || !Directory.Exists(destFolder))
+                return false;
+
+            var assetsDir = Path.Combine(destFolder, "assets");
+            Directory.CreateDirectory(assetsDir);
+            var stockDest = Path.Combine(assetsDir, "stock.png");
+            if (File.Exists(stockDest) && new FileInfo(stockDest).Length > 0)
+                return true;
+
+            var tempDir = Path.Combine(Path.GetTempPath(), "ssf2mm-stock-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                var assetService = new CharacterAssetService(_jpexs);
+                var bulk = await assetService.ExportSlotsBulkAsync(
+                    installRoot, donorId, new[] { "stock" }, tempDir, jpexsPath, progress, cancellationToken)
+                    .ConfigureAwait(false);
+                if (bulk.TryGetValue("stock", out var info) &&
+                    !string.IsNullOrWhiteSpace(info.PngPath) &&
+                    File.Exists(info.PngPath) &&
+                    new FileInfo(info.PngPath).Length > 0)
+                {
+                    File.Copy(info.PngPath, stockDest, overwrite: true);
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log($"[Clone] stock.png export skipped for {donorId}: {ex.Message}");
+            }
+            finally
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+            return false;
         }
 
         /// <summary>
@@ -1092,8 +1147,10 @@ namespace SSF2ModManager.Services
                     }
                     if (File.Exists(tempWav) && new FileInfo(tempWav).Length > 0)
                     {
+                        // Flash/AIR Sound.loadCompressedDataFromByteArray decodes 44.1kHz stereo CBR MP3
+                        // without ID3v2 or Xing headers reliably (22.05kHz VBR mono with ID3v2.4 can fail silently).
                         var encPsi = new ProcessStartInfo(ffmpeg,
-                            $"-y -i \"{tempWav}\" -codec:a libmp3lame -qscale:a 4 \"{mp3Path}\"")
+                            $"-y -i \"{tempWav}\" -ar 44100 -ac 2 -codec:a libmp3lame -b:a 128k -write_xing 0 -id3v2_version 0 \"{mp3Path}\"")
                         {
                             CreateNoWindow = true,
                             UseShellExecute = false
@@ -1109,7 +1166,7 @@ namespace SSF2ModManager.Services
                 if (!string.IsNullOrWhiteSpace(ffmpeg) && File.Exists(ffmpeg))
                 {
                     var silPsi = new ProcessStartInfo(ffmpeg,
-                        $"-y -f lavfi -i anullsrc=r=44100:cl=mono -t 0.4 -codec:a libmp3lame \"{mp3Path}\"")
+                        $"-y -f lavfi -i anullsrc=r=44100:cl=stereo -t 0.4 -ar 44100 -ac 2 -codec:a libmp3lame -b:a 128k -write_xing 0 -id3v2_version 0 \"{mp3Path}\"")
                     {
                         CreateNoWindow = true,
                         UseShellExecute = false
