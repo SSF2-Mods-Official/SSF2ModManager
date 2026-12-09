@@ -26,6 +26,7 @@ namespace SSF2ModManager.Views
         private string? _cssIconCustomImagePath;
         private string? _cssIconPendingSelectId;
         private readonly CssIconTransform _cssIconTransform = new();
+        private bool _cssIconReady;
         private bool _cssIconLoading;
         private bool _cssIconDragging;
         private Point _cssIconDragStart;
@@ -113,13 +114,14 @@ namespace SSF2ModManager.Views
                 _cssIconLoading = false;
             }
 
+            _cssIconReady = true;
             if (CmbCssIconChar.SelectedItem is CssIconCharacterItem selected)
                 await LoadSelectedCssIconCharacterAsync(selected);
         }
 
         private async void CmbCssIconChar_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_cssIconLoading)
+            if (!_cssIconReady || _cssIconLoading)
                 return;
             if (CmbCssIconChar.SelectedItem is CssIconCharacterItem item)
                 await LoadSelectedCssIconCharacterAsync(item);
@@ -179,6 +181,8 @@ namespace SSF2ModManager.Views
 
         private void RenderCssIconPreview()
         {
+            if (ImgCssIconPreview == null || ImgCssIconActual == null || TxtCssIconName == null)
+                return;
             if (_cssIconDonor == null)
             {
                 ImgCssIconPreview.Source = null;
@@ -232,20 +236,22 @@ namespace SSF2ModManager.Views
 
         private void UpdateCssIconReadouts()
         {
-            TxtCssIconZoomVal.Text = $"{Math.Round(_cssIconTransform.Zoom * 100)}%";
-            TxtCssIconOffsetVal.Text = $"X: {Math.Round(_cssIconTransform.OffsetX)}  Y: {Math.Round(_cssIconTransform.OffsetY)}";
+            if (TxtCssIconZoomVal != null)
+                TxtCssIconZoomVal.Text = $"{Math.Round(_cssIconTransform.Zoom * 100)}%";
+            if (TxtCssIconOffsetVal != null)
+                TxtCssIconOffsetVal.Text = $"X: {Math.Round(_cssIconTransform.OffsetX)}  Y: {Math.Round(_cssIconTransform.OffsetY)}";
         }
 
         private void TxtCssIconName_TextChanged(object sender, TextChangedEventArgs e)
         {
-            if (_cssIconLoading)
+            if (!_cssIconReady || _cssIconLoading)
                 return;
             RenderCssIconPreview();
         }
 
         private void SldCssIconZoom_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
-            if (_cssIconLoading)
+            if (!_cssIconReady || _cssIconLoading || SldCssIconZoom == null)
                 return;
             _cssIconTransform.Zoom = SldCssIconZoom.Value;
             UpdateCssIconReadouts();
@@ -254,7 +260,7 @@ namespace SSF2ModManager.Views
 
         private void ChkCssIconFlip_Changed(object sender, RoutedEventArgs e)
         {
-            if (_cssIconLoading)
+            if (!_cssIconReady || _cssIconLoading || ChkCssIconFlip == null)
                 return;
             _cssIconTransform.FlipHorizontal = ChkCssIconFlip.IsChecked == true;
             RenderCssIconPreview();
