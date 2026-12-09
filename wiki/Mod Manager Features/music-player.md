@@ -8,7 +8,7 @@ Recoloring a fighter and adding custom music are the **two easiest ways to start
 
 ## Part 1: Recolor a Fighter (Palette Maker)
 
-1. Click **Make Mods** → **Costume** (or open **Vault → Palette Maker** inside the game).
+1. Click **Make Mods** → **Costume** (or open **Vault → Manage Costumes** inside the game).
 2. Pick the fighter you want to recolor.
 3. Click colors on the sprite/palette list and pick new colors to create your custom alt, then **Save**.
 4. Your saved costume automatically shows up on the Character Select Screen when cycling alts!
@@ -21,9 +21,9 @@ Recoloring a fighter and adding custom music are the **two easiest ways to start
 
 ## Using the Music Bar on Mod Manager
 
-![The music player strip along the bottom of the manager](../_images/My Jukebox.png)
+![The music player strip in the top-left corner of Mod Manager](../_images/My Jukebox.png)
 
-The music bar at the bottom of Mod Manager acts as a remote control for **My Jukebox**:
+The music bar in the **top-left corner** of Mod Manager acts as a remote control for **My Jukebox**:
 
 - Play, pause, scrub, and switch songs right from the launcher.
 - When **Sync music with the game** is on in **Settings** (default), picking a song in the bar plays it in-game and shows the song title banner — and the launcher stays muted so the song never plays twice.

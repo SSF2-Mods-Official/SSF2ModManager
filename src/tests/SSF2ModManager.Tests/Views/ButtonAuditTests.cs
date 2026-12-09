@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using FluentAssertions;
+using Newtonsoft.Json.Linq;
+using SSF2ModManager.Services;
+using Xunit;
+
+namespace SSF2ModManager.Tests.Views
+{
+    public class ButtonAuditTests
+    {
+        private static string RepoRoot()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "src", "Views")))
+                dir = dir.Parent;
+            dir.Should().NotBeNull("tests should locate SSF2ModManager repo root");
+            return dir!.FullName;
+        }
+
+        [Fact]
+        public void EveryXamlButton_HasValidClickHandlerOrCancelOrCommand()
+        {
+            var viewsDir = Path.Combine(RepoRoot(), "src", "Views");
+            var xamls = Directory.GetFiles(viewsDir, "*.xaml", SearchOption.TopDirectoryOnly)
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            xamls.Should().NotBeEmpty();
+
+            var missingHandlers = new List<string>();
+            var unwiredButtons = new List<string>();
+            var totalButtons = 0;
+
+            foreach (var xamlPath in xamls)
+            {
+                var stem = Path.GetFileNameWithoutExtension(xamlPath);
+                var xamlText = File.ReadAllText(xamlPath);
+                var csFiles = Directory.GetFiles(viewsDir, stem + "*.cs", SearchOption.TopDirectoryOnly);
+                var csText = string.Join("\n", csFiles.Select(File.ReadAllText));
+
+                foreach (Match m in Regex.Matches(xamlText, @"<Button\b([^>]*)>", RegexOptions.Singleline))
+                {
+                    totalButtons++;
+                    var attrs = m.Groups[1].Value;
+                    var clickMatch = Regex.Match(attrs, @"\bClick\s*=\s*""([^""]+)""");
+                    var cmdMatch = Regex.Match(attrs, @"\bCommand\s*=\s*""([^""]+)""");
+                    var isCancelMatch = Regex.Match(attrs, @"\bIsCancel\s*=\s*""True""", RegexOptions.IgnoreCase);
+                    var nameMatch = Regex.Match(attrs, @"\bx:Name\s*=\s*""([^""]+)""");
+                    var contentMatch = Regex.Match(attrs, @"\bContent\s*=\s*""([^""]+)""");
+                    var label = nameMatch.Success ? nameMatch.Groups[1].Value : (contentMatch.Success ? contentMatch.Groups[1].Value : "<unnamed>");
+
+                    if (clickMatch.Success)
+                    {
+                        var handler = clickMatch.Groups[1].Value;
+                        if (!Regex.IsMatch(csText, @"\bvoid\s+" + Regex.Escape(handler) + @"\s*\("))
+                            missingHandlers.Add($"{Path.GetFileName(xamlPath)}: {label} -> {handler}");
+                    }
+                    else if (!cmdMatch.Success && !isCancelMatch.Success)
+                    {
+                        var wiredInCode = nameMatch.Success &&
+                            Regex.IsMatch(csText, @"\b" + Regex.Escape(nameMatch.Groups[1].Value) + @"\.Click\s*\+=");
+                        if (!wiredInCode)
+                            unwiredButtons.Add($"{Path.GetFileName(xamlPath)}: {label}");
+                    }
+                }
+            }
+
+            totalButtons.Should().BeGreaterThan(150);
+            missingHandlers.Should().BeEmpty("every XAML Click handler must exist in code-behind");
+            unwiredButtons.Should().BeEmpty("every button should have Click, Command, IsCancel=True, or code-behind Click+=");
+        }
+
+        [Fact]
+        public void MakeModsWindow_DoesNotExposeStageAssetSwap()
+        {
+            var xamlPath = Path.Combine(RepoRoot(), "src", "Views", "MakeModsWindow.xaml");
+            var xaml = File.ReadAllText(xamlPath);
+            xaml.Should().NotContain("PanelStageAsset");
+            xaml.Should().NotContain("BtnStageAsset_Click");
+        }
+
+        [Fact]
+        public void StageBackgroundStore_CreateAndList_WritesPackAndPreview()
+        {
+            var tempRoot = Path.Combine(Path.GetTempPath(), "ssf2mm-stagebg-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            try
+            {
+                // Minimal valid 1x1 PNG
+                var pngBytes = Convert.FromBase64String(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+                var srcPng = Path.Combine(tempRoot, "sky.png");
+                File.WriteAllBytes(srcPng, pngBytes);
+
+                var shellRoot = Path.Combine(tempRoot, "Shell");
+                Directory.CreateDirectory(shellRoot);
+
+                var packDir = StageBackgroundStore.Create(shellRoot, "Night Sky", srcPng, "finaldestination");
+                Directory.Exists(packDir).Should().BeTrue();
+                File.Exists(Path.Combine(packDir, "background.png")).Should().BeTrue();
+                File.Exists(Path.Combine(packDir, "stagepreview.png")).Should().BeTrue();
+
+                var info = JObject.Parse(File.ReadAllText(Path.Combine(packDir, "info.json")));
+                info["name"]?.ToString().Should().Be("Night Sky");
+                info["defaultStage"]?.ToString().Should().Be("finaldestination");
+                info["asset"]?.ToString().Should().Be("background.png");
+                info["enabled"]?.Value<bool>().Should().BeTrue();
+
+                var list = StageBackgroundStore.List(shellRoot);
+                list.Should().ContainSingle(c => c.Name == "Night Sky");
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+    }
+}

@@ -30,8 +30,6 @@ namespace SSF2ModManager.Views
         private readonly List<ImportCharPendingRow> _importCharPending = new();
         private readonly List<ImportStagePendingRow> _importStagePending = new();
         private string? _stageBgFile;
-        private string? _stageAssetFolder;
-        private int _stageAssetPreview;
         private string _panel = "home";
         private bool _eventFilling;
         private readonly List<EventSlot> _eventSlots = new();
@@ -128,7 +126,7 @@ namespace SSF2ModManager.Views
             foreach (var name in new[]
                      {
                          "PanelHome", "PanelEvents", "PanelNewEvent", "PanelCompile",
-                         "PanelStage", "PanelMakeStage", "PanelStageBg", "PanelStageAsset", "PanelImportStage",
+                         "PanelStage", "PanelMakeStage", "PanelStageBg", "PanelImportStage",
                          "PanelCharacter", "PanelMakeCharacter", "PanelImportCharacter", "PanelEditAssets",
                          "PanelCostume", "PanelAlts", "PanelIntros", "PanelMusic",
                          "PanelPackageHome", "PanelPackageEdit", "PanelPackageZip",
@@ -138,7 +136,7 @@ namespace SSF2ModManager.Views
                 if (FindName(name) is FrameworkElement el)
                     el.Visibility = Visibility.Collapsed;
             }
-            var showLog = panel is "newEvent" or "compile" or "makeStage" or "stageBg" or "stageAsset" or "makeCharacter" or "importStage" or "importCharacter" or "packageEdit" or "packageZip" or "intros" or "decompile" or "compileFolder" or "pressor" or "alts";
+            var showLog = panel is "newEvent" or "compile" or "makeStage" or "stageBg" or "makeCharacter" or "importStage" or "importCharacter" or "packageEdit" or "packageZip" or "intros" or "decompile" or "compileFolder" or "pressor" or "alts";
             TxtLog.Visibility = showLog ? Visibility.Visible : Visibility.Collapsed;
             if (FindName("Panel" + char.ToUpperInvariant(panel[0]) + panel[1..]) is FrameworkElement current)
                 current.Visibility = Visibility.Visible;
@@ -2540,117 +2538,6 @@ namespace SSF2ModManager.Views
             var file = _stageBgFile;
             await RunLogged("Create a stage background", () =>
                 Task.FromResult(StageBackgroundStore.Create(_shell, name, file!, stage.Id)));
-        }
-
-        private async void BtnStageAsset_Click(object sender, RoutedEventArgs e)
-        {
-            await LoadRosterAsync();
-            TxtStageAssetName.Text = "";
-            LstStageAssets.ItemsSource = null;
-            _stageAssetFolder = null;
-            Show("stageAsset", "Stage asset swap");
-            CmbStageAssetSource.ItemsSource = ShellStageCloneService.ListPlayableStages(_shell, _doc ?? new JObject());
-            CmbStageAssetSource.SelectedIndex = -1;
-            if (CmbStageAssetSource.Items.Count > 0)
-                CmbStageAssetSource.SelectedIndex = 0;
-        }
-
-        private async void CmbStageAssetSource_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_panel != "stageAsset" || CmbStageAssetSource.SelectedItem is not ShellRosterCharacter stage
-                || string.IsNullOrWhiteSpace(stage.SwfPath) || !File.Exists(stage.SwfPath))
-                return;
-            if (string.IsNullOrWhiteSpace(TxtStageAssetName.Text))
-                TxtStageAssetName.Text = string.IsNullOrWhiteSpace(stage.DisplayName) ? stage.Id : stage.DisplayName;
-            var token = ++_stageAssetPreview;
-            var path = stage.SwfPath;
-            var images = await Task.Run(() => StageAssetSwap.List(File.ReadAllBytes(path)));
-            if (token != _stageAssetPreview)
-                return;
-            LstStageAssets.ItemsSource = images.Select(image => new StageAssetRow(
-                image.CharacterId + "  " + image.Width + "×" + image.Height,
-                StageAssetPixels(image.Bgra, image.Width, image.Height))).ToList();
-        }
-
-        private async void BtnRunStageAsset_Click(object sender, RoutedEventArgs e)
-        {
-            if (CmbStageAssetSource.SelectedItem is not ShellRosterCharacter stage
-                || string.IsNullOrWhiteSpace(stage.SwfPath))
-            {
-                MessageBox.Show("Pick the source stage.", "Stage asset swap", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            var name = string.IsNullOrWhiteSpace(TxtStageAssetName.Text) ? stage.DisplayName : TxtStageAssetName.Text;
-            var id = stage.Id;
-            var swf = stage.SwfPath;
-            string? folder = null;
-            await RunLogged("Stage asset swap", async () =>
-            {
-                folder = await StageAssetSwapStore.CreateFromFileAsync(_shell, name, id, swf);
-                return folder;
-            });
-            if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
-                ShowStageAssetPack(folder);
-        }
-
-        private void BtnOpenStageAssetFolder_Click(object sender, RoutedEventArgs e)
-        {
-            var folder = _stageAssetFolder;
-            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
-            {
-                MessageBox.Show("Create the pack first.", "Stage asset swap", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            var assets = Path.Combine(folder, "assets");
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = Directory.Exists(assets) ? assets : folder,
-                UseShellExecute = true
-            });
-        }
-
-        private void ShowStageAssetPack(string folder)
-        {
-            _stageAssetFolder = folder;
-            _stageAssetPreview++;
-            var items = new List<StageAssetRow>();
-            var jsonPath = Path.Combine(folder, "assets.json");
-            if (File.Exists(jsonPath))
-            {
-                var doc = JObject.Parse(File.ReadAllText(jsonPath));
-                foreach (var row in doc["images"] as JArray ?? new JArray())
-                {
-                    var file = Path.Combine(folder, "assets", row["file"]?.ToString() ?? "");
-                    var id = row["characterId"]?.ToString() ?? "";
-                    var width = row["width"]?.ToString() ?? "";
-                    var height = row["height"]?.ToString() ?? "";
-                    items.Add(new StageAssetRow(id + "  " + width + "×" + height, StageAssetFile(file)));
-                }
-            }
-            LstStageAssets.ItemsSource = items;
-        }
-
-        private static ImageSource? StageAssetPixels(byte[]? bgra, int width, int height)
-        {
-            if (bgra == null || width <= 0 || height <= 0 || bgra.Length < width * height * 4)
-                return null;
-            var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, bgra, width * 4);
-            image.Freeze();
-            return image;
-        }
-
-        private static ImageSource? StageAssetFile(string path)
-        {
-            if (!File.Exists(path))
-                return null;
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.UriSource = new Uri(path);
-            image.DecodePixelHeight = 72;
-            image.EndInit();
-            image.Freeze();
-            return image;
         }
 
         private async void BtnMakeCharacter_Click(object sender, RoutedEventArgs e)

@@ -325,28 +325,6 @@
                             HorizontalAlignment="Left" Click="BtnRunStageBackground_Click"/>
                 </StackPanel>
 
-                <StackPanel x:Name="PanelStageAsset" Visibility="Collapsed">
-                    <TextBlock Text="Source stage" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <ComboBox x:Name="CmbStageAssetSource" DisplayMemberPath="Label" Margin="0,0,0,8"
-                              SelectionChanged="CmbStageAssetSource_SelectionChanged"/>
-                    <TextBlock Text="Display name" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBox x:Name="TxtStageAssetName" Margin="0,0,0,8"/>
-                    <Button x:Name="BtnStageAssetGo" Content="Create" Style="{StaticResource AccentButton}" Padding="14,8"
-                            HorizontalAlignment="Left" Click="BtnRunStageAsset_Click"/>
-                    <TextBlock Text="Images" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,12,0,4"/>
-                    <ListBox x:Name="LstStageAssets" Height="220" Margin="0,0,0,8">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <Image Width="48" Height="36" Stretch="Uniform" Source="{Binding Image}" Margin="0,2,8,2"/>
-                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                    <Button Content="Open folder" Padding="14,8" HorizontalAlignment="Left" Click="BtnOpenStageAssetFolder_Click"/>
-                </StackPanel>
-
                 <StackPanel x:Name="PanelImportStage" Visibility="Collapsed">
                     <TextBlock Text="Files, several files, or a Beta / 0.9b / FMC / Sandbox folder."
                                TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
