@@ -39,9 +39,19 @@ namespace SSF2ModManager.Services
             lock (Gate)
             {
                 var files = Read();
-                if (files[Key(buildRoot, relative)] is not JObject found)
-                    return false;
-                row = found;
+                var key = Key(buildRoot, relative);
+                if (files[key] is JObject found)
+                {
+                    row = found;
+                }
+                else
+                {
+                    var prop = files.Properties()
+                        .FirstOrDefault(p => string.Equals(p.Name, key, StringComparison.OrdinalIgnoreCase));
+                    if (prop?.Value is not JObject ciFound)
+                        return false;
+                    row = ciFound;
+                }
             }
             entry = new Entry(
                 row.Value<string>("sha256") ?? "",

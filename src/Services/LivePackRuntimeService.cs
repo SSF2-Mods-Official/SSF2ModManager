@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -565,6 +567,104 @@ namespace SSF2ModManager.Services
                 RegexOptions.Multiline);
         }
 
+        private static readonly ConcurrentDictionary<string, (long Length, long LastWriteTicks, string Text)>
+            MiscAsCache = new(StringComparer.OrdinalIgnoreCase);
+
+        private static string? TryReadDiskMiscAsCache(string miscPath, long length, long ticks)
+        {
+            try
+            {
+                var path = DiskMiscAsCachePath(miscPath, length, ticks);
+                if (File.Exists(path))
+                    return File.ReadAllText(path, Encoding.UTF8);
+            }
+            catch { /* ignore cache errors */ }
+            return null;
+        }
+
+        private static void TryWriteDiskMiscAsCache(string miscPath, long length, long ticks, string text)
+        {
+            try
+            {
+                var path = DiskMiscAsCachePath(miscPath, length, ticks);
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+                File.WriteAllText(path, text, Encoding.UTF8);
+            }
+            catch { /* ignore cache errors */ }
+        }
+
+        private static string DiskMiscAsCachePath(string miscPath, long length, long ticks)
+        {
+            var key = $"{Path.GetFullPath(miscPath).ToLowerInvariant()}|{length}|{ticks}";
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16];
+            var root = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "SSF2ModManager",
+                "cache");
+            return Path.Combine(root, $"misc-as-{hash}.txt");
+        }
+
+        private static async Task<string?> ReadMiscAsCachedAsync(
+            string miscPath,
+            string? jpexsPath,
+            CancellationToken cancellationToken)
+        {
+            var fi = new FileInfo(miscPath);
+            if (!fi.Exists)
+                return null;
+            var length = fi.Length;
+            var ticks = fi.LastWriteTimeUtc.Ticks;
+
+            if (MiscAsCache.TryGetValue(miscPath, out var hit)
+                && hit.Length == length
+                && hit.LastWriteTicks == ticks)
+                return hit.Text;
+
+            var diskText = TryReadDiskMiscAsCache(miscPath, length, ticks);
+            if (!string.IsNullOrEmpty(diskText))
+            {
+                MiscAsCache[miscPath] = (length, ticks, diskText);
+                return diskText;
+            }
+
+            var work = Path.Combine(Path.GetTempPath(), "ssf2mm-live-cos-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(work);
+            try
+            {
+                var jpexs = new JpexsCliService();
+                var swf = SwfPackage.EnsurePlainSwf(miscPath, work);
+                // Export only Misc.as first (much faster than exporting the whole misc.swf script tree).
+                try
+                {
+                    await jpexs.ExportScriptClassAsync(
+                        jpexsPath ?? "", swf, work, "Misc", cancellationToken,
+                        timeout: TimeSpan.FromSeconds(30));
+                }
+                catch
+                {
+                    // Fall back to full script export if Misc is in a different package.
+                }
+                var miscAs = Directory.GetFiles(work, "Misc.as", SearchOption.AllDirectories).FirstOrDefault();
+                if (miscAs == null)
+                {
+                    await jpexs.ExportAsync(jpexsPath ?? "", swf, work, "script", cancellationToken);
+                    miscAs = Directory.GetFiles(work, "Misc.as", SearchOption.AllDirectories).FirstOrDefault();
+                }
+                if (miscAs == null)
+                    return null;
+                var text = await File.ReadAllTextAsync(miscAs, cancellationToken);
+                MiscAsCache[miscPath] = (length, ticks, text);
+                TryWriteDiskMiscAsCache(miscPath, length, ticks, text);
+                return text;
+            }
+            finally
+            {
+                try { Directory.Delete(work, true); } catch { /* ignore */ }
+            }
+        }
+
         public static async Task WriteLiveCostumesJsonAsync(
             string installRoot,
             string donorId,
@@ -583,17 +683,11 @@ namespace SSF2ModManager.Services
             string? block = null;
             if (File.Exists(misc))
             {
-                var work = Path.Combine(Path.GetTempPath(), "ssf2mm-live-cos-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(work);
                 try
                 {
-                    var jpexs = new JpexsCliService();
-                    var swf = SwfPackage.EnsurePlainSwf(misc, work);
-                    await jpexs.ExportAsync(jpexsPath ?? "", swf, work, "script", cancellationToken);
-                    var miscAs = Directory.GetFiles(work, "Misc.as", SearchOption.AllDirectories).FirstOrDefault();
-                    if (miscAs != null)
+                    var text = await ReadMiscAsCachedAsync(misc, jpexsPath, cancellationToken);
+                    if (!string.IsNullOrEmpty(text))
                     {
-                        var text = await File.ReadAllTextAsync(miscAs, cancellationToken);
                         var keys = new[] { donorId, playableId, (donorId ?? "").ToLowerInvariant(), (playableId ?? "").ToLowerInvariant() }
                             .Where(k => !string.IsNullOrWhiteSpace(k))
                             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -610,13 +704,9 @@ namespace SSF2ModManager.Services
                 {
                     progress?.Report("costumes.json extract warning: " + ex.Message);
                 }
-                finally
-                {
-                    try { Directory.Delete(work, true); } catch { /* ignore */ }
-                }
             }
 
-            var json = CharacterCloneService.ToCostumesJson(block, playableId);
+            var json = CharacterCloneService.ToCostumesJson(block, playableId ?? "");
 
             await File.WriteAllTextAsync(dest, json, Encoding.UTF8, cancellationToken);
             progress?.Report("Wrote live costumes.json (" + dest + ").");

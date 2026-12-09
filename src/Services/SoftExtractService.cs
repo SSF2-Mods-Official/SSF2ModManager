@@ -800,6 +800,13 @@ namespace SSF2ModManager.Services
                         break;
                     }
                 }
+                else if (phase.Equals("boot", StringComparison.OrdinalIgnoreCase) && waitSec >= 60)
+                {
+                    DebugLogger.Log($"[soft_extract] boot stall waitSec={waitSec} busyMs={snap.BusyMs ?? 0}");
+                    progress?.Report("SSF2 soft extract stalled during boot — stopping…");
+                    stalled = true;
+                    break;
+                }
 
                 await Task.Delay(400, cancellationToken).ConfigureAwait(false);
             }

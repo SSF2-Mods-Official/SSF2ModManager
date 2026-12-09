@@ -293,6 +293,40 @@ namespace SSF2ModManager.Tests.Services
             assigned.Should().NotBe("metal");
         }
 
+        [Fact]
+        public void FfdecRunner_BypassesWorkerForStandardCliVerbs_AndKeepsCustomWorkerVerbs()
+        {
+            JpexsCliService.IsWorkerIncompatibleCommand("-export fla \"out.fla\" \"in.swf\"").Should().BeTrue();
+            JpexsCliService.IsWorkerIncompatibleCommand("-format sound:flv -export sound \"dir\" \"in.swf\"").Should().BeTrue();
+            JpexsCliService.IsWorkerIncompatibleCommand("-selectclass SSF2API -export script \"dir\" \"in.swf\"").Should().BeTrue();
+            JpexsCliService.IsWorkerIncompatibleCommand("-replace \"in.swf\" \"out.swf\" \"args.txt\"").Should().BeTrue();
+            JpexsCliService.IsWorkerIncompatibleCommand("-importScript \"in.swf\" \"out.swf\" \"dir\"").Should().BeTrue();
+
+            JpexsCliService.IsWorkerIncompatibleCommand("-identdump \"in.swf\" \"out.xml\"").Should().BeFalse();
+            JpexsCliService.IsWorkerIncompatibleCommand("-identrewrite \"in.swf\" \"out.swf\" \"pairs.txt\"").Should().BeFalse();
+            JpexsCliService.IsWorkerIncompatibleCommand("-untypestance \"in.swf\" \"out.swf\"").Should().BeFalse();
+        }
+
+        [Fact]
+        public void BuildTrustStore_TryGet_MatchesRegardlessOfDriveLetterCasing()
+        {
+            var prev = BuildTrustStore.FilePath;
+            var tmp = Path.Combine(Path.GetTempPath(), "ssf2mm-trust-ci-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                BuildTrustStore.FilePath = tmp;
+                BuildTrustStore.Remember(@"C:\FakeShell\Build", "expansions/character/Goku/Goku.swf", "abc123", 42, 1000, "r1");
+                BuildTrustStore.TryGet(@"c:\fakeshell\build", "expansions/character/Goku/Goku.swf", out var entry).Should().BeTrue();
+                entry.Sha256.Should().Be("abc123");
+                entry.Length.Should().Be(42);
+            }
+            finally
+            {
+                BuildTrustStore.FilePath = prev;
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* ignore */ }
+            }
+        }
+
         private static byte[] SymbolSwf(string className)
         {
             var name = System.Text.Encoding.UTF8.GetBytes(className);

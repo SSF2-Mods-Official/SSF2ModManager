@@ -2201,22 +2201,40 @@ namespace SSF2ModManager.Views
             launcher?.LockForWork(true, "Creating character…");
             try
             {
+                // Let WPF paint the busy overlay before background work begins.
+                await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+                var sourceId = fighter.Id;
+                var linkage = TxtCharLinkage.Text;
+                var display = TxtCharDisplay.Text;
+                var progress = LogProgress();
                 Log("Creating character…");
-                var result = await _characters.CloneIntoShellAsync(
-                    _shell, fighter.Id, TxtCharLinkage.Text, TxtCharDisplay.Text,
-                    null, LogProgress(), default, TxtCharLinkage.Text, skipFla: false, keepOldAssets: false);
-                try
+                // Build fighter SWF + info.json + costumes.json + announcer.mp3 first,
+                // then export the FLA (writes FLA\) and run SSF2 soft extract (writes assets\) concurrently.
+                var result = await Task.Run(() => _characters.CloneIntoShellAsync(
+                    _shell, sourceId, linkage, display,
+                    null, progress, default, linkage, skipFla: true, keepOldAssets: false));
+
+                var newId = Path.GetFileNameWithoutExtension(result.FighterSwfPath);
+                var folderLeaf = Path.GetFileName(result.ExpansionFolder);
+                Log("Exporting FLA and extracting CSS portraits in parallel…");
+                var flaTask = Task.Run(() => _characters.ExportCharacterFlaAsync(
+                    result.FighterSwfPath, result.ExpansionFolder, newId, null, progress, default));
+                var extractTask = Task.Run(async () =>
                 {
-                    Log("Extracting CSS portraits and icons…");
-                    await SoftExtractService.RunAsync(
-                        _shell,
-                        new[] { (OneClickKind.Character, Path.GetFileName(result.ExpansionFolder)) },
-                        LogProgress());
-                }
-                catch (Exception extractEx)
-                {
-                    Log("Asset extraction skipped: " + extractEx.Message);
-                }
+                    try
+                    {
+                        await SoftExtractService.RunAsync(
+                            _shell,
+                            new[] { (OneClickKind.Character, folderLeaf) },
+                            progress);
+                    }
+                    catch (Exception extractEx)
+                    {
+                        Log("Asset extraction skipped: " + extractEx.Message);
+                    }
+                });
+                await Task.WhenAll(flaTask, extractTask);
+                result.FlaPath = await flaTask;
                 _lastCreatedCharFolder = result.ExpansionFolder;
                 InvalidateRosterCache();
                 if (TxtMakeCharDonePath != null)

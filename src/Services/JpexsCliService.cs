@@ -281,18 +281,40 @@ namespace SSF2ModManager.Services
             var totalSw = Stopwatch.StartNew();
 
             var work = Path.Combine(Path.GetTempPath(), "ssf2mm-fla-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(work);
+            var flaWork = Path.Combine(work, "fla");
+            var dumpFlv = Path.Combine(work, "swf-sounds-flv");
+            var dumpWav = Path.Combine(work, "swf-sounds-wav");
+            Directory.CreateDirectory(flaWork);
+            using var soundCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            Task<(long DumpMs, long WavMs)>? soundTask = null;
             try
             {
                 progress?.Report("FLA: FFDec export starting…");
+                // Run read-only sound dump + parallel WAV decode concurrently with FLA export + packing.
+                var soundCt = soundCts.Token;
+                soundTask = Task.Run(async () =>
+                {
+                    var dumpSw = Stopwatch.StartNew();
+                    await TryDumpSwfSoundsAsync(ffdecPath, swfPath, dumpFlv, "flv", soundCt)
+                        .ConfigureAwait(false);
+                    var dMs = dumpSw.ElapsedMilliseconds;
+                    LogFlaTiming("sound-dump", dMs);
+
+                    var wavSw = Stopwatch.StartNew();
+                    ConvertSoundDumpFolderToPcmWav(dumpFlv, dumpWav);
+                    var wMs = wavSw.ElapsedMilliseconds;
+                    LogFlaTiming("wav-convert", wMs);
+                    return (DumpMs: dMs, WavMs: wMs);
+                }, soundCt);
+
                 var ffdecSw = Stopwatch.StartNew();
-                await ExportFlaToWorkAsync(ffdecPath, swfPath, work, baseName, ver, cancellationToken, ident: null);
+                await ExportFlaToWorkAsync(ffdecPath, swfPath, flaWork, baseName, ver, cancellationToken, ident: null);
                 var ffdecMs = ffdecSw.ElapsedMilliseconds;
                 progress?.Report($"FLA: FFDec done ({ffdecMs / 1000.0:0.0}s)");
                 LogFlaTiming("ffdec-export", ffdecMs);
 
                 var packSw = Stopwatch.StartNew();
-                var produced = FlattenFlaExport(work, baseName);
+                var produced = FlattenFlaExport(flaWork, baseName);
                 if (!File.Exists(produced))
                     throw new InvalidOperationException("FLA export did not produce a .fla file.");
                 LogFlaTiming("pack-flatten", packSw.ElapsedMilliseconds);
@@ -300,7 +322,7 @@ namespace SSF2ModManager.Services
                 var copySw = Stopwatch.StartNew();
                 TryDeleteDirectory(Path.Combine(outputDirectory, "FLA1"));
                 TryDeleteDirectory(Path.Combine(outputDirectory, "FLA2"));
-                CopyFlattenedFlaOutput(work, outputDirectory);
+                CopyFlattenedFlaOutput(flaWork, outputDirectory);
                 PruneEmptyFlaSidecars(outputDirectory);
                 RelocateFlaScriptsToCommon(outputDirectory);
                 var flaFile = Path.Combine(outputDirectory, baseName + ".fla");
@@ -314,18 +336,8 @@ namespace SSF2ModManager.Services
                 var packMs = packSw.ElapsedMilliseconds;
                 LogFlaTiming("flatten-copy-patches", packMs);
 
-                var dumpFlv = Path.Combine(work, "swf-sounds-flv");
-                var dumpWav = Path.Combine(work, "swf-sounds-wav");
-                progress?.Report("FLA: converting SWF sounds to WAV…");
-                var dumpSw = Stopwatch.StartNew();
-                await TryDumpSwfSoundsAsync(ffdecPath, swfPath, dumpFlv, "flv", cancellationToken);
-                var dumpMs = dumpSw.ElapsedMilliseconds;
-                LogFlaTiming("sound-dump", dumpMs);
-
-                var wavSw = Stopwatch.StartNew();
-                ConvertSoundDumpFolderToPcmWav(dumpFlv, dumpWav);
-                var wavMs = wavSw.ElapsedMilliseconds;
-                LogFlaTiming("wav-convert", wavMs);
+                progress?.Report("FLA: splicing WAV sounds…");
+                var (dumpMs, wavMs) = await soundTask;
 
                 var spliceSw = Stopwatch.StartNew();
                 SpliceAndConvertFlaSounds(flaFile, dumpWav);
@@ -345,6 +357,11 @@ namespace SSF2ModManager.Services
             }
             finally
             {
+                if (soundTask != null && !soundTask.IsCompleted)
+                {
+                    try { soundCts.Cancel(); } catch { /* ignore */ }
+                    try { await soundTask.ConfigureAwait(false); } catch { /* ignore */ }
+                }
                 TryDeleteDirectory(work);
             }
         }
@@ -1084,29 +1101,39 @@ namespace SSF2ModManager.Services
                 return 0;
             Directory.CreateDirectory(destDirectory);
             var ffmpeg = FindBundledFlvToWav();
+            var files = Directory.GetFiles(sourceDirectory, "*.*", SearchOption.AllDirectories)
+                .Where(file =>
+                {
+                    var ext = Path.GetExtension(file);
+                    return ext.Equals(".flv", StringComparison.OrdinalIgnoreCase)
+                        || ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase)
+                        || ext.Equals(".wav", StringComparison.OrdinalIgnoreCase)
+                        || ext.Equals(".mpa", StringComparison.OrdinalIgnoreCase);
+                })
+                .ToArray();
+            if (files.Length == 0)
+                return 0;
+
             var n = 0;
-            foreach (var file in Directory.GetFiles(sourceDirectory, "*.*", SearchOption.AllDirectories))
+            Parallel.ForEach(files, new ParallelOptions
             {
-                var ext = Path.GetExtension(file);
-                if (!ext.Equals(".flv", StringComparison.OrdinalIgnoreCase) &&
-                    !ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase) &&
-                    !ext.Equals(".wav", StringComparison.OrdinalIgnoreCase) &&
-                    !ext.Equals(".mpa", StringComparison.OrdinalIgnoreCase))
-                    continue;
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8)
+            }, file =>
+            {
                 var dest = Path.Combine(destDirectory, Path.GetFileNameWithoutExtension(file) + ".wav");
                 if (ffmpeg != null && TryWritePcmWav(ffmpeg, file, dest, CancellationToken.None) &&
                     File.Exists(dest) && new FileInfo(dest).Length > 44)
                 {
-                    n++;
-                    continue;
+                    Interlocked.Increment(ref n);
+                    return;
                 }
                 var raw = File.ReadAllBytes(file);
                 if (FlaSoundDecoder.TryDecodeToPcm16Wav(raw, out var wav) && wav.Length > 44)
                 {
                     File.WriteAllBytes(dest, wav);
-                    n++;
+                    Interlocked.Increment(ref n);
                 }
-            }
+            });
             return n;
         }
 

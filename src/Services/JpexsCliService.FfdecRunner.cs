@@ -53,7 +53,10 @@ namespace SSF2ModManager.Services
             if (!File.Exists(ffdecJar) && exe.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
                 ffdecJar = exe;
 
-            if (!preferOneShot && File.Exists(workerJar) && File.Exists(ffdecJar))
+            if (!preferOneShot
+                && !IsWorkerIncompatibleCommand(arguments)
+                && File.Exists(workerJar)
+                && File.Exists(ffdecJar))
             {
                 try
                 {
@@ -68,6 +71,39 @@ namespace SSF2ModManager.Services
             }
 
             await RunOneShotAsync(exe, arguments, cancellationToken, timeout);
+        }
+
+        /// <summary>
+        /// FFDec v26.2.1 standard CLI verbs (<c>-export</c>, <c>-replace</c>, <c>-importScript</c>)
+        /// call <c>System.exit</c> inside the worker JVM, closing stdout and causing a full second
+        /// one-shot run. Route those directly to one-shot while keeping custom worker verbs
+        /// (<c>-identdump</c>, <c>-identrewrite</c>, <c>-untypestance</c>) on the warm pool.
+        /// </summary>
+        public static bool IsWorkerIncompatibleCommand(string arguments)
+        {
+            if (string.IsNullOrWhiteSpace(arguments))
+                return false;
+            return HasCliSwitch(arguments, "-export")
+                || HasCliSwitch(arguments, "-replace")
+                || HasCliSwitch(arguments, "-importScript");
+        }
+
+        private static bool HasCliSwitch(string arguments, string sw)
+        {
+            var idx = 0;
+            while (idx < arguments.Length)
+            {
+                var hit = arguments.IndexOf(sw, idx, StringComparison.OrdinalIgnoreCase);
+                if (hit < 0)
+                    return false;
+                var leftOk = hit == 0 || char.IsWhiteSpace(arguments[hit - 1]);
+                var end = hit + sw.Length;
+                var rightOk = end == arguments.Length || char.IsWhiteSpace(arguments[end]);
+                if (leftOk && rightOk)
+                    return true;
+                idx = end;
+            }
+            return false;
         }
 
         private async Task RunViaWorkerAsync(

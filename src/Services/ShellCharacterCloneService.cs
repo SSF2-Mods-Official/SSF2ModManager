@@ -271,6 +271,7 @@ namespace SSF2ModManager.Services
             try
             {
                 progress?.Report($"Renaming {source.Id} → {newId} with JPEXS…");
+                var takenNames = await Task.Run(() => CollectTakenSymbolNames(installRoot), cancellationToken);
                 var clone = await _clone.CloneAsync(new CharacterCloneRequest
                 {
                     SourcePath = source.SwfPath,
@@ -279,7 +280,7 @@ namespace SSF2ModManager.Services
                     OutputDirectory = work,
                     JpexsPath = jpexsPath,
                     DisplayName = shown,
-                    TakenNames = CollectTakenSymbolNames(installRoot)
+                    TakenNames = takenNames
                 }, progress, cancellationToken);
 
                 progress?.Report("Copying expansion template…");
@@ -292,19 +293,11 @@ namespace SSF2ModManager.Services
                     keepOldAssets ? sourceId : null);
                 var fighter = Path.Combine(folder, newId + ".swf");
 
-                var smoothed = SwfBitmapSmoothing.DisableInFile(fighter);
+                var smoothed = await Task.Run(() => SwfBitmapSmoothing.DisableInFile(fighter), cancellationToken);
                 if (smoothed > 0)
                     progress?.Report("Turned off bitmap smoothing on " + smoothed + " fill(s).");
-                var stubPatched = false;
-                try
-                {
-                    stubPatched = await SwfNineBApiStub.ApplyInFileAsync(
-                        _jpexs, fighter, cancellationToken, progress);
-                }
-                catch (Exception stubEx)
-                {
-                    progress?.Report("SSF2API stub skipped: " + stubEx.Message);
-                }
+                var (stubPatched, siteLockStripped) = await ApplyFighterScriptPatchesAsync(
+                    _jpexs, fighter, cancellationToken, progress);
                 try
                 {
                     if (await SwfNineBSsf2Event.ApplyInFileAsync(fighter, cancellationToken: cancellationToken))
@@ -313,16 +306,6 @@ namespace SSF2ModManager.Services
                 catch (Exception ssf2Ex)
                 {
                     progress?.Report("SSF2Event merge skipped: " + ssf2Ex.Message);
-                }
-                var siteLockStripped = false;
-                try
-                {
-                    siteLockStripped = await SwfSiteLockStrip.ApplyInFileAsync(
-                        _jpexs, fighter, cancellationToken, progress);
-                }
-                catch (Exception lockEx)
-                {
-                    progress?.Report("Site-lock strip skipped: " + lockEx.Message);
                 }
 
                 var result = new ShellCharacterCloneResult
@@ -343,31 +326,19 @@ namespace SSF2ModManager.Services
                     result.Notes.Add($"Keeping {sourceId}'s stock, costumes, and Classic / All-Star art.");
 
                 Directory.CreateDirectory(Path.Combine(folder, "assets"));
-                progress?.Report("Writing costumes.json…");
-                await LivePackRuntimeService.WriteLiveCostumesJsonAsync(
-                    installRoot, sourceId, newId, folder, jpexsPath, progress, cancellationToken);
-                await EnsureAnnouncerMp3Async(folder, shown, progress, cancellationToken);
+                progress?.Report("Writing costumes.json and announcer.mp3…");
+                await Task.WhenAll(
+                    LivePackRuntimeService.WriteLiveCostumesJsonAsync(
+                        installRoot, sourceId, newId, folder, jpexsPath, progress, cancellationToken),
+                    EnsureAnnouncerMp3Async(folder, shown, progress, cancellationToken));
 
                 if (!skipFla)
                 {
-                    var flaDir = Path.Combine(folder, "FLA");
-                    Directory.CreateDirectory(flaDir);
                     var flaSw = Stopwatch.StartNew();
-                    progress?.Report($"Exporting FLA ({newId}.fla)…");
-                    await _jpexs.ExportFlaAsync(
-                        jpexsPath ?? "", fighter, flaDir, "cs6", cancellationToken,
-                        outputBaseName: newId, progress: progress, characterPretty: true);
-                    var fla = Path.Combine(flaDir, newId + ".fla");
-                    if (!File.Exists(fla) && !Directory.Exists(fla))
-                        fla = Path.Combine(flaDir, "FLA1", newId + ".fla");
-                    if (!File.Exists(fla) && !Directory.Exists(fla))
-                    {
-                        throw new InvalidOperationException(
-                            $"FLA export did not produce {newId}.fla under {flaDir}.");
-                    }
+                    var fla = await ExportCharacterFlaAsync(
+                        fighter, folder, newId, jpexsPath, progress, cancellationToken);
                     result.FlaPath = fla;
                     result.Notes.Add($"FLA: {fla} ({flaSw.Elapsed.TotalSeconds:0.0}s)");
-                    progress?.Report($"FLA export done ({flaSw.Elapsed.TotalSeconds:0.0}s)…");
                 }
 
                 progress?.Report("Done.");
@@ -378,6 +349,38 @@ namespace SSF2ModManager.Services
             {
                 try { Directory.Delete(work, recursive: true); } catch { /* ignore */ }
             }
+        }
+
+        /// <summary>
+        /// Exports the editable CS6 FLA for a cloned character into <c>&lt;folder&gt;\FLA\&lt;newId&gt;.fla</c>.
+        /// Safe to run concurrently with <see cref="SoftExtractService.RunAsync"/> because it only reads
+        /// the fighter SWF and writes exclusively under <c>FLA\</c>.
+        /// </summary>
+        public async Task<string> ExportCharacterFlaAsync(
+            string fighterSwfPath,
+            string expansionFolder,
+            string newId,
+            string? jpexsPath = null,
+            IProgress<string>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            var flaDir = Path.Combine(expansionFolder, "FLA");
+            Directory.CreateDirectory(flaDir);
+            var flaSw = Stopwatch.StartNew();
+            progress?.Report($"Exporting FLA ({newId}.fla)…");
+            await _jpexs.ExportFlaAsync(
+                jpexsPath ?? "", fighterSwfPath, flaDir, "cs6", cancellationToken,
+                outputBaseName: newId, progress: progress, characterPretty: true);
+            var fla = Path.Combine(flaDir, newId + ".fla");
+            if (!File.Exists(fla) && !Directory.Exists(fla))
+                fla = Path.Combine(flaDir, "FLA1", newId + ".fla");
+            if (!File.Exists(fla) && !Directory.Exists(fla))
+            {
+                throw new InvalidOperationException(
+                    $"FLA export did not produce {newId}.fla under {flaDir}.");
+            }
+            progress?.Report($"FLA export done ({flaSw.Elapsed.TotalSeconds:0.0}s)…");
+            return fla;
         }
 
         public static string? CloneInsteadMessage(IEnumerable<ShellRosterCharacter> roster, string linkage)
@@ -582,6 +585,134 @@ namespace SSF2ModManager.Services
             return ids;
         }
 
+        private static readonly ConcurrentDictionary<string, (long Length, long LastWriteTicks, string[] Symbols)>
+            SymbolClassCache = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Combines the 0.9b SSF2API stub update and initAPI site-lock strip into at most
+        /// one FFDec <c>-selectclass -export script</c> and one <c>-replace</c> JVM launch.
+        /// </summary>
+        internal static async Task<(bool StubPatched, bool SiteLockStripped)> ApplyFighterScriptPatchesAsync(
+            JpexsCliService jpexs,
+            string swfPath,
+            CancellationToken cancellationToken,
+            IProgress<string>? progress)
+        {
+            if (jpexs == null || string.IsNullOrWhiteSpace(swfPath) || !File.Exists(swfPath))
+                return (false, false);
+
+            var checkStub = SwfNineBApiStub.MayContainStub(swfPath);
+            var checkLock = SwfSiteLockStrip.MayContain(swfPath);
+            if (!checkStub && !checkLock)
+                return (false, false);
+
+            var selectClasses = new List<string>(4);
+            if (checkStub)
+            {
+                selectClasses.Add(SwfNineBApiStub.ScriptClassName);
+                selectClasses.Add(SwfNineBApiStub.DefaultPackageClassName);
+            }
+            if (checkLock)
+            {
+                selectClasses.Add("SSF2Asset");
+                selectClasses.Add("Main");
+            }
+
+            var work = Path.Combine(Path.GetTempPath(), "ssf2mm-fighter-patch-" + Guid.NewGuid().ToString("N"));
+            var exportDir = Path.Combine(work, "scripts");
+            Directory.CreateDirectory(exportDir);
+            var sizeBytes = new FileInfo(swfPath).Length;
+            var stepSeconds = Math.Clamp(12 + (int)(sizeBytes / (1024 * 1024)), 12, 90);
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            budget.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(stepSeconds * 3, 30, 180)));
+            var ct = budget.Token;
+            try
+            {
+                progress?.Report("Checking fighter scripts (SSF2API / site lock)…");
+                await jpexs.ExportScriptClassAsync(
+                    "", swfPath, exportDir, string.Join(",", selectClasses), ct,
+                    timeout: TimeSpan.FromSeconds(stepSeconds));
+
+                var replacements = new List<(string ClassName, string FilePath)>();
+                var stubPatched = false;
+                var siteLockStripped = false;
+
+                if (checkStub)
+                {
+                    var stubFiles = Directory.GetFiles(exportDir, "SSF2API.as", SearchOption.AllDirectories);
+                    var candidates = new List<(string ClassName, string Path)>();
+                    var coreStub = stubFiles.FirstOrDefault(p =>
+                        p.Replace('\\', '/').EndsWith("ssf2api/core/SSF2API.as", StringComparison.OrdinalIgnoreCase));
+                    if (coreStub != null)
+                        candidates.Add((SwfNineBApiStub.ScriptClassName, coreStub));
+                    var defaultStub = stubFiles.FirstOrDefault(p =>
+                        !p.Replace('\\', '/').Contains("/ssf2api/", StringComparison.OrdinalIgnoreCase));
+                    if (defaultStub != null)
+                        candidates.Add((SwfNineBApiStub.DefaultPackageClassName, defaultStub));
+
+                    foreach (var (cls, path) in candidates)
+                    {
+                        var text = await File.ReadAllTextAsync(path, ct);
+                        var (next, changed) = SwfNineBApiStub.PatchSource(text);
+                        if (!changed)
+                            continue;
+                        await File.WriteAllTextAsync(path, next, ct);
+                        replacements.Add((cls, path));
+                        stubPatched = true;
+                        break;
+                    }
+                }
+
+                if (checkLock)
+                {
+                    foreach (var cls in new[] { "SSF2Asset", "Main" })
+                    {
+                        var script = Directory.GetFiles(exportDir, cls + ".as", SearchOption.AllDirectories)
+                            .FirstOrDefault();
+                        if (script == null || !File.Exists(script))
+                            continue;
+                        var text = await File.ReadAllTextAsync(script, ct);
+                        var (next, changed) = SwfSiteLockStrip.PatchSource(text);
+                        if (!changed)
+                            continue;
+                        await File.WriteAllTextAsync(script, next, ct);
+                        replacements.Add((cls, script));
+                        siteLockStripped = true;
+                        break;
+                    }
+                }
+
+                if (replacements.Count == 0)
+                    return (false, false);
+
+                var outSwf = Path.Combine(work, "patched.swf");
+                progress?.Report(stubPatched && siteLockStripped
+                    ? "Patching SSF2API stub and removing site lock…"
+                    : stubPatched
+                        ? "Writing FMC 9b SSF2API stub…"
+                        : "Removing site-lock overlay from initAPI…");
+                await jpexs.ReplaceManyAsync("", swfPath, outSwf, replacements, ct);
+                if (!File.Exists(outSwf))
+                    throw new InvalidOperationException("Fighter script patch produced no SWF.");
+                File.Copy(outSwf, swfPath, overwrite: true);
+                return (stubPatched, siteLockStripped);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+            {
+                progress?.Report("Fighter script patch skipped: timed out");
+                return (false, false);
+            }
+            catch (Exception ex)
+            {
+                progress?.Report("Fighter script patch skipped: " + ex.Message);
+                return (false, false);
+            }
+            finally
+            {
+                try { Directory.Delete(work, true); } catch { /* ignore */ }
+            }
+        }
+
         /// <summary>
         /// Symbol-class names exported by stock characters and other expansions.
         /// A clone renames a class in the new file when that exact name is already here.
@@ -592,49 +723,97 @@ namespace SSF2ModManager.Services
             if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
                 return names;
 
-            AddSymbolFiles(names, ShellWorkspaceService.CharacterDirectory(installRoot));
+            var files = new List<string>();
+            CollectSwfPaths(files, ShellWorkspaceService.CharacterDirectory(installRoot));
             var expansions = ShellWorkspaceService.CharacterExpansionsDirectory(installRoot);
-            if (!Directory.Exists(expansions))
+            if (Directory.Exists(expansions))
+            {
+                foreach (var dir in Directory.GetDirectories(expansions))
+                {
+                    if (Path.GetFileName(dir).Equals("template", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    CollectSwfPaths(files, dir);
+                }
+            }
+            if (files.Count == 0)
                 return names;
 
-            foreach (var dir in Directory.GetDirectories(expansions))
+            var results = new string[files.Count][];
+            Parallel.For(0, files.Count, new ParallelOptions
             {
-                if (Path.GetFileName(dir).Equals("template", StringComparison.OrdinalIgnoreCase))
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8)
+            }, i =>
+            {
+                results[i] = ReadSymbolClassNamesCached(files[i]);
+            });
+
+            foreach (var list in results)
+            {
+                if (list == null)
                     continue;
-                AddSymbolFiles(names, dir);
+                foreach (var name in list)
+                    names.Add(name);
             }
             return names;
         }
 
-        private static void AddSymbolFiles(HashSet<string> names, string directory)
+        private static void CollectSwfPaths(List<string> dest, string directory)
         {
             if (!Directory.Exists(directory))
                 return;
             foreach (var path in Directory.EnumerateFiles(directory))
             {
                 var ext = Path.GetExtension(path);
-                if (!ext.Equals(".swf", StringComparison.OrdinalIgnoreCase)
-                    && !ext.Equals(".ssf", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                byte[] bytes;
-                try
-                {
-                    bytes = File.ReadAllBytes(path);
-                }
-                catch (IOException)
-                {
-                    continue;
-                }
-                foreach (var name in SwfPackage.SymbolClassNames(bytes))
-                {
-                    if (string.IsNullOrEmpty(name))
-                        continue;
-                    names.Add(name);
-                    var cut = Math.Max(name.LastIndexOf('.'), name.LastIndexOf(':'));
-                    if (cut >= 0 && cut + 1 < name.Length)
-                        names.Add(name[(cut + 1)..]);
-                }
+                if (ext.Equals(".swf", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".ssf", StringComparison.OrdinalIgnoreCase))
+                    dest.Add(path);
             }
+        }
+
+        private static string[] ReadSymbolClassNamesCached(string path)
+        {
+            FileInfo fi;
+            try
+            {
+                fi = new FileInfo(path);
+                if (!fi.Exists)
+                    return Array.Empty<string>();
+            }
+            catch (IOException)
+            {
+                return Array.Empty<string>();
+            }
+
+            var ticks = fi.LastWriteTimeUtc.Ticks;
+            var length = fi.Length;
+            if (SymbolClassCache.TryGetValue(path, out var cached)
+                && cached.Length == length
+                && cached.LastWriteTicks == ticks)
+                return cached.Symbols;
+
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(path);
+            }
+            catch (IOException)
+            {
+                return Array.Empty<string>();
+            }
+
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var name in SwfPackage.SymbolClassNames(bytes))
+            {
+                if (string.IsNullOrEmpty(name))
+                    continue;
+                set.Add(name);
+                var cut = Math.Max(name.LastIndexOf('.'), name.LastIndexOf(':'));
+                if (cut >= 0 && cut + 1 < name.Length)
+                    set.Add(name[(cut + 1)..]);
+            }
+            var arr = set.ToArray();
+            SymbolClassCache[path] = (length, ticks, arr);
+            return arr;
         }
 
         public async Task<ShellCharacterCloneResult> ImportIntoShellAsync(
