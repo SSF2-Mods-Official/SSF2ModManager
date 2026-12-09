@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using FluentAssertions;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using SSF2ModManager.Models;
 using SSF2ModManager.Services;
 using Xunit;
 
@@ -89,7 +91,6 @@ namespace SSF2ModManager.Tests.Views
             Directory.CreateDirectory(tempRoot);
             try
             {
-                // Minimal valid 1x1 PNG
                 var pngBytes = Convert.FromBase64String(
                     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
                 var srcPng = Path.Combine(tempRoot, "sky.png");
@@ -111,6 +112,157 @@ namespace SSF2ModManager.Tests.Views
 
                 var list = StageBackgroundStore.List(shellRoot);
                 list.Should().ContainSingle(c => c.Name == "Night Sky");
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void ConfigureLaunchButton_WritesValidLaunchJson()
+        {
+            var tempRoot = Path.Combine(Path.GetTempPath(), "ssf2mm-cfg-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            try
+            {
+                var prefs = new LaunchConfigurePrefs
+                {
+                    StartingMenu = "versus",
+                    LoadMatchImmediate = true,
+                    MatchStage = "finaldestination",
+                    MatchLives = 3,
+                    MatchTime = 5,
+                    OpenFullscreen = false,
+                    UseOnEveryLaunch = true
+                };
+                prefs.EnsureDefaults();
+                prefs.Players[0].Character = "mario";
+                prefs.Players[0].Human = true;
+                prefs.Players[1].Character = "sonic";
+                prefs.Players[1].Human = false;
+                prefs.Players[1].Level = 7;
+
+                ShellConfigureLaunchService.WriteLaunch(tempRoot, prefs);
+
+                var launchPath = Path.Combine(tempRoot, "expansions", "state", "launch.json");
+                File.Exists(launchPath).Should().BeTrue();
+                var json = JObject.Parse(File.ReadAllText(launchPath));
+                json["screen"]?.ToString().Should().Be("versus");
+                json["stage"]?.ToString().Should().Be("finaldestination");
+                json["lives"]?.Value<int>().Should().Be(3);
+                json["players"]?.Should().NotBeNull();
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void ManageModsToggleButton_PersistsEnabledState()
+        {
+            var tempRoot = Path.Combine(Path.GetTempPath(), "ssf2mm-manage-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            try
+            {
+                var charDir = Path.Combine(tempRoot, "expansions", "character", "TestFighter");
+                Directory.CreateDirectory(charDir);
+                File.WriteAllText(Path.Combine(charDir, "TestFighter.swf"), "FWS_STUB");
+                File.WriteAllText(Path.Combine(charDir, "info.json"), new JObject
+                {
+                    ["name"] = "Test Fighter",
+                    ["id"] = "TestFighter",
+                    ["type"] = "Character",
+                    ["enabled"] = true
+                }.ToString());
+
+                var sections = ExpansionModsService.Load(tempRoot);
+                var entry = sections.SelectMany(s => s.Mods).FirstOrDefault(m => m.Name == "Test Fighter");
+                entry.Should().NotBeNull();
+                entry!.Enabled.Should().BeTrue();
+
+                entry.Enabled = false;
+                ExpansionModsService.Save(entry);
+
+                var reloaded = ExpansionModsService.Load(tempRoot).SelectMany(s => s.Mods).First(m => m.Name == "Test Fighter");
+                reloaded.Enabled.Should().BeFalse();
+
+                reloaded.Enabled = true;
+                ExpansionModsService.Save(reloaded);
+                ExpansionModsService.Load(tempRoot).SelectMany(s => s.Mods).First(m => m.Name == "Test Fighter").Enabled.Should().BeTrue();
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void PackageModsButtons_EditInfoAndPackageZip()
+        {
+            var tempRoot = Path.Combine(Path.GetTempPath(), "ssf2mm-pkg-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            try
+            {
+                var stageDir = Path.Combine(tempRoot, "expansions", "stages", "TestStage");
+                Directory.CreateDirectory(Path.Combine(stageDir, "FLA"));
+                File.WriteAllText(Path.Combine(stageDir, "TestStage.swf"), "FWS_STAGE_STUB");
+                File.WriteAllText(Path.Combine(stageDir, "info.json"), new JObject
+                {
+                    ["name"] = "Test Stage",
+                    ["id"] = "TestStage",
+                    ["type"] = "Stage",
+                    ["enabled"] = true
+                }.ToString());
+
+                var list = ModPackageService.List(tempRoot);
+                var pkg = list.FirstOrDefault(p => p.Name == "Test Stage");
+                pkg.Should().NotBeNull();
+
+                pkg!.Creator = "TestCreator";
+                pkg.Version = "1.2";
+                pkg.Description = "Stage description";
+                ModPackageService.SaveInfo(pkg);
+
+                var savedInfo = JObject.Parse(File.ReadAllText(Path.Combine(stageDir, "info.json")));
+                savedInfo["creator"]?.ToString().Should().Be("TestCreator");
+                savedInfo["version"]?.ToString().Should().Be("1.2");
+
+                var zipPath = Path.Combine(tempRoot, "TestStage.zip");
+                ModPackageService.PackageZip(new List<PackageModEntry> { pkg }, zipPath);
+                File.Exists(zipPath).Should().BeTrue();
+                new FileInfo(zipPath).Length.Should().BeGreaterThan(0);
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void SettingsModel_SaveAndReload_PersistsPreferences()
+        {
+            var tempRoot = Path.Combine(Path.GetTempPath(), "ssf2mm-settings-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            try
+            {
+                var settingsPath = Path.Combine(tempRoot, "settings.json");
+                var model = new SettingsModel
+                {
+                    Theme = "Dark",
+                    UpdateAutomatically = false,
+                    CompressData = true,
+                    OpenLogWithGame = true
+                };
+                File.WriteAllText(settingsPath, JsonConvert.SerializeObject(model, Formatting.Indented));
+
+                var reloaded = JsonConvert.DeserializeObject<SettingsModel>(File.ReadAllText(settingsPath));
+                reloaded.Should().NotBeNull();
+                reloaded!.Theme.Should().Be("Dark");
+                reloaded.UpdateAutomatically.Should().BeFalse();
+                reloaded.CompressData.Should().BeTrue();
+                reloaded.OpenLogWithGame.Should().BeTrue();
             }
             finally
             {
