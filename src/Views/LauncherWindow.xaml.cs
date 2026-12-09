@@ -2522,6 +2522,57 @@ namespace SSF2ModManager.Views
             }
         }
 
+        public void OpenDeepRoute(string route)
+        {
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+            Activate();
+            var norm = (route ?? "").Trim('/').ToLowerInvariant();
+            switch (norm)
+            {
+                case "manage-mods":
+                    BtnManageMods_Click(this, new RoutedEventArgs());
+                    return;
+                case "download-mods":
+                    BtnDownloadMods_Click(this, new RoutedEventArgs());
+                    return;
+                case "configure":
+                    BtnConfigure_Click(this, new RoutedEventArgs());
+                    return;
+                case "make-mods":
+                    BtnMakeMods_Click(this, new RoutedEventArgs());
+                    return;
+                case "make-mods/create-character":
+                    BtnMakeMods_Click(this, new RoutedEventArgs());
+                    _ = _makeMods?.OpenCreateCharacterAsync();
+                    return;
+            }
+
+            if (norm.StartsWith("make-mods/", StringComparison.Ordinal))
+            {
+                var panel = norm["make-mods/".Length..] switch
+                {
+                    "create-stage" => "makeStage",
+                    "stage-background" => "stageBg",
+                    "new-event" => "newEvent",
+                    "compile-event" => "compile",
+                    "upload-song" => "musicUpload",
+                    "intros" => "intros",
+                    "import-character" => "importCharacter",
+                    "import-stage" => "importStage",
+                    "edit-info" => "packageEdit",
+                    "package" => "packageZip",
+                    "convert-fla" => "decompile",
+                    "compile-folder" => "compileFolder",
+                    "pressor" => "pressor",
+                    _ => "home"
+                };
+                BtnMakeMods_Click(this, new RoutedEventArgs());
+                if (panel != "home")
+                    _makeMods?.OpenPanel(panel);
+            }
+        }
+
         private void OpenCliInstall(string target)
         {
             if (string.IsNullOrWhiteSpace(target))

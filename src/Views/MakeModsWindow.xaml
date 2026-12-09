@@ -296,7 +296,8 @@
                     </Button>
                 </StackPanel>
             </ScrollViewer>
-            <ScrollViewer x:Name="FormScroll" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+            <ScrollViewer x:Name="FormScroll" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"
+                          FontFamily="Segoe UI" FontWeight="Normal">
             <StackPanel>
 
                 <StackPanel x:Name="PanelMusicUpload" Visibility="Collapsed">
@@ -456,21 +457,40 @@
                 </StackPanel>
 
                 <StackPanel x:Name="PanelMakeCharacter" Visibility="Collapsed">
-                    <TextBlock Text="Character to clone" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <ComboBox x:Name="CmbCharSource" DisplayMemberPath="Label" Margin="0,0,0,8"/>
+                    <TextBlock Text="Character to base yours on" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="CmbCharSource" DisplayMemberPath="Label" Margin="0,0,0,10"/>
                     <TextBlock Text="Display name" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBox x:Name="TxtCharDisplay" Margin="0,0,0,8" TextChanged="TxtCharDisplay_TextChanged"/>
-                    <TextBlock Text="Character name (linkages)" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBox x:Name="TxtCharLinkage" Margin="0,0,0,8" TextChanged="TxtCharLinkage_TextChanged"/>
+                    <TextBox x:Name="TxtCharDisplay" Margin="0,0,0,10" TextChanged="TxtCharDisplay_TextChanged"/>
+                    <TextBlock Text="Internal ID" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="TxtCharLinkage" Margin="0,0,0,4" TextChanged="TxtCharLinkage_TextChanged"/>
+                    <TextBlock Text="Auto-filled from your display name. Letters, numbers, and underscores only."
+                               FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtCharNameError" TextWrapping="Wrap" Margin="0,0,0,10"
                                Foreground="#E07070" Visibility="Collapsed"/>
-                    <CheckBox x:Name="ChkCharKeepOldAssets" Content="Keep using clone's assets" Margin="0,0,0,10"
-                              Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <Button x:Name="BtnMakeCharacterGo" Content="Clone character" Style="{StaticResource AccentButton}" Padding="14,8"
+                    <Button x:Name="BtnMakeCharacterGo" Content="Create character" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnRunMakeCharacter_Click"/>
-                    <CheckBox x:Name="ChkCharWantFla" Content="Also convert to FLA" Margin="0,8,0,0"
-                              IsChecked="False" Foreground="{DynamicResource TextPrimaryBrush}"
-                              VerticalAlignment="Center"/>
+                    <TextBlock Text="Creates a plug-and-play folder with an editable .fla, extracted assets/, costumes.json, info.json, and announcer.mp3."
+                               FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    <Border x:Name="PanelMakeCharDone" Visibility="Collapsed"
+                            Background="{DynamicResource SurfaceBrush}" BorderBrush="#FFE85D04" BorderThickness="1"
+                            CornerRadius="8" Padding="12" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Character created!" FontSize="14" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock x:Name="TxtMakeCharDonePath" FontSize="11.5"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                            <TextBlock Text="Open the .fla in Adobe Animate or Flash CS6, make your edits, and export back to .swf in this folder to play your changes."
+                                       FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <WrapPanel>
+                                <Button Content="Open mod folder" Style="{StaticResource AccentButton}"
+                                        Padding="12,6" Margin="0,0,8,4" Click="BtnMakeCharOpenFolder_Click"/>
+                                <Button Content="Edit icons &amp; portraits" Style="{StaticResource ModernButton}"
+                                        Padding="12,6" Margin="0,0,8,4" Click="BtnMakeCharEditAssets_Click"/>
+                                <Button Content="Test in-game" Style="{StaticResource ModernButton}"
+                                        Padding="12,6" Margin="0,0,8,4" Click="BtnMakeCharTestInGame_Click"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <StackPanel x:Name="PanelImportCharacter" Visibility="Collapsed">

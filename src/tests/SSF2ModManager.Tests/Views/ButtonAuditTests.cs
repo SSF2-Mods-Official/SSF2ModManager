@@ -308,5 +308,37 @@ namespace SSF2ModManager.Tests.Views
                 xaml.Should().NotContain(removed);
             }
         }
+
+        [Fact]
+        public async System.Threading.Tasks.Task CreateCharacter_HasSegoeForm_NoCheckboxes_NextSteps_DeepLink_AndAnnouncerMp3()
+        {
+            var xaml = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Views", "MakeModsWindow.xaml"));
+            xaml.Should().Contain("x:Name=\"FormScroll\"");
+            xaml.Should().Contain("FontFamily=\"Segoe UI\"");
+            xaml.Should().NotContain("ChkCharKeepOldAssets");
+            xaml.Should().NotContain("ChkCharWantFla");
+            xaml.Should().Contain("PanelMakeCharDone");
+            xaml.Should().Contain("BtnMakeCharOpenFolder_Click");
+            xaml.Should().Contain("BtnMakeCharEditAssets_Click");
+            xaml.Should().Contain("BtnMakeCharTestInGame_Click");
+
+            ProtocolService.TryParseOpenRoute("ssf2mm://open/make-mods/create-character", out var route).Should().BeTrue();
+            route.Should().Be("make-mods/create-character");
+            ProtocolService.TryParse("ssf2mm://open/make-mods/create-character", out _).Should().BeFalse();
+
+            var dir = Path.Combine(Path.GetTempPath(), "ssf2mm-announcer-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                await ShellCharacterCloneService.EnsureAnnouncerMp3Async(dir, "Guy Fury");
+                var mp3 = Path.Combine(dir, "announcer.mp3");
+                File.Exists(mp3).Should().BeTrue();
+                new FileInfo(mp3).Length.Should().BeGreaterThan(0);
+            }
+            finally
+            {
+                try { Directory.Delete(dir, true); } catch { }
+            }
+        }
     }
 }

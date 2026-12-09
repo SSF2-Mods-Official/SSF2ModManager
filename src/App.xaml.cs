@@ -204,7 +204,12 @@ public partial class App : System.Windows.Application
 
         var clickUrl = oneClick ? protocolArg : cli.Install.FirstOrDefault(ProtocolService.IsOneClickLaunch);
         if (!string.IsNullOrWhiteSpace(clickUrl))
-            Dispatcher.BeginInvoke(() => _launcher.ReceiveOneClick(clickUrl));
+        {
+            if (ProtocolService.TryParseOpenRoute(clickUrl, out var openRoute))
+                Dispatcher.BeginInvoke(() => _launcher.OpenDeepRoute(openRoute));
+            else
+                Dispatcher.BeginInvoke(() => _launcher.ReceiveOneClick(clickUrl));
+        }
         if (OpensLauncherWork(cli))
             Dispatcher.BeginInvoke(() => _launcher.ApplyCli(cli));
 
@@ -262,7 +267,10 @@ public partial class App : System.Windows.Application
             var forwardedProtocol = ProtocolArgument(args);
             if (ProtocolService.IsOneClickLaunch(forwardedProtocol))
             {
-                EnsureLauncher().ReceiveOneClick(forwardedProtocol!);
+                if (ProtocolService.TryParseOpenRoute(forwardedProtocol, out var openRoute))
+                    EnsureLauncher().OpenDeepRoute(openRoute);
+                else
+                    EnsureLauncher().ReceiveOneClick(forwardedProtocol!);
                 return;
             }
             var launcher = EnsureLauncher();

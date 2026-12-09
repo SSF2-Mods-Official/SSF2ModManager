@@ -342,9 +342,11 @@ namespace SSF2ModManager.Services
                 if (keepOldAssets)
                     result.Notes.Add($"Keeping {sourceId}'s stock, costumes, and Classic / All-Star art.");
 
+                Directory.CreateDirectory(Path.Combine(folder, "assets"));
                 progress?.Report("Writing costumes.json…");
                 await LivePackRuntimeService.WriteLiveCostumesJsonAsync(
                     installRoot, sourceId, newId, folder, jpexsPath, progress, cancellationToken);
+                await EnsureAnnouncerMp3Async(folder, shown, progress, cancellationToken);
 
                 if (!skipFla)
                 {
@@ -872,6 +874,92 @@ namespace SSF2ModManager.Services
         /// Copies the Shell expansion template, swaps in the cloned fighter, and
         /// renames <c>assets_buu</c> files to the new character id.
         /// </summary>
+        public static async Task EnsureAnnouncerMp3Async(
+            string destFolder,
+            string displayName,
+            IProgress<string>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(destFolder) || !Directory.Exists(destFolder))
+                return;
+            var mp3Path = Path.Combine(destFolder, "announcer.mp3");
+            if (File.Exists(mp3Path) && new FileInfo(mp3Path).Length > 0)
+                return;
+
+            progress?.Report("Generating announcer.mp3…");
+            var ffmpeg = AppPaths.FfmpegExe;
+            var spoken = Regex.Replace(displayName ?? "", @"[^A-Za-z0-9\s\-']", " ").Trim();
+            var tempWav = Path.Combine(Path.GetTempPath(), "ssf2mm-announcer-" + Guid.NewGuid().ToString("N") + ".wav");
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(ffmpeg) && File.Exists(ffmpeg) && !string.IsNullOrWhiteSpace(spoken))
+                {
+                    var safeText = spoken.Replace("'", "''");
+                    var psScript =
+                        $"Add-Type -AssemblyName System.Speech; " +
+                        $"$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
+                        $"$s.SetOutputToWaveFile('{tempWav.Replace("'", "''")}'); " +
+                        $"$s.Speak('{safeText}'); $s.Dispose()";
+                    var ttsPsi = new ProcessStartInfo("powershell.exe",
+                        "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + psScript + "\"")
+                    {
+                        CreateNoWindow = true,
+                        UseShellExecute = false
+                    };
+                    using (var tts = Process.Start(ttsPsi))
+                    {
+                        if (tts != null)
+                            await tts.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    if (File.Exists(tempWav) && new FileInfo(tempWav).Length > 0)
+                    {
+                        var encPsi = new ProcessStartInfo(ffmpeg,
+                            $"-y -i \"{tempWav}\" -codec:a libmp3lame -qscale:a 4 \"{mp3Path}\"")
+                        {
+                            CreateNoWindow = true,
+                            UseShellExecute = false
+                        };
+                        using var enc = Process.Start(encPsi);
+                        if (enc != null)
+                            await enc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                        if (File.Exists(mp3Path) && new FileInfo(mp3Path).Length > 0)
+                            return;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(ffmpeg) && File.Exists(ffmpeg))
+                {
+                    var silPsi = new ProcessStartInfo(ffmpeg,
+                        $"-y -f lavfi -i anullsrc=r=44100:cl=mono -t 0.4 -codec:a libmp3lame \"{mp3Path}\"")
+                    {
+                        CreateNoWindow = true,
+                        UseShellExecute = false
+                    };
+                    using var sil = Process.Start(silPsi);
+                    if (sil != null)
+                        await sil.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                    if (File.Exists(mp3Path) && new FileInfo(mp3Path).Length > 0)
+                        return;
+                }
+            }
+            catch
+            {
+                /* fall back to minimal silent MP3 frame below */
+            }
+            finally
+            {
+                try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch { }
+            }
+
+            // Valid minimal MPEG1 Layer3 128kbps 44.1kHz mono silent frame (417 bytes)
+            var frame = new byte[417];
+            frame[0] = 0xFF;
+            frame[1] = 0xFB;
+            frame[2] = 0x90;
+            frame[3] = 0xC4;
+            await File.WriteAllBytesAsync(mp3Path, frame, cancellationToken).ConfigureAwait(false);
+        }
+
         public static string InstallExpansionFromTemplate(
             string? templateDir,
             string destFolder,

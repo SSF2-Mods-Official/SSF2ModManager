@@ -22,6 +22,21 @@ namespace SSF2ModManager.Services
             !string.IsNullOrWhiteSpace(arg)
             && arg.Trim().StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase);
 
+        public static bool TryParseOpenRoute(string? url, out string route)
+        {
+            route = string.Empty;
+            if (string.IsNullOrWhiteSpace(url))
+                return false;
+            var trimmed = url.Trim();
+            if (!trimmed.StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var payload = trimmed[(Scheme.Length + 1)..].TrimStart('/');
+            if (!payload.StartsWith("open/", StringComparison.OrdinalIgnoreCase))
+                return false;
+            route = payload["open/".Length..].Trim('/').ToLowerInvariant();
+            return route.Length > 0;
+        }
+
         public static bool TryParse(string? url, out ProtocolInstallRequest request)
         {
             request = new ProtocolInstallRequest();

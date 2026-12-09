@@ -27,6 +27,7 @@ namespace SSF2ModManager.Views
         private JObject? _doc;
         private bool _charLinkageEdited;
         private bool _stageLinkageEdited;
+        private string _lastCreatedCharFolder = "";
         private readonly List<ImportCharPendingRow> _importCharPending = new();
         private readonly List<ImportStagePendingRow> _importStagePending = new();
         private string? _stageBgFile;
@@ -121,6 +122,8 @@ namespace SSF2ModManager.Views
             _panel = panel;
             TxtTitle.Text = title;
             BtnBack.Visibility = Visibility.Collapsed;
+            if (TxtLog != null)
+                TxtLog.Text = "";
             if (panel != "music")
                 HideTrail = false;
             foreach (var name in new[]
@@ -2105,11 +2108,21 @@ namespace SSF2ModManager.Views
 
         private async void BtnMakeCharacter_Click(object sender, RoutedEventArgs e)
         {
+            await OpenCreateCharacterAsync();
+        }
+
+        public async Task OpenCreateCharacterAsync()
+        {
             await LoadRosterAsync();
             CmbCharSource.ItemsSource = ShellCharacterCloneService.ListPlayableCharacters(_shell, _doc ?? new JObject());
             if (CmbCharSource.Items.Count > 0) CmbCharSource.SelectedIndex = 0;
+            TxtCharDisplay.Text = "";
+            TxtCharLinkage.Text = "";
             _charLinkageEdited = false;
-            Show("makeCharacter", "Clone a character");
+            _lastCreatedCharFolder = "";
+            if (PanelMakeCharDone != null)
+                PanelMakeCharDone.Visibility = Visibility.Collapsed;
+            Show("makeCharacter", "Create a character");
             RefreshCharNameClash();
         }
 
@@ -2133,21 +2146,85 @@ namespace SSF2ModManager.Views
         private async void BtnRunMakeCharacter_Click(object sender, RoutedEventArgs e)
         {
             if (CmbCharSource.SelectedItem is not ShellRosterCharacter fighter) return;
+            if (string.IsNullOrWhiteSpace(TxtCharDisplay.Text) && string.IsNullOrWhiteSpace(TxtCharLinkage.Text))
+            {
+                MessageBox.Show("Enter a display name for your character.", "Create a character", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             RefreshCharNameClash();
             var clash = CharNameClash();
             if (!string.IsNullOrWhiteSpace(clash))
             {
-                MessageBox.Show(clash, "Clone a character", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(clash, "Create a character", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            await RunLogged("Clone a character", async () =>
+            if (PanelMakeCharDone != null)
+                PanelMakeCharDone.Visibility = Visibility.Collapsed;
+            if (TxtLog != null)
+                TxtLog.Text = "";
+            var launcher = ResolveLauncher();
+            launcher?.LockForWork(true, "Creating character…");
+            try
             {
+                Log("Creating character…");
                 var result = await _characters.CloneIntoShellAsync(
                     _shell, fighter.Id, TxtCharLinkage.Text, TxtCharDisplay.Text,
-                    null, LogProgress(), default, TxtCharLinkage.Text, skipFla: ChkCharWantFla.IsChecked != true,
-                    ChkCharKeepOldAssets.IsChecked == true);
-                return result.ExpansionFolder;
-            });
+                    null, LogProgress(), default, TxtCharLinkage.Text, skipFla: false, keepOldAssets: false);
+                try
+                {
+                    Log("Extracting CSS portraits and icons…");
+                    await SoftExtractService.RunAsync(
+                        _shell,
+                        new[] { (OneClickKind.Character, Path.GetFileName(result.ExpansionFolder)) },
+                        LogProgress());
+                }
+                catch (Exception extractEx)
+                {
+                    Log("Asset extraction skipped: " + extractEx.Message);
+                }
+                _lastCreatedCharFolder = result.ExpansionFolder;
+                if (TxtMakeCharDonePath != null)
+                    TxtMakeCharDonePath.Text = result.ExpansionFolder;
+                if (PanelMakeCharDone != null)
+                    PanelMakeCharDone.Visibility = Visibility.Visible;
+                Log("Done! Ready to edit in " + result.ExpansionFolder);
+            }
+            catch (Exception ex)
+            {
+                Log(ex.Message);
+                MessageBox.Show(ex.Message, "Create a character", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
+            }
+        }
+
+        private void BtnMakeCharOpenFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_lastCreatedCharFolder) || !Directory.Exists(_lastCreatedCharFolder))
+                return;
+            try { System.Diagnostics.Process.Start("explorer.exe", _lastCreatedCharFolder); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Open mod folder", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+
+        private void BtnMakeCharEditAssets_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_lastCreatedCharFolder) || !Directory.Exists(_lastCreatedCharFolder))
+                return;
+            OpenCharacterAssetsWindow(_lastCreatedCharFolder);
+        }
+
+        private void BtnMakeCharTestInGame_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                ShellDirectLaunchService.Launch(_shell, ShellDirectLaunchService.ScreenCss);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Test in-game", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void BtnOpenStageEditor_Click(object sender, RoutedEventArgs e)
@@ -2718,7 +2795,8 @@ namespace SSF2ModManager.Views
             var msg = CharNameClash();
             TxtCharNameError.Text = msg ?? "";
             TxtCharNameError.Visibility = string.IsNullOrWhiteSpace(msg) ? Visibility.Collapsed : Visibility.Visible;
-            BtnMakeCharacterGo.IsEnabled = string.IsNullOrWhiteSpace(msg);
+            var hasName = !string.IsNullOrWhiteSpace(TxtCharDisplay.Text) || !string.IsNullOrWhiteSpace(TxtCharLinkage.Text);
+            BtnMakeCharacterGo.IsEnabled = hasName && string.IsNullOrWhiteSpace(msg);
         }
 
         private static string SuggestLinkage(string display)

@@ -6,18 +6,23 @@ order: 70
 
 Open **Make Mods** and pick **Create a character** or **Import a character**.
 
-## Option A: Clone a Character (Make Your Own)
+> **Quick Launch:** [Open "Create a character" in Mod Manager](ssf2mm://open/make-mods/create-character)
 
-Cloning copies a fighter already in your game into a brand-new pack so you never break the original:
+## Option A: Create a Character (Make Your Own)
 
-1. **Character to clone:** Pick the fighter you want to base yours on.
-2. **Display name:** The name shown in-game (spaces are fine, e.g. `Clone Dee`).
-3. **Character name (linkages):** Auto-filled from your display name using letters, numbers, and underscores (`Clone_Dee`). If the box turns red, that ID is already taken — pick a different name.
-4. **Keep using clone's assets:**
-   - **Checked:** Shares the original fighter's UI portraits/sounds (faster, smaller).
-   - **Unchecked:** Gives your clone its own separate assets so you can customize everything.
-5. **Also convert to FLA:** Check this if you want an editable `.fla` file (for Adobe Animate / Flash CS6) generated in `FLA/`.
-6. Click **Clone character** and wait for it to finish.
+Cloning copies a fighter already in your game into a brand-new, plug-and-play pack so you never break the original:
+
+1. **Character to base yours on:** Pick the fighter you want to use as your template.
+2. **Display name:** Type the name shown in-game (spaces are fine, e.g. `Clone Dee`).
+3. **Internal ID:** Auto-filled from your display name using letters, numbers, and underscores (`Clone_Dee`). If a warning appears, that ID is already taken — pick a different name.
+4. Click **Create character** and wait for it to finish.
+
+Mod Manager automatically builds a complete folder with:
+- An editable **`.fla`** file inside `FLA/` (open in Adobe Animate / Flash CS6 and export back to `.swf` in the pack folder when editing)
+- Extracted **`assets/`** (CSS portraits, stock icon, and series icon)
+- **`costumes.json`**, **`info.json`**, and **`announcer.mp3`**
+
+When it finishes, use the **Open mod folder**, **Edit icons & portraits**, or **Test in-game** buttons right on the completion card.
 
 ## Option B: Import a Loose Character File (`.swf` / `.ssf`)
 
