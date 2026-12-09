@@ -30,4 +30,19 @@ public class AllCollisionConsolidationTests
         Equivalent(before,ls);
         At(ls,0,true).Count(x=>x.Contains("name=\"attackBox\"")).Should().Be(2);
         var once=ls.ToString();FlaCleanupSteps.MergeAllBoxLayers(ls).Should().Be(0);ls.ToString().Should().Be(once);
+    }
+    [Fact] public void SingleAttackBoxLayerWithLeadingGap_InsertsLeadingEmptyFrameAndPreservesTiming(){
+        var ls=new XElement("layers",
+            Layer("Labels Layer",Frame(0,81),Frame(81,15),Frame(96,20)),
+            Layer("AttackBox",Frame(81,15,Symbol("attackBox")),Frame(96,1,Symbol("attackBox"))));
+        FlaCleanupSteps.MergeAllBoxLayers(ls).Should().Be(0);
+        var atk=ls.Elements().Single(l=>(string?)l.Attribute("name")=="AttackBox");
+        var fs=atk.Descendants("DOMFrame").ToList();
+        ((int)fs[0].Attribute("index")!).Should().Be(0);
+        ((int)fs[0].Attribute("duration")!).Should().Be(81);
+        fs[0].Descendants("DOMSymbolInstance").Should().BeEmpty();
+        ((int)fs[1].Attribute("index")!).Should().Be(81);
+        ((int)fs[1].Attribute("duration")!).Should().Be(15);
+        fs[1].Descendants("DOMSymbolInstance").Should().ContainSingle(e=>(string?)e.Attribute("name")=="attackBox");
+        var once=ls.ToString();FlaCleanupSteps.MergeAllBoxLayers(ls).Should().Be(0);ls.ToString().Should().Be(once);
     }}

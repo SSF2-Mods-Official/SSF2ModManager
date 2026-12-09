@@ -104,6 +104,8 @@ internal static class FlaBoxLayerMerge
         foreach (var layers in doc.Descendants().Where(e => e.Name.LocalName == "layers").ToList())
         {
             var n = verifiedHitHurt ? FlaAllHitHurtLayerMerge.Merge(layers, staticSymbols, out var mutated) : MergeLayers(layers, out mutated);
+            if (verifiedHitHurt && EnsureLeadingEmptyOnBoxLayers(layers))
+                mutated = true;
             if (n <= 0 && !mutated)
                 continue;
             timelinesMerged++;
@@ -213,6 +215,25 @@ internal static class FlaBoxLayerMerge
             n++;
         }
         return n;
+    }
+
+    private static bool EnsureLeadingEmptyOnBoxLayers(XElement layers)
+    {
+        var changed = false;
+        foreach (var layer in layers.Elements().Where(e => e.Name.LocalName == "DOMLayer"))
+        {
+            var type = (string?)layer.Attribute("layerType") ?? "";
+            if (type.Equals("folder", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (FamilyOf(layer) == null)
+                continue;
+            if (FirstIndex(layer) > 0)
+            {
+                EnsureLeadingEmpty(layer);
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     private static void EnsureLeadingEmpty(XElement layer)
@@ -1097,6 +1118,18 @@ internal static class FlaAllHitHurtLayerMerge
         Elements(f).All(e => Role(e) == family) &&
         f.Elements().All(e => e.Name.LocalName == "elements") &&
         f.Attributes().All(a => a.Name.LocalName is "index" or "duration" or "keyMode"));
+    private static bool Contiguous(XElement layer, int end)
+    {
+        var fs = Frames(layer);
+        if (fs.Count == 0) return false;
+        var expected = 0;
+        foreach (var f in fs)
+        {
+            if (Index(f) != expected) return false;
+            expected = checked(expected + Duration(f));
+        }
+        return expected == end;
+    }
 
     internal static int Merge(XElement container, HashSet<string>? staticSymbols, out bool changed)
     {
@@ -1146,7 +1179,7 @@ internal static class FlaAllHitHurtLayerMerge
         {
             var list = sources[family];
             if (list.Count == 0) continue;
-            if (list.Count == 1 && (string?)list[0].Attribute("name") == family && parents[list[0]] == null && Pure(list[0], family)) continue;
+            if (list.Count == 1 && (string?)list[0].Attribute("name") == family && parents[list[0]] == null && Pure(list[0], family) && Contiguous(list[0], end)) continue;
             var keys = list.ToDictionary(l => l, Frames);
             var cuts = new SortedSet<int> { 0, end };
             foreach (var fs in keys.Values) foreach (var f in fs) { cuts.Add(Index(f)); cuts.Add(Index(f) + Duration(f)); }
