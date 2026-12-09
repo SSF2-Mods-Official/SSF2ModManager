@@ -601,24 +601,49 @@
                                     MouseMove="BrdCssIconPreview_MouseMove"
                                     MouseLeftButtonUp="BrdCssIconPreview_MouseLeftButtonUp"
                                     MouseWheel="BrdCssIconPreview_MouseWheel">
-                                <Image x:Name="ImgCssIconPreview" Width="220" Height="220" Stretch="Uniform"
+                                <Image x:Name="ImgCssIconPreview" Stretch="Uniform"
                                        RenderOptions.BitmapScalingMode="HighQuality"/>
                             </Border>
                             <TextBlock Text="Drag preview to move · Scroll to zoom" FontSize="11"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,8"/>
-                            <DockPanel LastChildFill="False">
-                                <Border DockPanel.Dock="Left" Width="44" Height="44" Background="#FF101820"
-                                        BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2"
-                                        Margin="0,0,8,0" ToolTip="Actual in-game CSS tile size">
-                                    <Image x:Name="ImgCssIconActual" Width="42" Height="42" Stretch="Uniform"
-                                           RenderOptions.BitmapScalingMode="HighQuality"/>
-                                </Border>
-                                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                                    <TextBlock Text="In-game size" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,10"/>
+                            <Grid Width="220" HorizontalAlignment="Left">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Current saved assets/select.png on disk -->
+                                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                    <TextBlock Text="Current select.png" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <Border Width="76" Height="76" Background="#FF101820" HorizontalAlignment="Left"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="3"
+                                            ToolTip="Current saved assets/select.png in this character folder">
+                                        <Grid>
+                                            <Image x:Name="ImgCssIconCurrent" Width="74" Height="74" Stretch="Uniform"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                                            <TextBlock x:Name="TxtCssIconCurrentMissing" Text="None" FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Visibility="Collapsed"/>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- New actual 1:1 in-game tile + Reset fit -->
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="New (in-game size)" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <Border Width="44" Height="44" Background="#FF101820" HorizontalAlignment="Left"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2"
+                                            Margin="0,0,0,8" ToolTip="Actual in-game CSS tile size">
+                                        <Image x:Name="ImgCssIconActual" Width="42" Height="42" Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </Border>
                                     <Button Content="Reset fit" Style="{StaticResource ModernButton}" Padding="10,4"
                                             HorizontalAlignment="Left" Click="BtnCssIconReset_Click"/>
                                 </StackPanel>
-                            </DockPanel>
+                            </Grid>
                         </StackPanel>
 
                         <!-- Right: nameplate, image, zoom, flip, nudge controls -->

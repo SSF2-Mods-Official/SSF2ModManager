@@ -598,8 +598,8 @@ namespace SSF2ModManager.Services
                                 maxW = s.Width;
                         }
                         var lineStep = px * 0.84f;
-                        var totalH = lineStep * (lineCount - 1) + px * 0.92f;
-                        if (maxW <= innerW && totalH <= innerH - 6f)
+                        var totalH = lineStep * (lineCount - 1) + px * 0.96f;
+                        if (maxW <= innerW && totalH <= innerH - 12f)
                             bestPx = px;
                         else
                             break;
@@ -607,7 +607,7 @@ namespace SSF2ModManager.Services
 
                     using var font = new Font(fontName, bestPx, FontStyle.Bold, GraphicsUnit.Pixel);
                     var lineStepFinal = bestPx * 0.84f;
-                    var midY = innerTop + innerH * 0.5f;
+                    var midY = innerTop + innerH * 0.5f - bestPx * 0.04f;
                     var firstCenterY = midY - lineStepFinal * (lineCount - 1) * 0.5f;
                     for (var i = 0; i < lineCount; i++)
                     {

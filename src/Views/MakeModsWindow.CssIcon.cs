@@ -156,8 +156,38 @@ namespace SSF2ModManager.Views
                 _cssIconLoading = false;
             }
 
+            await LoadCssIconCurrentSelectAsync(item.SelectPath);
             await LoadCssIconBustBitmapAsync(item.BustPath);
             RenderCssIconPreview();
+        }
+
+        private async Task LoadCssIconCurrentSelectAsync(string? selectPath)
+        {
+            if (ImgCssIconCurrent == null || TxtCssIconCurrentMissing == null)
+                return;
+
+            if (string.IsNullOrWhiteSpace(selectPath) || !File.Exists(selectPath))
+            {
+                ImgCssIconCurrent.Source = null;
+                TxtCssIconCurrentMissing.Visibility = Visibility.Visible;
+                return;
+            }
+
+            try
+            {
+                var src = await Task.Run(() =>
+                {
+                    using var bmp = CssIconEditorService.LoadBitmapUnlocked(selectPath);
+                    return ToBitmapSource(bmp);
+                });
+                ImgCssIconCurrent.Source = src;
+                TxtCssIconCurrentMissing.Visibility = Visibility.Collapsed;
+            }
+            catch
+            {
+                ImgCssIconCurrent.Source = null;
+                TxtCssIconCurrentMissing.Visibility = Visibility.Visible;
+            }
         }
 
         private async Task LoadCssIconBustBitmapAsync(string? path)
@@ -308,11 +338,23 @@ namespace SSF2ModManager.Views
 
         private async void BtnCssIconChooseImage_Click(object sender, RoutedEventArgs e)
         {
+            string? initialDir = null;
+            if (CmbCssIconChar.SelectedItem is CssIconCharacterItem item)
+            {
+                var assetsDir = Path.Combine(item.FolderPath, "assets");
+                if (Directory.Exists(assetsDir))
+                    initialDir = assetsDir;
+                else if (Directory.Exists(item.FolderPath))
+                    initialDir = item.FolderPath;
+            }
+
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
                 Title = "Choose portrait / bust image",
                 Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif|All files|*.*"
             };
+            if (!string.IsNullOrWhiteSpace(initialDir))
+                dlg.InitialDirectory = initialDir;
             if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FileName))
                 return;
 
@@ -407,8 +449,9 @@ namespace SSF2ModManager.Views
             SetCssIconStatus("Saving…", isError: false);
             try
             {
-                await Task.Run(() => CssIconEditorService.SaveCssIcon(_shell, item, options));
+                var savedPath = await Task.Run(() => CssIconEditorService.SaveCssIcon(_shell, item, options));
                 InvalidateRosterCache();
+                await LoadCssIconCurrentSelectAsync(savedPath);
 
                 var extras = new List<string>();
                 if (options.ReplaceCharselect)
