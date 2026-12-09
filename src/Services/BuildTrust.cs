@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -191,38 +191,45 @@ namespace SSF2ModManager.Services
                 return;
             var files = EnumerateAuditedSwfs(expansions).ToList();
             var total = files.Count;
-            for (var i = 0; i < files.Count; i++)
-            {
-                var file = files[i];
-                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
-                if (rel.Contains("/ignore/", StringComparison.OrdinalIgnoreCase)
-                    || rel.Contains("/_template/", StringComparison.OrdinalIgnoreCase)
-                    // Legacy built-in tree; live packs are data/ssf2mm. A leftover mod.swf
-                    // here uses FileStream and falsely blocks soft extract / Play.
-                    || rel.StartsWith("expansions/ssf2mm/", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                // Every few files so soft extract / Check install is not stuck on "Preparing…".
-                if (progress != null && (i == 0 || (i + 1) % 5 == 0 || i + 1 == total))
+            var done = 0;
+            var blocked = new System.Collections.Concurrent.ConcurrentBag<string>();
+            var accepted = new System.Collections.Concurrent.ConcurrentBag<(string, string, string, long, long, string?)>();
+            // Hash and scan in parallel; the stored hash is still always re-verified.
+            System.Threading.Tasks.Parallel.ForEach(
+                files,
+                new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(4, Environment.ProcessorCount)) },
+                file =>
                 {
-                    var leaf = Path.GetFileName(file);
-                    progress.Report($"Checking expansion SWFs {i + 1}/{total}: {leaf}");
-                }
-                var length = new FileInfo(file).Length;
-                var unix = BuildTrustStore.UnixSeconds(file);
-                var hash = BuildTrustStore.Sha256(file);
-                if (BuildTrustStore.TryGet(root, rel, out var cached)
-                    && cached.Length == length
-                    && string.Equals(cached.Sha256, hash, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(cached.Rules, SwfApiScan.RulesId, StringComparison.Ordinal))
-                    continue;
-                var hits = SwfApiScan.RefusedIn(file);
-                if (hits.Count > 0)
-                {
-                    report.DoNotRun.Add(rel + " " + string.Join(",", hits));
-                    continue;
-                }
-                BuildTrustStore.Remember(root, rel, hash, length, unix, SwfApiScan.RulesId);
-            }
+                    var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                    if (rel.Contains("/ignore/", StringComparison.OrdinalIgnoreCase)
+                        || rel.Contains("/_template/", StringComparison.OrdinalIgnoreCase)
+                        // Legacy built-in tree; live packs are data/ssf2mm. A leftover mod.swf
+                        // here uses FileStream and falsely blocks soft extract / Play.
+                        || rel.StartsWith("expansions/ssf2mm/", StringComparison.OrdinalIgnoreCase))
+                        return;
+                    var n = System.Threading.Interlocked.Increment(ref done);
+                    if (progress != null && (n == 1 || n % 5 == 0 || n == total))
+                        progress.Report($"Checking expansion SWFs {n}/{total}: {Path.GetFileName(file)}");
+                    var length = new FileInfo(file).Length;
+                    var unix = BuildTrustStore.UnixSeconds(file);
+                    var hash = BuildTrustStore.Sha256(file);
+                    if (BuildTrustStore.TryGet(root, rel, out var cached)
+                        && cached.Length == length
+                        && string.Equals(cached.Sha256, hash, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(cached.Rules, SwfApiScan.RulesId, StringComparison.Ordinal))
+                        return;
+                    var hits = SwfApiScan.RefusedIn(file);
+                    if (hits.Count > 0)
+                    {
+                        blocked.Add(rel + " " + string.Join(",", hits));
+                        return;
+                    }
+                    accepted.Add((root, rel, hash, length, unix, SwfApiScan.RulesId));
+                });
+            foreach (var b in blocked.OrderBy(x => x, StringComparer.Ordinal))
+                report.DoNotRun.Add(b);
+            if (!accepted.IsEmpty)
+                BuildTrustStore.RememberMany(accepted);
         }
 
         /// <summary>

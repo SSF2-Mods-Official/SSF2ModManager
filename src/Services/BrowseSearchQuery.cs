@@ -298,19 +298,20 @@ namespace SSF2ModManager.Services
             return "from:" + author;
         }
 
+        private static readonly string[] DayFormats =
+        [
+            "yyyy-MM-dd", "yyyy/MM/dd", "yyyy-M-d", "yyyy/M/d",
+            "MM/dd/yyyy", "M/d/yyyy", "dd/MM/yyyy", "d/M/yyyy",
+            "yyyy-MM", "yyyy/MM", "yyyy"
+        ];
+
         public static bool TryParseDay(string value, out DateTime day)
         {
             day = default;
             value = Unquote(value ?? "");
             if (value.Length == 0)
                 return false;
-            string[] formats =
-            [
-                "yyyy-MM-dd", "yyyy/MM/dd", "yyyy-M-d", "yyyy/M/d",
-                "MM/dd/yyyy", "M/d/yyyy", "dd/MM/yyyy", "d/M/yyyy",
-                "yyyy-MM", "yyyy/MM", "yyyy"
-            ];
-            if (!DateTime.TryParseExact(value, formats, CultureInfo.InvariantCulture,
+            if (!DateTime.TryParseExact(value, DayFormats, CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeLocal | DateTimeStyles.AllowWhiteSpaces, out day))
             {
                 if (!DateTime.TryParse(value, CultureInfo.InvariantCulture,

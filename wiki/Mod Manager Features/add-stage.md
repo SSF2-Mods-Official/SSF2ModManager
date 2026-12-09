@@ -1,36 +1,40 @@
 ---
-title: Add a stage
-summary: Clone a stage, import a stage file, or add a background slot.
-order: 42
+title: How to Add a Stage or Background
+summary: Clone a stage, import a stage file, add an animated PNG/GIF/MP4 background, or swap stage art.
+order: 80
 ---
 
-**Make Mods**, then **Stage**. A new stage is a clone, an imported file, a background slot, or an asset swap. Those are four different things.
+Open **Make Mods** → **Stage**. You have four ways to add or customize stages:
 
-## Clone a stage
+## 1. Create a Stage Background (Easiest — No Flash Needed)
 
-**Clone a stage** copies a stage you already have.
+Put any image or video behind an existing stage:
 
-- **Stage to clone.** The stage the copy starts from.
-- **Display name.** The name on the select screen, and the folder name. Spaces are kept.
-- **Stage name (linkages).** The id inside the files. Same rule as characters: letters, numbers, and underscores. The display name is turned into that id. A red line means the id is taken or empty.
-- **Keep using clone's assets.** On, the copy still uses the original stage's pictures. Off, it gets its own files.
-- **Do not convert to FLA.** On, no editable FLA is written. Leave it off if you want to edit the stage afterward.
-- **Clone stage.** Builds the pack and registers the stage.
+1. Click **Create a stage background**.
+2. Pick a **`.png`**, **`.gif`**, or **`.mp4`**, give it a name, and choose the default stage it plays behind.
+3. Your stage background appears in **Manage Mods** and in-game!
 
-## Import a stage
+## 2. Stage Asset Swap (Edit PNGs — No Flash Needed)
 
-**Import a stage** is for a `.swf` or `.ssf` you already have. **Browse**, then **Import**. More than one file can sit in the box. **Do not convert to FLA** skips the editable copy.
+Recolor or redraw an existing stage's art in any image editor:
 
-A stage that arrived as `.ssfe` or a zip is installed from **Download Mods**, or from **Package mods** → **Install a mod archive**. This import form is for the stage file itself.
+1. Click **Stage asset swap** and pick the stage.
+2. Mod Manager exports the stage's images into a folder — click **Open folder**, edit the PNGs, and save.
+3. The game loads the original stage with your swapped artwork automatically.
 
-## Put it on the select screen
+## 3. Clone a Stage
 
-The pack is under Stages in **Manage Mods**. Leave it enabled.
+Duplicate a stage into its own pack so you can edit its layout or `.fla`:
 
-**Stage select** on the Stage screen opens the grid editor. Drag the new stage onto a cell. It is not placed for you. See [Stage select editor](../SSF2 Shell Features/stage-select-editor.md).
+1. Pick **Stage to clone**, enter a **Display name** and **Stage name (linkages)**.
+2. Leave **Do not convert to FLA** unchecked if you want an editable `.fla` for Adobe Animate / Flash CS6.
+3. Click **Clone stage**.
 
-## The other two buttons
+## 4. Import a Stage (`.swf` / `.ssf`)
 
-**Create a stage background** does not copy a stage. You give it a png, gif, or mp4, a name, and a default stage. The slot plays that file behind the stage you picked. See [Stage backgrounds](../SSF2 Shell Features/stage-backgrounds.md).
+Click **Browse** → pick loose `.swf` or `.ssf` stage files → click **Import**. *(For `.ssfe` or `.zip` packs, use **Package mods → Install a mod archive**.)*
 
-**Stage asset swap** exports one stage's pictures into a folder. You edit the pngs, and that slot loads the original stage with your pictures instead. **Open folder** is where the pngs are. The stage SWF is not copied.
+## Step 2: Put It on the Stage Select Screen
+
+1. Make sure the stage is checked **On** under **Stages** in **Manage Mods**.
+2. Click **Stage select** (or **Open stage select editor** in **Manage Mods**) and drag your new stage onto a slot.

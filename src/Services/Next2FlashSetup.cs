@@ -151,21 +151,20 @@ namespace SSF2ModManager.Services
             }
 
             var zipPath = Path.Combine(Path.GetTempPath(), "Next2Flash-release.zip");
-            using (var http = new HttpClient())
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("SSF2ModManager");
-                http.Timeout = TimeSpan.FromMinutes(20);
-                using var response = await http.GetAsync(remote.ZipUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(TimeSpan.FromMinutes(20));
+                using var response = await SharedHttp.Client.GetAsync(remote.ZipUrl, HttpCompletionOption.ResponseHeadersRead, cts.Token);
                 response.EnsureSuccessStatusCode();
                 var total = response.Content.Headers.ContentLength ?? 0;
-                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using var stream = await response.Content.ReadAsStreamAsync(cts.Token);
                 await using var file = File.Create(zipPath);
                 var buf = new byte[1024 * 128];
                 long read = 0;
                 int n;
-                while ((n = await stream.ReadAsync(buf, cancellationToken)) > 0)
+                while ((n = await stream.ReadAsync(buf, cts.Token)) > 0)
                 {
-                    await file.WriteAsync(buf.AsMemory(0, n), cancellationToken);
+                    await file.WriteAsync(buf.AsMemory(0, n), cts.Token);
                     read += n;
                     var pct = total > 0 ? 5 + (int)(70.0 * read / total) : 10;
                     progress?.Report(SetupService.Say(pct, "Downloading the tools… " + (read / (1024 * 1024)) + " MB"));
@@ -292,10 +291,8 @@ namespace SSF2ModManager.Services
             bool includePrereleases,
             CancellationToken cancellationToken)
         {
-            using var http = new HttpClient();
-            http.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.UserAgent);
             using var doc = await GitHubReleaseChannel.FetchNewestDocumentAsync(
-                http, Repo, includePrereleases, cancellationToken);
+                SharedHttp.Client, Repo, includePrereleases, cancellationToken);
             if (doc == null)
                 return null;
             return ParseRemoteRelease(doc.RootElement);

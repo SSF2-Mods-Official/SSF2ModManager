@@ -37,10 +37,7 @@ namespace SSF2ModManager.Views
         }
         private bool _busy;
         private bool _workLock;
-        private DispatcherTimer? _workTimer;
         private static LauncherLogWindow? _logWindow;
-        private DispatcherTimer? _alertTimer;
-        private DispatcherTimer? _gameTimer;
         private string? _lastAlertStamp;
         private bool _sawGame;
         private bool _logOpenedByFollow;
@@ -60,7 +57,6 @@ namespace SSF2ModManager.Views
         private DateTime _lastLauncherProgressUiUtc = DateTime.MinValue;
         private DateTime _lastLauncherVisualizerUiUtc = DateTime.MinValue;
         private bool _launcherSongComboQuiet;
-        private DispatcherTimer? _musicSyncTimer;
         private bool _musicSyncMuted;
         private bool _musicSyncWasPlaying;
         private bool _musicSyncPushed;
@@ -72,7 +68,15 @@ namespace SSF2ModManager.Views
         private double _marqueeOffset;
         private string _marqueeText = "";
         private int _marqueeHoldFrames;
+        private bool _marqueeNeedsScroll;
         private int _prefetchGen;
+        private Brush? _vizMiniBrush;
+        private Brush? _vizRailBrush;
+        private object? _lastHoverSource;
+        private string _bannerKey = "";
+        private int _bannerGen;
+        private bool _hasVideoBackground;
+        private bool _bannerDriftActive;
 
         public LauncherWindow()
         {
@@ -84,13 +88,14 @@ namespace SSF2ModManager.Views
             var theme = _settings.GetTheme();
             if (!string.IsNullOrWhiteSpace(theme))
                 Themes.ApplyTheme(theme);
+            Themes.ThemeApplied += OnThemeApplied;
             FitSsf2ClientSize();
             LoadInstallFolder();
-            SettingsService.Changed += OnSettingsChanged;
-            ApplyLauncherBanner();
+            SettingsService.SettingChanged += OnSettingsChanged;
             StartSidebarClock();
             RefreshPlayLabel();
             Activated += (_, _) => RefreshPlayLabel();
+            StateChanged += (_, _) => UpdateAnimationActivity();
             SetStatus("");
             _lastActivityUtc = DateTime.UtcNow;
             _idleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -102,25 +107,32 @@ namespace SSF2ModManager.Views
                     StartLogoBounce();
             };
             _idleTimer.Start();
-            _musicSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-            _musicSyncTimer.Tick += (_, _) => PollMusicSync();
-            _musicSyncTimer.Start();
             ContentRendered += OnFirstRender;
-            _miniPlayer.TrackChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+            _miniPlayer.TrackChanged += (_, _) =>
             {
-                UpdateLauncherMiniPlayer();
-                if (_miniQueueReady)
-                    RememberMiniSong();
-                _ = PrefetchNeighborPreviewsAsync();
-            });
-            _miniPlayer.PlaybackStateChanged += (_, _) => Dispatcher.BeginInvoke(UpdateLauncherMiniPlayer);
+                void Apply()
+                {
+                    UpdateLauncherMiniPlayer();
+                    if (_miniQueueReady)
+                        RememberMiniSong();
+                    _ = PrefetchNeighborPreviewsAsync();
+                }
+                if (Dispatcher.CheckAccess()) Apply();
+                else Dispatcher.BeginInvoke(Apply);
+            };
+            _miniPlayer.PlaybackStateChanged += (_, _) =>
+            {
+                if (Dispatcher.CheckAccess()) UpdateLauncherMiniPlayer();
+                else Dispatcher.BeginInvoke(UpdateLauncherMiniPlayer);
+            };
             _miniPlayer.PositionChanged += (_, _) =>
             {
                 var now = DateTime.UtcNow;
                 if ((now - _lastLauncherProgressUiUtc).TotalMilliseconds < 100)
                     return;
                 _lastLauncherProgressUiUtc = now;
-                Dispatcher.BeginInvoke(UpdateLauncherMiniProgress);
+                if (Dispatcher.CheckAccess()) UpdateLauncherMiniProgress();
+                else Dispatcher.BeginInvoke(UpdateLauncherMiniProgress);
             };
             _miniPlayer.VisualizerUpdated += (_, _) =>
             {
@@ -128,7 +140,8 @@ namespace SSF2ModManager.Views
                 if ((now - _lastLauncherVisualizerUiUtc).TotalMilliseconds < 33)
                     return;
                 _lastLauncherVisualizerUiUtc = now;
-                Dispatcher.BeginInvoke(UpdateLauncherMiniVisualizer);
+                if (Dispatcher.CheckAccess()) UpdateLauncherMiniVisualizer();
+                else Dispatcher.BeginInvoke(UpdateLauncherMiniVisualizer);
             };
             _miniPlayer.EnsurePlayableAsync = EnsureMiniPreviewAsync;
             var savedVolume = _settings.GetMiniPlayerVolume();
@@ -140,6 +153,7 @@ namespace SSF2ModManager.Views
                 TxtStatus.Text = _previewBase;
             MouseLeave += (_, _) =>
             {
+                _lastHoverSource = null;
                 if (!_logoBounce)
                     ShowPreviewIdle();
             };
@@ -151,27 +165,15 @@ namespace SSF2ModManager.Views
             };
             Closed += (_, _) =>
             {
-                SettingsService.Changed -= OnSettingsChanged;
-                if (_alertTimer != null)
-                {
-                    _alertTimer.Stop();
-                    _alertTimer = null;
-                }
-                if (_gameTimer != null)
-                {
-                    _gameTimer.Stop();
-                    _gameTimer = null;
-                }
-                if (_marqueeTimer != null)
-                {
-                    _marqueeTimer.Stop();
-                    _marqueeTimer = null;
-                }
-                if (_musicSyncTimer != null)
-                {
-                    _musicSyncTimer.Stop();
-                    _musicSyncTimer = null;
-                }
+                SettingsService.SettingChanged -= OnSettingsChanged;
+                Themes.ThemeApplied -= OnThemeApplied;
+                StopPresenceMonitor();
+                _bannerTimer?.Stop(); _bannerTimer = null;
+                _gifTimer?.Stop(); _gifTimer = null;
+                _clockTimer?.Stop(); _clockTimer = null;
+                _idleTimer?.Stop(); _idleTimer = null;
+                _marqueeTimer?.Stop(); _marqueeTimer = null;
+                StopLogoBounce(false);
                 try { _logWindow?.Close(); } catch { }
                 try { ReleaseHosted(); } catch { }
                 try { RememberMiniSong(); } catch { }
@@ -180,12 +182,17 @@ namespace SSF2ModManager.Views
             };
         }
 
+        private void OnThemeApplied()
+        {
+            _vizMiniBrush = null;
+            _vizRailBrush = null;
+        }
+
         private void OnFirstRender(object? sender, EventArgs e)
         {
             ContentRendered -= OnFirstRender;
-            try { ManagerTemp.Sweep(); } catch { }
-            StartAlertWatcher();
-            StartGameWatcher();
+            _ = Task.Run(() => { try { ManagerTemp.Sweep(); } catch { } });
+            StartPresenceMonitor();
             _ = WarmMiniPlayerAsync();
             _ = WarmPaletteCacheAsync();
             if (SetupService.IsNeeded(SetupService.Read(_settings)))
@@ -259,46 +266,47 @@ namespace SSF2ModManager.Views
             ShellBaseService.Release? latest = null;
             var experimental = _settings.GetExperimentalBranch();
             DebugLogger.Log($"[update] channel={(experimental ? "experimental" : "stable")}");
-            try
-            {
-                var check = await LauncherUpdateService.CheckAndUpdateAsync(
-                    InstallRoot, download: false, includePrereleases: experimental);
-                if (check.Ok && !check.UpToDate)
-                {
-                    manager = true;
-                    lines.Add("SSF2 Beta Mod Manager " + check.RemoteVersion);
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.Log("[update] manager check " + ex.Message);
-            }
-            try
-            {
-                var status = await Next2FlashSetup.UpdateStatusAsync(includePrereleases: experimental);
-                if (status.Behind && AppPaths.Next2FlashRoot != null)
-                {
-                    n2f = true;
-                    lines.Add("Next2Flash " + status.Detail);
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.Log("[n2f] update check " + ex.Message);
-            }
             var shell = ShellWorkspaceService.FindShellFolder();
+
+            var mgrTask = Task.Run(async () =>
+            {
+                try { return await LauncherUpdateService.CheckAndUpdateAsync(InstallRoot, download: false, includePrereleases: experimental); }
+                catch (Exception ex) { DebugLogger.Log("[update] manager check " + ex.Message); return null; }
+            });
+            var n2fTask = Task.Run(async () =>
+            {
+                try { return await Next2FlashSetup.UpdateStatusAsync(includePrereleases: experimental); }
+                catch (Exception ex) { DebugLogger.Log("[n2f] update check " + ex.Message); return (Behind: false, Detail: ""); }
+            });
+            var shellTask = (shell != null && !ShellBaseService.IsDevShell(shell))
+                ? Task.Run(async () =>
+                {
+                    try { return await ShellBaseService.GetLatestAsync(includePrereleases: experimental); }
+                    catch (Exception ex) { DebugLogger.Log("[shellbase] latest check failed: " + ex.Message); return null; }
+                })
+                : Task.FromResult<ShellBaseService.Release?>(null);
+
+            await Task.WhenAll(mgrTask, n2fTask, shellTask);
+
+            var check = mgrTask.Result;
+            if (check != null && check.Ok && !check.UpToDate)
+            {
+                manager = true;
+                lines.Add("SSF2 Beta Mod Manager " + check.RemoteVersion);
+            }
+
+            var status = n2fTask.Result;
+            if (status.Behind && AppPaths.Next2FlashRoot != null)
+            {
+                n2f = true;
+                lines.Add("Next2Flash " + status.Detail);
+            }
+
             if (shell == null || ShellBaseService.IsDevShell(shell))
                 DebugLogger.Log("[shellbase] skip update offer shell=" + (shell ?? "none"));
             else
             {
-                try
-                {
-                    latest = await ShellBaseService.GetLatestAsync(includePrereleases: experimental);
-                }
-                catch (Exception ex)
-                {
-                    DebugLogger.Log("[shellbase] latest check failed: " + ex.Message);
-                }
+                latest = shellTask.Result;
                 var installed = ShellBaseService.InstalledVersion(shell);
                 DebugLogger.Log($"[shellbase] latest={latest?.Version ?? "none"} installed={installed ?? "none"} shell={shell}");
                 if (latest != null && installed != latest.Version)
@@ -556,36 +564,45 @@ namespace SSF2ModManager.Views
             Process.Start(psi);
         }
 
-        private void StartAlertWatcher()
+        private void StartPresenceMonitor()
         {
-            if (_alertTimer != null)
-                return;
-            _alertTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
-            _alertTimer.Tick += (_, _) => PollGameAlert();
-            _alertTimer.Start();
+            GamePresenceMonitor.AlertDetected -= OnPresenceAlert;
+            GamePresenceMonitor.AlertDetected += OnPresenceAlert;
+            GamePresenceMonitor.NowPlayingChanged -= OnPresenceNowPlaying;
+            GamePresenceMonitor.NowPlayingChanged += OnPresenceNowPlaying;
+            GamePresenceMonitor.GameRunningChanged -= OnPresenceGameRunning;
+            GamePresenceMonitor.GameRunningChanged += OnPresenceGameRunning;
+            GamePresenceMonitor.Start(() => ResolveShellRoot());
         }
 
-        private void PollGameAlert()
+        private void StopPresenceMonitor()
+        {
+            GamePresenceMonitor.AlertDetected -= OnPresenceAlert;
+            GamePresenceMonitor.NowPlayingChanged -= OnPresenceNowPlaying;
+            GamePresenceMonitor.GameRunningChanged -= OnPresenceGameRunning;
+            GamePresenceMonitor.Stop();
+        }
+
+        private void OnPresenceAlert(string shell, string raw) =>
+            Dispatcher.BeginInvoke(() => HandleGameAlert(shell, raw));
+
+        private void OnPresenceNowPlaying(string shell, string raw, DateTime writeUtc) =>
+            Dispatcher.BeginInvoke(() => HandleNowPlayingUpdate(shell, raw, writeUtc));
+
+        private void OnPresenceGameRunning(bool running) =>
+            Dispatcher.BeginInvoke(() =>
+            {
+                HandleGameRunningChanged(running);
+                if (!running)
+                    EndMusicSync();
+                else if (_settings.GetSyncMusicWithGame())
+                    BeginMusicSyncMuted();
+            });
+
+        private void HandleGameAlert(string shell, string raw)
         {
             try
             {
-                var shell = ResolveShellRoot();
-                if (string.IsNullOrWhiteSpace(shell))
-                    return;
-                var path = Path.Combine(ShellWorkspaceService.StateDirectory(shell), "alert.json");
-                if (!File.Exists(path))
-                    return;
-                string raw;
-                try
-                {
-                    raw = File.ReadAllText(path);
-                }
-                catch
-                {
-                    return;
-                }
-                if (string.IsNullOrWhiteSpace(raw))
-                    return;
                 JObject? obj;
                 try
                 {
@@ -602,6 +619,7 @@ namespace SSF2ModManager.Views
                 if (stamp == _lastAlertStamp)
                     return;
                 _lastAlertStamp = stamp;
+                var path = Path.Combine(ShellWorkspaceService.StateDirectory(shell), "alert.json");
                 try { File.Delete(path); } catch { }
                 BringToFront();
                 var msg = (string?)obj["message"] ?? "";
@@ -721,16 +739,21 @@ namespace SSF2ModManager.Views
             ApplyLauncherBanner();
         }
 
-        private void OnSettingsChanged()
+        private void OnSettingsChanged(string? key)
         {
             Dispatcher.BeginInvoke(() =>
             {
-                _settings.Reload();
                 var saved = _settings.GetLauncherInstallFolder();
                 if (!string.IsNullOrWhiteSpace(saved) && Directory.Exists(saved))
                     _installFolderPath = saved;
-                ApplyLauncherBanner();
-                UpdateSidebarClock();
+                if (key == null || key == "ManagerBackground" || key == nameof(SettingsModel.LauncherInstallFolder))
+                {
+                    if (key == null)
+                        _bannerKey = "";
+                    ApplyLauncherBanner();
+                }
+                if (key == null || key == nameof(SettingsModel.ClockUseAmPm))
+                    UpdateSidebarClock();
             });
         }
 
@@ -744,27 +767,41 @@ namespace SSF2ModManager.Views
         private void ApplyLauncherBanner()
         {
             if (ImgLauncherStage == null) return;
-            StopCustomBackground();
+            var matchesMenu = _settings.GetManagerBackgroundMatchesMenu();
             var custom = _settings.GetManagerBackgroundCustomPath();
-            if (!_settings.GetManagerBackgroundMatchesMenu()
-                && !string.IsNullOrWhiteSpace(custom)
-                && File.Exists(custom))
+            var stagePref = _settings.GetManagerBackgroundStageId();
+            var shell = ResolveShellRoot();
+            var key = $"{matchesMenu}|{custom}|{stagePref}|{shell}";
+            if (string.Equals(key, _bannerKey, StringComparison.Ordinal))
+                return;
+            _bannerKey = key;
+
+            var gen = ++_bannerGen;
+            StopCustomBackground();
+
+            if (!matchesMenu && !string.IsNullOrWhiteSpace(custom) && File.Exists(custom))
             {
-                ShowCustomBackground(custom);
+                _ = ShowCustomBackgroundAsync(custom, gen);
                 return;
             }
-            string stageId = "";
-            var shell = ResolveShellRoot();
+
+            _ = LoadStageBackdropAsync(shell, matchesMenu, stagePref, gen);
+        }
+
+        private async Task LoadStageBackdropAsync(string? shell, bool matchesMenu, string stagePref, int gen)
+        {
+            BitmapSource? shot = null;
             if (!string.IsNullOrWhiteSpace(shell))
             {
-                stageId = _settings.GetManagerBackgroundMatchesMenu()
-                    ? MenuBackgroundStore.ReadStageId(shell)
-                    : _settings.GetManagerBackgroundStageId();
+                shot = await Task.Run(() =>
+                {
+                    var stageId = matchesMenu ? MenuBackgroundStore.ReadStageId(shell) : stagePref;
+                    var file = string.IsNullOrWhiteSpace(stageId) ? null : MenuBackgroundStore.FindStageFile(shell, stageId);
+                    return StageBackdrop.LoadSnapshot(file);
+                });
             }
-            var file = string.IsNullOrWhiteSpace(stageId) || shell == null
-                ? null
-                : MenuBackgroundStore.FindStageFile(shell, stageId);
-            var shot = StageBackdrop.LoadSnapshot(file);
+            if (gen != _bannerGen)
+                return;
             if (shot == null)
             {
                 ImgLauncherStage.Source = null;
@@ -782,7 +819,23 @@ namespace SSF2ModManager.Views
             StartBannerDrift();
         }
 
-        private void ShowCustomBackground(string path)
+        private static Task<List<GifFrame>> DecodeGifOnStaAsync(string path)
+        {
+            var tcs = new TaskCompletionSource<List<GifFrame>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var thread = new System.Threading.Thread(() =>
+            {
+                try { tcs.SetResult(ManagerBackgroundMedia.DecodeGif(path)); }
+                catch { tcs.SetResult(new List<GifFrame>()); }
+            })
+            {
+                IsBackground = true
+            };
+            thread.SetApartmentState(System.Threading.ApartmentState.STA);
+            thread.Start();
+            return tcs.Task;
+        }
+
+        private async Task ShowCustomBackgroundAsync(string path, int gen)
         {
             StopBannerDrift();
             if (BannerScale != null)
@@ -793,15 +846,20 @@ namespace SSF2ModManager.Views
             var kind = ManagerBackgroundMedia.KindFor(path);
             if (kind == ManagerBackgroundKind.Video)
             {
+                if (gen != _bannerGen) return;
+                _hasVideoBackground = true;
                 ImgLauncherStage.Visibility = Visibility.Collapsed;
                 VidLauncherStage.Visibility = Visibility.Visible;
                 VidLauncherStage.Source = new Uri(path);
-                VidLauncherStage.Play();
+                if (IsLauncherHomeActive())
+                    VidLauncherStage.Play();
+                Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
                 return;
             }
             if (kind == ManagerBackgroundKind.Gif)
             {
-                var frames = ManagerBackgroundMedia.DecodeGif(path);
+                var frames = await DecodeGifOnStaAsync(path);
+                if (gen != _bannerGen) return;
                 if (frames.Count > 0)
                 {
                     _gifFrames = frames;
@@ -812,22 +870,34 @@ namespace SSF2ModManager.Views
                     _gifTimer.Interval = TimeSpan.FromMilliseconds(frames[0].DelayMs);
                     _gifTimer.Tick -= AdvanceGif;
                     _gifTimer.Tick += AdvanceGif;
-                    _gifTimer.Start();
+                    if (IsLauncherHomeActive())
+                        _gifTimer.Start();
+                    Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
                     return;
                 }
             }
-            ShowStillBackground(path);
-            Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
-        }
 
-        private void ShowStillBackground(string path)
-        {
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.StreamSource = new MemoryStream(File.ReadAllBytes(path));
-            bmp.EndInit();
-            bmp.Freeze();
+            var bmp = await Task.Run(() =>
+            {
+                try
+                {
+                    var img = new BitmapImage();
+                    img.BeginInit();
+                    img.CacheOption = BitmapCacheOption.OnLoad;
+                    img.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                    img.DecodePixelWidth = 1280;
+                    using (var fs = File.OpenRead(path))
+                    {
+                        img.StreamSource = fs;
+                        img.EndInit();
+                    }
+                    img.Freeze();
+                    return img;
+                }
+                catch { return null; }
+            });
+            if (gen != _bannerGen || bmp == null)
+                return;
             ImgLauncherStage.Source = bmp;
             ImgLauncherStage.Visibility = Visibility.Visible;
             if (BannerScale != null)
@@ -836,6 +906,7 @@ namespace SSF2ModManager.Views
                 BannerScale.ScaleY = 1.08;
             }
             StartBannerDrift();
+            Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
         }
 
         private void AdvanceGif(object? sender, EventArgs e)
@@ -851,6 +922,7 @@ namespace SSF2ModManager.Views
 
         private void StopCustomBackground()
         {
+            _hasVideoBackground = false;
             _gifTimer?.Stop();
             _gifFrames = null;
             if (VidLauncherStage == null)
@@ -859,6 +931,33 @@ namespace SSF2ModManager.Views
             VidLauncherStage.Source = null;
             VidLauncherStage.Visibility = Visibility.Collapsed;
             Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
+        }
+
+        private bool IsLauncherHomeActive() =>
+            WindowState != WindowState.Minimized && PageHost != null && PageHost.Visibility != Visibility.Visible;
+
+        private void UpdateAnimationActivity()
+        {
+            var active = IsLauncherHomeActive();
+            if (active)
+            {
+                if (_bannerDriftActive && _bannerTimer != null && !_bannerTimer.IsEnabled)
+                    _bannerTimer.Start();
+                if (_gifFrames is { Count: > 0 } && _gifTimer != null && !_gifTimer.IsEnabled)
+                    _gifTimer.Start();
+                if (_hasVideoBackground && VidLauncherStage != null)
+                    VidLauncherStage.Play();
+                if (_marqueeNeedsScroll && _marqueeTimer != null && !_marqueeTimer.IsEnabled)
+                    _marqueeTimer.Start();
+            }
+            else
+            {
+                _bannerTimer?.Stop();
+                _gifTimer?.Stop();
+                if (_hasVideoBackground && VidLauncherStage != null)
+                    VidLauncherStage.Pause();
+                _marqueeTimer?.Stop();
+            }
         }
 
         private void DeleteOldBackgrounds()
@@ -937,14 +1036,17 @@ namespace SSF2ModManager.Views
 
         private void StartBannerDrift()
         {
+            _bannerDriftActive = true;
             _bannerTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
             _bannerTimer.Tick -= OnBannerDrift;
             _bannerTimer.Tick += OnBannerDrift;
-            _bannerTimer.Start();
+            if (IsLauncherHomeActive())
+                _bannerTimer.Start();
         }
 
         private void StopBannerDrift()
         {
+            _bannerDriftActive = false;
             _bannerTimer?.Stop();
             if (BannerShift != null)
             {
@@ -1165,6 +1267,20 @@ namespace SSF2ModManager.Views
             if (!string.IsNullOrWhiteSpace(archiveId))
                 return "a:" + archiveId.Trim();
             return "u:" + (url ?? "").Trim();
+        }
+
+        public HashSet<string> SnapshotOneClickBrowseKeys()
+        {
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var i in _oneClickQueue)
+            {
+                if (!string.IsNullOrWhiteSpace(i.BrowseKey))
+                    keys.Add(i.BrowseKey);
+                var qk = QueueKey(i.Url, i.ArchiveId);
+                if (!string.IsNullOrWhiteSpace(qk))
+                    keys.Add(qk);
+            }
+            return keys;
         }
 
         public bool IsOneClickQueued(string? browseKey)
@@ -1633,7 +1749,7 @@ namespace SSF2ModManager.Views
                 Activate();
                 LockForWork(true, isArchive ? "Preparing download…" : "Checking the download on GameBanana…");
                 if (req.ModId is int cachedId && cachedId > 0
-                    && BrowseModsCache.TryGetDetails(new GameBananaMod { Id = cachedId }, out var cachedDetails))
+                    && BrowseModsCache.TryGetDetailsById(cachedId, out var cachedDetails))
                     details = cachedDetails;
                 if (OneClickReceive.ShouldScanFileList)
                 {
@@ -2146,6 +2262,9 @@ namespace SSF2ModManager.Views
                 ShowBouncePreview();
                 return;
             }
+            if (ReferenceEquals(e.OriginalSource, _lastHoverSource))
+                return;
+            _lastHoverSource = e.OriginalSource;
             var src = e.OriginalSource as DependencyObject;
             while (src != null)
             {
@@ -2272,14 +2391,15 @@ namespace SSF2ModManager.Views
             }
             if (on)
             {
-                _workTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-                _workTimer.Tick -= OnWorkTick;
-                _workTimer.Tick += OnWorkTick;
-                _workTimer.Start();
+                var anim = new System.Windows.Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900))
+                {
+                    RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever
+                };
+                BusySpin.BeginAnimation(RotateTransform.AngleProperty, anim);
             }
             else
             {
-                _workTimer?.Stop();
+                BusySpin.BeginAnimation(RotateTransform.AngleProperty, null);
                 BusySpin.Angle = 0;
             }
         }
@@ -2310,11 +2430,6 @@ namespace SSF2ModManager.Views
                 SetBusyProgress(message, frac);
             });
 
-        private void OnWorkTick(object? sender, EventArgs e)
-        {
-            BusySpin.Angle = (BusySpin.Angle + 8) % 360;
-        }
-
         private async void BtnCheckUpdates_Click(object sender, RoutedEventArgs e) =>
             await OfferProductUpdatesAsync(reportCurrent: true);
 
@@ -2323,6 +2438,7 @@ namespace SSF2ModManager.Views
             if (_settings.GetSyncMusicWithGame())
             {
                 _musicSyncLaunchUtc = DateTime.UtcNow;
+                GamePresenceMonitor.ResetNowPlayingStamp();
                 _miniPlayer.HoldPaused = true;
                 _miniPlayer.ClearCurrent();
                 UpdateLauncherMiniPlayer();
@@ -2656,9 +2772,49 @@ namespace SSF2ModManager.Views
             UpdateRailMusicVisualizer();
         }
 
+        private Brush GetMiniVizBrush()
+        {
+            if (_vizMiniBrush != null) return _vizMiniBrush;
+            try
+            {
+                var accent = (Brush)FindResource("AccentBrush");
+                var fill = accent.Clone();
+                fill.Opacity = 0.55;
+                if (fill.CanFreeze) fill.Freeze();
+                _vizMiniBrush = fill;
+            }
+            catch
+            {
+                var fallback = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x8C, 0x1E, 0x90, 0xFF));
+                fallback.Freeze();
+                _vizMiniBrush = fallback;
+            }
+            return _vizMiniBrush;
+        }
+
+        private Brush GetRailVizBrush()
+        {
+            if (_vizRailBrush != null) return _vizRailBrush;
+            try
+            {
+                var accent = (Brush)FindResource("AccentBrush");
+                var fill = accent.Clone();
+                fill.Opacity = 0.9;
+                if (fill.CanFreeze) fill.Freeze();
+                _vizRailBrush = fill;
+            }
+            catch
+            {
+                var fallback = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xE6, 0x1E, 0x90, 0xFF));
+                fallback.Freeze();
+                _vizRailBrush = fallback;
+            }
+            return _vizRailBrush;
+        }
+
         private void DrawMiniBars()
         {
-            if (LauncherMiniVisualizer == null) return;
+            if (LauncherMiniVisualizer == null || (!IsLauncherHomeActive() && !MiniPlayerPopup.IsOpen)) return;
             var w = LauncherMiniVisualizer.ActualWidth;
             var h = LauncherMiniVisualizer.ActualHeight;
             if (w <= 1 || h <= 1) return;
@@ -2666,33 +2822,38 @@ namespace SSF2ModManager.Views
             var n = bars.Length;
             var gap = 2.0;
             var barW = Math.Max(2.5, (w - gap * (n - 1)) / n);
-            Brush fill;
-            try
-            {
-                var accent = (Brush)FindResource("AccentBrush");
-                fill = accent.Clone();
-                fill.Opacity = 0.55;
-                if (fill.CanFreeze) fill.Freeze();
-            }
-            catch { fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x8C, 0x1E, 0x90, 0xFF)); }
+            var maxBarH = h * 0.92;
+            var fill = GetMiniVizBrush();
             while (LauncherMiniVisualizer.Children.Count < n)
             {
-                LauncherMiniVisualizer.Children.Add(new WpfRectangle
+                var idx = LauncherMiniVisualizer.Children.Count;
+                var rect = new WpfRectangle
                 {
                     RadiusX = 1.5,
-                    RadiusY = 1.5
-                });
+                    RadiusY = 1.5,
+                    Width = barW,
+                    Height = maxBarH,
+                    Fill = fill,
+                    RenderTransformOrigin = new System.Windows.Point(0.5, 1),
+                    RenderTransform = new ScaleTransform(1, 0.05)
+                };
+                Canvas.SetLeft(rect, idx * (barW + gap));
+                Canvas.SetTop(rect, h - maxBarH);
+                LauncherMiniVisualizer.Children.Add(rect);
             }
             for (var i = 0; i < n; i++)
             {
                 if (LauncherMiniVisualizer.Children[i] is not WpfRectangle rect) continue;
-                rect.RenderTransform = null;
-                rect.Fill = fill;
-                var bh = Math.Max(2, bars[i] * h * 0.92);
-                rect.Width = barW;
-                rect.Height = bh;
-                Canvas.SetLeft(rect, i * (barW + gap));
-                Canvas.SetTop(rect, h - bh);
+                if (!ReferenceEquals(rect.Fill, fill)) rect.Fill = fill;
+                if (Math.Abs(rect.Width - barW) > 0.2 || Math.Abs(rect.Height - maxBarH) > 0.2)
+                {
+                    rect.Width = barW;
+                    rect.Height = maxBarH;
+                    Canvas.SetLeft(rect, i * (barW + gap));
+                    Canvas.SetTop(rect, h - maxBarH);
+                }
+                if (rect.RenderTransform is ScaleTransform scale)
+                    scale.ScaleY = Math.Max(0.05, bars[i]);
             }
         }
 
@@ -2711,28 +2872,32 @@ namespace SSF2ModManager.Views
             var bars = _miniPlayer.VisualizerBars;
             var gap = 1.0;
             var barW = (w - gap * (n - 1)) / n;
-            Brush fill;
-            try
-            {
-                var accent = (Brush)FindResource("AccentBrush");
-                fill = accent.Clone();
-                fill.Opacity = 0.9;
-                if (fill.CanFreeze) fill.Freeze();
-            }
-            catch { fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xE6, 0x1E, 0x90, 0xFF)); }
+            var maxBarH = h * 0.92;
+            var fill = GetRailVizBrush();
             while (RailMusicViz.Children.Count < n)
-                RailMusicViz.Children.Add(new WpfRectangle { RadiusX = 1, RadiusY = 1 });
+            {
+                var idx = RailMusicViz.Children.Count;
+                var rect = new WpfRectangle
+                {
+                    RadiusX = 1,
+                    RadiusY = 1,
+                    Width = barW,
+                    Height = maxBarH,
+                    Fill = fill,
+                    RenderTransformOrigin = new System.Windows.Point(0.5, 1),
+                    RenderTransform = new ScaleTransform(1, 0.08)
+                };
+                Canvas.SetLeft(rect, idx * (barW + gap));
+                Canvas.SetTop(rect, h - maxBarH);
+                RailMusicViz.Children.Add(rect);
+            }
             for (var i = 0; i < n; i++)
             {
                 if (RailMusicViz.Children[i] is not WpfRectangle rect) continue;
+                if (!ReferenceEquals(rect.Fill, fill)) rect.Fill = fill;
                 var sample = bars.Length == 0 ? 0 : bars[Math.Min(bars.Length - 1, i * bars.Length / n)];
-                rect.RenderTransform = null;
-                rect.Fill = fill;
-                var bh = Math.Max(2, sample * h * 0.92);
-                rect.Width = barW;
-                rect.Height = bh;
-                Canvas.SetLeft(rect, i * (barW + gap));
-                Canvas.SetTop(rect, h - bh);
+                if (rect.RenderTransform is ScaleTransform scale)
+                    scale.ScaleY = Math.Max(0.08, sample);
             }
         }
 
@@ -2746,7 +2911,8 @@ namespace SSF2ModManager.Views
                 // Always start at the beginning of the title (fixes mid-string clipping).
                 _marqueeOffset = 0;
                 _marqueeHoldFrames = 45; // ~1.5s pause so the full start is readable
-                Canvas.SetLeft(TxtLauncherMiniTrack, 0);
+                if (LauncherMiniMarqueeShift != null)
+                    LauncherMiniMarqueeShift.X = 0;
             }
 
             TxtLauncherMiniTrack.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -2755,37 +2921,41 @@ namespace SSF2ModManager.Views
             if (clipW <= 1) clipW = 160;
             if (textW <= clipW + 4)
             {
+                _marqueeNeedsScroll = false;
                 if (_marqueeTimer != null)
                 {
                     _marqueeTimer.Stop();
                     _marqueeTimer = null;
                 }
-                Canvas.SetLeft(TxtLauncherMiniTrack, 0);
+                if (LauncherMiniMarqueeShift != null)
+                    LauncherMiniMarqueeShift.X = 0;
                 return;
             }
 
+            _marqueeNeedsScroll = true;
             if (_marqueeTimer == null)
             {
                 _marqueeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
                 _marqueeTimer.Tick += (_, _) => TickLauncherMarquee();
-                _marqueeTimer.Start();
             }
+            if ((IsLauncherHomeActive() || MiniPlayerPopup.IsOpen) && !_marqueeTimer.IsEnabled)
+                _marqueeTimer.Start();
         }
 
         private void TickLauncherMarquee()
         {
-            if (TxtLauncherMiniTrack == null || LauncherMiniMarqueeClip == null) return;
+            if (TxtLauncherMiniTrack == null || LauncherMiniMarqueeClip == null || LauncherMiniMarqueeShift == null) return;
             var textW = TxtLauncherMiniTrack.DesiredSize.Width;
             var clipW = Math.Max(1, LauncherMiniMarqueeClip.ActualWidth);
             if (textW <= clipW + 4)
             {
-                Canvas.SetLeft(TxtLauncherMiniTrack, 0);
+                LauncherMiniMarqueeShift.X = 0;
                 return;
             }
             if (_marqueeHoldFrames > 0)
             {
                 _marqueeHoldFrames--;
-                Canvas.SetLeft(TxtLauncherMiniTrack, 0);
+                LauncherMiniMarqueeShift.X = 0;
                 return;
             }
             _marqueeOffset -= 0.85;
@@ -2794,7 +2964,7 @@ namespace SSF2ModManager.Views
                 _marqueeOffset = 0;
                 _marqueeHoldFrames = 40;
             }
-            Canvas.SetLeft(TxtLauncherMiniTrack, _marqueeOffset);
+            LauncherMiniMarqueeShift.X = _marqueeOffset;
         }
 
         private async Task<bool> EnsureMiniPreviewAsync(CachedSongInfo song)
@@ -3099,46 +3269,38 @@ namespace SSF2ModManager.Views
             UpdateLauncherMiniPlayer();
         }
 
-        private void PollMusicSync()
+        private void BeginMusicSyncMuted()
         {
-            if (!_settings.GetSyncMusicWithGame())
+            if (!_settings.GetSyncMusicWithGame() || _musicSyncMuted)
+                return;
+            _musicSyncWasPlaying = _miniPlayer.IsPlaying;
+            _musicSyncPushed = false;
+            _musicSyncHoldTicks = 0;
+            _musicSyncSentId = null;
+            _miniPlayer.Volume = 0;
+            if (_miniPlayer.IsPlaying)
+                _miniPlayer.Pause();
+            _musicSyncMuted = true;
+        }
+
+        private void HandleNowPlayingUpdate(string shell, string raw, DateTime writeUtc)
+        {
+            if (!_settings.GetSyncMusicWithGame() || !GamePresenceMonitor.IsGameRunning)
             {
                 EndMusicSync();
                 return;
             }
-            var shell = ResolveShellRoot();
-            if (shell == null || !ShellConfigureLaunchService.IsGameRunning())
-            {
-                EndMusicSync();
+            BeginMusicSyncMuted();
+            if (_musicSyncLaunchUtc != DateTime.MinValue && writeUtc <= _musicSyncLaunchUtc)
                 return;
-            }
-            if (!_musicSyncMuted)
-            {
-                _musicSyncWasPlaying = _miniPlayer.IsPlaying;
-                _musicSyncPushed = false;
-                _musicSyncHoldTicks = 0;
-                _musicSyncSentId = null;
-                _miniPlayer.Volume = 0;
-                if (_miniPlayer.IsPlaying)
-                    _miniPlayer.Pause();
-                _musicSyncMuted = true;
-            }
-            string? id = null;
-            string? name = null;
-            JObject? now = null;
-            string? nowPath = null;
+            string? id;
+            string? name;
+            JObject now;
             try
             {
-                nowPath = Path.Combine(ShellWorkspaceService.StateDirectory(shell), "now-playing.json");
-                if (File.Exists(nowPath))
-                {
-                    if (_musicSyncLaunchUtc != DateTime.MinValue
-                        && File.GetLastWriteTimeUtc(nowPath) <= _musicSyncLaunchUtc)
-                        return;
-                    now = JObject.Parse(File.ReadAllText(nowPath));
-                    id = now["id"]?.ToString();
-                    name = now["name"]?.ToString();
-                }
+                now = JObject.Parse(raw);
+                id = now["id"]?.ToString();
+                name = now["name"]?.ToString();
             }
             catch
             {
@@ -3148,7 +3310,7 @@ namespace SSF2ModManager.Views
             if (songs == null || songs.Count == 0)
                 songs = _miniPlayer.Queue.ToList();
             var reported = MusicSync.Find(songs, id, name);
-            var gamePaused = now?["paused"]?.Value<bool>() ?? false;
+            var gamePaused = now["paused"]?.Value<bool>() ?? false;
             if (reported == null)
                 return;
             if (_musicSyncPushed)
@@ -3390,18 +3552,8 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private void StartGameWatcher()
+        private void HandleGameRunningChanged(bool running)
         {
-            if (_gameTimer != null)
-                return;
-            _gameTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _gameTimer.Tick += (_, _) => PollGamePresence();
-            _gameTimer.Start();
-        }
-
-        private void PollGamePresence()
-        {
-            var running = IsSsf2Running();
             if (!_settings.GetOpenLogWithGame())
             {
                 _sawGame = false;
@@ -3432,40 +3584,34 @@ namespace SSF2ModManager.Views
         {
             try
             {
-                foreach (var name in new[] { "Super Smash Flash 2 Beta", "Super Smash Flash 2", "SSF2", "ssf2" })
+                foreach (var name in new[] { "Super Smash Flash 2 Beta", "Super Smash Flash 2", "SSF2" })
                 {
                     Process[] procs;
                     try { procs = Process.GetProcessesByName(name); }
                     catch { continue; }
-                    foreach (var proc in procs)
+                    try
                     {
-                        var hwnd = proc.MainWindowHandle;
-                        if (hwnd == IntPtr.Zero)
-                            continue;
-                        SetForegroundWindow(hwnd);
-                        return;
+                        foreach (var proc in procs)
+                        {
+                            var hwnd = proc.MainWindowHandle;
+                            if (hwnd == IntPtr.Zero)
+                                continue;
+                            SetForegroundWindow(hwnd);
+                            return;
+                        }
+                    }
+                    finally
+                    {
+                        foreach (var p in procs)
+                        {
+                            try { p.Dispose(); } catch { }
+                        }
                     }
                 }
             }
             catch
             {
             }
-        }
-
-        private static bool IsSsf2Running()
-        {
-            foreach (var name in new[] { "Super Smash Flash 2 Beta", "Super Smash Flash 2", "SSF2", "ssf2" })
-            {
-                try
-                {
-                    if (Process.GetProcessesByName(name).Length > 0)
-                        return true;
-                }
-                catch
-                {
-                }
-            }
-            return false;
         }
 
         private void ShowPage(string title, UIElement page)
@@ -3539,6 +3685,7 @@ namespace SSF2ModManager.Views
                 BtnRailMusic.Visibility = Visibility.Visible;
             SectionBar.Visibility = Visibility.Visible;
             RenderCrumbs();
+            UpdateAnimationActivity();
         }
 
         private Grid? _playerHome;
@@ -3594,6 +3741,7 @@ namespace SSF2ModManager.Views
             if (BtnRailMusic != null)
                 BtnRailMusic.Visibility = Visibility.Collapsed;
             RefreshPlayLabel();
+            UpdateAnimationActivity();
         }
 
         private void ReleaseHosted()
@@ -3602,7 +3750,10 @@ namespace SSF2ModManager.Views
             var windows = _hostedWindows.ToList();
             _hostedWindows.Clear();
             if (_makeMods != null && windows.Contains(_makeMods))
+            {
+                try { _makeMods.OnLeaveHosted(); } catch { }
                 _makeMods = null;
+            }
             if (_manageMods != null && windows.Contains(_manageMods))
                 _manageMods = null;
             foreach (var w in windows)

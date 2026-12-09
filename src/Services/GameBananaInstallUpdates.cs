@@ -1,3 +1,7 @@
+using System.Collections.Concurrent;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using SSF2ModManager.Models;
 
 namespace SSF2ModManager.Services
@@ -26,25 +30,30 @@ namespace SSF2ModManager.Services
             GameBananaApiClient api,
             CancellationToken ct = default)
         {
-            var hits = new List<GameBananaInstallUpdate>();
+            var hits = new ConcurrentBag<GameBananaInstallUpdate>();
             if (string.IsNullOrWhiteSpace(shellRoot) || api == null)
-                return hits;
-            foreach (var entry in GameBananaInstalls.List(shellRoot))
+                return new List<GameBananaInstallUpdate>();
+
+            var entries = GameBananaInstalls.List(shellRoot);
+            if (entries.Count == 0)
+                return new List<GameBananaInstallUpdate>();
+
+            using var gate = new SemaphoreSlim(6);
+            await Task.WhenAll(entries.Select(async entry =>
             {
-                ct.ThrowIfCancellationRequested();
+                await gate.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
-                    var files = await api.GetModFilesAsync(entry.ModId);
+                    ct.ThrowIfCancellationRequested();
+                    var files = await api.GetModFilesAsync(entry.ModId, ct).ConfigureAwait(false);
                     var latest = files?.OrderByDescending(f => f.DateAdded).FirstOrDefault();
                     if (latest == null)
-                        continue;
+                        return;
                     var recorded = entry.Files.Select(f => f.FileId).Where(id => id > 0).ToHashSet();
                     if (recorded.Count == 0 && entry.FileId > 0)
                         recorded.Add(entry.FileId);
-                    if (recorded.Count == 0)
-                        continue;
-                    if (recorded.Contains(latest.Id))
-                        continue;
+                    if (recorded.Count == 0 || recorded.Contains(latest.Id))
+                        return;
                     var kept = entry.Files.SelectMany(f => f.Items)
                         .Select(i => (i.Kind, i.Id))
                         .ToList();
@@ -58,13 +67,23 @@ namespace SSF2ModManager.Services
                         KeptItems = kept
                     });
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
                 catch (Exception ex)
                 {
                     DebugLogger.Log($"[gbinstalls] update check skip mod={entry.ModId} {ex.Message}");
                 }
-            }
-            DebugLogger.Log($"[gbinstalls] updates n={hits.Count}");
-            return hits;
+                finally
+                {
+                    gate.Release();
+                }
+            })).ConfigureAwait(false);
+
+            var ordered = hits.OrderBy(h => h.ModId).ToList();
+            DebugLogger.Log($"[gbinstalls] updates n={ordered.Count}");
+            return ordered;
         }
     }
 }

@@ -14,7 +14,7 @@ namespace SSF2ModManager.Services.RosterScale
     public sealed class RosterManifestIndex
     {
         public const string FileName = "roster-index.json";
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
         public const int TargetCapacity = 1000;
 
         private readonly Dictionary<string, RosterEntry> _byId =
@@ -37,13 +37,14 @@ namespace SSF2ModManager.Services.RosterScale
         public RosterEntry? Get(string id) =>
             _byId.TryGetValue(id, out var e) ? e : null;
 
-        public void Register(RosterEntry entry)
+        public void Register(RosterEntry entry, bool overwrite = false)
         {
             if (string.IsNullOrWhiteSpace(entry.Id))
                 throw new ArgumentException("Roster entry needs an Id.", nameof(entry));
-            if (_byId.ContainsKey(entry.Id))
+            if (_byId.TryGetValue(entry.Id, out var existing))
             {
-                _byId[entry.Id] = entry;
+                if (overwrite || (!existing.StampPresent && entry.StampPresent))
+                    _byId[entry.Id] = entry;
                 return;
             }
             _byId[entry.Id] = entry;

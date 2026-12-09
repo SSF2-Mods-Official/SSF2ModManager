@@ -90,39 +90,88 @@ namespace SSF2ModManager.Services
             }
         }
 
+        private static volatile bool _appDataEnsured;
+        private static volatile bool _tempEnsured;
+        private static volatile bool _newsCacheEnsured;
+        private static volatile bool _archiveCacheEnsured;
+        private static volatile bool _browseCacheEnsured;
+
+        private static readonly object ToolchainCacheLock = new();
+        private static bool _toolchainCached;
+        private static string? _cachedN2fRoot;
+        private static string? _cachedFfdecDir;
+        private static string? _cachedAflexDir;
+        private static string? _cachedJreJavaExe;
+        private static string? _cachedFfmpegExe;
+
+        static AppPaths()
+        {
+            SettingsService.SettingChanged += key =>
+            {
+                if (key == null ||
+                    key == nameof(SettingsModel.Next2FlashFolder) ||
+                    key == nameof(SettingsModel.LauncherInstallFolder))
+                    InvalidateCache();
+            };
+        }
+
+        public static void InvalidateCache()
+        {
+            lock (ToolchainCacheLock)
+            {
+                _toolchainCached = false;
+                _cachedN2fRoot = null;
+                _cachedFfdecDir = null;
+                _cachedAflexDir = null;
+                _cachedJreJavaExe = null;
+                _cachedFfmpegExe = null;
+            }
+        }
+
+        private static void EnsureToolchainCache()
+        {
+            lock (ToolchainCacheLock)
+            {
+                if (_toolchainCached)
+                    return;
+                var n2f = ProbeNext2FlashRoot();
+                _cachedN2fRoot = n2f;
+                _cachedFfdecDir =
+                    Next2FlashDirIfFile(n2f, Path.Combine("toolchain", "ffdec"), "ffdec.jar")
+                    ?? Next2FlashDirIfFile(n2f, Path.Combine("runtime", "resources", "toolchain", "ffdec"), "ffdec.jar")
+                    ?? FindUnderSidecar("ffdec");
+                _cachedAflexDir =
+                    Next2FlashDirIfFile(n2f, Path.Combine("toolchain", "aflex_lite"), Path.Combine("bin", "mxmlc.bat"))
+                    ?? Next2FlashDirIfFile(n2f, Path.Combine("runtime", "resources", "toolchain", "aflex_lite"), Path.Combine("bin", "mxmlc.bat"))
+                    ?? FindUnderSidecar("aflex_lite");
+                _cachedJreJavaExe =
+                    Next2FlashFile(n2f, "toolchain", "jre", "bin", "java.exe")
+                    ?? Next2FlashFile(n2f, "runtime", "resources", "toolchain", "jre", "bin", "java.exe")
+                    ?? FindUnderSidecar("jre", "bin", "java.exe");
+                _cachedFfmpegExe =
+                    FindUnderSidecar("ffmpeg", "ffmpeg.exe")
+                    ?? FindUnderSidecar("ffmpeg", "bin", "ffmpeg.exe");
+                _toolchainCached = true;
+            }
+        }
+
         /// <summary>
         /// Next2Flash repo that owns FFDec, Flex lite, and the JRE.
         /// Set <c>NEXT2FLASH_HOME</c> to the repo root, or keep the repo as a
         /// sibling of this one (Documents\GitHub\Next2Flash).
         /// </summary>
-        public static string? Next2FlashRoot => ProbeNext2FlashRoot();
+        public static string? Next2FlashRoot { get { EnsureToolchainCache(); return _cachedN2fRoot; } }
 
-        public static string? FfdecDirectory =>
-            Next2FlashDirIfFile(Path.Combine("toolchain", "ffdec"), "ffdec.jar")
-            ?? Next2FlashDirIfFile(Path.Combine("runtime", "resources", "toolchain", "ffdec"), "ffdec.jar")
-            ?? FindUnderSidecar("ffdec");
+        public static string? FfdecDirectory { get { EnsureToolchainCache(); return _cachedFfdecDir; } }
 
-        public static string? AflexLiteDirectory =>
-            Next2FlashDirIfFile(Path.Combine("toolchain", "aflex_lite"), Path.Combine("bin", "mxmlc.bat"))
-            ?? Next2FlashDirIfFile(Path.Combine("runtime", "resources", "toolchain", "aflex_lite"), Path.Combine("bin", "mxmlc.bat"))
-            ?? FindUnderSidecar("aflex_lite");
+        public static string? AflexLiteDirectory { get { EnsureToolchainCache(); return _cachedAflexDir; } }
         public static string? ExtensionsDirectory => FindUnderSidecar("extensions");
         public static string? ToolsDirectory => FindUnderSidecar("tools");
         public static string? JsflDirectory => FindUnderSidecar("jsfl");
 
-        public static string? JreJavaExe =>
-            Next2FlashFile("toolchain", "jre", "bin", "java.exe")
-            ?? Next2FlashFile("runtime", "resources", "toolchain", "jre", "bin", "java.exe")
-            ?? FindUnderSidecar("jre", "bin", "java.exe");
+        public static string? JreJavaExe { get { EnsureToolchainCache(); return _cachedJreJavaExe; } }
 
-        public static string? FfmpegExe
-        {
-            get
-            {
-                return FindUnderSidecar("ffmpeg", "ffmpeg.exe")
-                    ?? FindUnderSidecar("ffmpeg", "bin", "ffmpeg.exe");
-            }
-        }
+        public static string? FfmpegExe { get { EnsureToolchainCache(); return _cachedFfmpegExe; } }
 
         public static string AppDataDir
         {
@@ -131,7 +180,11 @@ namespace SSF2ModManager.Services
                 var dir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "SSF2ModManager");
-                Directory.CreateDirectory(dir);
+                if (!_appDataEnsured)
+                {
+                    Directory.CreateDirectory(dir);
+                    _appDataEnsured = true;
+                }
                 return dir;
             }
         }
@@ -146,7 +199,11 @@ namespace SSF2ModManager.Services
             get
             {
                 var dir = Path.Combine(AppDataDir, "temp");
-                Directory.CreateDirectory(dir);
+                if (!_tempEnsured)
+                {
+                    Directory.CreateDirectory(dir);
+                    _tempEnsured = true;
+                }
                 return dir;
             }
         }
@@ -154,10 +211,12 @@ namespace SSF2ModManager.Services
         /// <summary>Bundled news articles under runtime (or legacy root).</summary>
         public static bool IsNext2FlashRoot(string? path) => LooksLikeNext2Flash(path);
 
-        public static string? SavedNext2FlashFolder() => ResolveStored(ReadSetting("Next2FlashFolder"));
+        public static string? SavedNext2FlashFolder() =>
+            ResolveStored(SettingsService.ReadCached(s => s.Next2FlashFolder));
 
         /// <summary>Launcher install folder saved on this PC. Empty when unset or missing.</summary>
-        public static string? SavedLauncherInstallFolder() => ResolveStored(ReadSetting("LauncherInstallFolder"));
+        public static string? SavedLauncherInstallFolder() =>
+            ResolveStored(SettingsService.ReadCached(s => s.LauncherInstallFolder));
 
         /// <summary>A path inside the exe folder is stored relative, so moving that folder keeps it.</summary>
         public static string? StorePath(string? path)
@@ -181,23 +240,6 @@ namespace SSF2ModManager.Services
                 : Path.Combine(ExeDirectory, path);
             full = Path.GetFullPath(full);
             return Directory.Exists(full) || File.Exists(full) ? full : null;
-        }
-
-        private static string? ReadSetting(string name)
-        {
-            try
-            {
-                if (!File.Exists(SettingsFile))
-                    return null;
-                var txt = File.ReadAllText(SettingsFile);
-                var node = Newtonsoft.Json.Linq.JObject.Parse(txt);
-                var path = node[name]?.ToString();
-                return string.IsNullOrWhiteSpace(path) ? null : path.Trim();
-            }
-            catch
-            {
-                return null;
-            }
         }
 
         private static string? ProbeNext2FlashRoot()
@@ -273,18 +315,16 @@ namespace SSF2ModManager.Services
             return dev || release;
         }
 
-        private static string? Next2FlashDirIfFile(string relativeDir, string markerFile)
+        private static string? Next2FlashDirIfFile(string? root, string relativeDir, string markerFile)
         {
-            var root = Next2FlashRoot;
             if (root == null)
                 return null;
             var dir = Path.Combine(root, relativeDir);
             return File.Exists(Path.Combine(dir, markerFile)) ? dir : null;
         }
 
-        private static string? Next2FlashFile(params string[] relativeParts)
+        private static string? Next2FlashFile(string? root, params string[] relativeParts)
         {
-            var root = Next2FlashRoot;
             if (root == null || relativeParts == null || relativeParts.Length == 0)
                 return null;
             var full = root;
@@ -301,7 +341,11 @@ namespace SSF2ModManager.Services
             get
             {
                 var dir = Path.Combine(AppDataDir, "News");
-                Directory.CreateDirectory(dir);
+                if (!_newsCacheEnsured)
+                {
+                    Directory.CreateDirectory(dir);
+                    _newsCacheEnsured = true;
+                }
                 return dir;
             }
         }
@@ -317,7 +361,11 @@ namespace SSF2ModManager.Services
             get
             {
                 var dir = Path.Combine(AppDataDir, "ArchiveMods");
-                Directory.CreateDirectory(dir);
+                if (!_archiveCacheEnsured)
+                {
+                    Directory.CreateDirectory(dir);
+                    _archiveCacheEnsured = true;
+                }
                 return dir;
             }
         }
@@ -331,7 +379,11 @@ namespace SSF2ModManager.Services
             get
             {
                 var dir = Path.Combine(AppDataDir, "BrowseMods");
-                Directory.CreateDirectory(dir);
+                if (!_browseCacheEnsured)
+                {
+                    Directory.CreateDirectory(dir);
+                    _browseCacheEnsured = true;
+                }
                 return dir;
             }
         }

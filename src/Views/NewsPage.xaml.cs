@@ -383,7 +383,14 @@ namespace SSF2ModManager.Views
                         var imgPath = ResolvePath(url, null);
                         try
                         {
-                            var bi = new BitmapImage(new Uri(imgPath));
+                            var bi = new BitmapImage();
+                            bi.BeginInit();
+                            bi.CacheOption = BitmapCacheOption.OnLoad;
+                            bi.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                            bi.DecodePixelWidth = 640;
+                            bi.UriSource = new Uri(imgPath);
+                            bi.EndInit();
+                            bi.Freeze();
                             var img = new System.Windows.Controls.Image { Source = bi, MaxWidth = 640 };
                             inlines.Add(new InlineUIContainer(img));
                         }

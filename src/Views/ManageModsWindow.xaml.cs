@@ -23,7 +23,12 @@ namespace SSF2ModManager.Views
     public partial class ManageModsWindow : Window
     {
         private readonly string _shellRoot;
-        private readonly Dictionary<string, Image> _previewSlots = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, WeakReference<Image>> _previewSlots = new(StringComparer.OrdinalIgnoreCase);
+        private List<(string Section, List<ExpansionModEntry> Mods)>? _cachedSections;
+        private List<string>? _cachedStageOptions;
+        private List<ManageCharacterList.AltParentChoice>? _cachedParentChoices;
+        private int _loadGen;
+        private bool _isClosed;
         private readonly HashSet<string> _previewQueued = new(StringComparer.OrdinalIgnoreCase);
         private CancellationTokenSource? _previewCts;
         private string? _section;
@@ -36,11 +41,18 @@ namespace SSF2ModManager.Views
             InitializeComponent();
             Closed += (_, _) =>
             {
+                _isClosed = true;
                 try { _previewCts?.Cancel(); } catch { /* ignore */ }
                 _previewCts?.Dispose();
                 _previewCts = null;
             };
             Reload();
+        }
+
+        public void ResetAndReload(bool forceRefresh = false)
+        {
+            _section = null;
+            ReloadAsync(forceRefresh || _cachedSections == null);
         }
 
         public void OpenSection(string section)
@@ -60,40 +72,68 @@ namespace SSF2ModManager.Views
             return trail;
         }
 
-        private void Reload()
+        private void Reload() => ReloadAsync(true);
+
+        private async void ReloadAsync(bool forceRefresh)
         {
+            var gen = ++_loadGen;
             try
             {
-                ReloadBody();
-            }
-            finally
-            {
-                SectionChanged?.Invoke();
-            }
-        }
+                try { _previewCts?.Cancel(); } catch { /* ignore */ }
+                _previewCts?.Dispose();
+                _previewCts = new CancellationTokenSource();
+                _previewSlots.Clear();
+                _previewQueued.Clear();
+                SectionsHost.Children.Clear();
+                ModList.ItemsSource = null;
+                ModList.Visibility = Visibility.Collapsed;
+                Grid.SetRowSpan(HomeScroll, 2);
 
-        private void ReloadBody()
-        {
-            try { _previewCts?.Cancel(); } catch { /* ignore */ }
-            _previewCts?.Dispose();
-            _previewCts = new CancellationTokenSource();
-            _previewSlots.Clear();
-            _previewQueued.Clear();
-            SectionsHost.Children.Clear();
-            ModList.ItemsSource = null;
-            ModList.Visibility = Visibility.Collapsed;
-            Grid.SetRowSpan(HomeScroll, 2);
+                List<(string Section, List<ExpansionModEntry> Mods)> sections;
+                if (!forceRefresh && _cachedSections != null)
+                {
+                    sections = _cachedSections;
+                }
+                else
+                {
+                    List<string>? stageOptions = null;
+                    List<ManageCharacterList.AltParentChoice>? parentChoices = null;
+                    var root = _shellRoot;
+                    sections = await Task.Run(() =>
+                    {
+                        var loaded = ExpansionModsService.Load(root);
+                        try { stageOptions = ShellConfigureLaunchService.ListStages(root).ToList(); } catch { /* ignore */ }
+                        var chars = loaded.FirstOrDefault(s =>
+                            s.Section.Equals("character", StringComparison.OrdinalIgnoreCase)).Mods;
+                        if (chars != null)
+                        {
+                            try { parentChoices = ManageCharacterList.ParentChoices(root, chars, ""); } catch { /* ignore */ }
+                        }
+                        return loaded;
+                    });
+                    if (_isClosed || gen != _loadGen)
+                        return;
+                    _cachedSections = sections;
+                    _cachedStageOptions = stageOptions;
+                    _cachedParentChoices = parentChoices;
+                }
 
-            List<(string Section, List<ExpansionModEntry> Mods)> sections;
-            try
-            {
-                sections = ExpansionModsService.Load(_shellRoot);
+                RenderSections(sections);
             }
             catch (Exception ex)
             {
-                TxtStatus.Text = "Failed to load mods: " + ex.Message;
-                return;
+                if (!_isClosed && gen == _loadGen)
+                    TxtStatus.Text = "Failed to load mods: " + ex.Message;
             }
+            finally
+            {
+                if (!_isClosed && gen == _loadGen)
+                    SectionChanged?.Invoke();
+            }
+        }
+
+        private void RenderSections(List<(string Section, List<ExpansionModEntry> Mods)> sections)
+        {
             if (sections.Count == 0)
             {
                 TxtStatus.Text = "No packs under expansions.";
@@ -156,7 +196,7 @@ namespace SSF2ModManager.Views
                     button.Click += (_, _) =>
                     {
                         _section = captured;
-                        Reload();
+                        ReloadAsync(false);
                     };
                     tiles.Children.Add(button);
                 }
@@ -176,7 +216,7 @@ namespace SSF2ModManager.Views
             back.Click += (_, _) =>
             {
                 _section = null;
-                Reload();
+                ReloadAsync(false);
             };
             SectionsHost.Children.Add(back);
 
@@ -285,17 +325,30 @@ namespace SSF2ModManager.Views
 
         private void ApplyPreview(string folder, string path)
         {
-            if (!_previewSlots.TryGetValue(folder, out var img) || !File.Exists(path))
+            if (!_previewSlots.TryGetValue(folder, out var weak)
+                || !weak.TryGetTarget(out _))
                 return;
-            try
+            var token = _previewCts?.Token ?? CancellationToken.None;
+            _ = Task.Run(() =>
             {
-                var bmp = BitmapImageCache.GetFile(path, decodePixelWidth: 88);
-                if (bmp == null)
-                    return;
-                img.Source = bmp;
-                img.Visibility = Visibility.Visible;
-            }
-            catch { /* ignore bad png */ }
+                try
+                {
+                    if (token.IsCancellationRequested || !File.Exists(path))
+                        return;
+                    var bmp = BitmapImageCache.GetFile(path, decodePixelWidth: 88);
+                    if (bmp == null || token.IsCancellationRequested)
+                        return;
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        if (!token.IsCancellationRequested && weak.TryGetTarget(out var target))
+                        {
+                            target.Source = bmp;
+                            target.Visibility = Visibility.Visible;
+                        }
+                    });
+                }
+                catch { /* ignore bad png */ }
+            });
         }
 
         private void AddLaunchTile(UniformGrid host, string label, string screen, IDictionary<string, object?>? extra = null)
@@ -436,21 +489,35 @@ namespace SSF2ModManager.Views
                 previewHost.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
                 Grid.SetColumn(previewHost, 0);
                 grid.Children.Add(previewHost);
+                var weakImg = new WeakReference<Image>(img);
                 if (isCharacter)
-                    _previewSlots[mod.FolderPath] = img;
-                var previewPath = isCharacter
-                    ? CharacterSelectPreviewService.TryGetCachedPreview(mod.FolderPath)
-                    : mod.PreviewPath;
-                if (!string.IsNullOrWhiteSpace(previewPath) && File.Exists(previewPath))
+                    _previewSlots[mod.FolderPath] = weakImg;
+                var decodeWidth = chipW * 2;
+                var token = _previewCts?.Token ?? CancellationToken.None;
+                var modFolder = mod.FolderPath;
+                var directPreviewPath = mod.PreviewPath;
+                _ = Task.Run(() =>
                 {
                     try
                     {
-                        var bmp = BitmapImageCache.GetFile(previewPath, decodePixelWidth: chipW * 2);
-                        if (bmp != null)
-                            img.Source = bmp;
+                        if (token.IsCancellationRequested)
+                            return;
+                        var previewPath = isCharacter
+                            ? CharacterSelectPreviewService.TryGetCachedPreview(modFolder)
+                            : directPreviewPath;
+                        if (string.IsNullOrWhiteSpace(previewPath) || !File.Exists(previewPath))
+                            return;
+                        var bmp = BitmapImageCache.GetFile(previewPath, decodePixelWidth: decodeWidth);
+                        if (bmp == null || token.IsCancellationRequested)
+                            return;
+                        Dispatcher.BeginInvoke(() =>
+                        {
+                            if (!token.IsCancellationRequested && weakImg.TryGetTarget(out var target))
+                                target.Source = bmp;
+                        });
                     }
-                    catch { }
-                }
+                    catch { /* ignore */ }
+                });
                 col = 1;
             }
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -587,12 +654,12 @@ namespace SSF2ModManager.Views
                 parents.DropDownOpened += (_, _) =>
                 {
                     if (parents.ItemsSource == null)
-                        parents.ItemsSource = ManageCharacterList.ParentChoices(_shellRoot, sectionRows, mod.FolderPath);
+                        parents.ItemsSource = GetAltParentChoices(mod, sectionRows);
                     SelectAltParent(parents, mod.AltOf);
                 };
                 if (!string.IsNullOrWhiteSpace(mod.AltOf))
                 {
-                    parents.ItemsSource = ManageCharacterList.ParentChoices(_shellRoot, sectionRows, mod.FolderPath);
+                    parents.ItemsSource = GetAltParentChoices(mod, sectionRows);
                     SelectAltParent(parents, mod.AltOf);
                 }
                 var alt = new CheckBox
@@ -724,6 +791,19 @@ namespace SSF2ModManager.Views
             }
         }
 
+        private List<ManageCharacterList.AltParentChoice> GetAltParentChoices(
+            ExpansionModEntry mod, IReadOnlyList<ExpansionModEntry> sectionRows)
+        {
+            if (_cachedParentChoices != null)
+            {
+                var selfId = string.IsNullOrWhiteSpace(mod.CharacterKey) ? mod.FolderName : mod.CharacterKey;
+                return _cachedParentChoices
+                    .Where(c => !string.Equals(c.Id, selfId, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+            return ManageCharacterList.ParentChoices(_shellRoot, sectionRows, mod.FolderPath);
+        }
+
         private void SetStatus(string message)
         {
             if (IsHosted)
@@ -736,6 +816,12 @@ namespace SSF2ModManager.Views
                         TxtStatus.Visibility = Visibility.Collapsed;
                         return;
                     }
+                }
+                if (System.Windows.Application.Current?.MainWindow is LauncherWindow main)
+                {
+                    main.SetStatus("Manage Mods", message);
+                    TxtStatus.Visibility = Visibility.Collapsed;
+                    return;
                 }
             }
             TxtStatus.Text = message;
@@ -886,7 +972,7 @@ namespace SSF2ModManager.Views
             {
                 try
                 {
-                    foreach (var id in ShellConfigureLaunchService.ListStages(_shellRoot))
+                    foreach (var id in (IEnumerable<string>)(_cachedStageOptions ?? ShellConfigureLaunchService.ListStages(_shellRoot).ToList()))
                     {
                         if (!list.Any(x => x.Equals(id, StringComparison.OrdinalIgnoreCase)))
                             list.Add(id);

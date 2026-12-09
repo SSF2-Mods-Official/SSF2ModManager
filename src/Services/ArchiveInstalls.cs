@@ -9,6 +9,11 @@ namespace SSF2ModManager.Services
     {
         public const string FileName = "archive-installs.json";
 
+        private static readonly object CacheLock = new();
+        private static string? _cachePath;
+        private static DateTime _cacheMtime;
+        private static JObject? _cacheDoc;
+
         public static string PathFor(string shellRoot) =>
             Path.Combine(ShellWorkspaceService.UserStateDirectory(shellRoot), FileName);
 
@@ -16,21 +21,23 @@ namespace SSF2ModManager.Services
         {
             if (string.IsNullOrWhiteSpace(archiveId) || string.IsNullOrWhiteSpace(shellRoot))
                 return;
-            var doc = Load(shellRoot);
-            if (doc["mods"] is not JObject mods)
-            {
-                mods = new JObject();
-                doc["mods"] = mods;
-            }
             var list = items.Where(i => !string.IsNullOrWhiteSpace(i.Id)).ToList();
-            mods[archiveId] = new JObject
+            lock (CacheLock)
             {
-                ["name"] = name ?? "",
-                ["at"] = DateTime.UtcNow.ToString("o"),
-                ["items"] = new JArray(list.Select(i => new JObject { ["kind"] = i.Kind.ToString(), ["id"] = i.Id }))
-            };
-            Directory.CreateDirectory(Path.GetDirectoryName(PathFor(shellRoot))!);
-            File.WriteAllText(PathFor(shellRoot), doc.ToString(Formatting.Indented));
+                var doc = LoadLocked(shellRoot);
+                if (doc["mods"] is not JObject mods)
+                {
+                    mods = new JObject();
+                    doc["mods"] = mods;
+                }
+                mods[archiveId] = new JObject
+                {
+                    ["name"] = name ?? "",
+                    ["at"] = DateTime.UtcNow.ToString("o"),
+                    ["items"] = new JArray(list.Select(i => new JObject { ["kind"] = i.Kind.ToString(), ["id"] = i.Id }))
+                };
+                SaveLocked(shellRoot, doc);
+            }
             DebugLogger.Log($"[archive] record id={archiveId} items={list.Count}");
         }
 
@@ -39,18 +46,30 @@ namespace SSF2ModManager.Services
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(shellRoot) || !Directory.Exists(shellRoot))
                 return ids;
-            if (Load(shellRoot)["mods"] is not JObject mods)
-                return ids;
-            foreach (var prop in mods.Properties())
+
+            var snapshot = new List<(string ArchiveId, List<(string? Kind, string? Id)> Items)>();
+            lock (CacheLock)
             {
-                var items = (prop.Value["items"] as JArray)?.OfType<JObject>().ToList() ?? new List<JObject>();
+                if (LoadLocked(shellRoot)["mods"] is not JObject mods)
+                    return ids;
+                foreach (var prop in mods.Properties())
+                {
+                    var items = (prop.Value["items"] as JArray)?.OfType<JObject>()
+                        .Select(i => ((string?)i["kind"], (string?)i["id"]))
+                        .ToList() ?? new List<(string?, string?)>();
+                    snapshot.Add((prop.Name, items));
+                }
+            }
+
+            foreach (var (archiveId, items) in snapshot)
+            {
                 if (items.Count == 0)
                 {
-                    ids.Add(prop.Name);
+                    ids.Add(archiveId);
                     continue;
                 }
-                if (items.Any(i => GameBananaInstalls.ItemExists(shellRoot, (string?)i["kind"], (string?)i["id"])))
-                    ids.Add(prop.Name);
+                if (items.Any(i => GameBananaInstalls.ItemExists(shellRoot, i.Kind, i.Id)))
+                    ids.Add(archiveId);
             }
             return ids;
         }
@@ -62,19 +81,22 @@ namespace SSF2ModManager.Services
         {
             if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(itemId))
                 return null;
-            if (Load(shellRoot)["mods"] is not JObject mods)
-                return null;
-            foreach (var prop in mods.Properties())
+            lock (CacheLock)
             {
-                foreach (var row in (prop.Value["items"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
+                if (LoadLocked(shellRoot)["mods"] is not JObject mods)
+                    return null;
+                foreach (var prop in mods.Properties())
                 {
-                    var id = (string?)row["id"];
-                    if (!string.Equals(id, itemId, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    if (!string.IsNullOrWhiteSpace(kind)
-                        && !string.Equals((string?)row["kind"], kind, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    return prop.Name;
+                    foreach (var row in (prop.Value["items"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
+                    {
+                        var id = (string?)row["id"];
+                        if (!string.Equals(id, itemId, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (!string.IsNullOrWhiteSpace(kind)
+                            && !string.Equals((string?)row["kind"], kind, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        return prop.Name;
+                    }
                 }
             }
             return null;
@@ -88,24 +110,35 @@ namespace SSF2ModManager.Services
         {
             if (string.IsNullOrWhiteSpace(archiveId) || string.IsNullOrWhiteSpace(shellRoot))
                 return 0;
-            var doc = Load(shellRoot);
-            if (doc["mods"] is not JObject mods)
-                return 0;
-            if (mods[archiveId] is not JObject entry)
-                return 0;
-            var removed = UninstallItems.DeleteRecorded(shellRoot, entry["items"] as JArray);
-            mods.Remove(archiveId);
-            Directory.CreateDirectory(Path.GetDirectoryName(PathFor(shellRoot))!);
-            File.WriteAllText(PathFor(shellRoot), doc.ToString(Formatting.Indented));
+            JArray? itemsCopy = null;
+            lock (CacheLock)
+            {
+                var doc = LoadLocked(shellRoot);
+                if (doc["mods"] is not JObject mods)
+                    return 0;
+                if (mods[archiveId] is not JObject entry)
+                    return 0;
+                if (entry["items"] is JArray arr)
+                    itemsCopy = (JArray)arr.DeepClone();
+                mods.Remove(archiveId);
+                SaveLocked(shellRoot, doc);
+            }
+            var removed = UninstallItems.DeleteRecorded(shellRoot, itemsCopy);
             DebugLogger.Log($"[archive] uninstall id={archiveId} items={removed}");
             return removed;
         }
 
-        private static string? _cachePath;
-        private static DateTime _cacheMtime;
-        private static JObject? _cacheDoc;
+        private static void SaveLocked(string shellRoot, JObject doc)
+        {
+            var path = PathFor(shellRoot);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, doc.ToString(Formatting.Indented));
+            _cachePath = path;
+            _cacheMtime = File.GetLastWriteTimeUtc(path);
+            _cacheDoc = doc;
+        }
 
-        private static JObject Load(string shellRoot)
+        private static JObject LoadLocked(string shellRoot)
         {
             var path = PathFor(shellRoot);
             if (!File.Exists(path))

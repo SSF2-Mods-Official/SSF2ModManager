@@ -1592,9 +1592,11 @@ namespace SSF2ModManager.Views
 
         private void EnsureEventForm()
         {
-            FillEventPicks();
             if (_eventSlots.Count > 0)
+            {
+                FillEventPicks();
                 return;
+            }
             var chars = ShellConfigureLaunchService.ListCharacters(_shell);
             for (var i = 0; i < 4; i++)
             {
@@ -2202,7 +2204,25 @@ namespace SSF2ModManager.Views
                 return;
             _eventPreviewPath = dlg.FileName;
             _eventPreviewCustom = true;
-            ImgEventPreview.Source = new BitmapImage(new Uri(_eventPreviewPath));
+            ImgEventPreview.Source = LoadFrozenImage(_eventPreviewPath);
+        }
+
+        private static BitmapImage LoadFrozenImage(string path)
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            image.DecodePixelWidth = 640;
+            image.UriSource = new Uri(path);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+
+        public void OnLeaveHosted()
+        {
+            _altPickTimer?.Stop();
         }
 
         private static BitmapSource RenderPreview(string title)
@@ -2237,7 +2257,7 @@ namespace SSF2ModManager.Views
             enc.Frames.Add(BitmapFrame.Create(bmp));
             using (var stream = File.Create(path))
                 enc.Save(stream);
-            ImgEventPreview.Source = new BitmapImage(new Uri(path));
+            ImgEventPreview.Source = LoadFrozenImage(path);
             return path;
         }
 

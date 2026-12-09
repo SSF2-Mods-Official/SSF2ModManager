@@ -1020,12 +1020,23 @@ namespace SSF2ModManager.Services
             foreach (var exe in ShellWorkspaceService.GameExeNames)
             {
                 var name = Path.GetFileNameWithoutExtension(exe);
-                try { n += Process.GetProcessesByName(name).Length; }
-                catch { /* ignore */ }
+                n += CountAndDispose(name);
             }
-            try { n += Process.GetProcessesByName("adl").Length; }
-            catch { /* ignore */ }
+            n += CountAndDispose("adl");
             return n;
+        }
+
+        private static int CountAndDispose(string name)
+        {
+            try
+            {
+                var found = Process.GetProcessesByName(name);
+                var count = found.Length;
+                foreach (var p in found)
+                    p.Dispose();
+                return count;
+            }
+            catch { return 0; }
         }
 
         private static void KillGameProcesses()
@@ -1044,6 +1055,7 @@ namespace SSF2ModManager.Services
                             proc.Kill(entireProcessTree: true);
                     }
                     catch { /* already gone */ }
+                    finally { proc.Dispose(); }
                 }
             }
             Process[] adl;
@@ -1057,6 +1069,7 @@ namespace SSF2ModManager.Services
                         proc.Kill(entireProcessTree: true);
                 }
                 catch { /* already gone */ }
+                finally { proc.Dispose(); }
             }
         }
 

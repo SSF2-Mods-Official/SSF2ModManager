@@ -183,11 +183,7 @@
                             <Border x:Name="edge" BorderBrush="{TemplateBinding Background}" BorderThickness="2" CornerRadius="8" Background="Transparent">
                                 <ContentPresenter Margin="{TemplateBinding Padding}"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
-                                    <ContentPresenter.Effect>
-                                        <DropShadowEffect Color="Black" BlurRadius="1.2" ShadowDepth="0" Opacity="1"/>
-                                    </ContentPresenter.Effect>
-                                </ContentPresenter>
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                             </Border>
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -254,7 +250,7 @@
                                 <Border Background="{DynamicResource CardBrush}"
                                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                                         MinWidth="220" MaxHeight="280" CornerRadius="6">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="True">
                                         <ItemsPresenter/>
                                     </ScrollViewer>
                                 </Border>
@@ -346,7 +342,11 @@
                                         <Canvas x:Name="LauncherMiniMarqueeCanvas" Height="16">
                                             <TextBlock x:Name="TxtLauncherMiniTrack" Text="No track" FontSize="11"
                                                        TextWrapping="NoWrap"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                       Foreground="{DynamicResource TextPrimaryBrush}">
+                                                <TextBlock.RenderTransform>
+                                                    <TranslateTransform x:Name="LauncherMiniMarqueeShift"/>
+                                                </TextBlock.RenderTransform>
+                                            </TextBlock>
                                         </Canvas>
                                     </Border>
                                     <DockPanel Grid.Row="2" LastChildFill="False">

@@ -174,14 +174,20 @@ namespace SSF2ModManager.Services
                 var name = Path.GetFileNameWithoutExtension(exe);
                 try
                 {
-                    if (Process.GetProcessesByName(name).Length > 0)
+                    var procs = Process.GetProcessesByName(name);
+                    var any = procs.Length > 0;
+                    foreach (var p in procs) { try { p.Dispose(); } catch { } }
+                    if (any)
                         return true;
                 }
                 catch { }
             }
             try
             {
-                return Process.GetProcessesByName("adl").Length > 0;
+                var adl = Process.GetProcessesByName("adl");
+                var any = adl.Length > 0;
+                foreach (var p in adl) { try { p.Dispose(); } catch { } }
+                return any;
             }
             catch
             {
@@ -256,19 +262,29 @@ namespace SSF2ModManager.Services
             {
                 foreach (var name in new[] { "adl", "Super Smash Flash 2 Beta" })
                 {
-                    foreach (var proc in Process.GetProcessesByName(name))
+                    Process[] procs;
+                    try { procs = Process.GetProcessesByName(name); }
+                    catch { continue; }
+                    try
                     {
-                        var hwnd = proc.MainWindowHandle;
-                        if (hwnd == IntPtr.Zero)
-                            continue;
-                        ShowWindow(hwnd, 9);
-                        var foreground = GetForegroundWindow();
-                        var fgThread = GetWindowThreadProcessId(foreground, out _);
-                        var targetThread = GetWindowThreadProcessId(hwnd, out _);
-                        AttachThreadInput(fgThread, targetThread, true);
-                        SetForegroundWindow(hwnd);
-                        AttachThreadInput(fgThread, targetThread, false);
-                        return;
+                        foreach (var proc in procs)
+                        {
+                            var hwnd = proc.MainWindowHandle;
+                            if (hwnd == IntPtr.Zero)
+                                continue;
+                            ShowWindow(hwnd, 9);
+                            var foreground = GetForegroundWindow();
+                            var fgThread = GetWindowThreadProcessId(foreground, out _);
+                            var targetThread = GetWindowThreadProcessId(hwnd, out _);
+                            AttachThreadInput(fgThread, targetThread, true);
+                            SetForegroundWindow(hwnd);
+                            AttachThreadInput(fgThread, targetThread, false);
+                            return;
+                        }
+                    }
+                    finally
+                    {
+                        foreach (var p in procs) { try { p.Dispose(); } catch { } }
                     }
                 }
             }
@@ -751,7 +767,7 @@ namespace SSF2ModManager.Services
             return true;
         }
 
-        public static void Launch(string installRoot, LaunchConfigurePrefs prefs)
+        public static void Launch(string installRoot, LaunchConfigurePrefs prefs, bool skipTrustCheck = false)
         {
             if (SoftExtractService.IsBusy)
             {
@@ -759,12 +775,14 @@ namespace SSF2ModManager.Services
                 return;
             }
             SoftExtractService.EnsureNormalBoot(installRoot);
-            ShellSwfGuard.Ensure(installRoot);
+            if (!skipTrustCheck)
+                ShellSwfGuard.Ensure(installRoot);
             if (string.IsNullOrWhiteSpace(installRoot))
                 throw new ArgumentException("Install root is required.", nameof(installRoot));
             prefs.EnsureDefaults();
-            WriteBoot(installRoot, prefs);
-            WriteLaunch(installRoot, prefs);
+            var customs = NormalizeCustoms(installRoot, prefs);
+            WriteBoot(installRoot, prefs, customs);
+            WriteLaunch(installRoot, prefs, customs);
             if (IsGameRunning())
             {
                 ApplyToRunningGame(installRoot, prefs, true);
@@ -815,12 +833,15 @@ namespace SSF2ModManager.Services
             }
         }
 
-        public static void WriteBoot(string installRoot, LaunchConfigurePrefs prefs)
+        public static void WriteBoot(string installRoot, LaunchConfigurePrefs prefs) =>
+            WriteBoot(installRoot, prefs, null);
+
+        private static void WriteBoot(string installRoot, LaunchConfigurePrefs prefs, List<LaunchCustomIntro>? preNormalizedCustoms)
         {
             prefs.EnsureDefaults();
             var dir = MmDir(installRoot);
             var bootIntro = (prefs.BootIntro ?? "default").Trim().ToLowerInvariant();
-            var customs = NormalizeCustoms(installRoot, prefs);
+            var customs = preNormalizedCustoms ?? NormalizeCustoms(installRoot, prefs);
             string bootIntroPath = "";
             string bootIntroLabel = "";
             var effective = bootIntro;
@@ -853,7 +874,10 @@ namespace SSF2ModManager.Services
             File.WriteAllText(Path.Combine(dir, "boot.json"), payload.ToString(Newtonsoft.Json.Formatting.Indented));
         }
 
-        public static void WriteLaunch(string installRoot, LaunchConfigurePrefs prefs)
+        public static void WriteLaunch(string installRoot, LaunchConfigurePrefs prefs) =>
+            WriteLaunch(installRoot, prefs, null);
+
+        private static void WriteLaunch(string installRoot, LaunchConfigurePrefs prefs, List<LaunchCustomIntro>? preNormalizedCustoms)
         {
             prefs.EnsureDefaults();
             var dir = MmDir(installRoot);
@@ -872,7 +896,7 @@ namespace SSF2ModManager.Services
             if (screen == "build_info")
                 screen = "home";
             var introKey = IntroKeyForScreen(screen, prefs);
-            var resolved = ResolveIntro(installRoot, prefs, introKey);
+            var resolved = ResolveIntro(installRoot, prefs, introKey, preNormalizedCustoms);
 
             var payload = new JObject
             {
@@ -930,9 +954,10 @@ namespace SSF2ModManager.Services
             public JArray? Pool { get; init; }
         }
 
-        private static ResolvedIntro ResolveIntro(string installRoot, LaunchConfigurePrefs prefs, string? introKey)
+        private static ResolvedIntro ResolveIntro(string installRoot, LaunchConfigurePrefs prefs, string? introKey,
+            List<LaunchCustomIntro>? preNormalizedCustoms = null)
         {
-            var customs = NormalizeCustoms(installRoot, prefs);
+            var customs = preNormalizedCustoms ?? NormalizeCustoms(installRoot, prefs);
             var raw = (introKey ?? prefs.BootIntro ?? "default").Trim().ToLowerInvariant();
             if (raw == "random")
             {

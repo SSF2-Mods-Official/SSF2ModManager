@@ -87,7 +87,7 @@ namespace SSF2ModManager.Services.RosterScale
             var entry = EntryFromFolder(installRoot, dir, Path.GetFileName(dir)!);
             if (entry != null)
             {
-                index.Register(entry);
+                index.Register(entry, overwrite: true);
                 Save(installRoot, index);
                 DebugLogger.Log($"[roster_index] upsert id={entry.Id}");
             }
@@ -117,6 +117,8 @@ namespace SSF2ModManager.Services.RosterScale
             string? infoId = null;
             string display = folderName;
             bool stamp = false;
+            bool? infoV9b = null;
+            bool infoHighColor = false;
             try
             {
                 var infoPath = Path.Combine(dir, "info.json");
@@ -144,6 +146,22 @@ namespace SSF2ModManager.Services.RosterScale
                         && stampEl.ValueKind != JsonValueKind.False
                         && !(stampEl.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(stampEl.GetString())))
                         stamp = true;
+                    if (root.TryGetProperty("v09b", out var v9bEl)
+                        && (v9bEl.ValueKind == JsonValueKind.True || v9bEl.ValueKind == JsonValueKind.False))
+                        infoV9b = v9bEl.GetBoolean();
+                    else if (root.TryGetProperty("engine", out var engEl)
+                        && engEl.ValueKind == JsonValueKind.String)
+                    {
+                        var eng = engEl.GetString()?.Trim();
+                        if (string.Equals(eng, "v09b", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(eng, "9b", StringComparison.OrdinalIgnoreCase))
+                            infoV9b = true;
+                        else if (string.Equals(eng, "beta", StringComparison.OrdinalIgnoreCase))
+                            infoV9b = false;
+                    }
+                    if (root.TryGetProperty("highColor", out var hcEl)
+                        && hcEl.ValueKind == JsonValueKind.True)
+                        infoHighColor = true;
                 }
             }
             catch { /* ignore bad info */ }
@@ -166,6 +184,8 @@ namespace SSF2ModManager.Services.RosterScale
             if (!hasUi && string.IsNullOrEmpty(fighter))
                 return null;
 
+            var isV9b = infoV9b ?? (!string.IsNullOrEmpty(fighter) && DetectV9bFighter(fighter));
+
             return new RosterEntry
             {
                 Id = id,
@@ -175,8 +195,23 @@ namespace SSF2ModManager.Services.RosterScale
                 CharselectChipRelative = File.Exists(charselect) ? ToRel(installRoot, charselect) : "",
                 FighterRelative = string.IsNullOrEmpty(fighter) ? "" : ToRel(installRoot, fighter),
                 StampPresent = stamp,
+                IsV9b = isV9b,
+                HighColor = infoHighColor,
                 ChipBytes = File.Exists(select) ? new FileInfo(select).Length : 0
             };
+        }
+
+        private static bool DetectV9bFighter(string fighterPath)
+        {
+            try
+            {
+                var swfBytes = SwfPackage.ToSwf(File.ReadAllBytes(fighterPath));
+                return swfBytes.AsSpan().IndexOf("getChar1"u8) >= 0;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public static string Sanitize(string name) =>

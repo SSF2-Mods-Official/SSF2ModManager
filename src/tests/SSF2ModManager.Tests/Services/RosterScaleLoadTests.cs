@@ -203,5 +203,36 @@ namespace SSF2ModManager.Tests.Services
                 try { Directory.Delete(root, true); } catch { /* temp */ }
             }
         }
+
+        [Fact]
+        public void RebuildFromFolders_DoesNotOverwriteStampedPackWithUnstampedDuplicate()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-roster-dup-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var charDir = Path.Combine(root, "expansions", "character");
+                var stamped = Path.Combine(charDir, "Megaman Zero");
+                Directory.CreateDirectory(Path.Combine(stamped, "assets"));
+                File.WriteAllText(Path.Combine(stamped, "info.json"), """{"id":"mmzero","name":"Megaman Zero","enabled":true}""");
+                File.WriteAllBytes(Path.Combine(stamped, "assets", "select.png"), new byte[] { 1, 2, 3, 4 });
+                File.WriteAllBytes(Path.Combine(stamped, "Megaman Zero.swf"), new byte[] { 0x46, 0x57, 0x53 });
+
+                var unstamped = Path.Combine(charDir, "mmzero");
+                Directory.CreateDirectory(unstamped);
+                File.WriteAllText(Path.Combine(unstamped, "info.json"), """{"id":"mmzero","name":"mmzero","enabled":true}""");
+                File.WriteAllBytes(Path.Combine(unstamped, "mmzero.swf"), new byte[] { 0x46, 0x57, 0x53 });
+
+                var rebuilt = RosterIndexService.RebuildFromFolders(root);
+                rebuilt.Count.Should().Be(1);
+                var entry = rebuilt.Get("mmzero");
+                entry.Should().NotBeNull();
+                entry!.StampPresent.Should().BeTrue();
+                entry.FolderRelative.Should().Be("expansions/character/Megaman Zero");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { /* temp */ }
+            }
+        }
     }
 }

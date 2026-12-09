@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 using SSF2ModManager.Models;
 
@@ -6,78 +9,117 @@ namespace SSF2ModManager.Services
 {
     public static class ArchiveModsCatalog
     {
+        private static readonly object CacheLock = new();
+        private static string? _cachedPath;
+        private static long _cachedLength;
+        private static DateTime _cachedWriteUtc;
+        private static ArchiveModIndex? _cachedIndex;
+        private static IReadOnlyList<ArchiveModEntry>? _cachedInstallable;
+
+        public static void InvalidateCache()
+        {
+            lock (CacheLock)
+            {
+                _cachedPath = null;
+                _cachedLength = 0;
+                _cachedWriteUtc = DateTime.MinValue;
+                _cachedIndex = null;
+                _cachedInstallable = null;
+            }
+        }
+
         /// <summary>Best local/cached index (skips empty files so a stale build copy cannot wipe the list).</summary>
         public static ArchiveModIndex Load()
         {
-            ArchiveModIndex? best = null;
-            string? bestPath = null;
-            foreach (var path in CandidatePaths())
+            lock (CacheLock)
             {
-                try
+                if (_cachedIndex != null && _cachedPath != null)
                 {
-                    if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-                        continue;
-                    var json = File.ReadAllText(path);
-                    var index = JsonConvert.DeserializeObject<ArchiveModIndex>(json);
-                    if (index?.Entries == null || index.Entries.Count == 0)
-                        continue;
-                    if (best == null || index.Entries.Count > best.Entries.Count)
+                    try
                     {
-                        best = index;
-                        bestPath = path;
+                        var fi = new FileInfo(_cachedPath);
+                        if (fi.Exists && fi.Length == _cachedLength && fi.LastWriteTimeUtc == _cachedWriteUtc)
+                            return _cachedIndex;
+                    }
+                    catch { }
+                }
+
+                // Prefer the largest non-empty candidate so we deserialize at most one 2+ MB JSON file.
+                var candidates = CandidatePaths()
+                    .Where(p => !string.IsNullOrWhiteSpace(p))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(p =>
+                    {
+                        try
+                        {
+                            var fi = new FileInfo(p);
+                            return fi.Exists && fi.Length > 32 ? fi : null;
+                        }
+                        catch { return null; }
+                    })
+                    .Where(fi => fi != null)
+                    .OrderByDescending(fi => fi!.Length)
+                    .ToList();
+
+                foreach (var fi in candidates)
+                {
+                    try
+                    {
+                        var json = File.ReadAllText(fi!.FullName);
+                        var index = JsonConvert.DeserializeObject<ArchiveModIndex>(json);
+                        if (index?.Entries == null || index.Entries.Count == 0)
+                            continue;
+                        _cachedPath = fi.FullName;
+                        _cachedLength = fi.Length;
+                        _cachedWriteUtc = fi.LastWriteTimeUtc;
+                        _cachedIndex = index;
+                        _cachedInstallable = null;
+                        DebugLogger.Log($"[archive] load entries={index.Entries.Count} path={fi.FullName}");
+                        return index;
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLogger.Log("[archive] load skip " + ex.Message);
                     }
                 }
-                catch (Exception ex)
-                {
-                    DebugLogger.Log("[archive] load skip " + ex.Message);
-                }
-            }
 
-            if (best != null)
-            {
-                DebugLogger.Log($"[archive] load entries={best.Entries.Count} path={bestPath}");
-                return best;
+                DebugLogger.Log("[archive] load entries=0");
+                return new ArchiveModIndex();
             }
-
-            DebugLogger.Log("[archive] load entries=0");
-            return new ArchiveModIndex();
         }
 
-        public static IEnumerable<ArchiveModEntry> Installable()
+        public static IReadOnlyList<ArchiveModEntry> Installable()
         {
-            foreach (var e in Load().Entries)
+            lock (CacheLock)
             {
-                if (string.IsNullOrWhiteSpace(e.Id) || string.IsNullOrWhiteSpace(e.DownloadUrl))
-                    continue;
-                var type = (e.ModType ?? "").Trim().ToLowerInvariant();
-                if (type is not ("character" or "stage" or "pack"))
-                    continue;
-                yield return e;
+                var index = Load();
+                if (_cachedInstallable != null && ReferenceEquals(index, _cachedIndex))
+                    return _cachedInstallable;
+
+                var list = new List<ArchiveModEntry>(index.Entries.Count);
+                foreach (var e in index.Entries)
+                {
+                    if (string.IsNullOrWhiteSpace(e.Id) || string.IsNullOrWhiteSpace(e.DownloadUrl))
+                        continue;
+                    var type = (e.ModType ?? "").Trim().ToLowerInvariant();
+                    if (type is not ("character" or "stage" or "pack"))
+                        continue;
+                    list.Add(e);
+                }
+                if (ReferenceEquals(index, _cachedIndex))
+                    _cachedInstallable = list;
+                return list;
             }
         }
 
         /// <summary>First non-empty index file on disk (for seeding the AppData cache).</summary>
         public static string? FindBestLocalIndexPath()
         {
-            string? bestPath = null;
-            var bestCount = 0;
-            foreach (var path in CandidatePaths())
+            lock (CacheLock)
             {
-                try
-                {
-                    if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-                        continue;
-                    var index = JsonConvert.DeserializeObject<ArchiveModIndex>(File.ReadAllText(path));
-                    var n = index?.Entries?.Count ?? 0;
-                    if (n > bestCount)
-                    {
-                        bestCount = n;
-                        bestPath = path;
-                    }
-                }
-                catch { /* next */ }
+                Load();
+                return _cachedPath;
             }
-            return bestPath;
         }
 
         private static IEnumerable<string> CandidatePaths()

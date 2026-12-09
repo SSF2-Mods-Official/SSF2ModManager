@@ -1,37 +1,37 @@
 ---
-title: Download Mods
-summary: Browse SSF2 mods on GameBanana and install them.
-order: 30
+title: How to Download & Play Mods
+summary: Install characters, stages, and packs from GameBanana or YouTube Archive and get them in-game.
+order: 20
 ---
 
-**Download Mods** loads SSF2 submissions from GameBanana, or from the YouTube **Archive** source. Each row shows the name, creator, a short description, and the file it will download.
+Once Setup is done, here is the fastest way to get new characters, stages, and mods into your game.
 
-## Source
+## Step 1: Find & Download a Mod
 
-Pick **GameBanana** or **YouTube Archive** at the top.
+Open **Download Mods** on the sidebar and pick a source at the top:
 
-- **GameBanana** is the live community feed.
-- **YouTube Archive** is a curated Character/Stage list from YouTube videos with working MediaFire or Google Drive links that are not already on GameBanana. Every card (including stages) uses the YouTube thumbnail; **Page** opens the video.
+- **GameBanana:** The live community mod feed, split into **Characters**, **Stages**, **Events**, **Music**, **Intros**, **Tutorials**, and **General Mods**. Click **Load more** at the bottom to see older uploads.
+- **YouTube Archive:** A curated list of Character and Stage mods from YouTube videos with working download links that aren't on GameBanana.
 
-## Categories
+When you see something you like, click **Download**. Mod Manager automatically downloads it and installs it into your SSF2 Shell folder. (Mods you already have show **Installed**.)
 
-On GameBanana, the list is split into Events, Music, Tutorials, Characters, Stages, Intros, and General Mods. **Load more** asks for the next batch in the category you are on.
+> **What are those two filter checkboxes?**
+> - **Show semi-supported mods (not .ssfe):** Older or loose `.zip` mods that Mod Manager can usually import automatically.
+> - **Show unsupported mods:** Mods not built for SSF2 Shell. Leave this off unless you're just browsing.
 
-Stages on GameBanana are filed as Maps. The manager still labels that tab Stages.
+## Step 2: Installing a Mod a Friend Sent You
 
-Archive only lists Characters and Stages.
+If someone sent you a `.ssfe`, `.zip`, `.rar`, or `.7z` mod file directly:
 
-## What the buttons do
+1. Go to **Make Mods** → **Package mods** → **Install a mod archive**.
+2. Pick the file and Mod Manager imports it for you.
 
-- **Download** grabs the file and installs it into SSF2 Shell.
-- **Page** opens that mod's GameBanana page, or the YouTube video for Archive rows.
-- A row marked **Installed** is already in this Shell.
+*(Only use **Import a character** or **Import a stage** if you have a loose `.swf` or `.ssf` file by itself, not a packaged `.ssfe` or `.zip`.)*
 
-If a mod has no downloadable file, Download tells you. If GameBanana cannot be reached, the status line says the list failed to load.
+## Step 3: Place Characters & Stages and Play!
 
-## Filters
+Downloading a character or stage installs the files, **but does not automatically put it on your select screen**:
 
-Two checkboxes sit above the list:
-
-- **Show semi-supported mods (not .ssfe).** These are packs the manager can try to install even though they are not in the current package format.
-- **Show unsupported mods.** These show up in the list, but they are not something this manager can install cleanly. Leave this off unless you know you want to see them.
+1. Check **Manage Mods** to make sure the mod's checkbox is turned **On**.
+2. To put a new character or stage on the menu, click **Open character select editor** or **Open stage select editor** at the top of **Manage Mods** (see [Manage Mods & In-Game Editors](manage-mods.md)).
+3. Hit **Play** on the sidebar!

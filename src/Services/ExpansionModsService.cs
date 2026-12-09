@@ -318,6 +318,34 @@ namespace SSF2ModManager.Services
             }
         }
 
+        private static readonly object CreditsTimerLock = new();
+        private static System.Threading.Timer? _creditsTimer;
+        private static string? _pendingCreditsShell;
+
+        private static void ScheduleCreditsUpdate(string? shellRoot)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot))
+                return;
+            lock (CreditsTimerLock)
+            {
+                _pendingCreditsShell = shellRoot;
+                _creditsTimer ??= new System.Threading.Timer(_ =>
+                {
+                    string? root;
+                    lock (CreditsTimerLock)
+                    {
+                        root = _pendingCreditsShell;
+                        _pendingCreditsShell = null;
+                    }
+                    if (!string.IsNullOrWhiteSpace(root))
+                    {
+                        try { CreditsService.Update(root); } catch { }
+                    }
+                }, null, Timeout.Infinite, Timeout.Infinite);
+                _creditsTimer.Change(400, Timeout.Infinite);
+            }
+        }
+
         private static void CollectContentFolder(string dir, string section, List<ExpansionModEntry> into)
         {
             if (!Directory.Exists(dir))
@@ -329,8 +357,7 @@ namespace SSF2ModManager.Services
                 if (name.StartsWith('.') || name.StartsWith('_') || SkipNames.Contains(name))
                     continue;
                 var hasInfo = File.Exists(Path.Combine(folder, "info.json"));
-                var hasSwf = Directory.GetFiles(folder, "*.swf").Length > 0;
-                if (!hasInfo && !hasSwf)
+                if (!hasInfo && !Directory.EnumerateFiles(folder, "*.swf").Any())
                     continue;
                 into.Add(EnsureInfo(folder, section, forceEssential: false));
             }
@@ -430,7 +457,7 @@ namespace SSF2ModManager.Services
             if (!builtIn || settings.Count > 0 || obj["settings"] != null)
                 obj["settings"] = settings;
             File.WriteAllText(path, obj.ToString(Newtonsoft.Json.Formatting.Indented));
-            try { CreditsService.Update(ShellRootFromPack(entry.FolderPath)); } catch { }
+            ScheduleCreditsUpdate(ShellRootFromPack(entry.FolderPath));
         }
 
         public static void Delete(ExpansionModEntry entry)
@@ -472,7 +499,7 @@ namespace SSF2ModManager.Services
             if (Directory.Exists(entry.FolderPath))
                 Directory.Delete(entry.FolderPath, recursive: true);
             if (!string.IsNullOrWhiteSpace(root))
-                try { CreditsService.Update(root); } catch { }
+                ScheduleCreditsUpdate(root);
         }
 
         private static string? ShellRootFromPack(string packFolder)
@@ -1065,17 +1092,32 @@ namespace SSF2ModManager.Services
                 var minY = h;
                 var maxX = -1;
                 var maxY = -1;
-                for (var y = 0; y < h; y++)
+                var bmpData = src.LockBits(
+                    new System.Drawing.Rectangle(0, 0, w, h),
+                    System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                    System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                try
                 {
-                    for (var x = 0; x < w; x++)
+                    var stride = Math.Abs(bmpData.Stride);
+                    var raw = new byte[stride * h];
+                    System.Runtime.InteropServices.Marshal.Copy(bmpData.Scan0, raw, 0, raw.Length);
+                    for (var y = 0; y < h; y++)
                     {
-                        if (src.GetPixel(x, y).A <= alphaThreshold)
-                            continue;
-                        if (x < minX) minX = x;
-                        if (y < minY) minY = y;
-                        if (x > maxX) maxX = x;
-                        if (y > maxY) maxY = y;
+                        var rowOff = y * stride;
+                        for (var x = 0; x < w; x++)
+                        {
+                            if (raw[rowOff + x * 4 + 3] <= alphaThreshold)
+                                continue;
+                            if (x < minX) minX = x;
+                            if (y < minY) minY = y;
+                            if (x > maxX) maxX = x;
+                            if (y > maxY) maxY = y;
+                        }
                     }
+                }
+                finally
+                {
+                    src.UnlockBits(bmpData);
                 }
                 if (maxX < minX || maxY < minY)
                     return;

@@ -10,6 +10,24 @@ namespace SSF2ModManager.Services
 {
     public static class NewsService
     {
+        private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().Build();
+        private static readonly Regex FrontmatterRegex = new("^---\\s*([\\s\\S]*?)\\s*---\\s*", RegexOptions.Multiline | RegexOptions.Compiled);
+
+        private sealed class CachedFolderArticles
+        {
+            public long Stamp { get; init; }
+            public List<NewsArticle> Articles { get; init; } = new();
+        }
+
+        private static readonly object CacheLock = new();
+        private static readonly Dictionary<string, CachedFolderArticles> FolderCache = new(StringComparer.OrdinalIgnoreCase);
+
+        public static void InvalidateCache()
+        {
+            lock (CacheLock)
+                FolderCache.Clear();
+        }
+
         /// <summary>Load articles from bundled News folder and AppData cache, merged by article id.</summary>
         public static List<NewsArticle> LoadMergedArticles(bool includeDrafts = false)
         {
@@ -56,8 +74,15 @@ namespace SSF2ModManager.Services
             {
                 if (!Directory.Exists(newsFolder)) return outList;
 
-                var dirs = Directory.GetDirectories(newsFolder).ToList();
-                var mdFiles = Directory.GetFiles(newsFolder, "*.md", SearchOption.TopDirectoryOnly).ToList();
+                var dirs = Directory.GetDirectories(newsFolder);
+                var mdFiles = Directory.GetFiles(newsFolder, "*.md", SearchOption.TopDirectoryOnly);
+                var stamp = ComputeFolderStamp(newsFolder, dirs, mdFiles);
+
+                lock (CacheLock)
+                {
+                    if (FolderCache.TryGetValue(newsFolder, out var cached) && cached.Stamp == stamp)
+                        return cached.Articles.ToList();
+                }
 
                 foreach (var d in dirs)
                 {
@@ -77,9 +102,36 @@ namespace SSF2ModManager.Services
                 }
 
                 outList = outList.OrderByDescending(a => a.Date).ToList();
+
+                lock (CacheLock)
+                {
+                    FolderCache[newsFolder] = new CachedFolderArticles
+                    {
+                        Stamp = stamp,
+                        Articles = outList
+                    };
+                }
+                return outList.ToList();
             }
             catch { }
             return outList;
+        }
+
+        private static long ComputeFolderStamp(string newsFolder, string[] dirs, string[] mdFiles)
+        {
+            var hash = new HashCode();
+            hash.Add(Directory.GetLastWriteTimeUtc(newsFolder).Ticks);
+            hash.Add(dirs.Length);
+            hash.Add(mdFiles.Length);
+            foreach (var d in dirs)
+            {
+                var am = Path.Combine(d, "article.md");
+                if (File.Exists(am))
+                    hash.Add(File.GetLastWriteTimeUtc(am).Ticks);
+            }
+            foreach (var f in mdFiles)
+                hash.Add(File.GetLastWriteTimeUtc(f).Ticks);
+            return hash.ToHashCode();
         }
 
         private static NewsArticle? ParseArticleMarkdown(string raw, string sourceFolder)
@@ -92,7 +144,7 @@ namespace SSF2ModManager.Services
             article.Id = Path.GetFileName(sourceFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             article.RawMarkdown = content;
 
-            var fmMatch = Regex.Match(raw, "^---\\s*([\\s\\S]*?)\\s*---\\s*", RegexOptions.Multiline);
+            var fmMatch = FrontmatterRegex.Match(raw);
             if (fmMatch.Success)
             {
                 var fm = fmMatch.Groups[1].Value;
@@ -140,8 +192,7 @@ namespace SSF2ModManager.Services
 
             try
             {
-                var pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().Build();
-                var body = Markdig.Markdown.ToHtml(content, pipeline);
+                var body = Markdig.Markdown.ToHtml(content, Pipeline);
                 var baseHref = new Uri(sourceFolder + Path.DirectorySeparatorChar).AbsoluteUri;
                 var css = "body{font-family:Segoe UI,Arial,Helvetica,sans-serif;color:#DDD;padding:18px;margin:0;} img{max-width:100%;height:auto;} h1,h2,h3{color:#FFF;margin:0 0 8px 0;} .excerpt{color:#BBB;margin:8px 0 12px 0;}";
                 var html = "<!DOCTYPE html>" +

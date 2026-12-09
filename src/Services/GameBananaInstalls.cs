@@ -48,15 +48,18 @@ namespace SSF2ModManager.Services
             var list = items.Where(i => !string.IsNullOrWhiteSpace(i.Id))
                 .Select(i => new ItemRef { Kind = i.Kind, Id = i.Id })
                 .ToList();
-            var doc = Load(shellRoot);
-            var mods = EnsureMods(doc);
-            var key = Key(modId);
-            var entry = mods[key] as JObject ?? new JObject();
-            var files = ReadFilesArray(entry);
-            files.RemoveAll(f => f.FileId == fileId);
-            files.Add(new FileSlice { FileId = fileId, Items = list });
-            WriteEntry(mods, key, name ?? (string?)entry["name"] ?? "", files);
-            Save(shellRoot, doc);
+            lock (CacheLock)
+            {
+                var doc = LoadLocked(shellRoot);
+                var mods = EnsureMods(doc);
+                var key = Key(modId);
+                var entry = mods[key] as JObject ?? new JObject();
+                var files = ReadFilesArray(entry);
+                files.RemoveAll(f => f.FileId == fileId);
+                files.Add(new FileSlice { FileId = fileId, Items = list });
+                WriteEntry(mods, key, name ?? (string?)entry["name"] ?? "", files);
+                SaveLocked(shellRoot, doc);
+            }
             DebugLogger.Log($"[gbinstalls] record mod={modId} file={fileId} items={list.Count}");
         }
 
@@ -85,18 +88,21 @@ namespace SSF2ModManager.Services
                 slices.Add(new FileSlice { FileId = fileId, Items = kept });
                 total += kept.Count;
             }
-            var doc = Load(shellRoot);
-            var mods = EnsureMods(doc);
-            var key = Key(modId);
-            if (slices.Count == 0)
+            lock (CacheLock)
             {
-                mods.Remove(key);
-                Save(shellRoot, doc);
-                DebugLogger.Log($"[gbinstalls] kept mod={modId} files=0 items=0");
-                return;
+                var doc = LoadLocked(shellRoot);
+                var mods = EnsureMods(doc);
+                var key = Key(modId);
+                if (slices.Count == 0)
+                {
+                    mods.Remove(key);
+                    SaveLocked(shellRoot, doc);
+                    DebugLogger.Log($"[gbinstalls] kept mod={modId} files=0 items=0");
+                    return;
+                }
+                WriteEntry(mods, key, name ?? "", slices);
+                SaveLocked(shellRoot, doc);
             }
-            WriteEntry(mods, key, name ?? "", slices);
-            Save(shellRoot, doc);
             DebugLogger.Log($"[gbinstalls] kept mod={modId} files={slices.Count} items={total}");
         }
 
@@ -105,14 +111,17 @@ namespace SSF2ModManager.Services
         {
             if (modId <= 0 || string.IsNullOrWhiteSpace(shellRoot))
                 return;
-            var doc = Load(shellRoot);
-            if (doc["mods"] is not JObject mods)
-                return;
-            var key = Key(modId);
-            if (mods[key] == null)
-                return;
-            mods.Remove(key);
-            Save(shellRoot, doc);
+            lock (CacheLock)
+            {
+                var doc = LoadLocked(shellRoot);
+                if (doc["mods"] is not JObject mods)
+                    return;
+                var key = Key(modId);
+                if (mods[key] == null)
+                    return;
+                mods.Remove(key);
+                SaveLocked(shellRoot, doc);
+            }
             DebugLogger.Log($"[gbinstalls] clear mod={modId}");
         }
 
@@ -124,24 +133,31 @@ namespace SSF2ModManager.Services
         {
             if (modId <= 0 || string.IsNullOrWhiteSpace(shellRoot))
                 return 0;
-            var doc = Load(shellRoot);
-            if (doc["mods"] is not JObject mods)
-                return 0;
-            var key = Key(modId);
-            if (mods[key] is not JObject entry)
-                return 0;
+            List<FileSlice> slices;
+            JArray? legacyFlat = null;
+            lock (CacheLock)
+            {
+                var doc = LoadLocked(shellRoot);
+                if (doc["mods"] is not JObject mods)
+                    return 0;
+                var key = Key(modId);
+                if (mods[key] is not JObject entry)
+                    return 0;
+                slices = ReadFilesArray(entry);
+                if (entry["files"] == null && entry["items"] is JArray flat)
+                    legacyFlat = (JArray)flat.DeepClone();
+                mods.Remove(key);
+                SaveLocked(shellRoot, doc);
+            }
             var removed = 0;
-            foreach (var slice in ReadFilesArray(entry))
+            foreach (var slice in slices)
             {
                 var arr = new JArray(slice.Items.Select(i =>
                     new JObject { ["kind"] = i.Kind.ToString(), ["id"] = i.Id }));
                 removed += UninstallItems.DeleteRecorded(shellRoot, arr);
             }
-            // Legacy flat items
-            if (entry["files"] == null && entry["items"] is JArray flat)
-                removed += UninstallItems.DeleteRecorded(shellRoot, flat);
-            mods.Remove(key);
-            Save(shellRoot, doc);
+            if (legacyFlat != null)
+                removed += UninstallItems.DeleteRecorded(shellRoot, legacyFlat);
             DebugLogger.Log($"[gbinstalls] uninstall mod={modId} items={removed}");
             return removed;
         }
@@ -178,42 +194,54 @@ namespace SSF2ModManager.Services
         /// <summary>Installed records with at least one surviving item.</summary>
         public static List<InstallEntry> List(string? shellRoot, bool requireExisting = true)
         {
-            var list = new List<InstallEntry>();
+            var rawEntries = new List<InstallEntry>();
             if (string.IsNullOrWhiteSpace(shellRoot) || !Directory.Exists(shellRoot))
-                return list;
-            if (Load(shellRoot)["mods"] is not JObject mods)
-                return list;
-            foreach (var prop in mods.Properties())
+                return rawEntries;
+            lock (CacheLock)
             {
-                if (!int.TryParse(prop.Name, out var modId) || modId <= 0)
-                    continue;
-                if (prop.Value is not JObject entry)
-                    continue;
-                var files = ReadFilesArray(entry);
-                if (requireExisting)
+                if (LoadLocked(shellRoot)["mods"] is not JObject mods)
+                    return rawEntries;
+                foreach (var prop in mods.Properties())
                 {
-                    files = files
-                        .Select(f => new FileSlice
-                        {
-                            FileId = f.FileId,
-                            Items = f.Items
-                                .Where(i => ItemExists(shellRoot, i.Kind.ToString(), i.Id))
-                                .ToList()
-                        })
-                        .Where(f => f.Items.Count > 0)
-                        .ToList();
-                    if (files.Count == 0)
+                    if (!int.TryParse(prop.Name, out var modId) || modId <= 0)
                         continue;
+                    if (prop.Value is not JObject entry)
+                        continue;
+                    rawEntries.Add(new InstallEntry
+                    {
+                        ModId = modId,
+                        Name = ((string?)entry["name"])?.Trim() ?? "",
+                        Files = ReadFilesArray(entry)
+                    });
                 }
+            }
+
+            if (!requireExisting)
+                return rawEntries;
+
+            var list = new List<InstallEntry>(rawEntries.Count);
+            foreach (var entry in rawEntries)
+            {
+                var files = entry.Files
+                    .Select(f => new FileSlice
+                    {
+                        FileId = f.FileId,
+                        Items = f.Items
+                            .Where(i => ItemExists(shellRoot, i.Kind.ToString(), i.Id))
+                            .ToList()
+                    })
+                    .Where(f => f.Items.Count > 0)
+                    .ToList();
+                if (files.Count == 0)
+                    continue;
                 list.Add(new InstallEntry
                 {
-                    ModId = modId,
-                    Name = ((string?)entry["name"])?.Trim() ?? "",
+                    ModId = entry.ModId,
+                    Name = entry.Name,
                     Files = files
                 });
             }
-            if (requireExisting)
-                DebugLogger.Log($"[gbinstalls] installed={list.Count} shell={shellRoot}");
+            DebugLogger.Log($"[gbinstalls] installed={list.Count} shell={shellRoot}");
             return list;
         }
 
@@ -221,17 +249,25 @@ namespace SSF2ModManager.Services
         public static List<(OneClickKind Kind, string Id)> KeptItems(string? shellRoot, int modId, int? fileId = null)
         {
             var result = new List<(OneClickKind, string)>();
-            if (string.IsNullOrWhiteSpace(shellRoot) || modId <= 0)
+            if (string.IsNullOrWhiteSpace(shellRoot) || modId <= 0 || !Directory.Exists(shellRoot))
                 return result;
-            var entry = List(shellRoot).FirstOrDefault(e => e.ModId == modId);
-            if (entry == null)
+            List<FileSlice>? slices = null;
+            lock (CacheLock)
+            {
+                if (LoadLocked(shellRoot)["mods"] is JObject mods && mods[Key(modId)] is JObject entry)
+                    slices = ReadFilesArray(entry);
+            }
+            if (slices == null)
                 return result;
-            foreach (var slice in entry.Files)
+            foreach (var slice in slices)
             {
                 if (fileId is int want && slice.FileId != want)
                     continue;
                 foreach (var item in slice.Items)
-                    result.Add((item.Kind, item.Id));
+                {
+                    if (ItemExists(shellRoot, item.Kind.ToString(), item.Id))
+                        result.Add((item.Kind, item.Id));
+                }
             }
             return result;
         }
@@ -322,17 +358,22 @@ namespace SSF2ModManager.Services
             };
         }
 
-        private static void Save(string shellRoot, JObject doc)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(PathFor(shellRoot))!);
-            File.WriteAllText(PathFor(shellRoot), doc.ToString(Formatting.Indented));
-        }
-
+        private static readonly object CacheLock = new();
         private static string? _cachePath;
         private static DateTime _cacheMtime;
         private static JObject? _cacheDoc;
 
-        private static JObject Load(string shellRoot)
+        private static void SaveLocked(string shellRoot, JObject doc)
+        {
+            var path = PathFor(shellRoot);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, doc.ToString(Formatting.Indented));
+            _cachePath = path;
+            _cacheMtime = File.GetLastWriteTimeUtc(path);
+            _cacheDoc = doc;
+        }
+
+        private static JObject LoadLocked(string shellRoot)
         {
             var path = PathFor(shellRoot);
             try

@@ -1,9 +1,10 @@
-# Rebuilds _static/content.js from Markdown section folders (for file:// viewing).
+﻿# Rebuilds _static/content.js from Markdown section folders (for file:// viewing).
 # Called by ../Open Docs.bat — keep this under _static, not docs root.
 # -IncludePrivate adds wiki/Private Wiki. The public site build does not pass that switch.
 param(
 	[switch]$IncludePrivate,
-	[switch]$PrivateOnly
+	[switch]$PrivateOnly,
+	[switch]$IncludeDev
 )
 $ErrorActionPreference = "Stop"
 $staticRoot = $PSScriptRoot
@@ -145,6 +146,7 @@ $pages = @{}
 
 $skip = @('wiki-app')
 if (-not $IncludePrivate -and -not $PrivateOnly) { $skip += 'Private Wiki' }
+if (-not $IncludeDev -and -not $PrivateOnly) { $skip += 'Dev Wiki' }
 Get-ChildItem -LiteralPath $docsRoot -Directory |
 		Where-Object {
 			if ($PrivateOnly) { $_.Name -eq 'Private Wiki' }

@@ -40,6 +40,15 @@ namespace SSF2ModManager.Services
     {
         private readonly JpexsCliService _jpexs;
 
+        /// <summary>Two CSS row checkboxes: at least one stays on, and both can never be on.</summary>
+        public static void ApplyCssRowCheckboxMutualExclusion(bool? lastChecked, bool? newChecked, out bool last, out bool neu)
+        {
+            last = lastChecked == true;
+            neu = newChecked == true;
+            if (last && neu) { neu = false; }
+            if (!last && !neu) last = true;
+        }
+
         public MenuSlotService(JpexsCliService? jpexs = null)
         {
             _jpexs = jpexs ?? new JpexsCliService();

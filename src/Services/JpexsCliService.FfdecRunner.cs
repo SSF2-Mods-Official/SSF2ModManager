@@ -63,7 +63,7 @@ namespace SSF2ModManager.Services
                 catch (Exception ex) when (ex is not OperationCanceledException and not TimeoutException)
                 {
                     DebugLogger.Log($"[JPEXS worker] fallback to one-shot: {ex.Message}");
-                    KillWorker();
+                    // Transport failure was already handled by killing only the failing slot.
                 }
             }
 
@@ -125,7 +125,7 @@ namespace SSF2ModManager.Services
                         return;
                     }
                     if (line.StartsWith("ERR ", StringComparison.Ordinal))
-                        throw new InvalidOperationException("FFDec worker: " + line[4..]);
+                        throw new FfdecWorkerCommandException("FFDec worker: " + line[4..]);
                     // Ignore unexpected chatter (READY already consumed at start).
                     DebugLogger.Log($"[JPEXS worker#{slot.Id}] {line}");
                     readTask = workerOut.ReadLineAsync();
@@ -136,24 +136,41 @@ namespace SSF2ModManager.Services
                 KillSlot(slot);
                 throw;
             }
+            catch (FfdecWorkerCommandException)
+            {
+                // The worker answered with ERR; it is healthy, keep the process.
+                throw;
+            }
+            catch
+            {
+                KillSlot(slot);
+                throw;
+            }
             finally
             {
                 slot.Busy.Release();
+                PoolGate.Release();
             }
         }
 
+        private sealed class FfdecWorkerCommandException : InvalidOperationException
+        {
+            public FfdecWorkerCommandException(string message) : base(message) { }
+        }
+
+        private static readonly SemaphoreSlim PoolGate = new(WorkerCount, WorkerCount);
+
         private static async Task<WorkerSlot> AcquireWorkerSlotAsync(CancellationToken cancellationToken)
         {
-            // Round-robin short waits � avoids Monitor-across-await and WhenAny slot leaks.
-            var i = 0;
-            while (true)
+            // PoolGate counts free slots, so a free slot always exists once it is acquired.
+            await PoolGate.WaitAsync(cancellationToken);
+            foreach (var slot in Workers)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var slot = Workers[i % WorkerCount];
-                i++;
-                if (await slot.Busy.WaitAsync(TimeSpan.FromMilliseconds(40), cancellationToken))
+                if (slot.Busy.Wait(0))
                     return slot;
             }
+            PoolGate.Release();
+            throw new InvalidOperationException("FFDec worker pool bookkeeping error.");
         }
 
         private static async Task EnsureSlotReadyAsync(
@@ -217,7 +234,20 @@ namespace SSF2ModManager.Services
                 catch { /* ignore */ }
             }, CancellationToken.None);
 
-            var ready = await slot.Out.ReadLineAsync();
+            string? ready;
+            using (var readyCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                readyCts.CancelAfter(TimeSpan.FromSeconds(30));
+                var readyTask = slot.Out.ReadLineAsync();
+                var winner = await Task.WhenAny(readyTask, Task.Delay(Timeout.Infinite, readyCts.Token));
+                if (winner != readyTask)
+                {
+                    KillSlot(slot);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw new TimeoutException("FFDec worker did not become ready in 30s.");
+                }
+                ready = await readyTask;
+            }
             cancellationToken.ThrowIfCancellationRequested();
             if (!string.Equals(ready, "READY", StringComparison.Ordinal))
             {

@@ -1,24 +1,30 @@
 ---
-title: Music player
-summary: The player on the manager, and how it follows the game.
-order: 60
+title: How to Add Custom Music & Costumes
+summary: Recolor any fighter with Palette Maker and add your own MP3s with My Jukebox.
+order: 50
 ---
+
+Recoloring a fighter and adding custom music are the **two easiest ways to start modding SSF2** — no Flash or coding tools needed!
+
+## Part 1: Recolor a Fighter (Palette Maker)
+
+1. Click **Make Mods** → **Costume** (or open **Vault → Palette Maker** inside the game).
+2. Pick the fighter you want to recolor.
+3. Click colors on the sprite/palette list and pick new colors to create your custom alt, then **Save**.
+4. Your saved costume automatically shows up on the Character Select Screen when cycling alts!
+
+## Part 2: Add Custom Music (My Jukebox)
+
+1. Go to **Make Mods** → **Music** → **Upload songs** and pick your `.mp3` file(s).
+2. Open **Manage stage playlists** to assign your new songs to any stage (or set them as menu music).
+3. You can also manage playlists in-game by clicking **Open my jukebox** in **Manage Mods**.
+
+## Using the Music Bar on Mod Manager
 
 ![The music player strip along the bottom of the manager](../_images/My Jukebox.png)
 
-The strip on the manager is a remote for [My Jukebox](../SSF2 Shell Features/my-jukebox.md). It is not a second music engine. The game still owns the song.
+The music bar at the bottom of Mod Manager acts as a remote control for **My Jukebox**:
 
-## What you can do with it
-
-Play, pause, pick another song, and scrub. The bars next to it move with the song that is loaded. Setup prepares the song list and the previews when Shell is built, so the list is there the first time you open the manager.
-
-## Settings that change it
-
-**Settings** has two checkboxes:
-
-- **Pause music when the game launches.** Stops this player when SSF2 starts.
-- **Sync music with the game.** On by default. While SSF2 is open, this player stays silent and follows whatever My Jukebox is playing, including when you change menus. Pick a song here and the game plays it. If the jukebox screen is closed, the in-game song banner still shows. The manager checks the game about twice a second. It does not sit in the match loop.
-
-Closing the game pauses this player and turns its volume back up.
-
-A song you pick in **Configure** while the game is open is the same override. **Set to default** there clears it.
+- Play, pause, scrub, and switch songs right from the launcher.
+- When **Sync music with the game** is on in **Settings** (default), picking a song in the bar plays it in-game and shows the song title banner — and the launcher stays muted so the song never plays twice.
+- Turn on **Pause music when the game launches** in **Settings** if you prefer the launcher bar to stop when you open SSF2.

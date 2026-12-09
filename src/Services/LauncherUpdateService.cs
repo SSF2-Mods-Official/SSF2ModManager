@@ -250,13 +250,16 @@ namespace SSF2ModManager.Services
             var skipped = 0;
             var staged = 0;
             using var zip = ZipFile.OpenRead(zipPath);
+            var singleRoot = SingleRootPrefix(zip);
+            var fullInstallRoot = Path.GetFullPath(installRoot);
             foreach (var entry in zip.Entries)
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue;
                 var relative = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
-                relative = StripSingleRoot(relative, zip);
+                if (singleRoot != null && relative.StartsWith(singleRoot, StringComparison.OrdinalIgnoreCase))
+                    relative = relative.Substring(singleRoot.Length);
                 var dest = Path.GetFullPath(Path.Combine(installRoot, relative));
-                if (!dest.StartsWith(Path.GetFullPath(installRoot), StringComparison.OrdinalIgnoreCase))
+                if (!dest.StartsWith(fullInstallRoot, StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (File.Exists(dest) && new FileInfo(dest).Length == entry.Length)
                 {
@@ -339,19 +342,15 @@ namespace SSF2ModManager.Services
             System.Windows.Application.Current?.Shutdown();
         }
 
-        private static string StripSingleRoot(string relative, ZipArchive zip)
+        /// <summary>Computed once per zip: "root\" when every entry shares one top folder, else null.</summary>
+        private static string? SingleRootPrefix(ZipArchive zip)
         {
             var roots = zip.Entries
                 .Select(e => e.FullName.Replace('\\', '/').Split('/')[0])
                 .Where(s => !string.IsNullOrEmpty(s))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            if (roots.Count != 1) return relative;
-            var root = roots[0] + Path.DirectorySeparatorChar;
-            var norm = relative.Replace('/', Path.DirectorySeparatorChar);
-            if (norm.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                return norm.Substring(root.Length);
-            return relative;
+            return roots.Count == 1 ? roots[0] + Path.DirectorySeparatorChar : null;
         }
     }
 }

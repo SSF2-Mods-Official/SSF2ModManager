@@ -1,40 +1,24 @@
 ---
-title: Add an event
-summary: Clone an event, set the match, and compile it so it shows in the event list.
-order: 43
+title: How to Make a Custom Event
+summary: Copy an existing Event, customize the rules, stage, music, and fighters, and test it right away.
+order: 90
 ---
 
-**Make Mods**, then **Events**, then **Make a new event**. An event is a match the game scripts for you. You start from one that already exists and change the parts this form exposes.
+Open **Make Mods** → **Events** → **Make a new event**. Events let you build custom scripted matches without writing code from scratch.
 
-## Start
+## Step 1: Pick a Base & Name It
 
-**Clone from** is the event you copy. The rest of that event's script stays. This form replaces the match setup and the fighter rows.
+1. **Clone from:** Choose an existing event whose win/lose rules you want to start from.
+2. Fill in **Name**, **Description**, and click **Change preview** if you want a custom `.png` thumbnail. *(Your **Creator name** from **Settings** is added automatically.)*
 
-- **Name.** The name on the event menu.
-- **Description.** The text under that name.
-- **Preview.** **Change preview** picks a png for the event's picture.
+## Step 2: Customize the Match & Fighters
 
-The creator name in **Settings** is written onto the event.
+- **Match:** Pick the **Stage**, optional **Stage background** (image/video backdrop or default stage picture), **Music** (with **Preview**), **Stocks**, **Minutes**, **Hazards**, and **Team damage**.
+- **Fighters:** Configure each slot's character, costume, Human vs CPU, CPU level, and stocks. Check **Player chooses a character** if you want players to pick their own fighter before starting.
 
-## Match
+## Step 3: Build & Test
 
-- **Stage.** The stage the match loads.
-- **Stage background.** A camera background drawn behind that stage. **Stage picture** keeps the match stage's own picture. This is the same split as [Camera background](../SSF2 Shell Features/camera-background.md).
-- **Music.** The song for the match. **Preview** plays it in the manager.
-- **Stocks** and the lives box. **Minutes** and the time box. **Hazards**. **Team damage**.
+- Click **Create and test** to build your event pack and jump straight into playing it!
+- When editing an event later, use **Save and compile** or **Compile and test** (or **Compile an event** on the Events menu).
 
-## Fighters
-
-Each row is one slot: the fighter copied from the source event, a costume, whether a human is playing, the CPU level, and that slot's stocks.
-
-**Player chooses a character** lets the person playing pick a fighter in the game instead of using the scripted one. Configure shows the same choice when you launch that event.
-
-## Create and compile
-
-**Create** writes the event pack. **Create and test** writes it and launches the game into that event.
-
-After it exists, the buttons change to **Save and compile** and **Compile and test**. Compile builds the pack the game loads. Test launches it.
-
-**Compile an event** on the Events screen is the same build for a pack you already made. Pick the pack, then **Compile** or **Compile and test**.
-
-The new event shows in the in-game Events list and in **Configure** when the starting menu is Events. It is also under Events in **Manage Mods**. If it is missing in the game, the pack is off, or it was created and never compiled.
+> **Event not showing up in-game?** Make sure you clicked **Compile**, and check that the event is enabled under **Events** in **Manage Mods**.

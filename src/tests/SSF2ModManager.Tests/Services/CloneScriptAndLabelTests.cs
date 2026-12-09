@@ -425,7 +425,7 @@ package {
         public void ApplyCssRowCheckboxMutualExclusion(
             bool? lastIn, bool? newIn, bool expectLast, bool expectNew)
         {
-            MainWindow.ApplyCssRowCheckboxMutualExclusion(lastIn, newIn, out var last, out var neu);
+            MenuSlotService.ApplyCssRowCheckboxMutualExclusion(lastIn, newIn, out var last, out var neu);
             last.Should().Be(expectLast);
             neu.Should().Be(expectNew);
         }

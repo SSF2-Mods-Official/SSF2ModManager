@@ -487,7 +487,7 @@ namespace SSF2ModManager.Services
             SaveDatabase();
 
             DebugLogger.Log($"Installation complete: {mod.Name}");
-            try { CreditsService.UpdateForActiveShell(); } catch { }
+            _ = Task.Run(() => { try { CreditsService.UpdateForActiveShell(); } catch { } });
             await InstallDependenciesAsync(installedMod, dependencyInfo, dependencySeen);
             return installedMod;
         }
@@ -652,7 +652,7 @@ namespace SSF2ModManager.Services
                             var dataSwfPath = Path.Combine(Path.GetDirectoryName(copiedPath) ?? characterDir, "data.swf");
                             
                             // If multiple files exist, only rename if data.swf doesn't exist yet
-                            if (!File.Exists(dataSwfPath) || copiedPath.Equals(copiedPath, StringComparison.OrdinalIgnoreCase))
+                            if (!File.Exists(dataSwfPath) || copiedPath.Equals(dataSwfPath, StringComparison.OrdinalIgnoreCase))
                             {
                                 File.Move(copiedPath, dataSwfPath, true);
                                 DebugLogger.Log($"Renamed {fileName} to data.swf in Character folder");
@@ -756,22 +756,32 @@ namespace SSF2ModManager.Services
 
             var backupDir = Path.Combine(_backupsBaseDir, mod.TargetVersion, mod.GameBananaId.ToString());
 
+            Dictionary<string, List<string>> dataFileIndex;
+            try
+            {
+                dataFileIndex = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var existing in Directory.EnumerateFiles(dataDir, "*", SearchOption.AllDirectories))
+                {
+                    var name = Path.GetFileName(existing);
+                    if (!dataFileIndex.TryGetValue(name, out var bucket))
+                    {
+                        bucket = new List<string>(1);
+                        dataFileIndex[name] = bucket;
+                    }
+                    bucket.Add(existing);
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Error("Failed to index data directory", ex);
+                return;
+            }
+
             foreach (var ssfFile in ssfFiles)
             {
                 var fileName = Path.GetFileName(ssfFile);
 
-                // Search for matching file in data directory
-                string[] matchingFiles;
-                try
-                {
-                    matchingFiles = Directory.GetFiles(dataDir, fileName, SearchOption.AllDirectories);
-                }
-                catch
-                {
-                    continue;
-                }
-
-                if (matchingFiles.Length == 0)
+                if (!dataFileIndex.TryGetValue(fileName, out var matchingFiles) || matchingFiles.Count == 0)
                 {
                     DebugLogger.Log($"No matching file in data/ for: {fileName}");
                     continue;
@@ -1140,17 +1150,17 @@ namespace SSF2ModManager.Services
 
             string[] exeNames = { "Super Smash Flash 2 Beta.exe", "SSF2.exe", "Super Smash Flash 2.exe", "ssf2.exe" };
 
-            // Search known names recursively
-            foreach (var name in exeNames)
+            try
             {
-                try
+                var allExes = Directory.EnumerateFiles(versionPath, "*.exe", SearchOption.AllDirectories).ToList();
+                foreach (var name in exeNames)
                 {
-                    var found = Directory.GetFiles(versionPath, name, SearchOption.AllDirectories);
-                    if (found.Length > 0)
-                        return found[0];
+                    var match = allExes.FirstOrDefault(f => Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase));
+                    if (match != null)
+                        return match;
                 }
-                catch { }
             }
+            catch { }
 
             return ShellWorkspaceService.FindFallbackExe(versionPath);
         }
@@ -1308,6 +1318,7 @@ namespace SSF2ModManager.Services
         public Dictionary<string, List<InstalledMod>> GetFileConflicts(string targetVersion, IEnumerable<string> ssfFileNames, int? excludeGameBananaId = null)
         {
             var conflicts = new Dictionary<string, List<InstalledMod>>(StringComparer.OrdinalIgnoreCase);
+            var targetNames = new HashSet<string>(ssfFileNames, StringComparer.OrdinalIgnoreCase);
             var enabledMods = _database.Mods
                 .Where(m => m.TargetVersion == targetVersion && m.Enabled && m.GameBananaId != (excludeGameBananaId ?? -1))
                 .ToList();
@@ -1317,12 +1328,15 @@ namespace SSF2ModManager.Services
                 foreach (var backup in mod.BackedUpFiles)
                 {
                     var backupFileName = Path.GetFileName(backup.OriginalRelativePath);
-                    if (ssfFileNames.Any(f => f.Equals(backupFileName, StringComparison.OrdinalIgnoreCase)))
+                    if (targetNames.Contains(backupFileName))
                     {
-                        if (!conflicts.ContainsKey(backupFileName))
-                            conflicts[backupFileName] = new List<InstalledMod>();
-                        if (!conflicts[backupFileName].Contains(mod))
-                            conflicts[backupFileName].Add(mod);
+                        if (!conflicts.TryGetValue(backupFileName, out var list))
+                        {
+                            list = new List<InstalledMod>();
+                            conflicts[backupFileName] = list;
+                        }
+                        if (!list.Contains(mod))
+                            list.Add(mod);
                     }
                 }
             }
@@ -1471,7 +1485,7 @@ namespace SSF2ModManager.Services
             _database.Mods.Add(installedMod);
             SaveDatabase();
             DebugLogger.Log($"Local mod installation complete: {modName}");
-            try { CreditsService.UpdateForActiveShell(); } catch { }
+            _ = Task.Run(() => { try { CreditsService.UpdateForActiveShell(); } catch { } });
             return installedMod;
         }
 

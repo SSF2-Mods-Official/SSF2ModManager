@@ -53,17 +53,20 @@ Live Stage Select uses `stage_editor_grid`, not mappings `stage_select_screen` r
 
 | Function | What it does | Log line |
 | --- | --- | --- |
-| `placeMissingExpansionStages` | Places each expansion that is not already on the grid (page 2+), then persists `stage_editor_seen_expansions` | `auto-placed expansion <id>` / `auto-place full id=` |
-| `syncMissingExpansions` | Same place pass without reloading the save; Stage Select show in edit mode calls this after expansions have registered | `auto-placed expansion <id>` |
-| `GridRows.placeOnFirstOpenPage` | Puts the id on the first page with room from `startPage` (expansions use `1` = page 2). Full pages open a new page up to `MAX_PAGES` | — |
+| `placeMissingExpansionStages` | Leaves page 1 as saved, packs page 2+ to capacity, hides extra and special stock stages while those toggles are off, and places every expansion id that is not already on the grid | `pages=` `counts=` `hidden extra=` `special=` / `auto-placed expansion <id>` |
+| `syncMissingExpansions` | Same pack-and-place pass without reloading the save. Stage Select show in edit mode, and the Extras and Special toggles, call this | `pages=` `hidden extra=` `special=` |
+| `StageSelectRules.layout` | Leaves page 1 rows in place. From page 2, fills each page to `MAX_COLS` × `MAX_ROWS` before the next page, then appends missing expansion ids | — |
+| `StageSelectRules.inAddPool` | A stage on any page is out of Add. Page 1 and page 2 share one pool | — |
+| `StageSelectRules.showInAddList` | The Extras toggle hides extra and special stock stages together. Installed packs and vanilla-page stages stay | — |
 | `ExpansionStageResources.uniqueExpansionId` | `data/stage/<id>.swf` keeps that id. The pack takes the next free id (`finaldestination` → `finaldestination2`) and `info.json` is rewritten. Another expansion folder also bumps | `[ResourceManager] Stage folder id bump from=… to=…` |
 | `ExpansionStageResources.applyStageDisplayName` | After the disk merge, a stock row whose name is still the linkage gets `info.json` `name` when that name is the same stage. A pack already parked at `finaldestination2` still matches `Final Destination` to `finaldestination`. The preview reads `mappings.stage[id].name` | `[ResourceManager] stage name id=finaldestination name=Final Destination` |
 | `StageAddPopup.rebuildAddPopup` | Lists unused stages. A tile uses `stagepreview.png` when the library symbol is missing | `add popup unused=… shown=… ms=…` |
-| `StageGridStore.isExtraAddStage` | Stock stages that are not on the default pages stay hidden until Extras is on. Installed packs stay in the list | — |
+| `StageGridStore.isExtraAddStage` | A stock stage that is not on the vanilla pages and is not special. Hidden until Extras is on. Installed packs stay | — |
+| `StageGridStore.isSpecialAddStage` | Target test, home-run, crystal smash, race to the finish, and the sandbag stages. Hidden until Special is on | — |
 | `StagePages.cycleLivePage` | The XP button advances the page and `showLivePage` writes that page into the engine grid | `SXP page -> P` |
 | `SandboxFmcPackService.FindStageFolderByLinkage` | A reinstall writes into the folder whose `info.json` id is already that linkage | `[pack_install] stage id=` |
 
-Expansions skip page 1 so they do not fill holes among stock stages. Boot may run before expansion discovery; Stage Select show runs the place pass again. The check is `[stage_editor] auto-placed expansion <id>`. Add popup check: `[stage_editor] add popup unused=… ms=…`.
+New stages still start on page 2. Page 2 fills to capacity before page 3. Boot may run before expansion discovery; Stage Select show runs the place pass again. The check is `[stage_editor] pages=` `counts=` `hidden extra=` `special=`. Add popup check: `[stage_editor] add popup unused=… ms=…`.
 
 ## Files
 
@@ -73,7 +76,7 @@ Expansions skip page 1 so they do not fill holes among stock stages. Boot may ru
 | `IsStage`, `IsCharacter` | `src/Services/SwfPackage.cs` |
 | Import button | `src/Views/MakeModsWindow.xaml` `PanelImportStage` (files + folder) |
 | Soft path | `LauncherWindow.SoftInstallAndKeepAsync` |
-| Stage Select auto-place | `SSF2 Shell Base/ssf2mm-src/mods/menu_editor/src/StageGridStore.as`, `GridRows.as` |
+| Stage Select auto-place | `SSF2 Shell Base/ssf2mm-src/mods/menu_editor/src/StageSelectRules.as`, `StageGridStore.as` |
 
 ## Fixed
 

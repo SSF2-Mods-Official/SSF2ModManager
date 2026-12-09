@@ -1,37 +1,24 @@
 ---
-title: Manage Mods
-summary: Turn packs on and off, and jump into the in-game editors.
-order: 50
+title: Manage Mods & In-Game Editors
+summary: Turn mods on/off, place characters and stages on the select screen, and customize your menus.
+order: 30
 ---
 
-**Manage Mods** reads everything installed in SSF2 Shell and groups it.
+**Manage Mods** lets you turn installed mods on/off and jump straight into SSF2 Shell's built-in editors.
 
-## Open these in the game
+## Quick-Open In-Game Tools
 
-The top row launches Shell straight into a tool:
+The buttons along the top launch the game directly into each tool:
 
-- **Open character select editor.** Move and add fighters on the select screen. See [Character select editor](../SSF2 Shell Features/character-select-editor.md).
-- **Open stage select editor.** Same idea for stages. See [Stage select editor](../SSF2 Shell Features/stage-select-editor.md).
-- **Costume gallery.** The saved costumes in the Vault.
-- **Open my jukebox.** The in-game song list. See [My Jukebox](../SSF2 Shell Features/my-jukebox.md).
+- **Open character select editor:** Drag downloaded or cloned fighters onto the Character Select Screen (CSS). If your roster is full, add extra rows/columns or pages right inside the editor.
+- **Open stage select editor:** Same thing for the Stage Select Screen (SSS) — drag new stages onto empty slots or add more space.
+- **Costume gallery:** View and manage saved recolors in the Vault.
+- **Open my jukebox:** Browse songs and edit stage/menu playlists inside the game.
 
-## The groups
+## Turning Mods On and Off
 
-Each tile is a group and a count. Open one to see the packs inside it.
+All your installed content is sorted into tiles (**Mods**, **Characters**, **Alts**, **Sounds**, **Stages**, **Events**, **Intros**, **Essentials**):
 
-| Group | What is in it |
-| --- | --- |
-| Mods | Toggleable mods: jukebox, nametags, Palette Maker, rumble, and the rest. |
-| Characters | Character packs. |
-| Alts | Extra alts, numbered the way the character select screen names them. |
-| Sounds | Song packs. |
-| Stages | Stage packs. |
-| Events | Events. |
-| Essentials | Packs the game always loads. These do not have an off switch. |
-| Intros | Boot intros. |
-
-## A pack
-
-The checkbox enables or disables that pack. Disabled packs do not load the next time the game starts. Essentials stay on.
-
-The card shows the name, creator, and description from the pack. If the mod has its own settings, they are on that card. Menu background, for example, is a stage dropdown: pick a stage and the menus use that stage's backdrop. **None** keeps the stock menu.
+- **Checkbox:** Uncheck a mod to disable it without deleting it. (Disabled packs won't load next time you hit **Play**.)
+- **Essentials:** Core Shell packs that stay on so everything works properly.
+- **Per-mod settings:** Some built-in mods have extra options right on their card — for example, **Menu Background** lets you pick any stage (or image/video) as your menu backdrop.

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace SSF2ModManager.Services
 {
@@ -90,392 +91,539 @@ namespace SSF2ModManager.Services
 
     public class SettingsService
     {
+        private static readonly object Gate = new();
+        private static SettingsModel? _shared;
+        private static string? _sharedPath;
+        private static bool _migrated;
+        private static System.Threading.Timer? _debounceTimer;
+        private static string? _pendingPath;
+        private static bool _hasPendingSave;
+
         private readonly string _path;
-        private SettingsModel _settings = new();
 
         public SettingsService()
+            : this(AppPaths.SettingsFile)
         {
-            _path = AppPaths.SettingsFile;
-            Load();
-            MigrateLegacySettings();
         }
 
-        private void MigrateLegacySettings()
+        internal SettingsService(string settingsPath)
         {
+            _path = settingsPath;
+            lock (Gate)
+            {
+                if (_shared == null || !string.Equals(_sharedPath, _path, StringComparison.OrdinalIgnoreCase))
+                {
+                    LoadLocked(_path);
+                    MigrateLegacySettingsLocked(_path);
+                }
+            }
+        }
+
+        private static SettingsModel ModelLocked(string path)
+        {
+            if (_shared == null || !string.Equals(_sharedPath, path, StringComparison.OrdinalIgnoreCase))
+                LoadLocked(path);
+            return _shared!;
+        }
+
+        private static void MigrateLegacySettingsLocked(string path)
+        {
+            if (_migrated) return;
+            _migrated = true;
             try
             {
                 var legacy = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "user-settings.json");
-                if (!File.Exists(legacy) || File.Exists(_path)) return;
-                File.Copy(legacy, _path, overwrite: false);
-                Load();
+                if (!File.Exists(legacy) || File.Exists(path)) return;
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+                File.Copy(legacy, path, overwrite: false);
+                LoadLocked(path);
             }
             catch { }
         }
 
-        private void Load()
+        private static void LoadLocked(string path)
         {
             try
             {
-                if (!File.Exists(_path)) { _settings = new SettingsModel(); return; }
-                var txt = File.ReadAllText(_path);
-                _settings = JsonConvert.DeserializeObject<SettingsModel>(txt) ?? new SettingsModel();
-                _settings.ReadNewsArticleIds ??= new List<string>();
-                _settings.CharacterUpdatePrefs ??= new Dictionary<string, CharacterUpdatePrefs>(StringComparer.OrdinalIgnoreCase);
-                _settings.LaunchConfigure ??= new LaunchConfigurePrefs();
-                _settings.LaunchConfigure.EnsureDefaults();
+                if (!File.Exists(path))
+                {
+                    _shared = new SettingsModel();
+                    _shared.LaunchConfigure.EnsureDefaults();
+                    _sharedPath = path;
+                    return;
+                }
+                var txt = File.ReadAllText(path);
+                var model = JsonConvert.DeserializeObject<SettingsModel>(txt) ?? new SettingsModel();
+                model.ReadNewsArticleIds ??= new List<string>();
+                model.CharacterUpdatePrefs ??= new Dictionary<string, CharacterUpdatePrefs>(StringComparer.OrdinalIgnoreCase);
+                model.LaunchConfigure ??= new LaunchConfigurePrefs();
+                model.LaunchConfigure.EnsureDefaults();
+                _shared = model;
+                _sharedPath = path;
             }
-            catch { _settings = new SettingsModel(); }
+            catch
+            {
+                _shared = new SettingsModel();
+                _shared.LaunchConfigure.EnsureDefaults();
+                _sharedPath = path;
+            }
         }
 
-        public string? GetTheme() => _settings.Theme;
+        internal static T ReadCached<T>(Func<SettingsModel, T> selector)
+        {
+            var path = AppPaths.SettingsFile;
+            lock (Gate)
+                return selector(ModelLocked(path));
+        }
+
+        public string? GetTheme() { lock (Gate) return ModelLocked(_path).Theme; }
 
         public void SetTheme(string? theme)
         {
-            _settings.Theme = theme;
-            Save();
+            lock (Gate) ModelLocked(_path).Theme = theme;
+            Save(notify: true, key: nameof(SettingsModel.Theme));
         }
 
-        public string? GetLanguage() => _settings.Language;
+        public string? GetLanguage() { lock (Gate) return ModelLocked(_path).Language; }
 
         public void SetLanguage(string? language)
         {
-            _settings.Language = language;
-            Save();
+            lock (Gate) ModelLocked(_path).Language = language;
+            Save(notify: true, key: nameof(SettingsModel.Language));
         }
 
-        public bool IsProtocolRegistered() => _settings.ProtocolRegistered;
+        public bool IsProtocolRegistered() { lock (Gate) return ModelLocked(_path).ProtocolRegistered; }
 
         public void SetProtocolRegistered(bool registered)
         {
-            _settings.ProtocolRegistered = registered;
-            Save();
+            lock (Gate) ModelLocked(_path).ProtocolRegistered = registered;
+            Save(notify: true, key: nameof(SettingsModel.ProtocolRegistered));
         }
 
-        public IReadOnlyList<string> GetReadNewsArticleIds() => _settings.ReadNewsArticleIds;
+        public IReadOnlyList<string> GetReadNewsArticleIds()
+        {
+            lock (Gate) return ModelLocked(_path).ReadNewsArticleIds.ToList();
+        }
 
-        public bool IsNewsArticleRead(string id) =>
-            _settings.ReadNewsArticleIds.Any(x => x.Equals(id, StringComparison.OrdinalIgnoreCase));
+        public bool IsNewsArticleRead(string id)
+        {
+            lock (Gate) return ModelLocked(_path).ReadNewsArticleIds.Any(x => x.Equals(id, StringComparison.OrdinalIgnoreCase));
+        }
 
         public void MarkNewsArticleRead(string id)
         {
-            if (string.IsNullOrWhiteSpace(id) || IsNewsArticleRead(id)) return;
-            _settings.ReadNewsArticleIds.Add(id);
-            Save();
+            if (string.IsNullOrWhiteSpace(id)) return;
+            lock (Gate)
+            {
+                var m = ModelLocked(_path);
+                if (m.ReadNewsArticleIds.Any(x => x.Equals(id, StringComparison.OrdinalIgnoreCase)))
+                    return;
+                m.ReadNewsArticleIds.Add(id);
+            }
+            Save(notify: true, key: nameof(SettingsModel.ReadNewsArticleIds));
         }
 
         public void MarkAllNewsRead(IEnumerable<string> articleIds)
         {
-            var read = new HashSet<string>(_settings.ReadNewsArticleIds, StringComparer.OrdinalIgnoreCase);
-            foreach (var id in articleIds)
+            lock (Gate)
             {
-                if (!string.IsNullOrWhiteSpace(id))
-                    read.Add(id);
+                var m = ModelLocked(_path);
+                var read = new HashSet<string>(m.ReadNewsArticleIds, StringComparer.OrdinalIgnoreCase);
+                foreach (var id in articleIds)
+                {
+                    if (!string.IsNullOrWhiteSpace(id))
+                        read.Add(id);
+                }
+                m.ReadNewsArticleIds = read.ToList();
             }
-            _settings.ReadNewsArticleIds = read.ToList();
-            Save();
+            Save(notify: true, key: nameof(SettingsModel.ReadNewsArticleIds));
         }
 
-        public string? GetLastNewsPromptVersion() => _settings.LastNewsPromptVersion;
+        public string? GetLastNewsPromptVersion() { lock (Gate) return ModelLocked(_path).LastNewsPromptVersion; }
 
         public void SetLastNewsPromptVersion(string? version)
         {
-            _settings.LastNewsPromptVersion = version;
-            Save();
+            lock (Gate) ModelLocked(_path).LastNewsPromptVersion = version;
+            Save(notify: true, key: nameof(SettingsModel.LastNewsPromptVersion));
         }
 
-        public DateTime? GetLastNewsSyncUtc() => _settings.LastNewsSyncUtc;
+        public DateTime? GetLastNewsSyncUtc() { lock (Gate) return ModelLocked(_path).LastNewsSyncUtc; }
 
-        public string? GetLastNewsSyncError() => _settings.LastNewsSyncError;
+        public string? GetLastNewsSyncError() { lock (Gate) return ModelLocked(_path).LastNewsSyncError; }
 
         public void SetLastNewsSync(DateTime? utc, string? error)
         {
-            if (utc.HasValue)
-                _settings.LastNewsSyncUtc = utc;
-            _settings.LastNewsSyncError = error;
-            Save();
+            lock (Gate)
+            {
+                var m = ModelLocked(_path);
+                if (utc.HasValue)
+                    m.LastNewsSyncUtc = utc;
+                m.LastNewsSyncError = error;
+            }
+            Save(notify: true, key: nameof(SettingsModel.LastNewsSyncUtc));
         }
 
-        public string? GetJpexsPath() => _settings.JpexsPath;
+        public string? GetJpexsPath() { lock (Gate) return ModelLocked(_path).JpexsPath; }
 
         public void SetJpexsPath(string? path)
         {
-            _settings.JpexsPath = path;
-            Save();
+            lock (Gate) ModelLocked(_path).JpexsPath = path;
+            Save(notify: true, key: nameof(SettingsModel.JpexsPath));
         }
 
-        public string? GetCloneOutputDirectory() => _settings.CloneOutputDirectory;
+        public string? GetCloneOutputDirectory() { lock (Gate) return ModelLocked(_path).CloneOutputDirectory; }
 
         public void SetCloneOutputDirectory(string? path)
         {
-            _settings.CloneOutputDirectory = path;
-            Save();
+            lock (Gate) ModelLocked(_path).CloneOutputDirectory = path;
+            Save(notify: true, key: nameof(SettingsModel.CloneOutputDirectory));
         }
 
-        public string? GetPressorLastDirectory() => _settings.PressorLastDirectory;
+        public string? GetPressorLastDirectory() { lock (Gate) return ModelLocked(_path).PressorLastDirectory; }
 
         public void SetPressorLastDirectory(string? path)
         {
-            _settings.PressorLastDirectory = path;
-            Save();
+            lock (Gate) ModelLocked(_path).PressorLastDirectory = path;
+            Save(notify: true, key: nameof(SettingsModel.PressorLastDirectory));
         }
 
-        public bool GetLegacyModManager() => _settings.LegacyModManager;
+        public bool GetLegacyModManager() { lock (Gate) return ModelLocked(_path).LegacyModManager; }
 
         public void SetLegacyModManager(bool enabled)
         {
-            _settings.LegacyModManager = enabled;
-            Save();
+            lock (Gate) ModelLocked(_path).LegacyModManager = enabled;
+            Save(notify: true, key: nameof(SettingsModel.LegacyModManager));
         }
 
-        public string? GetLauncherInstallFolder() => _settings.LauncherInstallFolder;
+        public string? GetLauncherInstallFolder() { lock (Gate) return ModelLocked(_path).LauncherInstallFolder; }
 
         public void SetLauncherInstallFolder(string? path)
         {
-            _settings.LauncherInstallFolder = AppPaths.StorePath(path);
-            Save();
+            lock (Gate) ModelLocked(_path).LauncherInstallFolder = AppPaths.StorePath(path);
+            Save(notify: true, key: nameof(SettingsModel.LauncherInstallFolder));
         }
 
-        public bool GetUpdateAutomatically() => _settings.UpdateAutomatically;
+        public bool GetUpdateAutomatically() { lock (Gate) return ModelLocked(_path).UpdateAutomatically; }
 
         public void SetUpdateAutomatically(bool enabled)
         {
-            _settings.UpdateAutomatically = enabled;
-            Save();
+            lock (Gate) ModelLocked(_path).UpdateAutomatically = enabled;
+            Save(notify: true, key: nameof(SettingsModel.UpdateAutomatically));
         }
 
-        public bool GetAutoUpdateInstalledMods() => _settings.AutoUpdateInstalledMods;
+        public bool GetAutoUpdateInstalledMods() { lock (Gate) return ModelLocked(_path).AutoUpdateInstalledMods; }
 
         public void SetAutoUpdateInstalledMods(bool enabled)
         {
-            _settings.AutoUpdateInstalledMods = enabled;
-            Save();
+            lock (Gate) ModelLocked(_path).AutoUpdateInstalledMods = enabled;
+            Save(notify: true, key: nameof(SettingsModel.AutoUpdateInstalledMods));
         }
 
-        public bool GetExperimentalBranch() => _settings.ExperimentalBranch;
+        public bool GetExperimentalBranch() { lock (Gate) return ModelLocked(_path).ExperimentalBranch; }
 
         public void SetExperimentalBranch(bool enabled)
         {
-            _settings.ExperimentalBranch = enabled;
-            Save();
+            lock (Gate) ModelLocked(_path).ExperimentalBranch = enabled;
+            Save(notify: true, key: nameof(SettingsModel.ExperimentalBranch));
         }
 
         public CharacterUpdatePrefs GetCharacterUpdatePrefs(string characterId)
         {
-            _settings.CharacterUpdatePrefs ??= new Dictionary<string, CharacterUpdatePrefs>(StringComparer.OrdinalIgnoreCase);
             var id = (characterId ?? "").Trim();
             if (string.IsNullOrEmpty(id))
                 return new CharacterUpdatePrefs();
-            if (_settings.CharacterUpdatePrefs.TryGetValue(id, out var prefs) && prefs != null)
-                return prefs;
-            return new CharacterUpdatePrefs();
+            lock (Gate)
+            {
+                var m = ModelLocked(_path);
+                m.CharacterUpdatePrefs ??= new Dictionary<string, CharacterUpdatePrefs>(StringComparer.OrdinalIgnoreCase);
+                if (m.CharacterUpdatePrefs.TryGetValue(id, out var prefs) && prefs != null)
+                {
+                    return new CharacterUpdatePrefs
+                    {
+                        UpdateAssets = prefs.UpdateAssets,
+                        UpdateSwf = prefs.UpdateSwf
+                    };
+                }
+                return new CharacterUpdatePrefs();
+            }
         }
 
         public void SetCharacterUpdatePrefs(string characterId, bool updateAssets, bool updateSwf)
         {
-            _settings.CharacterUpdatePrefs ??= new Dictionary<string, CharacterUpdatePrefs>(StringComparer.OrdinalIgnoreCase);
             var id = (characterId ?? "").Trim();
             if (string.IsNullOrEmpty(id)) return;
-            _settings.CharacterUpdatePrefs[id] = new CharacterUpdatePrefs
+            lock (Gate)
             {
-                UpdateAssets = updateAssets,
-                UpdateSwf = updateSwf
-            };
-            Save();
+                var m = ModelLocked(_path);
+                m.CharacterUpdatePrefs ??= new Dictionary<string, CharacterUpdatePrefs>(StringComparer.OrdinalIgnoreCase);
+                m.CharacterUpdatePrefs[id] = new CharacterUpdatePrefs
+                {
+                    UpdateAssets = updateAssets,
+                    UpdateSwf = updateSwf
+                };
+            }
+            Save(notify: true, key: nameof(SettingsModel.CharacterUpdatePrefs));
         }
 
         public LaunchConfigurePrefs GetLaunchConfigure()
         {
-            _settings.LaunchConfigure ??= new LaunchConfigurePrefs();
-            _settings.LaunchConfigure.EnsureDefaults();
-            return JsonConvert.DeserializeObject<LaunchConfigurePrefs>(
-                       JsonConvert.SerializeObject(_settings.LaunchConfigure))
-                   ?? new LaunchConfigurePrefs();
+            lock (Gate)
+            {
+                var m = ModelLocked(_path);
+                m.LaunchConfigure ??= new LaunchConfigurePrefs();
+                m.LaunchConfigure.EnsureDefaults();
+                return m.LaunchConfigure.Clone();
+            }
         }
 
         public void SetLaunchConfigure(LaunchConfigurePrefs prefs)
         {
             prefs ??= new LaunchConfigurePrefs();
             prefs.EnsureDefaults();
-            _settings.LaunchConfigure = prefs;
-            Save();
+            lock (Gate)
+            {
+                ModelLocked(_path).LaunchConfigure = prefs.Clone();
+            }
+            Save(notify: true, key: nameof(SettingsModel.LaunchConfigure));
         }
 
-        public bool GetOpenLogWithGame() => _settings.OpenLogWithGame;
+        public bool GetOpenLogWithGame() { lock (Gate) return ModelLocked(_path).OpenLogWithGame; }
 
         public void SetOpenLogWithGame(bool enabled)
         {
-            _settings.OpenLogWithGame = enabled;
-            Save();
+            lock (Gate) ModelLocked(_path).OpenLogWithGame = enabled;
+            Save(notify: true, key: nameof(SettingsModel.OpenLogWithGame));
         }
 
-        public bool GetBlurFilePaths() => _settings.BlurFilePaths;
+        public bool GetBlurFilePaths() { lock (Gate) return ModelLocked(_path).BlurFilePaths; }
 
         public void SetBlurFilePaths(bool enabled)
         {
-            _settings.BlurFilePaths = enabled;
-            Save();
+            lock (Gate) ModelLocked(_path).BlurFilePaths = enabled;
+            Save(notify: true, key: nameof(SettingsModel.BlurFilePaths));
         }
 
-        public bool GetCompressData() => _settings.CompressData;
+        public bool GetCompressData() { lock (Gate) return ModelLocked(_path).CompressData; }
 
         public void SetCompressData(bool enabled)
         {
-            _settings.CompressData = enabled;
-            Save();
+            lock (Gate) ModelLocked(_path).CompressData = enabled;
+            Save(notify: true, key: nameof(SettingsModel.CompressData));
         }
 
-        public string? GetNext2FlashFolder() => _settings.Next2FlashFolder;
+        public string? GetNext2FlashFolder() { lock (Gate) return ModelLocked(_path).Next2FlashFolder; }
 
         public void SetNext2FlashFolder(string? path)
         {
-            _settings.Next2FlashFolder = AppPaths.StorePath(path);
-            Save();
+            lock (Gate) ModelLocked(_path).Next2FlashFolder = AppPaths.StorePath(path);
+            Save(notify: true, key: nameof(SettingsModel.Next2FlashFolder));
         }
 
-        public string? GetVanillaSsf2Folder() => _settings.VanillaSsf2Folder;
+        public string? GetVanillaSsf2Folder() { lock (Gate) return ModelLocked(_path).VanillaSsf2Folder; }
 
         public void SetVanillaSsf2Folder(string? path)
         {
-            _settings.VanillaSsf2Folder = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
-            Save();
+            lock (Gate) ModelLocked(_path).VanillaSsf2Folder = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+            Save(notify: true, key: nameof(SettingsModel.VanillaSsf2Folder));
         }
 
-        public string? GetVanillaMismatchFolder() => _settings.VanillaMismatchFolder;
+        public string? GetVanillaMismatchFolder() { lock (Gate) return ModelLocked(_path).VanillaMismatchFolder; }
 
         public void SetVanillaMismatchFolder(string? path)
         {
-            _settings.VanillaMismatchFolder = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
-            Save();
+            lock (Gate) ModelLocked(_path).VanillaMismatchFolder = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+            Save(notify: true, key: nameof(SettingsModel.VanillaMismatchFolder));
         }
 
-        public string? GetPlayCautionKey() => _settings.PlayCautionKey;
+        public string? GetPlayCautionKey() { lock (Gate) return ModelLocked(_path).PlayCautionKey; }
 
         public void SetPlayCautionKey(string? key)
         {
-            _settings.PlayCautionKey = string.IsNullOrWhiteSpace(key) ? null : key;
-            Save();
+            lock (Gate) ModelLocked(_path).PlayCautionKey = string.IsNullOrWhiteSpace(key) ? null : key;
+            Save(notify: true, key: nameof(SettingsModel.PlayCautionKey));
         }
 
-        public string? GetDebugIde() => _settings.DebugIde;
+        public string? GetDebugIde() { lock (Gate) return ModelLocked(_path).DebugIde; }
 
         public void SetDebugIde(string? ide)
         {
-            _settings.DebugIde = string.IsNullOrWhiteSpace(ide) ? null : ide.Trim();
-            Save();
+            lock (Gate) ModelLocked(_path).DebugIde = string.IsNullOrWhiteSpace(ide) ? null : ide.Trim();
+            Save(notify: true, key: nameof(SettingsModel.DebugIde));
         }
 
-        public bool GetIdeOfferShown() => _settings.IdeOfferShown;
+        public bool GetIdeOfferShown() { lock (Gate) return ModelLocked(_path).IdeOfferShown; }
 
         public void SetIdeOfferShown(bool shown)
         {
-            _settings.IdeOfferShown = shown;
-            Save();
+            lock (Gate) ModelLocked(_path).IdeOfferShown = shown;
+            Save(notify: true, key: nameof(SettingsModel.IdeOfferShown));
         }
 
-        public bool GetManagerBackgroundMatchesMenu() => _settings.ManagerBackgroundMatchesMenu;
+        public bool GetManagerBackgroundMatchesMenu() { lock (Gate) return ModelLocked(_path).ManagerBackgroundMatchesMenu; }
 
         public void SetManagerBackgroundMatchesMenu(bool match)
         {
-            _settings.ManagerBackgroundMatchesMenu = match;
-            Save();
+            lock (Gate) ModelLocked(_path).ManagerBackgroundMatchesMenu = match;
+            Save(notify: true, key: "ManagerBackground");
         }
 
-        public string GetManagerBackgroundStageId() => _settings.ManagerBackgroundStageId ?? "";
+        public string GetManagerBackgroundStageId() { lock (Gate) return ModelLocked(_path).ManagerBackgroundStageId ?? ""; }
 
         public void SetManagerBackgroundStageId(string? stageId)
         {
-            _settings.ManagerBackgroundStageId = string.IsNullOrWhiteSpace(stageId) ? "" : stageId.Trim();
-            Save();
+            lock (Gate) ModelLocked(_path).ManagerBackgroundStageId = string.IsNullOrWhiteSpace(stageId) ? "" : stageId.Trim();
+            Save(notify: true, key: "ManagerBackground");
         }
 
-        public string GetManagerBackgroundCustomPath() => _settings.ManagerBackgroundCustomPath ?? "";
+        public string GetManagerBackgroundCustomPath() { lock (Gate) return ModelLocked(_path).ManagerBackgroundCustomPath ?? ""; }
 
         public void SetManagerBackgroundCustomPath(string? path)
         {
-            _settings.ManagerBackgroundCustomPath = string.IsNullOrWhiteSpace(path) ? "" : path.Trim();
-            Save();
+            lock (Gate) ModelLocked(_path).ManagerBackgroundCustomPath = string.IsNullOrWhiteSpace(path) ? "" : path.Trim();
+            Save(notify: true, key: "ManagerBackground");
         }
 
-        public bool GetClockUseAmPm() => _settings.ClockUseAmPm;
+        public bool GetClockUseAmPm() { lock (Gate) return ModelLocked(_path).ClockUseAmPm; }
 
         public void SetClockUseAmPm(bool useAmPm)
         {
-            _settings.ClockUseAmPm = useAmPm;
-            Save();
+            lock (Gate) ModelLocked(_path).ClockUseAmPm = useAmPm;
+            Save(notify: true, key: nameof(SettingsModel.ClockUseAmPm));
         }
 
-        public bool GetWarnOnLooseMods() => _settings.WarnOnLooseMods;
+        public bool GetWarnOnLooseMods() { lock (Gate) return ModelLocked(_path).WarnOnLooseMods; }
 
         public void SetWarnOnLooseMods(bool warn)
         {
-            _settings.WarnOnLooseMods = warn;
-            Save();
+            lock (Gate) ModelLocked(_path).WarnOnLooseMods = warn;
+            Save(notify: true, key: nameof(SettingsModel.WarnOnLooseMods));
         }
 
-        public bool GetChooseWhatModsToKeep() => _settings.ChooseWhatModsToKeep;
+        public bool GetChooseWhatModsToKeep() { lock (Gate) return ModelLocked(_path).ChooseWhatModsToKeep; }
 
         public void SetChooseWhatModsToKeep(bool choose)
         {
-            _settings.ChooseWhatModsToKeep = choose;
-            Save();
+            lock (Gate) ModelLocked(_path).ChooseWhatModsToKeep = choose;
+            Save(notify: true, key: nameof(SettingsModel.ChooseWhatModsToKeep));
         }
 
-        public string GetEventCreator() => _settings.EventCreator?.Trim() ?? "";
+        public string GetEventCreator() { lock (Gate) return ModelLocked(_path).EventCreator?.Trim() ?? ""; }
 
         public void SetEventCreator(string? name)
         {
-            _settings.EventCreator = string.IsNullOrWhiteSpace(name) ? "" : name.Trim();
-            Save();
+            lock (Gate) ModelLocked(_path).EventCreator = string.IsNullOrWhiteSpace(name) ? "" : name.Trim();
+            Save(notify: true, key: nameof(SettingsModel.EventCreator));
         }
 
-        public bool GetPauseMusicOnLaunch() => _settings.PauseMusicOnLaunch;
+        public bool GetPauseMusicOnLaunch() { lock (Gate) return ModelLocked(_path).PauseMusicOnLaunch; }
 
         public void SetPauseMusicOnLaunch(bool pause)
         {
-            _settings.PauseMusicOnLaunch = pause;
-            Save();
+            lock (Gate) ModelLocked(_path).PauseMusicOnLaunch = pause;
+            Save(notify: true, key: nameof(SettingsModel.PauseMusicOnLaunch));
         }
 
-        public bool GetSyncMusicWithGame() => _settings.SyncMusicWithGame;
+        public bool GetSyncMusicWithGame() { lock (Gate) return ModelLocked(_path).SyncMusicWithGame; }
 
         public void SetSyncMusicWithGame(bool sync)
         {
-            _settings.SyncMusicWithGame = sync;
-            Save();
+            lock (Gate) ModelLocked(_path).SyncMusicWithGame = sync;
+            Save(notify: true, key: nameof(SettingsModel.SyncMusicWithGame));
         }
 
         public double GetMiniPlayerVolume()
         {
-            var v = _settings.MiniPlayerVolume;
-            return double.IsNaN(v) ? 0.85 : Math.Clamp(v, 0, 1);
+            lock (Gate)
+            {
+                var v = ModelLocked(_path).MiniPlayerVolume;
+                return double.IsNaN(v) ? 0.85 : Math.Clamp(v, 0, 1);
+            }
         }
 
         public void SetMiniPlayerVolume(double volume)
         {
-            _settings.MiniPlayerVolume = Math.Clamp(volume, 0, 1);
-            Save(notify: false);
+            var clamped = Math.Clamp(volume, 0, 1);
+            lock (Gate)
+            {
+                ModelLocked(_path).MiniPlayerVolume = clamped;
+                _pendingPath = _path;
+                _hasPendingSave = true;
+                _debounceTimer ??= new System.Threading.Timer(_ => FlushPendingSaves(), null, Timeout.Infinite, Timeout.Infinite);
+                _debounceTimer.Change(300, Timeout.Infinite);
+            }
         }
 
-        public void Reload() => Load();
+        public static void FlushPendingSaves()
+        {
+            string? pathToSave = null;
+            string? json = null;
+            lock (Gate)
+            {
+                if (!_hasPendingSave || _shared == null)
+                    return;
+                _hasPendingSave = false;
+                pathToSave = _pendingPath ?? _sharedPath;
+                if (!string.IsNullOrWhiteSpace(pathToSave))
+                    json = JsonConvert.SerializeObject(_shared, Formatting.Indented);
+            }
+            if (!string.IsNullOrWhiteSpace(pathToSave) && json != null)
+                WriteAtomic(pathToSave, json);
+        }
+
+        public void Reload()
+        {
+            lock (Gate)
+            {
+                _hasPendingSave = false;
+                LoadLocked(_path);
+            }
+        }
 
         public static event Action? Changed;
+        public static event Action<string?>? SettingChanged;
 
         public static void NotifyChanged()
         {
             try { Changed?.Invoke(); }
             catch { /* listeners own their errors */ }
+            try { SettingChanged?.Invoke(null); }
+            catch { /* listeners own their errors */ }
         }
 
-        private void Save() => Save(notify: true);
+        private void Save() => Save(notify: true, key: null);
 
-        private void Save(bool notify)
+        private void Save(bool notify, string? key = null)
         {
             try
             {
-                var txt = JsonConvert.SerializeObject(_settings, Formatting.Indented);
-                File.WriteAllText(_path, txt);
+                string txt;
+                lock (Gate)
+                {
+                    _hasPendingSave = false;
+                    txt = JsonConvert.SerializeObject(ModelLocked(_path), Formatting.Indented);
+                }
+                WriteAtomic(_path, txt);
                 if (notify)
+                {
                     Changed?.Invoke();
+                    SettingChanged?.Invoke(key);
+                }
+            }
+            catch { }
+        }
+
+        private static void WriteAtomic(string path, string content)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+                var tmp = path + ".tmp." + Environment.CurrentManagedThreadId;
+                File.WriteAllText(tmp, content);
+                File.Move(tmp, path, overwrite: true);
             }
             catch { }
         }

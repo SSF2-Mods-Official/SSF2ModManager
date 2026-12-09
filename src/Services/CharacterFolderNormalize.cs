@@ -55,6 +55,8 @@ namespace SSF2ModManager.Services
                 changed |= DropExtraAssetPngs(characterFolder);
                 changed |= DropAssetsSwf(characterFolder);
                 changed |= ExpansionInfo.FillMissing(characterFolder);
+                changed |= EnsureEngineTag(characterFolder);
+                changed |= EnsureHighColorTag(characterFolder);
                 changed |= UpgradePlaceholderNameFromSwf(characterFolder);
                 changed |= AlignFromDisplayName(characterFolder, out _);
                 if (changed)
@@ -236,8 +238,23 @@ namespace SSF2ModManager.Services
         {
             return !relativePath.Contains(Path.DirectorySeparatorChar)
                 && !relativePath.Contains(Path.AltDirectorySeparatorChar)
-                && relativePath.EndsWith(".swf", StringComparison.OrdinalIgnoreCase);
+                && (relativePath.EndsWith(".swf", StringComparison.OrdinalIgnoreCase)
+                    || relativePath.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase));
         }
+
+        private static readonly HashSet<string> VanillaRosterIds = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "bandanadee", "blackmage", "bomberman", "bowser", "captainfalcon", "chibirobo",
+            "donkeykong", "falco", "fox", "ganondorf", "goku", "ichigo", "ike", "isaac",
+            "jigglypuff", "kirby", "krystal", "link", "lloyd", "lucario", "luffy", "luigi",
+            "mario", "marth", "megaman", "metaknight", "mrgameandwatch", "naruto", "ness",
+            "pacman", "peach", "pichu", "pikachu", "pit", "rayman", "ryu", "samus",
+            "sandbag", "sheik", "simon", "sonic", "sora", "tails", "waluigi", "wario",
+            "yoshi", "zelda", "zerosuitsamus"
+        };
+
+        private static bool IsVanillaRosterId(string id) =>
+            !string.IsNullOrWhiteSpace(id) && VanillaRosterIds.Contains(id.Trim());
 
         public static bool AlignFromDisplayName(string characterFolder, out string alignedFolder)
         {
@@ -257,7 +274,7 @@ namespace SSF2ModManager.Services
                 wantFolder = ShellCharacterCloneService.ExpansionFolderName(display, display);
                 var fromName = ShellCharacterCloneService.ExpansionGameId(wantFolder);
                 var fromSwf = ReadSwfRegisterId(characterFolder);
-                if (!string.IsNullOrWhiteSpace(fromSwf))
+                if (!string.IsNullOrWhiteSpace(fromSwf) && !IsVanillaRosterId(fromSwf!))
                 {
                     wantId = fromSwf!;
                     via = "swf";
@@ -857,6 +874,110 @@ namespace SSF2ModManager.Services
                 return file;
             }
             return fallback;
+        }
+
+        /// <summary>Mark <c>info.json</c> with <c>engine</c> (<c>"v09b"</c>/<c>"beta"</c>) and <c>v09b</c> boolean.</summary>
+        public static bool EnsureEngineTag(string characterFolder)
+        {
+            if (string.IsNullOrWhiteSpace(characterFolder) || !Directory.Exists(characterFolder))
+                return false;
+            var info = LoadInfo(characterFolder);
+            var hasEngine = info["engine"] != null && !string.IsNullOrWhiteSpace(info["engine"]!.ToString());
+            var hasBool = info["v09b"] != null && info["v09b"]!.Type == JTokenType.Boolean;
+            if (hasEngine && hasBool)
+                return false;
+
+            var swf = FindPrimarySwfOnDisk(characterFolder)
+                ?? Directory.EnumerateFiles(characterFolder, "*.ssf").FirstOrDefault();
+            if (string.IsNullOrEmpty(swf))
+                return false;
+
+            var isV9b = false;
+            try
+            {
+                var bytes = SwfPackage.ToSwf(File.ReadAllBytes(swf));
+                isV9b = bytes.AsSpan().IndexOf("getChar1"u8) >= 0;
+            }
+            catch
+            {
+                return false;
+            }
+
+            info["engine"] = isV9b ? "v09b" : "beta";
+            info["v09b"] = isV9b;
+            SaveInfo(characterFolder, info);
+            return true;
+        }
+
+        /// <summary>Mark <c>info.json</c> with <c>highColor</c> boolean (true when base paletteSwap is empty and charselect.png has &gt; 512 unique colors).</summary>
+        public static bool EnsureHighColorTag(string characterFolder)
+        {
+            if (string.IsNullOrWhiteSpace(characterFolder) || !Directory.Exists(characterFolder))
+                return false;
+            var info = LoadInfo(characterFolder);
+            if (info["highColor"] != null && info["highColor"]!.Type == JTokenType.Boolean)
+                return false;
+
+            var hasBaseColors = false;
+            var costumesPath = Path.Combine(characterFolder, "costumes.json");
+            if (File.Exists(costumesPath))
+            {
+                try
+                {
+                    var tok = JToken.Parse(File.ReadAllText(costumesPath));
+                    var arr = tok as JArray ?? tok["costumes"] as JArray;
+                    if (arr != null && arr.Count > 0)
+                    {
+                        var baseObj = arr.OfType<JObject>().FirstOrDefault(o => o["base"]?.Value<bool>() == true)
+                            ?? arr.OfType<JObject>().FirstOrDefault();
+                        var psColors = baseObj?["paletteSwap"]?["colors"] as JArray;
+                        if (psColors != null && psColors.Count > 0)
+                            hasBaseColors = true;
+                    }
+                }
+                catch { }
+            }
+
+            var highColor = false;
+            if (!hasBaseColors)
+            {
+                var csPng = Path.Combine(characterFolder, "assets", "charselect.png");
+                if (File.Exists(csPng))
+                {
+                    try
+                    {
+                        using var fs = new FileStream(csPng, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(
+                            fs,
+                            System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+                            System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                        var frame = decoder.Frames[0];
+                        var fmt = new System.Windows.Media.Imaging.FormatConvertedBitmap(
+                            frame, System.Windows.Media.PixelFormats.Bgra32, null, 0);
+                        int w = fmt.PixelWidth;
+                        int h = fmt.PixelHeight;
+                        var px = new byte[w * h * 4];
+                        fmt.CopyPixels(px, w * 4, 0);
+                        var uniq = new HashSet<int>();
+                        for (int idx = 0; idx < px.Length; idx += 4)
+                        {
+                            if (px[idx + 3] == 0) continue;
+                            int rgb = (px[idx + 2] << 16) | (px[idx + 1] << 8) | px[idx];
+                            uniq.Add(rgb);
+                            if (uniq.Count > 512)
+                            {
+                                highColor = true;
+                                break;
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            info["highColor"] = highColor;
+            SaveInfo(characterFolder, info);
+            return true;
         }
 
         private static JObject LoadInfo(string characterFolder)

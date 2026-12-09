@@ -35,9 +35,14 @@ namespace SSF2ModManager.Services
         public static bool TryGet(string buildRoot, string relative, out Entry entry)
         {
             entry = default;
-            var files = Read();
-            if (files[Key(buildRoot, relative)] is not JObject row)
-                return false;
+            JObject row;
+            lock (Gate)
+            {
+                var files = Read();
+                if (files[Key(buildRoot, relative)] is not JObject found)
+                    return false;
+                row = found;
+            }
             entry = new Entry(
                 row.Value<string>("sha256") ?? "",
                 row.Value<long?>("length") ?? -1,
@@ -46,21 +51,40 @@ namespace SSF2ModManager.Services
             return entry.Sha256.Length > 0;
         }
 
-        public static void Remember(string buildRoot, string relative, string sha256, long length, long unixSeconds, string? rules = null)
+        public static void Remember(string buildRoot, string relative, string sha256, long length, long unixSeconds, string? rules = null) =>
+            RememberMany(new[] { (buildRoot, relative, sha256, length, unixSeconds, rules) });
+
+        /// <summary>One read + one atomic write for a whole batch of accepted files.</summary>
+        public static void RememberMany(IEnumerable<(string BuildRoot, string Relative, string Sha256, long Length, long UnixSeconds, string? Rules)> items)
         {
-            var root = Read();
-            var row = new JObject
+            lock (Gate)
             {
-                ["sha256"] = sha256,
-                ["length"] = length,
-                ["unix"] = unixSeconds
-            };
-            if (!string.IsNullOrEmpty(rules))
-                row["rules"] = rules;
-            root[Key(buildRoot, relative)] = row;
-            var path = TrustPath;
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, new JObject { ["files"] = root }.ToString(Newtonsoft.Json.Formatting.Indented));
+                var root = Read();
+                var any = false;
+                foreach (var item in items)
+                {
+                    var row = new JObject
+                    {
+                        ["sha256"] = item.Sha256,
+                        ["length"] = item.Length,
+                        ["unix"] = item.UnixSeconds
+                    };
+                    if (!string.IsNullOrEmpty(item.Rules))
+                        row["rules"] = item.Rules;
+                    root[Key(item.BuildRoot, item.Relative)] = row;
+                    any = true;
+                }
+                if (!any)
+                    return;
+                var path = TrustPath;
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var tmp = path + ".tmp";
+                File.WriteAllText(tmp, new JObject { ["files"] = root }.ToString(Newtonsoft.Json.Formatting.Indented));
+                File.Move(tmp, path, true);
+                _cachePath = path;
+                _cache = root;
+                _cacheStamp = Stamp(path);
+            }
         }
 
         public static string Sha256(string path)
@@ -73,17 +97,41 @@ namespace SSF2ModManager.Services
         public static long UnixSeconds(string path) =>
             new DateTimeOffset(File.GetLastWriteTimeUtc(path)).ToUnixTimeSeconds();
 
+        private static readonly object Gate = new();
+        private static JObject? _cache;
+        private static string? _cachePath;
+        private static (long Length, long Ticks) _cacheStamp;
+
+        private static (long Length, long Ticks) Stamp(string path)
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? (info.Length, info.LastWriteTimeUtc.Ticks) : (-1, 0);
+        }
+
         private static JObject Read()
         {
-            try
+            lock (Gate)
             {
-                if (!File.Exists(TrustPath))
+                try
+                {
+                    var path = TrustPath;
+                    var stamp = Stamp(path);
+                    if (_cache != null && _cachePath == path && _cacheStamp == stamp)
+                        return _cache;
+                    JObject files;
+                    if (stamp.Length < 0)
+                        files = new JObject();
+                    else
+                        files = JObject.Parse(File.ReadAllText(path))["files"] as JObject ?? new JObject();
+                    _cache = files;
+                    _cachePath = path;
+                    _cacheStamp = stamp;
+                    return files;
+                }
+                catch
+                {
                     return new JObject();
-                return JObject.Parse(File.ReadAllText(TrustPath))["files"] as JObject ?? new JObject();
-            }
-            catch
-            {
-                return new JObject();
+                }
             }
         }
 

@@ -34,9 +34,9 @@ namespace SSF2ModManager.Services
                     IncludeSubdirectories = false,
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite
                 };
-                _watcher.Created += (s, e) => { System.Windows.Application.Current.Dispatcher.Invoke(() => { LoadThemes(); ThemesChanged?.Invoke(); }); };
-                _watcher.Deleted += (s, e) => { System.Windows.Application.Current.Dispatcher.Invoke(() => { LoadThemes(); ThemesChanged?.Invoke(); }); };
-                _watcher.Renamed += (s, e) => { System.Windows.Application.Current.Dispatcher.Invoke(() => { LoadThemes(); ThemesChanged?.Invoke(); }); };
+                _watcher.Created += (s, e) => { System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { LoadThemes(); ThemesChanged?.Invoke(); }); };
+                _watcher.Deleted += (s, e) => { System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { LoadThemes(); ThemesChanged?.Invoke(); }); };
+                _watcher.Renamed += (s, e) => { System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { LoadThemes(); ThemesChanged?.Invoke(); }); };
             }
             catch { }
         }

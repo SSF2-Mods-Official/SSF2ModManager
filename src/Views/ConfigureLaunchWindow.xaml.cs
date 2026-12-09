@@ -21,7 +21,6 @@ namespace SSF2ModManager.Views
         private readonly List<System.Windows.Controls.CheckBox> _poolBoxes = new();
         private readonly List<System.Windows.Controls.CheckBox> _specialBoxes = new();
         private readonly ObservableCollection<string> _tagChoices = new();
-        private readonly System.Windows.Threading.DispatcherTimer _liveTimer;
         private bool _gameLive;
         private const string NoTag = "(none)";
         private const string AddTag = "Add new…";
@@ -92,12 +91,8 @@ namespace SSF2ModManager.Views
             ChkMusicEverywhere.Checked += OnMusicEverywhereChanged;
             ChkMusicEverywhere.Unchecked += OnMusicEverywhereChanged;
             LoadPrefs(prefs);
-            _liveTimer = new System.Windows.Threading.DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(750)
-            };
-            _liveTimer.Tick += (_, _) => RefreshLiveUi();
-            _liveTimer.Start();
+            GamePresenceMonitor.AddConfigureListener();
+            GamePresenceMonitor.ConfigureTick += OnConfigureTick;
             RefreshLiveUi();
         }
 
@@ -892,7 +887,7 @@ namespace SSF2ModManager.Views
 
         private void RefreshLiveUi()
         {
-            var live = ShellConfigureLaunchService.IsGameRunning();
+            var live = GamePresenceMonitor.IsGameRunning;
             if (live != _gameLive)
             {
                 _gameLive = live;
@@ -965,10 +960,13 @@ namespace SSF2ModManager.Views
 
         protected override void OnClosed(EventArgs e)
         {
-            _liveTimer.Stop();
+            GamePresenceMonitor.ConfigureTick -= OnConfigureTick;
+            GamePresenceMonitor.RemoveConfigureListener();
             BgmPreviewService.Stop();
             base.OnClosed(e);
         }
+
+        private void OnConfigureTick() => Dispatcher.BeginInvoke(RefreshLiveUi);
 
         private void BtnChangeBuild_Click(object sender, RoutedEventArgs e)
         {
@@ -988,23 +986,27 @@ namespace SSF2ModManager.Views
 
         private void BtnCheckBuild_Click(object sender, RoutedEventArgs e) => ShowBuildReport();
 
-        private void ShowBuildReport()
+        private async void ShowBuildReport()
         {
             if (TxtBuildPath == null || TxtBuildReport == null)
                 return;
             TxtBuildPath.Text = _installRoot;
+            var root = _installRoot;
             try
             {
-                var infoPath = Path.Combine(_installRoot, "shell-base-build.json");
-                var version = "";
-                var assets = "";
-                if (File.Exists(infoPath))
+                var (version, assets, report) = await Task.Run(() =>
                 {
-                    var json = JObject.Parse(File.ReadAllText(infoPath));
-                    version = json.Value<string>("version") ?? "";
-                    assets = json.Value<string>("assets") ?? "";
-                }
-                var report = BuildTrust.Check(_installRoot);
+                    var infoPath = Path.Combine(root, "shell-base-build.json");
+                    var v = "";
+                    var a = "";
+                    if (File.Exists(infoPath))
+                    {
+                        var json = JObject.Parse(File.ReadAllText(infoPath));
+                        v = json.Value<string>("version") ?? "";
+                        a = json.Value<string>("assets") ?? "";
+                    }
+                    return (v, a, BuildTrust.Check(root));
+                });
                 var text = "Version " + (version.Length == 0 ? "unknown" : version)
                     + (assets.Length == 0 ? "" : "  assets " + assets) + "\n";
                 if (report.Dev)
@@ -1026,11 +1028,14 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private void BtnLaunch_Click(object sender, RoutedEventArgs e)
+        private async void BtnLaunch_Click(object sender, RoutedEventArgs e)
         {
+            var launchButton = sender as System.Windows.Controls.Button;
+            if (launchButton != null)
+                launchButton.IsEnabled = false;
             try
             {
-                if (!VanillaHashPrompt.ConfirmPlay(_settings, _installRoot, question =>
+                if (!await VanillaHashPrompt.ConfirmPlayAndGuardAsync(_settings, _installRoot, question =>
                         MessageBox.Show(this, question, "SSF2 Beta 1.4.0.1", MessageBoxButton.YesNo, MessageBoxImage.Warning)
                         == MessageBoxResult.Yes))
                     return;
@@ -1038,7 +1043,8 @@ namespace SSF2ModManager.Views
                 _settings.SetLaunchConfigure(prefs);
                 TxtStatus.Text = "Writing launch files…";
                 LauncherWindow.ShowLogBeforeGame();
-                ShellConfigureLaunchService.Launch(_installRoot, prefs);
+                var root = _installRoot;
+                await Task.Run(() => ShellConfigureLaunchService.Launch(root, prefs, skipTrustCheck: true));
                 TxtStatus.Text = "Launched SSF2.";
                 if (ChkKeepOpen.IsChecked != true)
                     RequestClose(true);
@@ -1046,6 +1052,11 @@ namespace SSF2ModManager.Views
             catch (Exception ex)
             {
                 MessageBox.Show(this, ex.Message, "Configure", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                if (launchButton != null)
+                    launchButton.IsEnabled = true;
             }
         }
 

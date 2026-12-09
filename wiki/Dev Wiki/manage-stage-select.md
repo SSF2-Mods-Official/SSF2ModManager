@@ -47,7 +47,8 @@ A game that is already running receives the same `sssedit` screen on `applyLaunc
 | `tryOpenMenuSoft` | Opens the menu for `menuKey`, so `sssedit` opens stage select. | `opened menu vsStageMenu` |
 | `notifyStageEdit` | Emits `stage_editor.open` after the menu opens. | `sssedit menu ready` |
 | `onStageEditOpen` | Calls `enterLiveEdit` on the host event. A late menu waits on `m_host.stage`. | `sssedit open tries=` |
-| `StageEditorMod.leaveOnSpecial` | Special leaves stage select. While that menu is showing, `BEFORE_CHIP_UPDATE` is cancelled. | `[stage_editor] special back` |
+| `StageEditorMod.leaveLikeMouse` | Mouse Back and the hub hand's Back both set `m_returnHub` and call `removeSelf`. The hand clip whose only click was `backCharSelect_CLICK` now calls this. `GameObj` is null from the hub. | `[stage_editor] back same n=` |
+| `StageEditBar.layoutBottomButtons` | Back uses the same bar size as Add and sits one slot to its left, `bottomSlotX(1)`. It stays visible while editing. Opening from the hub sets `m_returnHub`, and that flag used to hide this button. `hookSssHandClip` puts it on the hand. | `[stage_editor] back stock off n=` |
 | `ExpansionStageResources.applyBigStagePreview` | Hides stock `mc` until disk `stagepreview.png` decodes; expansion stage add tiles avoid `getLibraryMC` sync-decode (text fallback). | — |
 | `ExpansionStagePreviewCapture.queueFromList` | Skips stages that already have `stagepreview.png`; bulk boot queues only missing previews. | `[real_expansions] stagepreview …` |
 

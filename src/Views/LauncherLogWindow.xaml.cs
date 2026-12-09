@@ -35,7 +35,9 @@ namespace SSF2ModManager.Views
         private readonly string? _installRoot;
         private readonly DispatcherTimer _timer;
         private string _lastText = "";
-		private bool _stickToEnd = true;
+        private string _lastStampKey = "";
+        private bool _reloading;
+        private bool _stickToEnd = true;
         private bool _rebuildingDoc;
         private bool _pinningEnd;
 
@@ -98,6 +100,7 @@ namespace SSF2ModManager.Views
         private void Filter_Changed(object sender, RoutedEventArgs e)
         {
             _lastText = "";
+            _lastStampKey = "";
             Reload();
         }
 
@@ -105,6 +108,7 @@ namespace SSF2ModManager.Views
         {
             ApplyErrorsOnlySourceFilter();
             _lastText = "";
+            _lastStampKey = "";
             Reload();
         }
 
@@ -125,12 +129,14 @@ namespace SSF2ModManager.Views
             ApplyErrorsOnlySourceFilter();
             _stickToEnd = true;
             _lastText = "";
+            _lastStampKey = "";
             Reload();
         }
 
         private void BtnRefresh_Click(object sender, RoutedEventArgs e)
         {
             _stickToEnd = true;
+            _lastStampKey = "";
             Reload();
         }
 
@@ -163,46 +169,116 @@ namespace SSF2ModManager.Views
                 }
             }
             _stickToEnd = true;
+            _lastText = "";
+            _lastStampKey = "";
             Reload();
         }
 
-        private void Reload()
+        private async void Reload()
         {
-            if (TxtLog == null)
+            if (TxtLog == null || _reloading)
                 return;
             var errorsOnly = ChkSsf2ErrorsOnly?.IsChecked == true;
             var latest = ChkLatestRun?.IsChecked == true;
-            var sb = new StringBuilder();
-            if (!errorsOnly && ChkDebug?.IsChecked == true)
-                Append(sb, "Debug", AppPaths.DebugLogFile, false, latest);
-            if (!errorsOnly && ChkManager?.IsChecked == true)
-                Append(sb, "Mod Manager", Path.Combine(AppPaths.AppDataDir, "debug.log"), false, latest);
-            if (ChkGame?.IsChecked == true || errorsOnly)
+            var wantDebug = !errorsOnly && ChkDebug?.IsChecked == true;
+            var wantManager = !errorsOnly && ChkManager?.IsChecked == true;
+            var wantGame = ChkGame?.IsChecked == true || errorsOnly;
+            var gamePaths = wantGame ? GameLogPaths().ToList() : new List<string>();
+            var stampBefore = _lastStampKey;
+
+            _reloading = true;
+            try
             {
-                var any = false;
-                foreach (var path in GameLogPaths())
+                var result = await System.Threading.Tasks.Task.Run(() =>
                 {
-                    if (!File.Exists(path))
-                        continue;
-                    any = true;
-                    Append(sb, "SSF2", path, errorsOnly, latest);
+                    var keySb = new StringBuilder();
+                    keySb.Append(errorsOnly ? '1' : '0').Append(latest ? '1' : '0')
+                         .Append(wantDebug ? '1' : '0').Append(wantManager ? '1' : '0').Append(wantGame ? '1' : '0');
+                    if (wantDebug) AppendFileStamp(keySb, AppPaths.DebugLogFile);
+                    if (wantManager) AppendFileStamp(keySb, Path.Combine(AppPaths.AppDataDir, "debug.log"));
+                    if (wantGame)
+                    {
+                        foreach (var gp in gamePaths)
+                            AppendFileStamp(keySb, gp);
+                    }
+                    var newStamp = keySb.ToString();
+                    if (string.Equals(newStamp, stampBefore, StringComparison.Ordinal))
+                        return (Changed: false, Stamp: newStamp, Text: "");
+
+                    var sb = new StringBuilder();
+                    if (wantDebug)
+                        Append(sb, "Debug", AppPaths.DebugLogFile, false, latest);
+                    if (wantManager)
+                        Append(sb, "Mod Manager", Path.Combine(AppPaths.AppDataDir, "debug.log"), false, latest);
+                    if (wantGame)
+                    {
+                        var any = false;
+                        foreach (var path in gamePaths)
+                        {
+                            if (!File.Exists(path))
+                                continue;
+                            any = true;
+                            Append(sb, "SSF2", path, errorsOnly, latest);
+                        }
+                        if (!any)
+                            sb.AppendLine(StampNow() + " [SSF2] No game log yet. Launch SSF2 from the manager to start one.");
+                        else if (errorsOnly && sb.Length == 0)
+                            sb.AppendLine(StampNow() + " [SSF2] No SSF2 errors in the current log.");
+                    }
+                    var text = sb.Length == 0 ? StampNow() + " No log lines for the selected sources." : sb.ToString().TrimEnd();
+                    return (Changed: true, Stamp: newStamp, Text: text);
+                });
+
+                if (!result.Changed)
+                    return;
+                _lastStampKey = result.Stamp;
+                var text = result.Text;
+                if (text == _lastText)
+                    return;
+                var prevText = _lastText;
+                _lastText = text;
+                var wasEnd = _stickToEnd;
+
+                if (prevText.Length > 0 && TxtLog.Document != null && text.StartsWith(prevText, StringComparison.Ordinal))
+                {
+                    var delta = text[prevText.Length..].TrimStart('\r', '\n');
+                    if (delta.Length > 0)
+                        AppendHighlighted(TxtLog.Document, delta);
                 }
-                if (!any)
-                    sb.AppendLine(StampNow() + " [SSF2] No game log yet. Launch SSF2 from the manager to start one.");
-                else if (errorsOnly && sb.Length == 0)
-                    sb.AppendLine(StampNow() + " [SSF2] No SSF2 errors in the current log.");
+                else
+                {
+                    RenderHighlighted(text);
+                }
+
+                if (wasEnd)
+                {
+                    _stickToEnd = true;
+                    _pinningEnd = true;
+                    Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, PinLogToEnd);
+                }
             }
-            var text = sb.Length == 0 ? StampNow() + " No log lines for the selected sources." : sb.ToString().TrimEnd();
-            if (text == _lastText)
-                return;
-            _lastText = text;
-            var wasEnd = _stickToEnd;
-            RenderHighlighted(text);
-            if (wasEnd)
+            finally
             {
-                _stickToEnd = true;
-                _pinningEnd = true;
-                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, PinLogToEnd);
+                _reloading = false;
+            }
+        }
+
+        private static void AppendFileStamp(StringBuilder sb, string path)
+        {
+            sb.Append('|');
+            try
+            {
+                var fi = new FileInfo(path);
+                if (!fi.Exists)
+                {
+                    sb.Append('0');
+                    return;
+                }
+                sb.Append(fi.Length).Append(':').Append(fi.LastWriteTimeUtc.Ticks);
+            }
+            catch
+            {
+                sb.Append('x');
             }
         }
 
@@ -254,6 +330,13 @@ namespace SSF2ModManager.Views
                 FontSize = 12,
                 Background = Brushes.Transparent
             };
+            AppendHighlighted(doc, text);
+            TxtLog.Document = doc;
+            _rebuildingDoc = false;
+        }
+
+        private static void AppendHighlighted(FlowDocument doc, string text)
+        {
             foreach (var raw in text.Split('\n'))
             {
                 var line = raw.TrimEnd('\r');
@@ -272,8 +355,6 @@ namespace SSF2ModManager.Views
                 p.Inlines.Add(run);
                 doc.Blocks.Add(p);
             }
-            TxtLog.Document = doc;
-            _rebuildingDoc = false;
         }
 
         private string PlainTextFromDoc()

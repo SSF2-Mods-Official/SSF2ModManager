@@ -1,49 +1,30 @@
 ---
-title: Package and upload a mod
-summary: Write the mod's info, seal an .ssfe, and submit that file on GameBanana.
-order: 44
+title: How to Package & Upload to GameBanana
+summary: Fill in your mod's info, export an .ssfe package, test it, and share it on GameBanana.
+order: 100
 ---
 
-**Make Mods**, then **Package mods**. Packaging makes the file other people install. The manager does not send it to GameBanana. You upload that file on the site yourself.
+Open **Make Mods** → **Package mods**. Mod Manager builds a clean `.ssfe` file that anyone can install in one click.
 
-Downloaded mods are left off these lists. Only packs you made on this machine are packaged from here.
+*(Only mods you made on your PC appear here — downloaded mods are hidden.)*
 
-## Edit the info first
+## Step 1: Fill in Your Mod Info
 
-**Edit info** writes `info.json` for one pack. That file is the name, creator, and description Download Mods and Manage Mods show.
+1. Open **Edit info** and select your mod.
+2. Fill in **Name**, **Creator**, **Type** (`Character`, `Stage` — note GameBanana calls stages *Maps* — `Event`, etc.), **Version** (e.g. `1.0`), and **Description**.
+3. **Dependencies (Optional):** If your mod requires another GameBanana mod, search for it, double-click to add it (or paste a `gamebanana.com/mods/...` link), and click **Save info.json**.
 
-Pick the mod in the dropdown.
+## Step 2: Export an `.ssfe` Package
 
-- **Name.** Required.
-- **Creator.** Your name on the mod.
-- **Type.** Character, Stage, Event, and the other types this manager knows. Pick the one that matches what you made. GameBanana uses Map for a stage. The type here should still say Stage.
-- **Version.** A version string, such as `1.0`.
-- **Description.** What the mod is.
-- **Dependencies.** Other GameBanana mods this one needs. Type part of a mod's name, wait for the list, and double-click a row. Enter also adds a number, or a `gamebanana.com/mods/` link. Each dependency shows as a chip. Click the chip to remove it.
+1. Open **Package mods** and check the pack(s) you want to bundle. *(Checking multiple packs asks for a bundle name and description.)*
+2. Click **Package** and save as **`.ssfe`** (recommended — excludes your heavy `FLA/` and source files so the download stays small and clean).
 
-**Save info.json** writes those fields into the pack's folder. The log line is the folder it wrote.
+## Step 3: Test It Before Uploading
 
-## Package
+Click **Install a mod archive** (supports `.ssfe`, `.zip`, `.rar`, `.7z`) and install your own `.ssfe` to make sure everything loads cleanly.
 
-**Package mods** is the file you will upload.
+## Step 4: Upload to GameBanana
 
-Check every pack that should go in. One pack keeps its own name. More than one asks for a pack name and a description, then writes a single file.
-
-**Package** opens a save dialog.
-
-- **.ssfe** is the one to upload. It is a sealed package. Source, fixtures, and rebuild scripts are left out, so people get the mod without your project files.
-- **.zip** is a plain archive of the same packs. Source and `build.bat` are left out of the zip too. Use this only if you specifically need a zip. Download Mods prefers `.ssfe`.
-
-## Upload on GameBanana
-
-1. Open [GameBanana](https://gamebanana.com/) and sign in.
-2. Submit a mod for **Super Smash Flash 2**.
-3. Set the category to match the pack: Character, Map for a stage, Event, or a general mod. Those are the same groups **Download Mods** browses.
-4. Attach the `.ssfe` as the download. Put the name, version, and description you saved in the info.
-5. If the mod needs another mod, list that mod the same way you did under Dependencies. Someone who downloads yours from this manager also gets the dependencies you saved.
-
-After GameBanana publishes it, **Download Mods** can list it, and the page's download button installs the `.ssfe`. A one-click link from the site opens this manager and installs it the same way.
-
-## Install a package you were sent
-
-**Install a mod archive** takes `.ssfe`, `.zip`, `.rar`, and `.7z`. That is how you test the file you just packaged, or install one someone sent you, without going through the site.
+1. Sign in on [GameBanana](https://gamebanana.com/) and submit a mod for **Super Smash Flash 2**.
+2. Pick the matching category (**Character**, **Map** for a stage, **Event**, or **Mod**).
+3. Upload your **`.ssfe`** file, match your name/version/description, and list any dependencies. Once published, players can download it straight from **Download Mods** or 1-Click Install!

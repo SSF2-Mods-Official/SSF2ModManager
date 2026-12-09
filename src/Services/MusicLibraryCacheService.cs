@@ -114,12 +114,20 @@ namespace SSF2ModManager.Services
             }
         }
 
+        private static readonly object CacheIoLock = new();
+
         public MusicLibraryCache? Load(string installRoot)
         {
-            if (!File.Exists(CacheFilePath)) return null;
+            string text;
+            lock (CacheIoLock)
+            {
+                if (!File.Exists(CacheFilePath)) return null;
+                try { text = File.ReadAllText(CacheFilePath); }
+                catch { return null; }
+            }
             try
             {
-                var cache = JsonConvert.DeserializeObject<MusicLibraryCache>(File.ReadAllText(CacheFilePath));
+                var cache = JsonConvert.DeserializeObject<MusicLibraryCache>(text);
                 if (cache == null) return null;
                 if (!string.Equals(
                         Path.GetFullPath(cache.InstallRoot.TrimEnd('\\')),
@@ -136,7 +144,17 @@ namespace SSF2ModManager.Services
         public void Save(MusicLibraryCache cache)
         {
             cache.BuiltUtc = DateTime.UtcNow;
-            File.WriteAllText(CacheFilePath, JsonConvert.SerializeObject(cache, Formatting.Indented));
+            var json = JsonConvert.SerializeObject(cache, Formatting.Indented);
+            lock (CacheIoLock)
+            {
+                var path = CacheFilePath;
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+                var tmp = path + "." + Environment.ProcessId + ".tmp";
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, path, true);
+            }
         }
 
         /// <summary>
@@ -944,11 +962,18 @@ namespace SSF2ModManager.Services
         {
             if (!string.IsNullOrWhiteSpace(song.PreviewMp3Path) && File.Exists(song.PreviewMp3Path))
                 return song.PreviewMp3Path;
+            var dest = Path.Combine(PreviewCacheDir, MenuSlotService.SanitizeId(song.Id) + ".mp3");
+            if (File.Exists(dest) && new FileInfo(dest).Length > 64
+                && (string.IsNullOrWhiteSpace(song.SwfPath) || !File.Exists(song.SwfPath)
+                    || File.GetLastWriteTimeUtc(dest) >= File.GetLastWriteTimeUtc(song.SwfPath)))
+            {
+                song.PreviewMp3Path = dest;
+                return dest;
+            }
             if (string.IsNullOrWhiteSpace(song.SwfPath) || !File.Exists(song.SwfPath))
                 return null;
 
             progress?.Report($"Extracting audio: {song.DisplayLabel}…");
-            var dest = Path.Combine(PreviewCacheDir, MenuSlotService.SanitizeId(song.Id) + ".mp3");
             var work = Path.Combine(Path.GetTempPath(), "ssf2mm-prev-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
             try

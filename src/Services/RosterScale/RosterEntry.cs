@@ -16,6 +16,8 @@ namespace SSF2ModManager.Services.RosterScale
         /// <summary>Relative path to fighter SWF/SSF — never opened for CSS paint.</summary>
         public string FighterRelative { get; init; } = "";
         public bool StampPresent { get; init; }
+        public bool IsV9b { get; init; }
+        public bool HighColor { get; init; }
         public long ChipBytes { get; init; }
     }
 }

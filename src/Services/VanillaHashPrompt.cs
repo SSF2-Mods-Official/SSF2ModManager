@@ -69,9 +69,21 @@ namespace SSF2ModManager.Services
             + "\n\nContinue anyway? This is asked once for this set.";
 
         /// <summary>True when Play should start. A new set of vanilla cautions asks <paramref name="ask"/>.</summary>
-        public static bool ConfirmPlay(SettingsService settings, string shell, Func<string, bool> ask)
+        public static bool ConfirmPlay(SettingsService settings, string shell, Func<string, bool> ask) =>
+            ConfirmPlayFromReport(settings, BuildTrust.Check(shell), ask);
+
+        /// <summary>Async variant that runs <see cref="BuildTrust.Check"/> off the UI thread and also validates <see cref="ShellSwfGuard"/>.</summary>
+        public static async System.Threading.Tasks.Task<bool> ConfirmPlayAndGuardAsync(
+            SettingsService settings, string shell, Func<string, bool> ask)
         {
-            var paths = BuildTrust.VanillaCautionPaths(BuildTrust.Check(shell));
+            var report = await System.Threading.Tasks.Task.Run(() => BuildTrust.Check(shell));
+            ShellSwfGuard.EnsureReport(report);
+            return ConfirmPlayFromReport(settings, report, ask);
+        }
+
+        private static bool ConfirmPlayFromReport(SettingsService settings, BuildTrust.Report report, Func<string, bool> ask)
+        {
+            var paths = BuildTrust.VanillaCautionPaths(report);
             if (paths.Count == 0)
                 return true;
             var key = PlayKey(paths);

@@ -78,8 +78,8 @@ namespace SSF2ModManager.Services
             bool includePrereleases = false,
             CancellationToken ct = default)
         {
-            using var http = CreateClient("application/vnd.github+json");
-            using var doc = await GitHubReleaseChannel.FetchNewestDocumentAsync(http, Repo, includePrereleases, ct);
+            using var doc = await GitHubReleaseChannel.FetchNewestDocumentAsync(
+                SharedHttp.Client, Repo, includePrereleases, Token(), ct);
             if (doc == null)
             {
                 DebugLogger.Log($"[shellbase] latest release missing token={(Token() != null ? 1 : 0)} prerelease={(includePrereleases ? 1 : 0)}");
@@ -262,22 +262,26 @@ namespace SSF2ModManager.Services
                 return;
             }
             progress.Report(SetupService.Say(12, "Downloading SSF2 Shell. This file is large."));
-            using var http = CreateClient("application/octet-stream");
-            http.Timeout = TimeSpan.FromMinutes(30);
-            using var response = await http.GetAsync(
-                $"https://api.github.com/repos/{Repo}/releases/assets/{asset.Id}", HttpCompletionOption.ResponseHeadersRead, ct);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromMinutes(30));
+            using var req = SharedHttp.CreateGitHubRequest(
+                HttpMethod.Get,
+                $"https://api.github.com/repos/{Repo}/releases/assets/{asset.Id}",
+                accept: "application/octet-stream",
+                bearerToken: Token());
+            using var response = await SharedHttp.Client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             response.EnsureSuccessStatusCode();
             var tmp = path + ".part";
             var total = response.Content.Headers.ContentLength ?? asset.Size;
-            await using (var stream = await response.Content.ReadAsStreamAsync(ct))
+            await using (var stream = await response.Content.ReadAsStreamAsync(cts.Token))
             await using (var file = File.Create(tmp))
             {
                 var buf = new byte[1024 * 128];
                 long read = 0;
                 int n;
-                while ((n = await stream.ReadAsync(buf, ct)) > 0)
+                while ((n = await stream.ReadAsync(buf, cts.Token)) > 0)
                 {
-                    await file.WriteAsync(buf.AsMemory(0, n), ct);
+                    await file.WriteAsync(buf.AsMemory(0, n), cts.Token);
                     read += n;
                     var pct = total > 0 ? 12 + (int)(24.0 * read / total) : 20;
                     progress.Report(SetupService.Say(pct, "Downloading SSF2 Shell… " + (read / (1024 * 1024)) + " MB"));
@@ -285,17 +289,6 @@ namespace SSF2ModManager.Services
             }
             File.Move(tmp, path, overwrite: true);
             DebugLogger.Log($"[shellbase] downloaded {asset.Name} bytes={new FileInfo(path).Length}");
-        }
-
-        private static HttpClient CreateClient(string accept)
-        {
-            var http = new HttpClient();
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("SSF2ModManager");
-            http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
-            var token = Token();
-            if (token != null)
-                http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            return http;
         }
 
         /// <summary>Optional GitHub token from SSF2MM_GITHUB_TOKEN, GITHUB_TOKEN or GH_TOKEN.</summary>

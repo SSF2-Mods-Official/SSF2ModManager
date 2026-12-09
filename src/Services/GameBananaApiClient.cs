@@ -21,9 +21,7 @@ namespace SSF2ModManager.Services
 
         public GameBananaApiClient()
         {
-            _httpClient = new HttpClient();
-            _httpClient.DefaultRequestHeaders.Add("User-Agent", AppInfo.UserAgent);
-            _httpClient.Timeout = TimeSpan.FromSeconds(30);
+            _httpClient = SharedHttp.Client;
         }
 
         /// <summary>
@@ -116,26 +114,21 @@ namespace SSF2ModManager.Services
 
         private static (List<GameBananaMod> Mods, bool HasMore, int TotalCount) ParseRecordPage(string response, bool requireModModel)
         {
-            var wrapper = JsonConvert.DeserializeObject<Dictionary<string, object>>(response);
-            if (wrapper != null && wrapper.TryGetValue("_aRecords", out var recordsObj))
+            var root = Newtonsoft.Json.Linq.JObject.Parse(response);
+            if (root["_aRecords"] is Newtonsoft.Json.Linq.JArray recordsArr)
             {
-                var allRecords = JsonConvert.DeserializeObject<List<GameBananaMod>>(recordsObj.ToString()!);
-                var mods = allRecords ?? new List<GameBananaMod>();
+                var mods = recordsArr.ToObject<List<GameBananaMod>>() ?? new List<GameBananaMod>();
                 if (requireModModel)
                     mods = mods.Where(m => m.ModelName == "Mod").ToList();
 
                 bool hasMore = false;
                 int totalCount = 0;
-                if (wrapper.TryGetValue("_aMetadata", out var metaObj))
+                if (root["_aMetadata"] is Newtonsoft.Json.Linq.JObject meta)
                 {
-                    var meta = JsonConvert.DeserializeObject<Dictionary<string, object>>(metaObj.ToString()!);
-                    if (meta != null)
-                    {
-                        if (meta.TryGetValue("_bIsComplete", out var isComplete))
-                            hasMore = !Convert.ToBoolean(isComplete);
-                        if (meta.TryGetValue("_nRecordCount", out var count))
-                            totalCount = Convert.ToInt32(count);
-                    }
+                    if (meta["_bIsComplete"] != null)
+                        hasMore = !meta.Value<bool>("_bIsComplete");
+                    if (meta["_nRecordCount"] != null)
+                        totalCount = meta.Value<int>("_nRecordCount");
                 }
 
                 return (mods, hasMore, totalCount);
@@ -198,10 +191,10 @@ namespace SSF2ModManager.Services
         /// <summary>
         /// Get files for a specific mod
         /// </summary>
-        public async Task<List<GameBananaFile>> GetModFilesAsync(int modId)
+        public async Task<List<GameBananaFile>> GetModFilesAsync(int modId, CancellationToken cancellationToken = default)
         {
             var url = $"{API_BASE}/Mod/{modId}?_csvProperties=_aFiles";
-            var response = await _httpClient.GetStringAsync(url);
+            var response = await _httpClient.GetStringAsync(url, cancellationToken);
             var mod = JsonConvert.DeserializeObject<GameBananaMod>(response);
             return mod?.Files ?? new List<GameBananaFile>();
         }
@@ -209,13 +202,13 @@ namespace SSF2ModManager.Services
         /// <summary>
         /// Download a file from GameBanana
         /// </summary>
-        public async Task<byte[]> DownloadFileAsync(string downloadUrl, IProgress<double>? progress = null)
+        public async Task<byte[]> DownloadFileAsync(string downloadUrl, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
-            using var response = await _httpClient.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead);
+            using var response = await _httpClient.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             response.EnsureSuccessStatusCode();
 
             var totalBytes = response.Content.Headers.ContentLength ?? -1;
-            await using var stream = await response.Content.ReadAsStreamAsync();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var ms = totalBytes > 0
                 ? new MemoryStream((int)Math.Min(totalBytes, int.MaxValue))
                 : new MemoryStream();
@@ -223,7 +216,7 @@ namespace SSF2ModManager.Services
             var buffer = new byte[81920];
             long totalRead = 0;
             int bytesRead;
-            while ((bytesRead = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length))) > 0)
+            while ((bytesRead = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
             {
                 ms.Write(buffer, 0, bytesRead);
                 totalRead += bytesRead;
@@ -236,7 +229,7 @@ namespace SSF2ModManager.Services
 
         public void Dispose()
         {
-            _httpClient.Dispose();
+            // Uses SharedHttp.Client; intentionally do not dispose shared client.
         }
     }
 }

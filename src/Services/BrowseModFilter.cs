@@ -8,6 +8,8 @@ namespace SSF2ModManager.Services
     {
         private static readonly Regex NineB = new(@"(?<![a-z0-9])9\s?b(?![a-z0-9])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex Modpack = new(@"\bmod\s*-?\s*packs?\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex HtmlTagRegex = new("<[^>]+>", RegexOptions.Compiled);
+        private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled);
 
         /// <summary>Name, version and description (<c>_sText</c>, once details have loaded). Any 9B mention hides the mod.</summary>
         public static bool MentionsNineB(GameBananaMod mod) =>
@@ -33,8 +35,13 @@ namespace SSF2ModManager.Services
             return false;
         }
 
-        public static bool IsUnsupported(GameBananaMod mod) =>
-            MentionsNineB(mod) || MentionsModpack(mod) || HasBlockedDownload(mod);
+        public static bool IsUnsupported(GameBananaMod mod)
+        {
+            if (HasBlockedDownload(mod))
+                return true;
+            var combined = mod.Name + " " + mod.Version + " " + PlainText(mod.FullText) + " " + mod.Description;
+            return NineB.IsMatch(combined) || Modpack.IsMatch(combined);
+        }
 
         /// <summary>A mod whose listed files are not an .ssfe package. Hidden until the browse box is checked.</summary>
         public static bool IsSemiSupported(GameBananaMod mod)
@@ -69,7 +76,7 @@ namespace SSF2ModManager.Services
         public static string PlainText(string? html) =>
             string.IsNullOrEmpty(html)
                 ? ""
-                : System.Net.WebUtility.HtmlDecode(Regex.Replace(Regex.Replace(html, "<[^>]+>", " "), @"\s+", " ")).Trim();
+                : System.Net.WebUtility.HtmlDecode(WhitespaceRegex.Replace(HtmlTagRegex.Replace(html, " "), " ")).Trim();
         public static string KindFor(string? rootCategory) => (rootCategory ?? "").Trim().ToLowerInvariant() switch
         {
             "characters" => "character",

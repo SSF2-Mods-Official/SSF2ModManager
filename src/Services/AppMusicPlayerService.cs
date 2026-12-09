@@ -39,6 +39,7 @@ namespace SSF2ModManager.Services
         private double _forceSeekPlayerMs = -1;
         private short[] _pcm = Array.Empty<short>();
         private int _pcmLoadGen;
+        private int _playGen;
         private readonly double[] _barPeaks = new double[16];
         private readonly Random _rng = new();
         private double _volume = 0.85;
@@ -140,11 +141,13 @@ namespace SSF2ModManager.Services
                 }
                 catch { /* fall through to reopen */ }
             }
-            _ = PlayInternalAsync();
+            var gen = Interlocked.Increment(ref _playGen);
+            _ = PlayInternalAsync(gen);
         }
 
         public void Pause()
         {
+            Interlocked.Increment(ref _playGen);
             _player.Pause();
             IsPlaying = false;
             _timer.Stop();
@@ -160,6 +163,7 @@ namespace SSF2ModManager.Services
 
         public void Stop()
         {
+            Interlocked.Increment(ref _playGen);
             try { _player.Stop(); } catch { /* ignore */ }
             IsPlaying = false;
             _timer.Stop();
@@ -186,11 +190,12 @@ namespace SSF2ModManager.Services
             }
             SetQueue(list, idx);
             ClearExtend();
-            _ = PlayInternalAsync();
+            var gen = Interlocked.Increment(ref _playGen);
+            _ = PlayInternalAsync(gen);
         }
 
-        public void Next() => _ = StepAsync(+1);
-        public void Previous() => _ = StepAsync(-1);
+        public void Next() => _ = StepAsync(+1, Interlocked.Increment(ref _playGen));
+        public void Previous() => _ = StepAsync(-1, Interlocked.Increment(ref _playGen));
 
         public void ToggleRepeat()
         {
@@ -306,15 +311,16 @@ namespace SSF2ModManager.Services
         private static bool HasPreview(CachedSongInfo? s) =>
             s != null && !string.IsNullOrWhiteSpace(s.PreviewMp3Path) && File.Exists(s.PreviewMp3Path!);
 
-        private async Task PlayInternalAsync()
+        private async Task PlayInternalAsync(int gen)
         {
-            if (Current == null) return;
-            if (!HasPreview(Current) && EnsurePlayableAsync != null)
+            var cur = Current;
+            if (cur == null || gen != Volatile.Read(ref _playGen)) return;
+            if (!HasPreview(cur) && EnsurePlayableAsync != null)
             {
-                var ok = await EnsurePlayableAsync(Current);
-                if (!ok || !HasPreview(Current)) return;
+                var ok = await EnsurePlayableAsync(cur);
+                if (!ok || gen != Volatile.Read(ref _playGen) || !HasPreview(Current)) return;
             }
-            if (!HasPreview(Current)) return;
+            if (!HasPreview(Current) || gen != Volatile.Read(ref _playGen)) return;
 
             OpenCurrent();
             if (HoldPaused)
@@ -330,9 +336,9 @@ namespace SSF2ModManager.Services
             PlaybackStateChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        private async Task StepAsync(int delta)
+        private async Task StepAsync(int delta, int gen)
         {
-            if (_queue.Count == 0) return;
+            if (_queue.Count == 0 || gen != Volatile.Read(ref _playGen)) return;
 
             if (delta < 0 && _player.Position.TotalSeconds > 2)
             {
@@ -344,7 +350,7 @@ namespace SSF2ModManager.Services
 
             if (RepeatMode == MusicRepeatMode.One && delta > 0)
             {
-                await PlayInternalAsync();
+                await PlayInternalAsync(gen);
                 return;
             }
 
@@ -356,12 +362,12 @@ namespace SSF2ModManager.Services
                 if (next == _index) next = (_index + 1) % _queue.Count;
                 _index = next;
                 TrackChanged?.Invoke(this, EventArgs.Empty);
-                await PlayInternalAsync();
+                await PlayInternalAsync(gen);
                 return;
             }
 
             var attempts = 0;
-            while (attempts < _queue.Count)
+            while (attempts < _queue.Count && gen == Volatile.Read(ref _playGen))
             {
                 attempts++;
                 _index += delta;
@@ -377,11 +383,12 @@ namespace SSF2ModManager.Services
                 if (!HasPreview(Current) && EnsurePlayableAsync != null)
                 {
                     var ok = await EnsurePlayableAsync(Current!);
+                    if (gen != Volatile.Read(ref _playGen)) return;
                     if (!ok) continue;
                 }
                 if (HasPreview(Current))
                 {
-                    await PlayInternalAsync();
+                    await PlayInternalAsync(gen);
                     return;
                 }
             }
@@ -421,7 +428,7 @@ namespace SSF2ModManager.Services
             }
         }
 
-        private static short[] DecodePcm(string mp3Path)
+        internal static short[] DecodePcm(string mp3Path)
         {
             if (!File.Exists(mp3Path)) return Array.Empty<short>();
             try
@@ -432,31 +439,30 @@ namespace SSF2ModManager.Services
                 var channels = Math.Max(1, mpeg.Channels);
                 if (rate <= 0) return Array.Empty<short>();
                 var buf = new float[8192];
-                var mono = new List<float>();
-                var cap = rate * 60 * 8;
+                var cap = (long)rate * 60 * 8;
+                var step = Math.Max(1.0, rate / (double)PcmRate);
+                var pcm = new List<short>(Math.Min(16384, (int)(cap / step) + 4));
+                long frameIndex = 0;
+                double nextSampleAt = 0;
                 int n;
-                while ((n = mpeg.ReadSamples(buf, 0, buf.Length)) > 0)
+                while ((n = mpeg.ReadSamples(buf, 0, buf.Length)) > 0 && frameIndex < cap)
                 {
-                    for (var i = 0; i < n; i += channels)
+                    for (var i = 0; i < n && frameIndex < cap; i += channels)
                     {
-                        float sum = 0;
-                        var c = Math.Min(channels, n - i);
-                        for (var k = 0; k < c; k++)
-                            sum += buf[i + k];
-                        mono.Add(sum / c);
+                        if (frameIndex >= (long)nextSampleAt)
+                        {
+                            float sum = 0;
+                            var c = Math.Min(channels, n - i);
+                            for (var k = 0; k < c; k++)
+                                sum += buf[i + k];
+                            pcm.Add((short)Math.Round(Math.Clamp(sum / c, -1f, 1f) * 32767f));
+                            while ((long)nextSampleAt <= frameIndex)
+                                nextSampleAt += step;
+                        }
+                        frameIndex++;
                     }
-                    if (mono.Count >= cap) break;
                 }
-                if (mono.Count == 0) return Array.Empty<short>();
-                var step = rate / (double)PcmRate;
-                var outLen = Math.Max(1, (int)(mono.Count / step));
-                var pcm = new short[outLen];
-                for (var i = 0; i < outLen; i++)
-                {
-                    var src = Math.Min(mono.Count - 1, (int)(i * step));
-                    pcm[i] = (short)Math.Round(Math.Clamp(mono[src], -1f, 1f) * 32767f);
-                }
-                return pcm;
+                return pcm.Count == 0 ? Array.Empty<short>() : pcm.ToArray();
             }
             catch (Exception ex)
             {

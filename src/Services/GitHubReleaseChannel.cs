@@ -19,26 +19,35 @@ namespace SSF2ModManager.Services
         /// Newest non-draft release. When <paramref name="includePrereleases"/> is false, uses
         /// <c>/releases/latest</c>. Caller owns the returned document.
         /// </summary>
+        public static Task<JsonDocument?> FetchNewestDocumentAsync(
+            HttpClient http,
+            string ownerRepo,
+            bool includePrereleases,
+            CancellationToken ct = default) =>
+            FetchNewestDocumentAsync(http, ownerRepo, includePrereleases, bearerToken: null, ct);
+
         public static async Task<JsonDocument?> FetchNewestDocumentAsync(
             HttpClient http,
             string ownerRepo,
             bool includePrereleases,
+            string? bearerToken,
             CancellationToken ct = default)
         {
+            using var req = SharedHttp.CreateGitHubRequest(
+                HttpMethod.Get,
+                includePrereleases ? ListUrl(ownerRepo) : LatestUrl(ownerRepo),
+                bearerToken: bearerToken);
+            using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+                return null;
             if (!includePrereleases)
             {
-                using var resp = await http.GetAsync(LatestUrl(ownerRepo), ct);
-                if (!resp.IsSuccessStatusCode)
-                    return null;
-                await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-                return await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                return await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
             }
 
-            using var listResp = await http.GetAsync(ListUrl(ownerRepo), ct);
-            if (!listResp.IsSuccessStatusCode)
-                return null;
-            await using var listStream = await listResp.Content.ReadAsStreamAsync(ct);
-            using var listDoc = await JsonDocument.ParseAsync(listStream, cancellationToken: ct);
+            await using var listStream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var listDoc = await JsonDocument.ParseAsync(listStream, cancellationToken: ct).ConfigureAwait(false);
             var picked = PickNewestRaw(listDoc.RootElement);
             return picked == null ? null : JsonDocument.Parse(picked);
         }

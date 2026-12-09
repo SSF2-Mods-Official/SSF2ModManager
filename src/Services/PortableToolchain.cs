@@ -169,17 +169,8 @@ namespace SSF2ModManager.Services
             DebugLogger.Log("[portable] jre ready " + bundled);
         }
 
-        private static async Task DownloadAsync(string url, string dest, CancellationToken cancellationToken)
-        {
-            using var http = new HttpClient();
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("SSF2ModManager");
-            http.Timeout = TimeSpan.FromMinutes(20);
-            using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var file = File.Create(dest);
-            await stream.CopyToAsync(file, cancellationToken);
-        }
+        private static Task DownloadAsync(string url, string dest, CancellationToken cancellationToken) =>
+            SharedHttp.DownloadToFileAsync(url, dest, TimeSpan.FromMinutes(20), cancellationToken);
 
         private static void ExtractZipOverwrite(string zipPath, string dest)
         {

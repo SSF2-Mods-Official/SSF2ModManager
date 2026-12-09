@@ -174,9 +174,9 @@ namespace SSF2ModManager.Services
                 if (GameBananaUrlHelper.TryExtractFileId(DirectDownloadUrl(archiveUrl), out _))
                 {
                     var url = DirectDownloadUrl(archiveUrl);
-                    ownedClient = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-                    ownedClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", AppInfo.UserAgent);
-                    response = await ownedClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    cts.CancelAfter(TimeSpan.FromMinutes(10));
+                    response = await SharedHttp.Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
                     response.EnsureSuccessStatusCode();
                 }
                 else
@@ -1436,6 +1436,8 @@ namespace SSF2ModManager.Services
                 taken);
             var rewritten = new Dictionary<OneClickItem, string>();
             var clone = new CharacterCloneService();
+            try
+            {
             foreach (var item in stages.Concat(characters))
             {
                 var pairs = new List<(string From, string To)>();
@@ -1561,9 +1563,13 @@ namespace SSF2ModManager.Services
                 installed.Add((OneClickKind.Costume, costume.Id!));
             }
 
-            foreach (var copy in rewritten.Values)
+            }
+            finally
             {
-                try { Directory.Delete(Path.GetDirectoryName(copy)!, true); } catch { }
+                foreach (var copy in rewritten.Values)
+                {
+                    try { Directory.Delete(Path.GetDirectoryName(copy)!, true); } catch { }
+                }
             }
             GameBananaInstalls.Record(shellRoot, gameBananaModId, gameBananaFileId, modName, installed);
             ArchiveInstalls.Record(shellRoot, archiveId ?? "", modName, installed);
@@ -2419,10 +2425,8 @@ namespace SSF2ModManager.Services
             var dest = Path.Combine(folder, "youtube thumbnail.jpg");
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-                http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", AppInfo.UserAgent);
                 var url = "https://img.youtube.com/vi/" + id + "/hqdefault.jpg";
-                var bytes = await http.GetByteArrayAsync(url, ct);
+                var bytes = await SharedHttp.GetByteArrayAsync(url, TimeSpan.FromSeconds(20), ct);
                 if (bytes.Length < 100)
                     return;
                 await File.WriteAllBytesAsync(dest, bytes, ct);

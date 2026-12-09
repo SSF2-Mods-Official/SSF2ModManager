@@ -1,34 +1,38 @@
 ---
-title: Add a character
-summary: Clone a fighter you have, or import a character file, then put them on the select screen.
-order: 41
+title: How to Add or Clone a Character
+summary: Clone an existing fighter to edit, import a character SWF/SSF, and place them on the select screen.
+order: 70
 ---
 
-**Make Mods**, then **Character**. A new fighter is either a clone of someone already in this build, or a character file you already have.
+Open **Make Mods** → **Character**.
 
-## Clone a character
+## Option A: Clone a Character (Make Your Own)
 
-**Clone a character** copies a fighter so you can change them without editing the original.
+Cloning copies a fighter already in your game into a brand-new pack so you never break the original:
 
-- **Character to clone.** The fighter the copy starts from.
-- **Display name.** The name people see, and the folder the pack is stored in. Spaces are fine. `Clone Dee` stays `Clone Dee` on disk.
-- **Character name (linkages).** The id used inside the files. The game turns the display name into this id by keeping letters, numbers, and underscores. `Clone Dee` becomes `Clone_Dee`. If the box goes red, that id is already taken or it is not a usable name. A name that starts with a number gets a `c` in front of the id.
-- **Keep using clone's assets.** On, the new fighter still uses the original's pictures and sounds. Off, the copy gets its own files so you can replace them.
-- **Do not convert to FLA.** On, the manager skips making an editable FLA. Leave it off if you want to open the character in an editor afterward.
-- **Clone character.** This builds the pack and registers the fighter. It can take a minute.
+1. **Character to clone:** Pick the fighter you want to base yours on.
+2. **Display name:** The name shown in-game (spaces are fine, e.g. `Clone Dee`).
+3. **Character name (linkages):** Auto-filled from your display name using letters, numbers, and underscores (`Clone_Dee`). If the box turns red, that ID is already taken — pick a different name.
+4. **Keep using clone's assets:**
+   - **Checked:** Shares the original fighter's UI portraits/sounds (faster, smaller).
+   - **Unchecked:** Gives your clone its own separate assets so you can customize everything.
+5. **Do not convert to FLA:** Leave **unchecked** if you want an editable `.fla` file (for Adobe Animate / Flash CS6) generated in `FLA/`.
+6. Click **Clone character** and wait for it to finish.
 
-## Import a character
+## Option B: Import a Loose Character File (`.swf` / `.ssf`)
 
-**Import a character** is for a file you already exported or downloaded as a loose character, not a finished GameBanana package.
+Use **Import a character** only when you have a loose `.swf` or `.ssf` fighter file:
 
-**Browse** takes `.swf` and `.ssf` files. The box can list more than one. **Import** brings them in. **Do not convert to FLA** is the same switch as on clone.
+1. Click **Browse** and select one or more `.swf` / `.ssf` files.
+2. Check **Do not convert to FLA** if you just want to play without an `.fla` export.
+3. Click **Import**.
 
-A character that is already a `.ssfe` or a zip from GameBanana does not go through this form. Use **Download Mods**, or **Make Mods** → **Package mods** → **Install a mod archive**.
+*(If the mod is a `.ssfe` or `.zip` archive, use **Package mods → Install a mod archive** instead.)*
 
-## Put them on the screen
+## Step 2: Put Them on the Character Select Screen
 
-The pack shows up under Characters in **Manage Mods**. The checkbox has to be on or the game will not load them.
+1. Make sure your new character is checked **On** under **Characters** in **Manage Mods**.
+2. Click **Character select** on the Character screen (or **Open character select editor** in **Manage Mods**).
+3. Drag your new fighter onto any cell on the grid (add a row or page if your grid is full).
 
-**Character select** on the Character screen opens the select-screen editor. Drag the new fighter onto a cell. An imported or cloned fighter is not placed for you. If the grid is full, add a row in that editor or move someone else. See [Character select editor](../SSF2 Shell Features/character-select-editor.md).
-
-A recolor is not a new character. That is [Palette Maker](../SSF2 Shell Features/palette-maker.md).
+> **Tip:** If you only want a recolor (not a brand-new slot), use [Palette Maker](music-player.md) instead, or mark an imported pack as an **Alt** on its card in **Manage Mods**.

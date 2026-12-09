@@ -69,6 +69,33 @@ namespace SSF2ModManager.Services
         public List<LaunchPlayerPref> Players { get; set; } = new();
         public List<string> PlayerTags { get; set; } = new();
 
+        public LaunchConfigurePrefs Clone()
+        {
+            var copy = (LaunchConfigurePrefs)MemberwiseClone();
+            copy.BootCustomIntros = BootCustomIntros
+                .Select(c => c == null
+                    ? new LaunchCustomIntro()
+                    : new LaunchCustomIntro { Id = c.Id, Label = c.Label, Path = c.Path })
+                .ToList();
+            copy.BootRandomPool = new List<string>(BootRandomPool);
+            copy.MenuPlaylist = new List<string>(MenuPlaylist);
+            copy.PlayerTags = new List<string>(PlayerTags);
+            copy.Players = Players
+                .Select(p => p == null
+                    ? new LaunchPlayerPref()
+                    : new LaunchPlayerPref
+                    {
+                        Character = p.Character,
+                        Human = p.Human,
+                        Level = p.Level,
+                        Team = p.Team,
+                        Tag = p.Tag
+                    })
+                .ToList();
+            copy.EnsureDefaults();
+            return copy;
+        }
+
         public void EnsureDefaults()
         {
             StartingMenu = string.IsNullOrWhiteSpace(StartingMenu) ? "home" : StartingMenu;

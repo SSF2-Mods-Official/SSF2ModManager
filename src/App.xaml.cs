@@ -210,7 +210,6 @@ public partial class App : System.Windows.Application
 
         Dispatcher.BeginInvoke(() =>
         {
-            try { Localization.Load(lang); } catch { }
             try
             {
                 if (!cli.UnregisterProtocol)
@@ -310,12 +309,15 @@ public partial class App : System.Windows.Application
 
     private static void CleanupRuntime()
     {
+        try { GamePresenceMonitor.Stop(); } catch { }
+        try { SettingsService.FlushPendingSaves(); } catch { }
         try { SingleInstanceService.StopListening(); } catch { }
         try { JpexsCliService.ShutdownWorkers(); } catch { }
         try { LauncherWindow.DisposeThemes(); } catch { }
         try { _mutex?.ReleaseMutex(); } catch { }
         try { _mutex?.Dispose(); } catch { }
         _mutex = null;
+        try { DebugLogger.Flush(); } catch { }
     }
 
     private static CliOptions ParseCliOptions(string[] args)
