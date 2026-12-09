@@ -276,6 +276,35 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
+        /// Splits a nameplate label into explicit lines wherever the user enters a double space
+        /// (two or more consecutive spaces) or a newline. Returns an empty array for blank input.
+        /// </summary>
+        public static string[] SplitNameplateLines(string? label)
+        {
+            if (string.IsNullOrWhiteSpace(label))
+                return Array.Empty<string>();
+
+            var cleaned = label
+                .Replace("\r\n", "\n")
+                .Replace('\r', '\n')
+                .Replace('_', ' ')
+                .Trim()
+                .ToUpperInvariant();
+
+            return Regex.Split(cleaned, @" {2,}|\n+")
+                .Select(line => Regex.Replace(line.Trim(), @"\s+", " "))
+                .Where(line => !string.IsNullOrEmpty(line))
+                .ToArray();
+        }
+
+        private static string? NormalizeInfoDisplayName(string? label)
+        {
+            if (string.IsNullOrWhiteSpace(label))
+                return null;
+            return Regex.Replace(label.Trim(), @"\s+", " ");
+        }
+
+        /// <summary>
         /// Saves the rendered 352×352 select.png and optionally replaces assets/charselect.png
         /// and updates info.json's display name (plus marks selectFromHead so SSF2 won't overwrite it).
         /// </summary>
@@ -322,7 +351,7 @@ namespace SSF2ModManager.Services
             UpdateInfoJson(
                 character.FolderPath,
                 character.Id,
-                options.UpdateInfoDisplayName ? options.DisplayLabel?.Trim() : null,
+                options.UpdateInfoDisplayName ? NormalizeInfoDisplayName(options.DisplayLabel) : null,
                 bust?.Width ?? 0,
                 bust?.Height ?? 0);
 
@@ -497,8 +526,8 @@ namespace SSF2ModManager.Services
 
         private static void DrawNameplate(Graphics g, int chipSize, string? rawLabel)
         {
-            var text = NormalizeNameplateLabel(rawLabel);
-            if (string.IsNullOrEmpty(text))
+            var explicitLines = SplitNameplateLines(rawLabel);
+            if (explicitLines.Length == 0)
                 return;
 
             var n = chipSize / (double)DonorBaseSize;
@@ -515,9 +544,6 @@ namespace SSF2ModManager.Services
 
             var fontName = ResolveNameplateFontFamily();
             var maxFontPx = (float)Math.Max(12.0, Math.Round(NameFontMaxAt44 * n));
-            var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var letters = text.Replace(" ", "").Length;
-            var firstLen = words.Length > 0 ? Regex.Replace(words[0], @"[^A-Z0-9]", "").Length : 0;
 
             using var sf = (StringFormat)StringFormat.GenericTypographic.Clone();
             sf.Alignment = StringAlignment.Center;
@@ -531,27 +557,48 @@ namespace SSF2ModManager.Services
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 g.SmoothingMode = SmoothingMode.HighQuality;
 
-                var wrap = false;
-                if (words.Length >= 2 && firstLen >= 4)
+                string[] linesToDraw;
+                if (explicitLines.Length >= 2)
                 {
-                    using var probeFont = new Font(fontName, maxFontPx, FontStyle.Bold, GraphicsUnit.Pixel);
-                    var singleSize = g.MeasureString(text, probeFont, int.MaxValue, sf);
-                    wrap = singleSize.Width > innerW - pad || letters >= NameWrapLetters;
+                    linesToDraw = explicitLines;
+                }
+                else
+                {
+                    var text = explicitLines[0];
+                    var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    var letters = text.Replace(" ", "").Length;
+                    var firstLen = words.Length > 0 ? Regex.Replace(words[0], @"[^A-Z0-9]", "").Length : 0;
+
+                    var wrap = false;
+                    if (words.Length >= 2 && firstLen >= 4)
+                    {
+                        using var probeFont = new Font(fontName, maxFontPx, FontStyle.Bold, GraphicsUnit.Pixel);
+                        var singleSize = g.MeasureString(text, probeFont, int.MaxValue, sf);
+                        wrap = singleSize.Width > innerW - pad || letters >= NameWrapLetters;
+                    }
+
+                    linesToDraw = wrap
+                        ? new[] { words[0], string.Join(" ", words.Skip(1)) }
+                        : new[] { text };
                 }
 
-                if (wrap)
+                if (linesToDraw.Length >= 2)
                 {
-                    var line1 = words[0];
-                    var line2 = string.Join(" ", words.Skip(1));
-                    var bestPx = 12f;
-                    for (var px = 12f; px <= maxFontPx; px += 1f)
+                    var lineCount = linesToDraw.Length;
+                    var minPx = lineCount > 2 ? 8f : 12f;
+                    var bestPx = minPx;
+                    for (var px = minPx; px <= maxFontPx; px += 1f)
                     {
                         using var f = new Font(fontName, px, FontStyle.Bold, GraphicsUnit.Pixel);
-                        var s1 = g.MeasureString(line1, f, int.MaxValue, sf);
-                        var s2 = g.MeasureString(line2, f, int.MaxValue, sf);
-                        var maxW = Math.Max(s1.Width, s2.Width);
+                        var maxW = 0f;
+                        foreach (var line in linesToDraw)
+                        {
+                            var s = g.MeasureString(line, f, int.MaxValue, sf);
+                            if (s.Width > maxW)
+                                maxW = s.Width;
+                        }
                         var lineStep = px * 0.84f;
-                        var totalH = lineStep + px * 0.92f;
+                        var totalH = lineStep * (lineCount - 1) + px * 0.92f;
                         if (maxW <= innerW && totalH <= innerH - 6f)
                             bestPx = px;
                         else
@@ -561,20 +608,23 @@ namespace SSF2ModManager.Services
                     using var font = new Font(fontName, bestPx, FontStyle.Bold, GraphicsUnit.Pixel);
                     var lineStepFinal = bestPx * 0.84f;
                     var midY = innerTop + innerH * 0.5f;
-                    var rect1 = new RectangleF(barX + gutter, midY - lineStepFinal * 0.5f - bestPx * 0.55f, innerW, bestPx * 1.1f);
-                    var rect2 = new RectangleF(barX + gutter, midY + lineStepFinal * 0.5f - bestPx * 0.55f, innerW, bestPx * 1.1f);
-
-                    DrawTextFitX(g, line1, font, rect1, sf);
-                    DrawTextFitX(g, line2, font, rect2, sf);
+                    var firstCenterY = midY - lineStepFinal * (lineCount - 1) * 0.5f;
+                    for (var i = 0; i < lineCount; i++)
+                    {
+                        var cy = firstCenterY + i * lineStepFinal;
+                        var rect = new RectangleF(barX + gutter, cy - bestPx * 0.55f, innerW, bestPx * 1.1f);
+                        DrawTextFitX(g, linesToDraw[i], font, rect, sf);
+                    }
                     return;
                 }
 
                 // Single-line: shrink font to fit width + height; if still wider, gently scale X.
+                var singleText = linesToDraw[0];
                 var chosenPx = maxFontPx;
                 for (var px = maxFontPx; px >= 16f; px -= 1f)
                 {
                     using var f = new Font(fontName, px, FontStyle.Bold, GraphicsUnit.Pixel);
-                    var sz = g.MeasureString(text, f, int.MaxValue, sf);
+                    var sz = g.MeasureString(singleText, f, int.MaxValue, sf);
                     if (sz.Width <= innerW && sz.Height <= innerH * 1.05f)
                     {
                         chosenPx = px;
@@ -585,7 +635,7 @@ namespace SSF2ModManager.Services
 
                 using var singleFont = new Font(fontName, chosenPx, FontStyle.Bold, GraphicsUnit.Pixel);
                 var targetRect = new RectangleF(barX + gutter, innerTop, innerW, innerH);
-                DrawTextFitX(g, text, singleFont, targetRect, sf);
+                DrawTextFitX(g, singleText, singleFont, targetRect, sf);
             }
             finally
             {

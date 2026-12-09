@@ -124,6 +124,45 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void SplitNameplateLines_DoubleSpaceCreatesNewLine()
+        {
+            Assert.Equal(new[] { "DR.", "MARIO" }, CssIconEditorService.SplitNameplateLines("Dr.  Mario"));
+            Assert.Equal(new[] { "MR.", "GAME & WATCH" }, CssIconEditorService.SplitNameplateLines("Mr.   Game & Watch"));
+            Assert.Equal(new[] { "BANDANA DEE" }, CssIconEditorService.SplitNameplateLines("Bandana Dee"));
+        }
+
+        [Fact]
+        public void RenderChip_DoubleSpaceForcesTwoDistinctRowsInNameplate()
+        {
+            using var donor = CreateDonorTemplate();
+            // Short label "DR. MARIO" normally fits on one line; "DR.  MARIO" forces two stacked lines.
+            using var oneLine = CssIconEditorService.RenderChip(donor, null, "DR. MARIO");
+            using var twoLines = CssIconEditorService.RenderChip(donor, null, "DR.  MARIO");
+
+            // Check that row near the vertical midpoint (y=58..61) has a dark gap between the two lines,
+            // while both upper (y=26..48) and lower (y=70..92) bands contain white glyphs.
+            int CountBrightInBand(Bitmap bmp, int yStart, int yEnd)
+            {
+                var count = 0;
+                for (var y = yStart; y <= yEnd; y++)
+                    for (var x = 16; x < 336; x++)
+                    {
+                        var px = bmp.GetPixel(x, y);
+                        if (px.R > 200 && px.G > 200 && px.B > 200)
+                            count++;
+                    }
+                return count;
+            }
+
+            Assert.True(CountBrightInBand(twoLines, 22, 50) > 40);
+            Assert.True(CountBrightInBand(twoLines, 66, 96) > 40);
+            // Midline of single-line text has lots of bright pixels; midline between two forced lines has fewer.
+            var oneMid = CountBrightInBand(oneLine, 56, 62);
+            var twoMid = CountBrightInBand(twoLines, 56, 62);
+            Assert.True(twoMid < oneMid, $"Expected gap between two forced lines (twoMid={twoMid}, oneMid={oneMid})");
+        }
+
+        [Fact]
         public void ListExpansionCharacters_ReturnsSortedAndSkipsInternalFolders()
         {
             var root = Path.Combine(Path.GetTempPath(), "ssf2mm_cssicon_list_" + Guid.NewGuid().ToString("N"));
@@ -218,10 +257,10 @@ namespace SSF2ModManager.Tests.Services
                 Assert.Equal("Tester", info1["author"]?.ToString());
                 Assert.Contains("id=my_hero", info1["selectFromHead"]?.ToString() ?? "");
 
-                // 2) Save WITH replacing charselect and updating info.json display name.
+                // 2) Save WITH replacing charselect and updating info.json display name (double-space line break collapses to single space in info.json).
                 CssIconEditorService.SaveCssIcon(root, item, new CssIconSaveOptions
                 {
-                    DisplayLabel = "Renamed Hero",
+                    DisplayLabel = "Renamed  Hero",
                     CustomBustPath = customBustPath,
                     ReplaceCharselect = true,
                     UpdateInfoDisplayName = true

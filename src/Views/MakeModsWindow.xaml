@@ -623,7 +623,7 @@
 
                         <!-- Right: nameplate, image, zoom, flip, nudge controls -->
                         <StackPanel Grid.Column="1">
-                            <TextBlock Text="Nameplate text" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                            <TextBlock Text="Nameplate text (double space = new line)" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                             <TextBox x:Name="TxtCssIconName" Margin="0,0,0,4" TextChanged="TxtCssIconName_TextChanged"/>
                             <CheckBox x:Name="ChkCssIconUpdateName" Content="Also update display name in info.json"
                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
