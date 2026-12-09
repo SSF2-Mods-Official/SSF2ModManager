@@ -293,5 +293,63 @@ namespace SSF2ModManager.Tests.Services
                     Directory.Delete(root, recursive: true);
             }
         }
+
+        [Fact]
+        public void ApplyBaseRecolor_RemapsPaletteSwapAndAdjustColor_AndSaveHonorsToggle()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm_cssicon_recolor_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var tplPath = Path.Combine(root, "data", "ssf2mm", "templates", "select.png");
+                Directory.CreateDirectory(Path.GetDirectoryName(tplPath)!);
+                using (var donor = CreateDonorTemplate())
+                    donor.Save(tplPath, ImageFormat.Png);
+
+                var charDir = Path.Combine(root, "expansions", "character", "beta_hero");
+                var assetsDir = Path.Combine(charDir, "assets");
+                Directory.CreateDirectory(assetsDir);
+                File.WriteAllText(Path.Combine(charDir, "info.json"), "{\"name\":\"Beta Hero\",\"engine\":\"beta\",\"v09b\":false}");
+
+                // Base costume swaps magenta (0xFFFF00FF) -> green (0xFF20E040) and adds +10 brightness.
+                File.WriteAllText(Path.Combine(charDir, "costumes.json"),
+                    "[{\"base\":true,\"brightness\":10,\"contrast\":0,\"saturation\":0,\"hue\":0,\"paletteSwap\":{\"colors\":[],\"replacements\":[]},\"paletteSwapPA\":{\"colors\":[4294902015],\"replacements\":[4280344640]}}]");
+
+                using (var bust = CreateSolidBust(64, 64, Color.FromArgb(255, 255, 0, 255)))
+                    bust.Save(Path.Combine(assetsDir, "charselect.png"), ImageFormat.Png);
+
+                var item = CssIconEditorService.ListExpansionCharacters(root)[0];
+                Assert.True(item.IsBeta);
+                Assert.True(item.HasBaseRecolor);
+
+                // Save WITH ApplyBaseRecolor = true -> plate pixels should be green (+10 brightness -> ~42,234,74).
+                var outOn = CssIconEditorService.SaveCssIcon(root, item, new CssIconSaveOptions
+                {
+                    DisplayLabel = "BETA HERO",
+                    ApplyBaseRecolor = true
+                });
+                using (var chipOn = CssIconEditorService.LoadBitmapUnlocked(outOn))
+                {
+                    var px = chipOn.GetPixel(176, 220);
+                    Assert.True(px.G > 200 && px.R < 80, $"Expected recolored green pixel inside plate, got {px}");
+                }
+
+                // Save WITH ApplyBaseRecolor = false -> plate pixels stay raw magenta.
+                var outOff = CssIconEditorService.SaveCssIcon(root, item, new CssIconSaveOptions
+                {
+                    DisplayLabel = "BETA HERO",
+                    ApplyBaseRecolor = false
+                });
+                using (var chipOff = CssIconEditorService.LoadBitmapUnlocked(outOff))
+                {
+                    var px = chipOff.GetPixel(176, 220);
+                    Assert.True(px.R > 220 && px.B > 220 && px.G < 40, $"Expected raw magenta pixel inside plate, got {px}");
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(root))
+                    Directory.Delete(root, recursive: true);
+            }
+        }
     }
 }

@@ -663,7 +663,10 @@
                             <TextBlock x:Name="TxtCssIconImageName" Text="" FontSize="11"
                                        Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
                             <CheckBox x:Name="ChkCssIconReplacePortrait" Content="Also replace character portrait (charselect.png)"
-                                      Foreground="{DynamicResource TextPrimaryBrush}" IsEnabled="False" Margin="0,0,0,10"/>
+                                      Foreground="{DynamicResource TextPrimaryBrush}" IsEnabled="False" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="ChkCssIconBaseRecolor" Content="Apply base costume recolor to PA"
+                                      Foreground="{DynamicResource TextPrimaryBrush}" IsEnabled="False" Margin="0,0,0,10"
+                                      Checked="ChkCssIconBaseRecolor_Changed" Unchecked="ChkCssIconBaseRecolor_Changed"/>
 
                             <DockPanel Margin="0,0,0,2">
                                 <TextBlock Text="Zoom" Foreground="{DynamicResource TextSecondaryBrush}"/>

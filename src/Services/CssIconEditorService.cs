@@ -33,6 +33,19 @@ namespace SSF2ModManager.Services
         }
     }
 
+    public sealed class CssIconBaseRecolor
+    {
+        public IReadOnlyList<CostumePalettePair> PalettePairs { get; init; } = Array.Empty<CostumePalettePair>();
+        public double Hue { get; init; }
+        public double Saturation { get; init; }
+        public double Brightness { get; init; }
+        public double Contrast { get; init; }
+
+        public bool HasAdjust => Hue != 0 || Saturation != 0 || Brightness != 0 || Contrast != 0;
+        public bool HasPalette => PalettePairs.Count > 0;
+        public bool HasEffect => HasPalette || HasAdjust;
+    }
+
     public sealed class CssIconCharacterItem
     {
         public string Id { get; init; } = "";
@@ -40,6 +53,9 @@ namespace SSF2ModManager.Services
         public string DisplayName { get; init; } = "";
         public string? BustPath { get; init; }
         public string SelectPath { get; init; } = "";
+        public bool IsBeta { get; init; }
+        public CssIconBaseRecolor? BaseRecolor { get; init; }
+        public bool HasBaseRecolor => BaseRecolor?.HasEffect == true;
 
         public string Label =>
             string.Equals(DisplayName, Id, StringComparison.OrdinalIgnoreCase)
@@ -53,6 +69,7 @@ namespace SSF2ModManager.Services
         public string? CustomBustPath { get; init; }
         public bool ReplaceCharselect { get; init; }
         public bool UpdateInfoDisplayName { get; init; }
+        public bool ApplyBaseRecolor { get; init; }
         public CssIconTransform Transform { get; init; } = new();
     }
 
@@ -113,13 +130,17 @@ namespace SSF2ModManager.Services
                 }
 
                 var selectPath = Path.Combine(assetsDir, CssSelectChipPng.SelectFileName);
+                var isBeta = ReadIsBeta(dir);
+                var baseRecolor = LoadBaseRecolor(dir);
                 result.Add(new CssIconCharacterItem
                 {
                     Id = id,
                     FolderPath = dir,
                     DisplayName = displayName,
                     BustPath = bustPath,
-                    SelectPath = selectPath
+                    SelectPath = selectPath,
+                    IsBeta = isBeta,
+                    BaseRecolor = baseRecolor
                 });
             }
 
@@ -330,8 +351,11 @@ namespace SSF2ModManager.Services
             using var bust = !string.IsNullOrWhiteSpace(bustSourcePath) && File.Exists(bustSourcePath)
                 ? LoadBitmapUnlocked(bustSourcePath)
                 : null;
+            using var recoloredBust = (options.ApplyBaseRecolor && bust != null && character.HasBaseRecolor)
+                ? ApplyBaseRecolor(bust, character.BaseRecolor)
+                : null;
 
-            using var rendered = RenderChip(donor, bust, options.DisplayLabel, options.Transform);
+            using var rendered = RenderChip(donor, recoloredBust ?? bust, options.DisplayLabel, options.Transform);
 
             var outSelect = Path.Combine(assetsDir, CssSelectChipPng.SelectFileName);
             SaveBitmapAtomic(rendered, outSelect);
@@ -466,6 +490,415 @@ namespace SSF2ModManager.Services
             catch { /* ignore */ }
 
             return fallbackId;
+        }
+
+        private static bool ReadIsBeta(string folderPath)
+        {
+            try
+            {
+                var infoPath = Path.Combine(folderPath, "info.json");
+                if (File.Exists(infoPath))
+                {
+                    var obj = JObject.Parse(File.ReadAllText(infoPath, Encoding.UTF8));
+                    var engine = obj["engine"]?.ToString()?.Trim();
+                    if (!string.IsNullOrEmpty(engine))
+                        return string.Equals(engine, "beta", StringComparison.OrdinalIgnoreCase);
+                    if (obj["v09b"] != null && obj["v09b"]!.Type == JTokenType.Boolean)
+                        return !obj["v09b"]!.Value<bool>();
+                }
+            }
+            catch { /* ignore */ }
+            return true;
+        }
+
+        /// <summary>
+        /// Reads the character's base costume recolor (paletteSwapPA -> paletteSwap + AdjustColor)
+        /// from <c>costumes.json</c>, matching ExpansionSelectBake.paintChipExactMap.
+        /// </summary>
+        public static CssIconBaseRecolor? LoadBaseRecolor(string folderPath)
+        {
+            if (string.IsNullOrWhiteSpace(folderPath))
+                return null;
+
+            var costumesPath = Path.Combine(folderPath, "costumes.json");
+            if (!File.Exists(costumesPath))
+                return null;
+
+            try
+            {
+                var token = JToken.Parse(File.ReadAllText(costumesPath, Encoding.UTF8));
+                JObject? baseEntry = null;
+                if (token is JArray arr)
+                {
+                    baseEntry = arr.OfType<JObject>().FirstOrDefault(o => o["base"]?.Value<bool>() == true)
+                        ?? arr.OfType<JObject>().FirstOrDefault();
+                }
+                else if (token is JObject root)
+                {
+                    baseEntry = root;
+                }
+
+                if (baseEntry == null)
+                    return null;
+
+                var palObj = ExtractNonEmptyPalette(baseEntry["paletteSwapPA"] as JObject)
+                    ?? ExtractNonEmptyPalette(baseEntry["paletteSwap"] as JObject);
+                var pairs = ParseNonIdentityPairs(palObj);
+
+                var hue = ReadDouble(baseEntry["hue"]);
+                var sat = ReadDouble(baseEntry["saturation"]);
+                var bri = ReadDouble(baseEntry["brightness"]);
+                var con = ReadDouble(baseEntry["contrast"]);
+
+                var recolor = new CssIconBaseRecolor
+                {
+                    PalettePairs = pairs,
+                    Hue = hue,
+                    Saturation = sat,
+                    Brightness = bri,
+                    Contrast = con
+                };
+                return recolor.HasEffect ? recolor : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static JObject? ExtractNonEmptyPalette(JObject? pal)
+        {
+            if (pal == null)
+                return null;
+            var colors = pal["colors"] as JArray;
+            var reps = pal["replacements"] as JArray;
+            return colors != null && reps != null && colors.Count > 0 && reps.Count > 0 ? pal : null;
+        }
+
+        private static IReadOnlyList<CostumePalettePair> ParseNonIdentityPairs(JObject? pal)
+        {
+            if (pal == null)
+                return Array.Empty<CostumePalettePair>();
+            var colors = pal["colors"] as JArray;
+            var reps = pal["replacements"] as JArray;
+            if (colors == null || reps == null)
+                return Array.Empty<CostumePalettePair>();
+
+            var n = Math.Min(colors.Count, reps.Count);
+            var list = new List<CostumePalettePair>();
+            for (var i = 0; i < n; i++)
+            {
+                if (!TryParseColorUint(colors[i], out var src)) continue;
+                if (!TryParseColorUint(reps[i], out var dst)) continue;
+                if ((src & 0x00FFFFFFu) == (dst & 0x00FFFFFFu)) continue;
+                list.Add(new CostumePalettePair(src, dst));
+            }
+            return list;
+        }
+
+        private static bool TryParseColorUint(JToken? token, out uint value)
+        {
+            value = 0;
+            if (token == null)
+                return false;
+            if (token.Type == JTokenType.Integer)
+            {
+                value = unchecked((uint)token.Value<long>());
+                return true;
+            }
+            var s = token.ToString().Trim();
+            if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                return uint.TryParse(s.AsSpan(2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out value);
+            if (s.StartsWith("#", StringComparison.Ordinal))
+                return uint.TryParse(s.AsSpan(1), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out value);
+            if (long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var signed))
+            {
+                value = unchecked((uint)signed);
+                return true;
+            }
+            return false;
+        }
+
+        private static double ReadDouble(JToken? token)
+        {
+            if (token == null) return 0;
+            if (token.Type == JTokenType.Float || token.Type == JTokenType.Integer)
+                return token.Value<double>();
+            return double.TryParse(token.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0;
+        }
+
+        private const int NearRgbSlack = 12;
+
+        private static readonly double[] FlashContrastDeltaIndex =
+        {
+            0,0.01,0.02,0.04,0.05,0.06,0.07,0.08,0.1,0.11,0.12,0.14,0.15,0.16,0.17,0.18,0.2,0.21,0.22,0.24,0.25,
+            0.27,0.28,0.3,0.32,0.34,0.36,0.38,0.4,0.42,0.44,0.46,0.48,0.5,0.53,0.56,0.59,0.62,0.65,0.68,0.71,0.74,
+            0.77,0.8,0.83,0.86,0.89,0.92,0.95,0.98,1,1.06,1.12,1.18,1.24,1.3,1.36,1.42,1.48,1.54,1.6,1.66,1.72,1.78,
+            1.84,1.9,1.96,2,2.12,2.25,2.37,2.5,2.62,2.75,2.87,3,3.2,3.4,3.6,3.8,4,4.3,4.7,4.9,5,5.5,6,6.5,6.8,7,7.3,
+            7.5,7.8,8,8.4,8.7,9,9.4,9.6,9.8,10
+        };
+
+        /// <summary>
+        /// Applies the character's base costume palette swap (exact + near-RGB slack=12) and
+        /// Flash AdjustColor matrix (brightness/contrast/saturation/hue) to a copy of <paramref name="source"/>.
+        /// Caller owns the returned Bitmap.
+        /// </summary>
+        public static Bitmap ApplyBaseRecolor(Bitmap source, CssIconBaseRecolor? recolor)
+        {
+            if (source == null)
+                throw new ArgumentNullException(nameof(source));
+
+            var copy = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(copy))
+            {
+                g.Clear(Color.Transparent);
+                g.CompositingMode = CompositingMode.SourceCopy;
+                g.DrawImage(source, 0, 0, source.Width, source.Height);
+            }
+
+            if (recolor == null || !recolor.HasEffect)
+                return copy;
+
+            var rect = new Rectangle(0, 0, copy.Width, copy.Height);
+            var data = copy.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+            try
+            {
+                var stride = Math.Abs(data.Stride);
+                var buf = new byte[stride * copy.Height];
+                Marshal.Copy(data.Scan0, buf, 0, buf.Length);
+
+                if (recolor.HasPalette)
+                    ApplyPaletteSwapBgra(buf, copy.Width, copy.Height, stride, recolor.PalettePairs);
+
+                if (recolor.HasAdjust)
+                {
+                    var m = BuildFlashAdjustColorMatrix(recolor.Brightness, recolor.Contrast, recolor.Saturation, recolor.Hue);
+                    ApplyColorMatrixBgra(buf, copy.Width, copy.Height, stride, m);
+                }
+
+                Marshal.Copy(buf, 0, data.Scan0, buf.Length);
+            }
+            finally
+            {
+                copy.UnlockBits(data);
+            }
+
+            return copy;
+        }
+
+        private static void ApplyPaletteSwapBgra(byte[] buf, int width, int height, int stride, IReadOnlyList<CostumePalettePair> pairs)
+        {
+            var map = new Dictionary<int, uint>();
+            var srcR = new List<int>();
+            var srcG = new List<int>();
+            var srcB = new List<int>();
+            var srcDst = new List<uint>();
+
+            foreach (var p in pairs)
+            {
+                var srcRgb = (int)(p.SourceArgb & 0x00FFFFFFu);
+                if (srcRgb == (int)(p.ReplacementArgb & 0x00FFFFFFu))
+                    continue;
+                if (!map.ContainsKey(srcRgb))
+                {
+                    srcR.Add((srcRgb >> 16) & 0xFF);
+                    srcG.Add((srcRgb >> 8) & 0xFF);
+                    srcB.Add(srcRgb & 0xFF);
+                    srcDst.Add(p.ReplacementArgb);
+                }
+                map[srcRgb] = p.ReplacementArgb;
+            }
+
+            var srcCount = srcDst.Count;
+            if (srcCount == 0)
+                return;
+
+            var resolved = new Dictionary<int, long>();
+            var slack3 = NearRgbSlack * 3;
+
+            for (var y = 0; y < height; y++)
+            {
+                var row = y * stride;
+                for (var x = 0; x < width; x++)
+                {
+                    var i = row + x * 4;
+                    if (buf[i + 3] < 8)
+                        continue;
+
+                    var pb = buf[i];
+                    var pg = buf[i + 1];
+                    var pr = buf[i + 2];
+                    var rgb = (pr << 16) | (pg << 8) | pb;
+
+                    if (map.TryGetValue(rgb, out var dst))
+                    {
+                        WriteRemappedPixel(buf, i, dst);
+                        continue;
+                    }
+
+                    if (resolved.TryGetValue(rgb, out var cached))
+                    {
+                        if (cached >= 0)
+                            WriteRemappedPixel(buf, i, (uint)cached);
+                        continue;
+                    }
+
+                    var bestD = slack3 + 1;
+                    uint bestDst = 0;
+                    for (var j = 0; j < srcCount; j++)
+                    {
+                        var dr = Math.Abs(pr - srcR[j]);
+                        if (dr >= bestD) continue;
+                        var dg = Math.Abs(pg - srcG[j]);
+                        if (dr + dg >= bestD) continue;
+                        var db = Math.Abs(pb - srcB[j]);
+                        var d = dr + dg + db;
+                        if (d < bestD)
+                        {
+                            bestD = d;
+                            bestDst = srcDst[j];
+                        }
+                    }
+
+                    if (bestD > slack3)
+                    {
+                        resolved[rgb] = -1;
+                        continue;
+                    }
+
+                    resolved[rgb] = bestDst;
+                    WriteRemappedPixel(buf, i, bestDst);
+                }
+            }
+        }
+
+        private static void WriteRemappedPixel(byte[] buf, int i, uint dst)
+        {
+            buf[i] = (byte)(dst & 0xFF);
+            buf[i + 1] = (byte)((dst >> 8) & 0xFF);
+            buf[i + 2] = (byte)((dst >> 16) & 0xFF);
+            var a = (byte)((dst >> 24) & 0xFF);
+            if (a != 0)
+                buf[i + 3] = a;
+        }
+
+        private static double[,] BuildFlashAdjustColorMatrix(double brightness, double contrast, double saturation, double hueDeg)
+        {
+            // Exact fl.motion.AdjustColor order: B * C * S * H (append multiplication).
+            var m = Identity5();
+
+            if (brightness != 0)
+            {
+                var b = Identity5();
+                b[0, 4] = brightness;
+                b[1, 4] = brightness;
+                b[2, 4] = brightness;
+                m = Multiply5(m, b);
+            }
+
+            if (contrast != 0)
+            {
+                var clamped = Math.Clamp(contrast, -100.0, 100.0);
+                double x;
+                if (clamped > 0)
+                    x = FlashContrastDeltaIndex[Math.Clamp((int)clamped, 0, 100)] * 127.0 + 127.0;
+                else
+                    x = clamped / 100.0 * 127.0 + 127.0;
+
+                var offset = 0.5 * (127.0 - x);
+                var scale = x / 127.0;
+                var c = Identity5();
+                c[0, 0] = scale;
+                c[1, 1] = scale;
+                c[2, 2] = scale;
+                c[0, 4] = offset;
+                c[1, 4] = offset;
+                c[2, 4] = offset;
+                m = Multiply5(m, c);
+            }
+
+            if (saturation != 0)
+            {
+                var sVal = saturation > 0
+                    ? 1.0 + 3.0 * saturation / 100.0
+                    : saturation / 100.0 + 1.0;
+                var inv = 1.0 - sVal;
+                const double lr = 0.3086, lg = 0.6094, lb = 0.0820;
+                var s = Identity5();
+                s[0, 0] = inv * lr + sVal; s[0, 1] = inv * lg;        s[0, 2] = inv * lb;
+                s[1, 0] = inv * lr;        s[1, 1] = inv * lg + sVal; s[1, 2] = inv * lb;
+                s[2, 0] = inv * lr;        s[2, 1] = inv * lg;        s[2, 2] = inv * lb + sVal;
+                m = Multiply5(m, s);
+            }
+
+            if (hueDeg != 0)
+            {
+                var rad = hueDeg * Math.PI / 180.0;
+                var cos = Math.Cos(rad);
+                var sin = Math.Sin(rad);
+                const double lr = 0.213, lg = 0.715, lb = 0.072;
+                var h = Identity5();
+                h[0, 0] = lr + cos * (1.0 - lr) + sin * (-lr);
+                h[0, 1] = lg + cos * (-lg)      + sin * (-lg);
+                h[0, 2] = lb + cos * (-lb)      + sin * (1.0 - lb);
+                h[1, 0] = lr + cos * (-lr)      + sin * 0.143;
+                h[1, 1] = lg + cos * (1.0 - lg) + sin * 0.140;
+                h[1, 2] = lb + cos * (-lb)      + sin * (-0.283);
+                h[2, 0] = lr + cos * (-lr)      + sin * (-(1.0 - lr));
+                h[2, 1] = lg + cos * (-lg)      + sin * lg;
+                h[2, 2] = lb + cos * (1.0 - lb) + sin * lb;
+                m = Multiply5(m, h);
+            }
+
+            return m;
+        }
+
+        private static double[,] Identity5()
+        {
+            var m = new double[5, 5];
+            for (var i = 0; i < 5; i++)
+                m[i, i] = 1.0;
+            return m;
+        }
+
+        private static double[,] Multiply5(double[,] a, double[,] b)
+        {
+            var r = new double[5, 5];
+            for (var row = 0; row < 5; row++)
+                for (var col = 0; col < 5; col++)
+                {
+                    var sum = 0.0;
+                    for (var k = 0; k < 5; k++)
+                        sum += a[row, k] * b[k, col];
+                    r[row, col] = sum;
+                }
+            return r;
+        }
+
+        private static void ApplyColorMatrixBgra(byte[] buf, int width, int height, int stride, double[,] m)
+        {
+            for (var y = 0; y < height; y++)
+            {
+                var row = y * stride;
+                for (var x = 0; x < width; x++)
+                {
+                    var i = row + x * 4;
+                    if (buf[i + 3] == 0)
+                        continue;
+
+                    var b = (double)buf[i];
+                    var g = (double)buf[i + 1];
+                    var r = (double)buf[i + 2];
+
+                    var nr = m[0, 0] * r + m[0, 1] * g + m[0, 2] * b + m[0, 4];
+                    var ng = m[1, 0] * r + m[1, 1] * g + m[1, 2] * b + m[1, 4];
+                    var nb = m[2, 0] * r + m[2, 1] * g + m[2, 2] * b + m[2, 4];
+
+                    buf[i + 2] = (byte)Math.Clamp((int)Math.Round(nr), 0, 255);
+                    buf[i + 1] = (byte)Math.Clamp((int)Math.Round(ng), 0, 255);
+                    buf[i] = (byte)Math.Clamp((int)Math.Round(nb), 0, 255);
+                }
+            }
         }
 
         public static Rectangle FindOpaqueBounds(Bitmap bmp, byte alphaThreshold = 8)

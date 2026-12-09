@@ -23,6 +23,7 @@ namespace SSF2ModManager.Views
         private List<CssIconCharacterItem> _cssIconChars = new();
         private Bitmap? _cssIconDonor;
         private Bitmap? _cssIconBust;
+        private Bitmap? _cssIconBustRecolored;
         private string? _cssIconCustomImagePath;
         private string? _cssIconPendingSelectId;
         private readonly CssIconTransform _cssIconTransform = new();
@@ -142,6 +143,8 @@ namespace SSF2ModManager.Views
                 ChkCssIconUpdateName.IsChecked = false;
                 ChkCssIconReplacePortrait.IsChecked = false;
                 ChkCssIconReplacePortrait.IsEnabled = false;
+                ChkCssIconBaseRecolor.IsEnabled = item.HasBaseRecolor;
+                ChkCssIconBaseRecolor.IsChecked = item.IsBeta && item.HasBaseRecolor;
                 BtnCssIconRevertImage.IsEnabled = false;
                 SldCssIconZoom.Value = 1.0;
                 ChkCssIconFlip.IsChecked = false;
@@ -157,7 +160,7 @@ namespace SSF2ModManager.Views
             }
 
             await LoadCssIconCurrentSelectAsync(item.SelectPath);
-            await LoadCssIconBustBitmapAsync(item.BustPath);
+            await LoadCssIconBustBitmapAsync(item.BustPath, item.BaseRecolor);
             RenderCssIconPreview();
         }
 
@@ -190,18 +193,31 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private async Task LoadCssIconBustBitmapAsync(string? path)
+        private async Task LoadCssIconBustBitmapAsync(string? path, CssIconBaseRecolor? baseRecolor)
         {
             var old = _cssIconBust;
             _cssIconBust = null;
             old?.Dispose();
+
+            var oldRec = _cssIconBustRecolored;
+            _cssIconBustRecolored = null;
+            oldRec?.Dispose();
 
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 return;
 
             try
             {
-                _cssIconBust = await Task.Run(() => CssIconEditorService.LoadBitmapUnlocked(path));
+                var (raw, recolored) = await Task.Run(() =>
+                {
+                    var loaded = CssIconEditorService.LoadBitmapUnlocked(path);
+                    var rec = baseRecolor?.HasEffect == true
+                        ? CssIconEditorService.ApplyBaseRecolor(loaded, baseRecolor)
+                        : null;
+                    return (loaded, rec);
+                });
+                _cssIconBust = raw;
+                _cssIconBustRecolored = recolored;
             }
             catch (Exception ex)
             {
@@ -222,9 +238,12 @@ namespace SSF2ModManager.Views
 
             try
             {
+                var activeBust = ChkCssIconBaseRecolor?.IsChecked == true && _cssIconBustRecolored != null
+                    ? _cssIconBustRecolored
+                    : _cssIconBust;
                 using var rendered = CssIconEditorService.RenderChip(
                     _cssIconDonor,
-                    _cssIconBust,
+                    activeBust,
                     TxtCssIconName.Text,
                     _cssIconTransform);
                 var src = ToBitmapSource(rendered);
@@ -296,6 +315,13 @@ namespace SSF2ModManager.Views
             RenderCssIconPreview();
         }
 
+        private void ChkCssIconBaseRecolor_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!_cssIconReady || _cssIconLoading)
+                return;
+            RenderCssIconPreview();
+        }
+
         private void BtnCssIconNudge_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string tag)
@@ -364,7 +390,8 @@ namespace SSF2ModManager.Views
             ChkCssIconReplacePortrait.IsEnabled = true;
             TxtCssIconStatus.Text = "";
 
-            await LoadCssIconBustBitmapAsync(_cssIconCustomImagePath);
+            var recolor = (CmbCssIconChar.SelectedItem as CssIconCharacterItem)?.BaseRecolor;
+            await LoadCssIconBustBitmapAsync(_cssIconCustomImagePath, recolor);
             RenderCssIconPreview();
         }
 
@@ -379,7 +406,7 @@ namespace SSF2ModManager.Views
             TxtCssIconImageName.Text = !string.IsNullOrWhiteSpace(item.BustPath)
                 ? "Current: " + Path.GetFileName(item.BustPath)
                 : "No bust image found — choose a PNG to add one.";
-            await LoadCssIconBustBitmapAsync(item.BustPath);
+            await LoadCssIconBustBitmapAsync(item.BustPath, item.BaseRecolor);
             RenderCssIconPreview();
         }
 
@@ -442,6 +469,7 @@ namespace SSF2ModManager.Views
                 CustomBustPath = _cssIconCustomImagePath,
                 ReplaceCharselect = ChkCssIconReplacePortrait.IsChecked == true && !string.IsNullOrWhiteSpace(_cssIconCustomImagePath),
                 UpdateInfoDisplayName = ChkCssIconUpdateName.IsChecked == true,
+                ApplyBaseRecolor = ChkCssIconBaseRecolor.IsChecked == true,
                 Transform = _cssIconTransform.Clamp()
             };
 
@@ -525,6 +553,8 @@ namespace SSF2ModManager.Views
         {
             _cssIconBust?.Dispose();
             _cssIconBust = null;
+            _cssIconBustRecolored?.Dispose();
+            _cssIconBustRecolored = null;
             _cssIconDonor?.Dispose();
             _cssIconDonor = null;
         }
