@@ -115,5 +115,69 @@ namespace SSF2ModManager.Tests.Services
                 try { Directory.Delete(root, true); } catch { /* ignore */ }
             }
         }
+
+        [Fact]
+        public void Launch_ClosesRunningGameBeforeStartingNewProcess()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-relaunch-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, ShellWorkspaceService.GameExeName), "");
+
+            var prevRunning = ShellDirectLaunchService.IsGameRunningCheck;
+            var prevClose = ShellDirectLaunchService.CloseRunningGameAction;
+            var prevStart = ShellDirectLaunchService.StartProcess;
+            var events = new System.Collections.Generic.List<string>();
+            var done = new ManualResetEventSlim(false);
+            try
+            {
+                ShellDirectLaunchService.IsGameRunningCheck = () => true;
+                ShellDirectLaunchService.CloseRunningGameAction = () => events.Add("close");
+                ShellDirectLaunchService.StartProcess = psi =>
+                {
+                    events.Add("start:" + Path.GetFileName(psi.FileName));
+                    done.Set();
+                    return null;
+                };
+
+                ShellDirectLaunchService.Launch(root, ShellDirectLaunchService.ScreenMenuBg, skipTrustCheck: true);
+                done.Wait(TimeSpan.FromSeconds(2)).Should().BeTrue();
+
+                events.Should().ContainInOrder("close", "start:" + ShellWorkspaceService.GameExeName);
+                var launchText = File.ReadAllText(ShellDirectLaunchService.GetLaunchFilePath(root));
+                launchText.Should().Contain("\"screen\": \"menubg\"");
+            }
+            finally
+            {
+                ShellDirectLaunchService.IsGameRunningCheck = prevRunning;
+                ShellDirectLaunchService.CloseRunningGameAction = prevClose;
+                ShellDirectLaunchService.StartProcess = prevStart;
+                try { Directory.Delete(root, true); } catch { /* ignore */ }
+            }
+        }
+
+        [Fact]
+        public void WriteCommand_SupportsPaletteMakerAndJukeboxAndMenuBg()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-screens-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                ShellDirectLaunchService.WriteCommand(root, ShellDirectLaunchService.ScreenVaultCostumes,
+                    new System.Collections.Generic.Dictionary<string, object?> { ["vaultAction"] = "manage" });
+                var vaultJson = File.ReadAllText(ShellDirectLaunchService.GetLaunchFilePath(root));
+                vaultJson.Should().Contain("\"screen\": \"vault\"");
+                vaultJson.Should().Contain("\"vaultAction\": \"manage\"");
+
+                ShellDirectLaunchService.WriteCommand(root, ShellDirectLaunchService.ScreenJukebox);
+                File.ReadAllText(ShellDirectLaunchService.GetLaunchFilePath(root)).Should().Contain("\"screen\": \"jukebox\"");
+
+                ShellDirectLaunchService.WriteCommand(root, ShellDirectLaunchService.ScreenMenuBg);
+                File.ReadAllText(ShellDirectLaunchService.GetLaunchFilePath(root)).Should().Contain("\"screen\": \"menubg\"");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { /* ignore */ }
+            }
+        }
     }
 }

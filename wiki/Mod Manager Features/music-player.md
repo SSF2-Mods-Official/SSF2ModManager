@@ -8,16 +8,15 @@ Recoloring a fighter and adding custom music are the **two easiest ways to start
 
 ## Part 1: Recolor a Fighter (Palette Maker)
 
-1. Click **Make Mods** → **Costume** (or open **Vault → Manage Costumes** inside the game).
+1. Click **Make Mods** → **Make a costume recolor** (or open **Vault → Manage Costumes** inside the game).
 2. Pick the fighter you want to recolor.
 3. Click colors on the sprite/palette list and pick new colors to create your custom alt, then **Save**.
 4. Your saved costume automatically shows up on the Character Select Screen when cycling alts!
 
 ## Part 2: Add Custom Music (My Jukebox)
 
-1. Go to **Make Mods** → **Music** → **Upload songs** and pick your `.mp3` file(s).
-2. Open **Manage stage playlists** to assign your new songs to any stage (or set them as menu music).
-3. You can also manage playlists in-game by clicking **Open my jukebox** in **Manage Mods**.
+1. Go to **Make Mods** → **Upload a song (MP3)** and pick your `.mp3` file(s).
+2. Click **Make Mods** → **Manage music & stage playlists** (or click the music bar in the top-left corner of Mod Manager) to open **My Jukebox** in SSF2 Shell and assign your songs to any stage or menu playlist.
 
 ## Using the Music Bar on Mod Manager
 

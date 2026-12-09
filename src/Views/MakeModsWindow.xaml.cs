@@ -125,12 +125,12 @@ namespace SSF2ModManager.Views
                 HideTrail = false;
             foreach (var name in new[]
                      {
-                         "PanelHome", "PanelEvents", "PanelNewEvent", "PanelCompile",
-                         "PanelStage", "PanelMakeStage", "PanelStageBg", "PanelImportStage",
-                         "PanelCharacter", "PanelMakeCharacter", "PanelImportCharacter", "PanelEditAssets",
-                         "PanelCostume", "PanelAlts", "PanelIntros", "PanelMusic",
-                         "PanelPackageHome", "PanelPackageEdit", "PanelPackageZip",
-                         "PanelN2f", "PanelDecompile", "PanelCompileFolder", "PanelPressor"
+                         "PanelHome", "PanelNewEvent", "PanelCompile",
+                         "PanelMakeStage", "PanelStageBg", "PanelImportStage",
+                         "PanelMakeCharacter", "PanelImportCharacter", "PanelEditAssets",
+                         "PanelAlts", "PanelIntros", "PanelMusicUpload",
+                         "PanelPackageEdit", "PanelPackageZip",
+                         "PanelDecompile", "PanelCompileFolder", "PanelPressor"
                      })
             {
                 if (FindName(name) is FrameworkElement el)
@@ -142,16 +142,12 @@ namespace SSF2ModManager.Views
                 current.Visibility = Visibility.Visible;
             else if (panel == "home" && FindName("PanelHome") is FrameworkElement home)
                 home.Visibility = Visibility.Visible;
-            if (panel == "music")
-                LoadMusicEditor();
             if (FindName("FormScroll") is FrameworkElement form)
                 form.Visibility = panel == "home" ? Visibility.Collapsed : Visibility.Visible;
             if (panel == "packageEdit")
                 EnsurePackageForm();
             if (panel == "packageZip")
                 EnsurePackageZip();
-            if (panel == "costume")
-                EnsureCostumeCharacters();
             if (panel == "alts")
                 EnsureAltCharacters();
             if (panel == "intros")
@@ -165,31 +161,27 @@ namespace SSF2ModManager.Views
 
         public void OpenPanel(string panel)
         {
+            if (panel == "music")
+                panel = "musicUpload";
             var title = panel switch
             {
                 "home" => "Make Mods",
-                "events" => "Events",
-                "newEvent" => "New event",
-                "compile" => "Compile",
-                "stage" => "Stage",
-                "makeStage" => "Clone a stage",
+                "newEvent" => "Make a new event",
+                "compile" => "Compile an event",
+                "makeStage" => "Create a stage",
                 "stageBg" => "Create a stage background",
                 "importStage" => "Import a stage",
-                "character" => "Character",
-                "makeCharacter" => "Clone a character",
+                "makeCharacter" => "Create a character",
                 "importCharacter" => "Import a character",
                 "editAssets" => "Edit assets",
-                "costume" => "Costume",
                 "alts" => "Character Alts",
-                "intros" => "Intros",
-                "music" => "Music",
-                "packageHome" => "Package mods",
+                "intros" => "Manage game intros",
+                "musicUpload" => "Upload a song (MP3)",
                 "packageEdit" => "Edit mod info",
-                "packageZip" => "Package mods",
-                "n2f" => "Modding Tools",
-                "decompile" => "Convert to FLA",
-                "compileFolder" => "Compile folder",
-                "pressor" => "Pressor",
+                "packageZip" => "Package a mod to share",
+                "decompile" => "Convert a SSF2 file to FLA",
+                "compileFolder" => "Compile a mod folder",
+                "pressor" => "Use Pressor",
                 _ => "Make Mods"
             };
             Show(panel, title);
@@ -203,134 +195,34 @@ namespace SSF2ModManager.Views
             {
                 ("home", "Make Mods")
             };
-            switch (_panel)
+            var label = _panel switch
             {
-                case "events":
-                case "newEvent":
-                case "compile":
-                    trail.Add(("events", "Events"));
-                    break;
-                case "stage":
-                case "makeStage":
-                case "stageBg":
-                case "importStage":
-                    trail.Add(("stage", "Stage"));
-                    break;
-                case "character":
-                case "makeCharacter":
-                case "importCharacter":
-                case "editAssets":
-                    trail.Add(("character", "Character"));
-                    break;
-                case "costume":
-                    trail.Add(("costume", "Costume"));
-                    break;
-                case "alts":
-                    trail.Add(("alts", "Character Alts"));
-                    break;
-                case "intros":
-                    trail.Add(("intros", "Intros"));
-                    break;
-                case "music":
-                    trail.Add(("music", "Music"));
-                    break;
-                case "packageHome":
-                case "packageEdit":
-                case "packageZip":
-                    trail.Add(("packageHome", "Package mods"));
-                    break;
-                case "n2f":
-                    trail.Add(("n2f", "Modding Tools"));
-                    break;
-                case "decompile":
-                    trail.Add(("n2f", "Modding Tools"));
-                    trail.Add(("decompile", "Convert to FLA"));
-                    break;
-                case "compileFolder":
-                    trail.Add(("n2f", "Modding Tools"));
-                    trail.Add(("compileFolder", "Compile folder"));
-                    break;
-                case "pressor":
-                    trail.Add(("n2f", "Modding Tools"));
-                    trail.Add(("pressor", "Pressor"));
-                    break;
-            }
-            switch (_panel)
-            {
-                case "newEvent":
-                    trail.Add(("newEvent", "New event"));
-                    break;
-                case "compile":
-                    trail.Add(("compile", "Compile"));
-                    break;
-                case "makeStage":
-                    trail.Add(("makeStage", "Clone a stage"));
-                    break;
-                case "stageBg":
-                    trail.Add(("stageBg", "Create a stage background"));
-                    break;
-                case "importStage":
-                    trail.Add(("importStage", "Import a stage"));
-                    break;
-                case "makeCharacter":
-                    trail.Add(("makeCharacter", "Clone a character"));
-                    break;
-                case "importCharacter":
-                    trail.Add(("importCharacter", "Import a character"));
-                    break;
-                case "editAssets":
-                    trail.Add(("editAssets", "Edit assets"));
-                    break;
-                case "packageEdit":
-                    trail.Add(("packageEdit", "Edit info"));
-                    break;
-                case "packageZip":
-                    trail.Add(("packageZip", "Package"));
-                    break;
-            }
+                "newEvent" => "Make a new event",
+                "compile" => "Compile an event",
+                "makeStage" => "Create a stage",
+                "stageBg" => "Create a stage background",
+                "importStage" => "Import a stage",
+                "makeCharacter" => "Create a character",
+                "importCharacter" => "Import a character",
+                "editAssets" => "Edit assets",
+                "alts" => "Character Alts",
+                "intros" => "Manage game intros",
+                "musicUpload" => "Upload a song (MP3)",
+                "packageEdit" => "Edit mod info",
+                "packageZip" => "Package a mod to share",
+                "decompile" => "Convert a SSF2 file to FLA",
+                "compileFolder" => "Compile a mod folder",
+                "pressor" => "Use Pressor",
+                _ => ""
+            };
+            if (!string.IsNullOrEmpty(label))
+                trail.Add((_panel, label));
             return trail;
         }
 
         private void BtnBack_Click(object sender, RoutedEventArgs e)
         {
-            switch (_panel)
-            {
-                case "events":
-                case "stage":
-                case "character":
-                case "costume":
-                case "intros":
-                case "packageHome":
-                case "n2f":
-                    Show("home", "Make Mods");
-                    break;
-                case "decompile":
-                case "compileFolder":
-                case "pressor":
-                    Show("n2f", "Modding Tools");
-                    break;
-                case "packageEdit":
-                case "packageZip":
-                    Show("packageHome", "Package mods");
-                    break;
-                case "newEvent":
-                case "compile":
-                    Show("events", "Events");
-                    break;
-                case "makeStage":
-                case "stageBg":
-                case "importStage":
-                    Show("stage", "Stage");
-                    break;
-                case "makeCharacter":
-                case "importCharacter":
-                case "editAssets":
-                    Show("character", "Character");
-                    break;
-                default:
-                    Show("home", "Make Mods");
-                    break;
-            }
+            Show("home", "Make Mods");
         }
 
         private void BtnEvents_Click(object sender, RoutedEventArgs e) => Show("events", "Events");
@@ -630,20 +522,9 @@ namespace SSF2ModManager.Views
 
         private void BtnPackageZipSection_Click(object sender, RoutedEventArgs e) => Show("packageZip", "Package mods");
 
-        private void BtnCostumeSection_Click(object sender, RoutedEventArgs e) => Show("costume", "Costume");
         private void BtnAltsSection_Click(object sender, RoutedEventArgs e) => Show("alts", "Character Alts");
 
-        private void BtnIntros_Click(object sender, RoutedEventArgs e) => Show("intros", "Intros");
-
-        private void EnsureCostumeCharacters()
-        {
-            if (CmbCostumeCharacter.Items.Count > 0)
-                return;
-            foreach (var id in ShellConfigureLaunchService.ListCharacters(_shell))
-                CmbCostumeCharacter.Items.Add(id);
-            if (CmbCostumeCharacter.Items.Count > 0)
-                CmbCostumeCharacter.SelectedIndex = 0;
-        }
+        private void BtnIntros_Click(object sender, RoutedEventArgs e) => Show("intros", "Manage game intros");
 
         private DispatcherTimer? _altPickTimer;
         private long _altPickAt;
@@ -1172,176 +1053,40 @@ namespace SSF2ModManager.Views
             return true;
         }
 
-        private void BtnStage_Click(object sender, RoutedEventArgs e) => Show("stage", "Stage");
-        private void BtnCharacter_Click(object sender, RoutedEventArgs e) => Show("character", "Character");
-
-        private void BtnCostume_Click(object sender, RoutedEventArgs e)
+        private void BtnOpenPaletteMaker_Click(object sender, RoutedEventArgs e)
         {
-            var character = CmbCostumeCharacter.SelectedItem as string;
-            if (string.IsNullOrWhiteSpace(character))
-            {
-                MessageBox.Show("Pick a character.", "Costume", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
             try
             {
                 ShellDirectLaunchService.Launch(_shell, ShellDirectLaunchService.ScreenVaultCostumes,
                     new Dictionary<string, object?>
                     {
-                        ["vaultAction"] = "costumes",
-                        ["vaultPaletteChar"] = character
+                        ["vaultAction"] = "manage"
                     });
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Costume", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(ex.Message, "Palette Maker", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
-        private void BtnMusic_Click(object sender, RoutedEventArgs e) => Show("music", "Music");
+        private void BtnOpenMenuBg_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                ShellDirectLaunchService.Launch(_shell, ShellDirectLaunchService.ScreenMenuBg);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Menu Background", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void BtnOpenUploadSong_Click(object sender, RoutedEventArgs e) =>
+            Show("musicUpload", "Upload a song (MP3)");
 
         public Action<IReadOnlyList<CachedSongInfo>, int>? PlayInManager { get; set; }
-
         private readonly MusicLibraryCacheService _musicCache = new();
         private MusicLibraryCache? _musicLib;
-        private bool _musicLoading;
-        private string _listKind = "custom";
-
-        private sealed class TrackRow
-        {
-            public string Id { get; init; } = "";
-            public string Label { get; init; } = "";
-            public override string ToString() => Label;
-        }
-
-        private void LoadMusicEditor()
-        {
-            _musicLib = _musicCache.EnsureFastLibrary(_shell);
-            var songs = _musicLib.Songs ?? new List<CachedSongInfo>();
-            _musicLoading = true;
-            CmbStageAddSong.ItemsSource = songs;
-            CmbUserAddSong.ItemsSource = songs;
-            if (CmbStageAddSong.Items.Count > 0 && CmbStageAddSong.SelectedIndex < 0)
-                CmbStageAddSong.SelectedIndex = 0;
-            if (CmbUserAddSong.Items.Count > 0 && CmbUserAddSong.SelectedIndex < 0)
-                CmbUserAddSong.SelectedIndex = 0;
-
-            var stages = _musicLib.StagePlaylists ?? new List<CachedStagePlaylist>();
-            foreach (var stage in stages)
-            {
-                if (string.IsNullOrWhiteSpace(stage.StageName))
-                    stage.StageName = stage.StageId;
-            }
-            CmbMusicStage.ItemsSource = null;
-            CmbMusicStage.ItemsSource = stages;
-            CmbMusicStage.DisplayMemberPath = "StageName";
-            if (CmbMusicStage.Items.Count > 0 && CmbMusicStage.SelectedIndex < 0)
-                CmbMusicStage.SelectedIndex = 0;
-
-            _musicLib.UserPlaylists ??= new List<UserMusicPlaylist>();
-            BindUserLists();
-            var nowLists = new List<UserMusicPlaylist>();
-            nowLists.AddRange(_musicLib.UserPlaylists);
-            foreach (var stage in stages)
-            {
-                nowLists.Add(new UserMusicPlaylist
-                {
-                    Id = "stage:" + stage.StageId,
-                    Name = "Stage: " + stage.StageName,
-                    TrackIds = stage.TrackIds ?? new List<string>()
-                });
-            }
-            CmbNowSong.ItemsSource = songs;
-            if (CmbNowSong.Items.Count > 0 && CmbNowSong.SelectedIndex < 0)
-                CmbNowSong.SelectedIndex = 0;
-            CmbNowPlaylist.ItemsSource = nowLists;
-            CmbNowPlaylist.DisplayMemberPath = "Name";
-            if (CmbNowPlaylist.Items.Count > 0 && CmbNowPlaylist.SelectedIndex < 0)
-                CmbNowPlaylist.SelectedIndex = 0;
-            _musicLoading = false;
-            FillStageTracks();
-            FillUserTracks();
-            ShowMusicMenu();
-        }
-
-        private void BindUserLists()
-        {
-            if (_musicLib == null) return;
-            var lists = _musicLib.UserPlaylists
-                .Where(p => string.Equals(string.IsNullOrWhiteSpace(p.Kind) ? "custom" : p.Kind, _listKind, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            _musicLoading = true;
-            CmbUserPlaylist.ItemsSource = null;
-            CmbUserPlaylist.ItemsSource = lists;
-            CmbUserPlaylist.DisplayMemberPath = "Name";
-            if (CmbUserPlaylist.Items.Count > 0)
-                CmbUserPlaylist.SelectedIndex = 0;
-            _musicLoading = false;
-        }
-
-        private void ShowMusicMenu()
-        {
-            HideTrail = false;
-            MusicMenu.Visibility = Visibility.Visible;
-            MusicStagePage.Visibility = Visibility.Collapsed;
-            MusicListPage.Visibility = Visibility.Collapsed;
-            MusicUploadPage.Visibility = Visibility.Collapsed;
-            MusicNowPage.Visibility = Visibility.Collapsed;
-            SectionChanged?.Invoke();
-        }
-
-        private void OpenMusicSub()
-        {
-            HideTrail = true;
-            MusicMenu.Visibility = Visibility.Collapsed;
-            SectionChanged?.Invoke();
-        }
-
-        private void BtnMusicMenu_Click(object sender, RoutedEventArgs e) => ShowMusicMenu();
-
-        private void BtnMusicStage_Click(object sender, RoutedEventArgs e)
-        {
-            OpenMusicSub();
-            MusicStagePage.Visibility = Visibility.Visible;
-        }
-
-        private void BtnMusicSeries_Click(object sender, RoutedEventArgs e) => OpenListPage("series", "Series playlists");
-
-        private void BtnMusicCustom_Click(object sender, RoutedEventArgs e) => OpenListPage("custom", "Custom playlists");
-
-        private void OpenListPage(string kind, string title)
-        {
-            _listKind = kind;
-            TxtMusicListTitle.Text = title;
-            BindUserLists();
-            FillUserTracks();
-            OpenMusicSub();
-            MusicListPage.Visibility = Visibility.Visible;
-        }
-
-        private void BtnMusicUpload_Click(object sender, RoutedEventArgs e)
-        {
-            OpenMusicSub();
-            MusicUploadPage.Visibility = Visibility.Visible;
-        }
-
-        private void BtnMusicNow_Click(object sender, RoutedEventArgs e)
-        {
-            OpenMusicSub();
-            MusicNowPage.Visibility = Visibility.Visible;
-        }
-
-        private void BtnNowSong_Click(object sender, RoutedEventArgs e)
-        {
-            if (CmbNowSong.SelectedItem is not CachedSongInfo song) return;
-            PlayIds(new[] { song.Id }, 0);
-        }
-
-        private void BtnNowPlaylist_Click(object sender, RoutedEventArgs e)
-        {
-            if (CmbNowPlaylist.SelectedItem is not UserMusicPlaylist list) return;
-            PlayIds(list.TrackIds, 0);
-        }
 
         private void BtnUploadBrowse_Click(object sender, RoutedEventArgs e)
         {
@@ -1366,183 +1111,13 @@ namespace SSF2ModManager.Views
                 await new MusicEditService().CreateMusicFromMp3Async(
                     _shell, file, id, 0, TxtUploadName.Text?.Trim() ?? id, TxtUploadArtist.Text?.Trim() ?? "", doc);
                 await mappings.SaveDocumentAsync(_shell, doc);
-                LoadMusicEditor();
+                _musicLib = null;
                 MessageBox.Show("Song uploaded.", "Upload", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 MessageBox.Show(ex.Message, "Upload", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-        }
-
-        private string SongLabel(string id)
-        {
-            var song = _musicLib?.Songs?.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
-            return song == null ? id : song.DisplayLabel;
-        }
-
-        private void FillStageTracks()
-        {
-            LstStageTracks.Items.Clear();
-            if (CmbMusicStage.SelectedItem is not CachedStagePlaylist stage)
-                return;
-            foreach (var id in stage.TrackIds ?? new List<string>())
-                LstStageTracks.Items.Add(new TrackRow { Id = id, Label = SongLabel(id) });
-        }
-
-        private void FillUserTracks()
-        {
-            LstUserTracks.Items.Clear();
-            if (CmbUserPlaylist.SelectedItem is not UserMusicPlaylist list)
-                return;
-            foreach (var id in list.TrackIds ?? new List<string>())
-                LstUserTracks.Items.Add(new TrackRow { Id = id, Label = SongLabel(id) });
-        }
-
-        private void CmbMusicStage_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_musicLoading) return;
-            FillStageTracks();
-        }
-
-        private void CmbUserPlaylist_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_musicLoading) return;
-            FillUserTracks();
-        }
-
-        private void BtnStageAdd_Click(object sender, RoutedEventArgs e)
-        {
-            if (CmbMusicStage.SelectedItem is not CachedStagePlaylist stage)
-                return;
-            if (CmbStageAddSong.SelectedItem is not CachedSongInfo song || string.IsNullOrWhiteSpace(song.Id))
-                return;
-            stage.TrackIds ??= new List<string>();
-            if (!stage.TrackIds.Any(id => string.Equals(id, song.Id, StringComparison.OrdinalIgnoreCase)))
-                stage.TrackIds.Add(song.Id);
-            FillStageTracks();
-        }
-
-        private void BtnStageRemove_Click(object sender, RoutedEventArgs e)
-        {
-            if (CmbMusicStage.SelectedItem is not CachedStagePlaylist stage)
-                return;
-            if (LstStageTracks.SelectedItem is not TrackRow row)
-                return;
-            stage.TrackIds?.RemoveAll(id => string.Equals(id, row.Id, StringComparison.OrdinalIgnoreCase));
-            FillStageTracks();
-        }
-
-        private async void BtnStageSave_Click(object sender, RoutedEventArgs e)
-        {
-            if (_musicLib == null || CmbMusicStage.SelectedItem is not CachedStagePlaylist stage)
-                return;
-            try
-            {
-                _musicCache.Save(_musicLib);
-                var swf = MenuBackgroundStore.FindStageFile(_shell, stage.StageId);
-                if (swf == null)
-                {
-                    MessageBox.Show("Saved in the mod manager. The stage file was not found, so the game playlist was left as it is.",
-                        "Stage playlist", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
-                }
-                await new MusicEditService().WritePlaylistAsync(swf, stage.TrackIds ?? new List<string>());
-                MessageBox.Show("Stage playlist saved.", "Stage playlist", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "Stage playlist", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        private void BtnStagePlay_Click(object sender, RoutedEventArgs e)
-        {
-            if (CmbMusicStage.SelectedItem is not CachedStagePlaylist stage)
-                return;
-            PlayIds(stage.TrackIds, LstStageTracks.SelectedIndex);
-        }
-
-        private void BtnUserNew_Click(object sender, RoutedEventArgs e)
-        {
-            if (_musicLib == null) return;
-            var name = "Playlist " + (_musicLib.UserPlaylists.Count + 1);
-            var created = new UserMusicPlaylist
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Name = name,
-                Kind = _listKind,
-                TrackIds = new List<string>()
-            };
-            _musicLib.UserPlaylists.Add(created);
-            _musicCache.Save(_musicLib);
-            BindUserLists();
-            CmbUserPlaylist.SelectedItem = created;
-            FillUserTracks();
-        }
-
-        private void BtnUserAdd_Click(object sender, RoutedEventArgs e)
-        {
-            if (CmbUserPlaylist.SelectedItem is not UserMusicPlaylist list)
-                return;
-            if (CmbUserAddSong.SelectedItem is not CachedSongInfo song || string.IsNullOrWhiteSpace(song.Id))
-                return;
-            list.TrackIds ??= new List<string>();
-            if (!list.TrackIds.Any(id => string.Equals(id, song.Id, StringComparison.OrdinalIgnoreCase)))
-                list.TrackIds.Add(song.Id);
-            SaveUserLibrary();
-            FillUserTracks();
-        }
-
-        private void BtnUserRemove_Click(object sender, RoutedEventArgs e)
-        {
-            if (CmbUserPlaylist.SelectedItem is not UserMusicPlaylist list)
-                return;
-            if (LstUserTracks.SelectedItem is not TrackRow row)
-                return;
-            list.TrackIds?.RemoveAll(id => string.Equals(id, row.Id, StringComparison.OrdinalIgnoreCase));
-            SaveUserLibrary();
-            FillUserTracks();
-        }
-
-        private void BtnUserDelete_Click(object sender, RoutedEventArgs e)
-        {
-            if (_musicLib == null || CmbUserPlaylist.SelectedItem is not UserMusicPlaylist list)
-                return;
-            _musicLib.UserPlaylists.Remove(list);
-            SaveUserLibrary();
-            BindUserLists();
-            FillUserTracks();
-        }
-
-        private void BtnUserPlay_Click(object sender, RoutedEventArgs e)
-        {
-            if (CmbUserPlaylist.SelectedItem is not UserMusicPlaylist list)
-                return;
-            PlayIds(list.TrackIds, LstUserTracks.SelectedIndex);
-        }
-
-        private void PlayIds(IReadOnlyList<string>? ids, int selectedIndex)
-        {
-            if (PlayInManager == null || _musicLib?.Songs == null || ids == null || ids.Count == 0)
-                return;
-            var songs = new List<CachedSongInfo>();
-            foreach (var id in ids)
-            {
-                var song = _musicLib.Songs.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
-                if (song != null)
-                    songs.Add(song);
-            }
-            if (songs.Count == 0)
-                return;
-            var index = selectedIndex >= 0 && selectedIndex < songs.Count ? selectedIndex : 0;
-            PlayInManager(songs, index);
-        }
-
-        private void SaveUserLibrary()
-        {
-            if (_musicLib != null)
-                _musicCache.Save(_musicLib);
         }
 
         private void BtnOpenJukebox_Click(object sender, RoutedEventArgs e)
@@ -1554,18 +1129,6 @@ namespace SSF2ModManager.Views
             catch (Exception ex)
             {
                 MessageBox.Show(ex.Message, "Music", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        private void BtnManageCss_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                ShellDirectLaunchService.Launch(_shell, ShellDirectLaunchService.ScreenCssEdit);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "Character select", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 

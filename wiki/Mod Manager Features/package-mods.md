@@ -4,24 +4,24 @@ summary: Fill in your mod's info, export an .ssfe package, test it, and share it
 order: 100
 ---
 
-Open **Make Mods** → **Package mods**. Mod Manager builds a clean `.ssfe` file that anyone can install in one click.
+Open **Make Mods** and scroll to **Import & Share**. Mod Manager builds a clean `.ssfe` file that anyone can install in one click.
 
 *(Only mods you made on your PC appear here — downloaded mods are hidden.)*
 
 ## Step 1: Fill in Your Mod Info
 
-1. Open **Edit info** and select your mod.
+1. Open **Edit mod info** and select your mod.
 2. Fill in **Name**, **Creator**, **Type** (`Character`, `Stage` — note GameBanana calls stages *Maps* — `Event`, etc.), **Version** (e.g. `1.0`), and **Description**.
 3. **Dependencies (Optional):** If your mod requires another GameBanana mod, search for it, double-click to add it (or paste a `gamebanana.com/mods/...` link), and click **Save info.json**.
 
 ## Step 2: Export an `.ssfe` Package
 
-1. Open **Package mods** and check the pack(s) you want to bundle. *(Checking multiple packs asks for a bundle name and description.)*
+1. Open **Package a mod to share** and check the pack(s) you want to bundle. *(Checking multiple packs asks for a bundle name and description.)*
 2. Click **Package** and save as **`.ssfe`** (recommended — excludes your heavy `FLA/` and source files so the download stays small and clean).
 
 ## Step 3: Test It Before Uploading
 
-Click **Install a mod archive** (supports `.ssfe`, `.zip`, `.rar`, `.7z`) and install your own `.ssfe` to make sure everything loads cleanly.
+Click **Import a mod pack** (supports `.ssfe`, `.zip`, `.rar`, `.7z`) and install your own `.ssfe` to make sure everything loads cleanly.
 
 ## Step 4: Upload to GameBanana
 

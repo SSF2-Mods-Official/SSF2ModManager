@@ -4,7 +4,7 @@ summary: Clone an existing fighter to edit, import a character SWF/SSF, and mana
 order: 70
 ---
 
-Open **Make Mods** → **Character**.
+Open **Make Mods** and pick **Create a character** or **Import a character**.
 
 ## Option A: Clone a Character (Make Your Own)
 
@@ -27,12 +27,12 @@ Use **Import a character** only when you have a loose `.swf` or `.ssf` fighter f
 2. Check **Also convert to FLA** if you want an editable `.fla` export.
 3. Click **Import**.
 
-*(If the mod is a `.ssfe` or `.zip` archive, use **Package mods → Install a mod archive** instead.)*
+*(If the mod is a `.ssfe` or `.zip` archive, use **Make Mods → Import a mod pack** instead.)*
 
 ## Step 2: Check In-Game
 
 Your new character is **enabled** under **Characters** in **Manage Mods** and added to your Character Select Screen automatically.
 
-If you want to move or reorder where they sit on the grid, click **Character select** on the Character screen (or **Open character select editor** in **Manage Mods**) and drag them to any slot.
+If you want to move or reorder where they sit on the grid, click **Open character select editor** in **Manage Mods** and drag them to any slot.
 
 > **Tip:** If you only want a recolor (not a brand-new slot), use [Palette Maker](music-player.md) instead, or mark an imported pack as an **Alt** on its card in **Manage Mods**.

@@ -2303,14 +2303,17 @@ namespace SSF2ModManager.Views
 
         private void LauncherMiniMarquee_Click(object sender, MouseButtonEventArgs e)
         {
-            if (_makeMods != null && _hostedWindows.Contains(_makeMods))
-            {
-                _makeMods.OpenPanel("music");
-                ApplySectionAccent("Make Mods");
+            var shell = ResolveShellRoot();
+            if (string.IsNullOrWhiteSpace(shell))
                 return;
+            try
+            {
+                ShellDirectLaunchService.Launch(shell, ShellDirectLaunchService.ScreenJukebox);
             }
-            BtnMakeMods_Click(sender, new RoutedEventArgs());
-            _makeMods?.OpenPanel("music");
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "My Jukebox", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void ApplySectionAccent(string title)

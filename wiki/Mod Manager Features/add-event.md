@@ -4,7 +4,7 @@ summary: Copy an existing Event, customize the rules, stage, music, and fighters
 order: 90
 ---
 
-Open **Make Mods** → **Events** → **Make a new event**. Events let you build custom scripted matches without writing code from scratch.
+Open **Make Mods** → **Make a new event**. Events let you build custom scripted matches without writing code from scratch.
 
 ## Step 1: Pick a Base & Name It
 
@@ -19,6 +19,6 @@ Open **Make Mods** → **Events** → **Make a new event**. Events let you build
 ## Step 3: Build & Test
 
 - Click **Create and test** to build your event pack and jump straight into playing it!
-- When editing an event later, use **Save and compile** or **Compile and test** (or **Compile an event** on the Events menu).
+- When editing an event later, use **Save and compile** or **Compile and test** (or **Compile an event** in **Make Mods**).
 
 > **Event not showing up in-game?** Make sure you clicked **Compile**, and check that the event is enabled under **Events** in **Manage Mods**.

@@ -269,5 +269,44 @@ namespace SSF2ModManager.Tests.Views
                 try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
+
+        [Fact]
+        public void MakeModsWindow_HasFlatActionListAndNoRedundantSubmenus()
+        {
+            var xaml = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Views", "MakeModsWindow.xaml"));
+            var cs = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Views", "MakeModsWindow.xaml.cs"));
+
+            var expectedHandlers = new[]
+            {
+                "BtnMakeCharacter_Click",
+                "BtnMakeStage_Click",
+                "BtnStageBackground_Click",
+                "BtnOpenPaletteMaker_Click",
+                "BtnNewEvent_Click",
+                "BtnCompileEvent_Click",
+                "BtnOpenUploadSong_Click",
+                "BtnOpenJukebox_Click",
+                "BtnIntros_Click",
+                "BtnOpenMenuBg_Click",
+                "BtnImportCharacter_Click",
+                "BtnImportStage_Click",
+                "BtnPackageInstall_Click",
+                "BtnPackageEdit_Click",
+                "BtnPackageZipSection_Click",
+                "BtnDecompileSection_Click",
+                "BtnCompileFolder_Click",
+                "BtnPressor_Click"
+            };
+            foreach (var h in expectedHandlers)
+            {
+                xaml.Should().Contain(h);
+                cs.Should().Contain(h);
+            }
+
+            foreach (var removed in new[] { "PanelEvents", "PanelStage\"", "PanelCharacter", "PanelPackageHome", "PanelN2f", "MusicMenu", "PanelCostume" })
+            {
+                xaml.Should().NotContain(removed);
+            }
+        }
     }
 }

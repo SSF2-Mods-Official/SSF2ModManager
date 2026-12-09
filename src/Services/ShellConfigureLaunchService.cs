@@ -195,6 +195,47 @@ namespace SSF2ModManager.Services
             }
         }
 
+        public static bool CloseRunningGame(int gracefulWaitMs = 3500)
+        {
+            var names = ShellWorkspaceService.GameExeNames
+                .Select(Path.GetFileNameWithoutExtension)
+                .Append("adl")
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            var closed = false;
+            foreach (var name in names)
+            {
+                Process[] procs;
+                try { procs = Process.GetProcessesByName(name); }
+                catch { continue; }
+                foreach (var p in procs)
+                {
+                    try
+                    {
+                        if (p.HasExited)
+                            continue;
+                        closed = true;
+                        try { p.CloseMainWindow(); } catch { }
+                        if (!p.WaitForExit(gracefulWaitMs))
+                        {
+                            try
+                            {
+                                p.Kill(entireProcessTree: true);
+                                p.WaitForExit(1500);
+                            }
+                            catch { }
+                        }
+                    }
+                    catch { }
+                    finally
+                    {
+                        try { p.Dispose(); } catch { }
+                    }
+                }
+            }
+            return closed;
+        }
+
         public static void WriteCmd(string installRoot, JObject payload)
         {
             var dir = MmDir(installRoot);
@@ -783,12 +824,7 @@ namespace SSF2ModManager.Services
             var customs = NormalizeCustoms(installRoot, prefs);
             WriteBoot(installRoot, prefs, customs);
             WriteLaunch(installRoot, prefs, customs);
-            if (IsGameRunning())
-            {
-                ApplyToRunningGame(installRoot, prefs, true);
-                return;
-            }
-
+            var needClose = ShellDirectLaunchService.IsGameRunningCheck();
             var exe = ShellWorkspaceService.FindGameExecutable(installRoot)
                       ?? throw new FileNotFoundException(
                           "Could not find Super Smash Flash 2 Beta.exe in the SSF2 Shell folder.",
@@ -799,7 +835,7 @@ namespace SSF2ModManager.Services
             {
                 UseShellExecute = true,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot
-            });
+            }, closeFirst: needClose);
         }
 
         public static void StoreRemember(string installRoot, LaunchConfigurePrefs prefs)

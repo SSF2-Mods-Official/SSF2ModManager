@@ -6,6 +6,35 @@
         WindowStartupLocation="CenterOwner"
         Background="Transparent">
     <Window.Resources>
+        <Style x:Key="MakeActionRow" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2AE85D04"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FFE85D04"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="MakeTile" TargetType="Button">
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="Margin" Value="4"/>
@@ -38,163 +67,250 @@
         </DockPanel>
 
         <Grid Grid.Row="1">
-            <UniformGrid x:Name="PanelHome" Columns="3">
-                    <Button Style="{StaticResource MakeTile}" Background="#FFE85D04" Foreground="White" Margin="4" Click="BtnEvents_Click" Tag="Make and compile events.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE787;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Events" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
+            <ScrollViewer x:Name="PanelHome" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,4,8">
+                    <TextBlock Text="CREATE" FontSize="11" FontWeight="SemiBold" Foreground="#FFE85D04" Margin="2,4,0,6"/>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnMakeCharacter_Click" Tag="Clone an existing fighter into a new mod pack.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFCC5500" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Create a character" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Clone an existing fighter into a new mod pack." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFD35400" Foreground="White" Margin="4" Click="BtnCostumeSection_Click" Tag="Open the palette maker for one character.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE790;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Palette maker" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnMakeStage_Click" Tag="Clone an existing stage into a new mod pack.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFB84700" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE809;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Create a stage" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Clone an existing stage into a new mod pack." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFF07A1A" Foreground="White" Margin="4" Click="BtnMusic_Click" Tag="Edit stage playlists and your jukebox.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8D6;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Music" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnStageBackground_Click" Tag="Put a PNG, GIF, or MP4 behind any stage.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFD35400" Margin="0,0,12,0">
+                                <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Create a stage background" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Put a PNG, GIF, or MP4 behind any stage." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFC44E08" Foreground="White" Margin="4" Click="BtnIntros_Click" Tag="Edit character intros.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Intros" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnOpenPaletteMaker_Click" Tag="Open Palette Maker in SSF2 Shell.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFE85D04" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE790;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Make a costume recolor" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Open Palette Maker in SSF2 Shell." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFB84700" Foreground="White" Margin="4" Click="BtnStage_Click" Tag="Clone or import a stage.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE809;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Stage" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnNewEvent_Click" Tag="Remix an Event match with your own stage, rules, and fighters.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFF07A1A" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE787;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Make a new event" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Remix an Event match with your own stage, rules, and fighters." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFCC5500" Foreground="White" Margin="4" Click="BtnCharacter_Click" Tag="Clone or import a character.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Character" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnCompileEvent_Click" Tag="Rebuild an existing event pack after editing its script.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFC44E08" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Compile an event" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Rebuild an existing event pack after editing its script." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFA63D00" Foreground="White" Margin="4" Click="BtnPackage_Click" Tag="Package a mod for sharing.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Package mods" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
+
+                    <TextBlock Text="MUSIC &amp; MENUS" FontSize="11" FontWeight="SemiBold" Foreground="#FFE85D04" Margin="2,10,0,6"/>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnOpenUploadSong_Click" Tag="Add an MP3 track to your game's song library.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFB84700" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE898;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Upload a song (MP3)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Add an MP3 track to your game's song library." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FF8C3A00" Foreground="White" Margin="4" Click="BtnN2f_Click" Tag="Decompile, compile, and press SWFs.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Modding Tools" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                        </StackPanel>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnOpenJukebox_Click" Tag="Open My Jukebox in SSF2 Shell for menu music and stage playlists.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFF07A1A" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE8D6;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Manage music &amp; stage playlists" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Open My Jukebox in SSF2 Shell for menu music and stage playlists." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Button>
-            </UniformGrid>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnIntros_Click" Tag="Add or remove custom boot intro videos.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFC44E08" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Manage game intros" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Add or remove custom boot intro videos." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnOpenMenuBg_Click" Tag="Open the Menu Background picker in SSF2 Shell.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFD35400" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE771;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Edit the menu background" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Open the Menu Background picker in SSF2 Shell." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
+                    <TextBlock Text="IMPORT &amp; SHARE" FontSize="11" FontWeight="SemiBold" Foreground="#FFE85D04" Margin="2,10,0,6"/>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnImportCharacter_Click" Tag="Import loose .swf or .ssf fighter files.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFD35400" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Import a character" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Import loose .swf or .ssf fighter files." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnImportStage_Click" Tag="Import loose .swf or .ssf stage files.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFB84700" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Import a stage" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Import loose .swf or .ssf stage files." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnPackageInstall_Click" Tag="Install a .ssfe, .zip, .rar, or .7z mod archive.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFF07A1A" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Import a mod pack" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Install a .ssfe, .zip, .rar, or .7z mod archive." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnPackageEdit_Click" Tag="Set name, creator, version, description, and dependencies.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFE85D04" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Edit mod info" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Set name, creator, version, description, and dependencies." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnPackageZipSection_Click" Tag="Bundle your local mods into a shareable .ssfe or .zip.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFA63D00" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Package a mod to share" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Bundle your local mods into a shareable .ssfe or .zip." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
+                    <TextBlock Text="TOOLS" FontSize="11" FontWeight="SemiBold" Foreground="#FFE85D04" Margin="2,10,0,6"/>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnDecompileSection_Click" Tag="Decompile a .swf or .ssf into an editable .fla file.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFE85D04" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE8E5;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Convert a SSF2 file to FLA" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Decompile a .swf or .ssf into an editable .fla file." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnCompileFolder_Click" Tag="Compile an ActionScript mod folder back into a .swf.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFD35400" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Compile a mod folder" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Compile an ActionScript mod folder back into a .swf." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnPressor_Click" Tag="Convert between .swf and compressed .ssf files.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FF8C3A00" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Use Pressor (compress / decompress)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Convert between .swf and compressed .ssf files." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                </StackPanel>
+            </ScrollViewer>
             <ScrollViewer x:Name="FormScroll" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel>
 
-                <Grid x:Name="PanelMusic" Visibility="Collapsed">
-                    <UniformGrid x:Name="MusicMenu" Columns="3">
-                        <Button Style="{StaticResource MakeTile}" Background="#FFE85D04" Click="BtnOpenJukebox_Click" Tag="Launch the in-game jukebox.">
-                            <StackPanel Margin="4">
-                                <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Open in game My Jukebox" FontSize="12" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource MakeTile}" Background="#FFD35400" Click="BtnMusicStage_Click" Tag="Add and remove songs on a stage.">
-                            <StackPanel Margin="4">
-                                <TextBlock Text="&#xE809;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Manage stage playlists" FontSize="12" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource MakeTile}" Background="#FFF07A1A" Click="BtnMusicSeries_Click" Tag="Playlists grouped as a series.">
-                            <StackPanel Margin="4">
-                                <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Manage series playlists" FontSize="12" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource MakeTile}" Background="#FFC44E08" Click="BtnMusicCustom_Click" Tag="Your own playlists.">
-                            <StackPanel Margin="4">
-                                <TextBlock Text="&#xE8D6;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Manage custom playlists" FontSize="12" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource MakeTile}" Background="#FFB84700" Click="BtnMusicUpload_Click" Tag="Add an MP3 as a new song.">
-                            <StackPanel Margin="4">
-                                <TextBlock Text="&#xE898;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Upload songs" FontSize="12" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource MakeTile}" Background="#FF8C3A00" Click="BtnMusicNow_Click" Tag="Choose what the mod manager player plays.">
-                            <StackPanel Margin="4">
-                                <TextBlock Text="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Miniplayer" FontSize="12" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Button>
-                    </UniformGrid>
-                    <StackPanel x:Name="MusicStagePage" Visibility="Collapsed">
-                        <Button Content="Back" HorizontalAlignment="Left" Padding="8,4" Margin="0,0,0,6" Click="BtnMusicMenu_Click"/>
-                        <TextBlock Text="Stage playlist" FontSize="14" Foreground="White" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="CmbMusicStage" Margin="0,0,0,6" SelectionChanged="CmbMusicStage_SelectionChanged"/>
-                        <ListBox x:Name="LstStageTracks" Height="90" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="CmbStageAddSong" DisplayMemberPath="DisplayLabel" Margin="0,0,0,6"/>
-                        <WrapPanel>
-                            <Button Content="Add" Margin="0,0,6,6" Padding="10,4" Click="BtnStageAdd_Click"/>
-                            <Button Content="Remove" Margin="0,0,6,6" Padding="10,4" Click="BtnStageRemove_Click"/>
-                            <Button Content="Save" Margin="0,0,6,6" Padding="10,4" Click="BtnStageSave_Click"/>
-                            <Button Content="Play here" Margin="0,0,6,6" Padding="10,4" Click="BtnStagePlay_Click"/>
-                        </WrapPanel>
-                    </StackPanel>
-                    <StackPanel x:Name="MusicListPage" Visibility="Collapsed">
-                        <Button Content="Back" HorizontalAlignment="Left" Padding="8,4" Margin="0,0,0,6" Click="BtnMusicMenu_Click"/>
-                        <TextBlock x:Name="TxtMusicListTitle" Text="Playlists" FontSize="14" Foreground="White" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="CmbUserPlaylist" Margin="0,0,0,6" SelectionChanged="CmbUserPlaylist_SelectionChanged"/>
-                        <ListBox x:Name="LstUserTracks" Height="90" Margin="0,0,0,6"/>
-                        <ComboBox x:Name="CmbUserAddSong" DisplayMemberPath="DisplayLabel" Margin="0,0,0,6"/>
-                        <WrapPanel>
-                            <Button Content="New" Margin="0,0,6,6" Padding="10,4" Click="BtnUserNew_Click"/>
-                            <Button Content="Add" Margin="0,0,6,6" Padding="10,4" Click="BtnUserAdd_Click"/>
-                            <Button Content="Remove" Margin="0,0,6,6" Padding="10,4" Click="BtnUserRemove_Click"/>
-                            <Button Content="Delete" Margin="0,0,6,6" Padding="10,4" Click="BtnUserDelete_Click"/>
-                            <Button Content="Play here" Margin="0,0,6,6" Padding="10,4" Click="BtnUserPlay_Click"/>
-                        </WrapPanel>
-                    </StackPanel>
-                    <StackPanel x:Name="MusicUploadPage" Visibility="Collapsed">
-                        <Button Content="Back" HorizontalAlignment="Left" Padding="8,4" Margin="0,0,0,6" Click="BtnMusicMenu_Click"/>
-                        <TextBlock Text="Upload a song" FontSize="14" Foreground="White" Margin="0,0,0,6"/>
-                        <DockPanel Margin="0,0,0,6">
-                            <Button DockPanel.Dock="Right" Content="Browse" Margin="8,0,0,0" Padding="8,4" Click="BtnUploadBrowse_Click"/>
-                            <TextBox x:Name="TxtUploadFile" IsReadOnly="True"/>
-                        </DockPanel>
-                        <TextBox x:Name="TxtUploadId" Margin="0,0,0,6" ToolTip="Track id"/>
-                        <TextBox x:Name="TxtUploadName" Margin="0,0,0,6" ToolTip="Song name"/>
-                        <TextBox x:Name="TxtUploadArtist" Margin="0,0,0,6" ToolTip="Artist"/>
-                        <Button Content="Upload" HorizontalAlignment="Left" Padding="10,4" Click="BtnUploadSong_Click"/>
-                    </StackPanel>
-                    <StackPanel x:Name="MusicNowPage" Visibility="Collapsed">
-                        <Button Content="Back" HorizontalAlignment="Left" Padding="8,4" Margin="0,0,0,6" Click="BtnMusicMenu_Click"/>
-                        <TextBlock Text="Miniplayer" FontSize="14" Foreground="White" Margin="0,0,0,6"/>
-                        <TextBlock Text="Song" Foreground="White" Margin="0,0,0,4"/>
-                        <ComboBox x:Name="CmbNowSong" DisplayMemberPath="DisplayLabel" Margin="0,0,0,6"/>
-                        <Button Content="Play this song" HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,10" Click="BtnNowSong_Click"/>
-                        <TextBlock Text="Playlist" Foreground="White" Margin="0,0,0,4"/>
-                        <ComboBox x:Name="CmbNowPlaylist" Margin="0,0,0,6"/>
-                        <Button Content="Play this playlist" HorizontalAlignment="Left" Padding="10,4" Click="BtnNowPlaylist_Click"/>
-                    </StackPanel>
-                </Grid>
-
-                <UniformGrid x:Name="PanelEvents" Columns="2" Visibility="Collapsed">
-                    <Button Style="{StaticResource MakeTile}" Background="#FFE85D04" Click="BtnNewEvent_Click" Tag="Clone an event pack.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Make a new event" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFD35400" Click="BtnCompileEvent_Click" Tag="Compile an event pack.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Compile an event" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                </UniformGrid>
+                <StackPanel x:Name="PanelMusicUpload" Visibility="Collapsed">
+                    <TextBlock Text="Upload a song" FontSize="14" Foreground="White" Margin="0,0,0,6"/>
+                    <DockPanel Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="Browse" Margin="8,0,0,0" Padding="8,4" Click="BtnUploadBrowse_Click"/>
+                        <TextBox x:Name="TxtUploadFile" IsReadOnly="True"/>
+                    </DockPanel>
+                    <TextBlock Text="Track id" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="TxtUploadId" Margin="0,0,0,6" ToolTip="Track id"/>
+                    <TextBlock Text="Song name" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="TxtUploadName" Margin="0,0,0,6" ToolTip="Song name"/>
+                    <TextBlock Text="Artist" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="TxtUploadArtist" Margin="0,0,0,6" ToolTip="Artist"/>
+                    <Button Content="Upload" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Padding="14,8" Click="BtnUploadSong_Click"/>
+                </StackPanel>
 
                 <Grid x:Name="PanelNewEvent" Visibility="Collapsed">
                     <StackPanel>
@@ -270,27 +386,6 @@
                     </StackPanel>
                 </StackPanel>
 
-                <UniformGrid x:Name="PanelStage" Columns="3" Visibility="Collapsed">
-                    <Button Style="{StaticResource MakeTile}" Background="#FFE85D04" Click="BtnMakeStage_Click" Tag="Clone a stage.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Clone a stage" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFD35400" Click="BtnImportStage_Click" Tag="Import a stage file.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Import a stage" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFF07A1A" Click="BtnOpenStageEditor_Click" Tag="Open the stage select editor.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Stage select" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                </UniformGrid>
-
                 <StackPanel x:Name="PanelMakeStage" Visibility="Collapsed">
                     <TextBlock Text="Stage to clone" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                     <ComboBox x:Name="CmbStageSource" DisplayMemberPath="Label" Margin="0,0,0,8"/>
@@ -357,27 +452,6 @@
                                TextWrapping="Wrap" Margin="0,10,0,0"
                                Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </StackPanel>
-
-                <UniformGrid x:Name="PanelCharacter" Columns="3" Visibility="Collapsed">
-                    <Button Style="{StaticResource MakeTile}" Background="#FFE85D04" Click="BtnMakeCharacter_Click" Tag="Clone a character.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Clone a character" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFD35400" Click="BtnImportCharacter_Click" Tag="Import a character file.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8B5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Import a character" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFF07A1A" Click="BtnManageCss_Click" Tag="Open the character select editor.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Character select" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                </UniformGrid>
 
                 <StackPanel x:Name="PanelMakeCharacter" Visibility="Collapsed">
                     <TextBlock Text="Character to clone" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
@@ -468,13 +542,6 @@
                                Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </StackPanel>
 
-                <StackPanel x:Name="PanelCostume" Visibility="Collapsed">
-                    <TextBlock Text="Character" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <ComboBox x:Name="CmbCostumeCharacter" Margin="0,0,0,10"/>
-                    <Button Content="Open palette maker" Style="{StaticResource AccentButton}" Padding="14,8"
-                            HorizontalAlignment="Left" Click="BtnCostume_Click"/>
-                </StackPanel>
-
                 <StackPanel x:Name="PanelAlts" Visibility="Collapsed">
                     <TextBlock Text="Install extracts the character's sounds and adds a voice alt. You can still edit later under Manage Mods → Alts."
                                TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
@@ -516,27 +583,6 @@
                                 Click="BtnRemoveMakeIntro_Click"/>
                     </WrapPanel>
                 </StackPanel>
-
-                <UniformGrid x:Name="PanelPackageHome" Columns="3" Visibility="Collapsed">
-                    <Button Style="{StaticResource MakeTile}" Background="#FFE85D04" Click="BtnPackageEdit_Click" Tag="Edit a mod's info.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Edit mod info" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFD35400" Click="BtnPackageZipSection_Click" Tag="Zip mods to share.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Package mods" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFF07A1A" Click="BtnPackageInstall_Click" Tag="Install a mod archive.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Install archive" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                </UniformGrid>
 
                 <StackPanel x:Name="PanelPackageZip" Visibility="Collapsed">
                     <TextBlock Text="Check the mods to put in one package. One mod keeps its own name. More than one asks for a pack name and description, then writes one .ssfe."
@@ -583,27 +629,6 @@
                     <Button Content="Save info.json" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnPackageSave_Click"/>
                 </StackPanel>
-
-                <UniformGrid x:Name="PanelN2f" Columns="3" Visibility="Collapsed">
-                    <Button Style="{StaticResource MakeTile}" Background="#FFE85D04" Click="BtnDecompileSection_Click" Tag="Convert a SWF to FLA.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE8E5;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Convert to FLA" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFD35400" Click="BtnCompileFolder_Click" Tag="Compile a folder to SWF.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE7B8;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Compile folder" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource MakeTile}" Background="#FFF07A1A" Click="BtnPressor_Click" Tag="Compress or uncompress SWF files.">
-                        <StackPanel Margin="8">
-                            <TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="24" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Pressor" FontSize="15" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                    </Button>
-                </UniformGrid>
 
                 <StackPanel x:Name="PanelPressor" Visibility="Collapsed">
                     <TextBlock Text="Uncompress turns .ssf into .swf. Compress turns .swf into .ssf. A name that already has a dash is written back to the parent folder. Create moddable build copies the game folder into Documents and sorts data."

@@ -21,6 +21,11 @@ namespace SSF2ModManager.Services
         public const string ScreenJukebox = "jukebox";
         public const string ScreenCssEdit = "cssedit";
         public const string ScreenVaultCostumes = "vault";
+        public const string ScreenMenuBg = "menubg";
+
+        /// <summary>Test seams for running-game detection and closing.</summary>
+        public static Func<bool> IsGameRunningCheck { get; set; } = ShellConfigureLaunchService.IsGameRunning;
+        public static Action CloseRunningGameAction { get; set; } = static () => ShellConfigureLaunchService.CloseRunningGame();
 
         /// <summary>Fires when a launch is about to start SSF2.exe. Already-running games do not raise it.</summary>
         public static event Action? GameStarting;
@@ -64,7 +69,7 @@ namespace SSF2ModManager.Services
             catch { /* ignore */ }
         }
 
-        public static Process? Launch(string installRoot, string? screen = null, IDictionary<string, object?>? extra = null)
+        public static Process? Launch(string installRoot, string? screen = null, IDictionary<string, object?>? extra = null, bool skipTrustCheck = false)
         {
             if (SoftExtractService.IsBusy)
             {
@@ -72,7 +77,8 @@ namespace SSF2ModManager.Services
                 return null;
             }
             SoftExtractService.EnsureNormalBoot(installRoot);
-            ShellSwfGuard.Ensure(installRoot);
+            if (!skipTrustCheck)
+                ShellSwfGuard.Ensure(installRoot);
             if (!string.IsNullOrWhiteSpace(screen)
                 && !string.Equals(screen, ScreenHome, StringComparison.OrdinalIgnoreCase))
             {
@@ -83,30 +89,7 @@ namespace SSF2ModManager.Services
                 ClearCommand(installRoot);
             }
 
-            if (ShellConfigureLaunchService.IsGameRunning())
-            {
-                var live = string.IsNullOrWhiteSpace(screen) ? ScreenHome : screen.Trim().ToLowerInvariant();
-                if (!string.Equals(live, ScreenHome, StringComparison.OrdinalIgnoreCase))
-                {
-                    var payload = new JObject
-                    {
-                        ["op"] = "applyLaunch",
-                        ["screen"] = live
-                    };
-                    if (extra != null)
-                    {
-                        foreach (var pair in extra)
-                        {
-                            if (pair.Value != null)
-                                payload[pair.Key] = JToken.FromObject(pair.Value);
-                        }
-                    }
-                    ShellConfigureLaunchService.WriteCmd(installRoot, payload);
-                }
-                ShellConfigureLaunchService.FocusGameWindow();
-                return null;
-            }
-
+            var needClose = IsGameRunningCheck();
             var exe = FindPlayExe(installRoot);
 
             try { CreditsService.Update(installRoot); } catch { }
@@ -123,7 +106,7 @@ namespace SSF2ModManager.Services
             {
                 UseShellExecute = true,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot
-            });
+            }, closeFirst: needClose);
             return null;
         }
 
@@ -161,11 +144,16 @@ namespace SSF2ModManager.Services
         /// <summary>
         /// Shell execute waits until the new process is idle. That wait must not run on the UI thread.
         /// </summary>
-        public static void StartOffUi(ProcessStartInfo psi)
+        public static void StartOffUi(ProcessStartInfo psi, bool closeFirst = false)
         {
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { StartProcess(psi); }
+                try
+                {
+                    if (closeFirst)
+                        CloseRunningGameAction();
+                    StartProcess(psi);
+                }
                 catch (Exception ex) { DebugLogger.Log("[launch] " + ex.Message); }
             });
         }
