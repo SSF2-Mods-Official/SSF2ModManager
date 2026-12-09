@@ -133,7 +133,7 @@ namespace SSF2ModManager.Views
                      {
                          "PanelHome", "PanelNewEvent", "PanelCompile",
                          "PanelMakeStage", "PanelStageBg", "PanelImportStage",
-                         "PanelMakeCharacter", "PanelMakeCharacterDone", "PanelImportCharacter", "PanelEditAssets",
+                         "PanelMakeCharacter", "PanelMakeCharacterDone", "PanelImportCharacter", "PanelEditCssIcon", "PanelEditAssets",
                          "PanelAlts", "PanelIntros", "PanelMusicUpload",
                          "PanelPackageEdit", "PanelPackageZip",
                          "PanelDecompile", "PanelCompileFolder", "PanelPressor"
@@ -148,6 +148,8 @@ namespace SSF2ModManager.Views
                 home.Visibility = Visibility.Visible;
             if (FindName("FormScroll") is FrameworkElement form)
                 form.Visibility = panel == "home" ? Visibility.Collapsed : Visibility.Visible;
+            if (panel == "editCssIcon")
+                EnsureCssIconCharacters();
             if (panel == "packageEdit")
                 EnsurePackageForm();
             if (panel == "packageZip")
@@ -178,6 +180,7 @@ namespace SSF2ModManager.Views
                 "makeCharacter" => "Create a character",
                 "makeCharacterDone" => "Character created",
                 "importCharacter" => "Import a character",
+                "editCssIcon" => "Edit CSS icon",
                 "editAssets" => "Edit assets",
                 "alts" => "Character Alts",
                 "intros" => "Manage game intros",
@@ -210,6 +213,7 @@ namespace SSF2ModManager.Views
                 "makeCharacter" => "Create a character",
                 "makeCharacterDone" => "Character created",
                 "importCharacter" => "Import a character",
+                "editCssIcon" => "Edit CSS icon",
                 "editAssets" => "Edit assets",
                 "alts" => "Character Alts",
                 "intros" => "Manage game intros",

@@ -85,6 +85,18 @@
                         </DockPanel>
                     </Button>
 
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnEditCssIcon_Click" Tag="Edit any expansion character's CSS icon portrait, mask position, and nameplate.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFDF5804" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE91B;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Edit CSS icon" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Update the bust image, mask position, and nameplate for any expansion character." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
                     <Button Style="{StaticResource MakeActionRow}" Click="BtnMakeStage_Click" Tag="Clone an existing stage into a new mod pack.">
                         <DockPanel LastChildFill="True">
                             <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFB84700" Margin="0,0,12,0">
@@ -494,6 +506,8 @@
                             <WrapPanel>
                                 <Button Content="Test in-game" Style="{StaticResource AccentButton}"
                                         Padding="14,8" Margin="0,0,8,8" Click="BtnMakeCharTestInGame_Click"/>
+                                <Button Content="Edit CSS icon" Style="{StaticResource ModernButton}"
+                                        Padding="14,8" Margin="0,0,8,8" Click="BtnMakeCharEditCssIcon_Click"/>
                                 <Button Content="Open mod folder" Style="{StaticResource ModernButton}"
                                         Padding="14,8" Margin="0,0,8,8" Click="BtnMakeCharOpenFolder_Click"/>
                                 <Button Content="Clone another character" Style="{StaticResource ModernButton}"
@@ -563,6 +577,103 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                </StackPanel>
+
+                <StackPanel x:Name="PanelEditCssIcon" Visibility="Collapsed">
+                    <TextBlock Text="Expansion character" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="CmbCssIconChar" DisplayMemberPath="Label" Margin="0,0,0,10"
+                              SelectionChanged="CmbCssIconChar_SelectionChanged"/>
+                    <TextBlock x:Name="TxtCssIconEmpty" Text="No expansion characters found under expansions/character."
+                               Foreground="{DynamicResource TextSecondaryBrush}" Visibility="Collapsed" Margin="0,0,0,10"/>
+
+                    <Grid x:Name="GridCssIconEditor" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="236"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: live interactive masked CSS icon preview -->
+                        <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                            <Border x:Name="BrdCssIconPreview" Width="220" Height="220" HorizontalAlignment="Left"
+                                    Background="#FF101820" BorderBrush="#FFE85D04" BorderThickness="1.5" CornerRadius="4"
+                                    ClipToBounds="True" Cursor="SizeAll"
+                                    MouseLeftButtonDown="BrdCssIconPreview_MouseLeftButtonDown"
+                                    MouseMove="BrdCssIconPreview_MouseMove"
+                                    MouseLeftButtonUp="BrdCssIconPreview_MouseLeftButtonUp"
+                                    MouseWheel="BrdCssIconPreview_MouseWheel">
+                                <Image x:Name="ImgCssIconPreview" Width="220" Height="220" Stretch="Uniform"
+                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+                            <TextBlock Text="Drag preview to move · Scroll to zoom" FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,8"/>
+                            <DockPanel LastChildFill="False">
+                                <Border DockPanel.Dock="Left" Width="44" Height="44" Background="#FF101820"
+                                        BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="2"
+                                        Margin="0,0,8,0" ToolTip="Actual in-game CSS tile size">
+                                    <Image x:Name="ImgCssIconActual" Width="42" Height="42" Stretch="Uniform"
+                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border>
+                                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                    <TextBlock Text="In-game size" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <Button Content="Reset fit" Style="{StaticResource ModernButton}" Padding="10,4"
+                                            HorizontalAlignment="Left" Click="BtnCssIconReset_Click"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+
+                        <!-- Right: nameplate, image, zoom, flip, nudge controls -->
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Nameplate text" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                            <TextBox x:Name="TxtCssIconName" Margin="0,0,0,4" TextChanged="TxtCssIconName_TextChanged"/>
+                            <CheckBox x:Name="ChkCssIconUpdateName" Content="Also update display name in info.json"
+                                      Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+
+                            <TextBlock Text="Portrait / bust image" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                            <WrapPanel Margin="0,0,0,4">
+                                <Button Content="Choose image…" Style="{StaticResource ModernButton}" Padding="10,5"
+                                        Margin="0,0,8,4" Click="BtnCssIconChooseImage_Click"/>
+                                <Button x:Name="BtnCssIconRevertImage" Content="Revert" Style="{StaticResource ModernButton}" Padding="10,5"
+                                        Margin="0,0,8,4" IsEnabled="False" Click="BtnCssIconRevertImage_Click"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="TxtCssIconImageName" Text="" FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
+                            <CheckBox x:Name="ChkCssIconReplacePortrait" Content="Also replace character portrait (charselect.png)"
+                                      Foreground="{DynamicResource TextPrimaryBrush}" IsEnabled="False" Margin="0,0,0,10"/>
+
+                            <DockPanel Margin="0,0,0,2">
+                                <TextBlock Text="Zoom" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock x:Name="TxtCssIconZoomVal" Text="100%" HorizontalAlignment="Right"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
+                            </DockPanel>
+                            <Slider x:Name="SldCssIconZoom" Minimum="0.25" Maximum="4.0" Value="1.0"
+                                    SmallChange="0.05" LargeChange="0.25" TickFrequency="0.25"
+                                    Margin="0,0,0,6" ValueChanged="SldCssIconZoom_ValueChanged"/>
+                            <CheckBox x:Name="ChkCssIconFlip" Content="Flip image horizontally"
+                                      Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"
+                                      Checked="ChkCssIconFlip_Changed" Unchecked="ChkCssIconFlip_Changed"/>
+
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock Text="Position nudge (Shift = 1px)" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock x:Name="TxtCssIconOffsetVal" Text="X: 0  Y: 0" HorizontalAlignment="Right"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <Button Content="←" Style="{StaticResource ModernButton}" Width="34" Padding="0,4" Margin="0,0,6,0" Tag="-4,0" Click="BtnCssIconNudge_Click"/>
+                                <Button Content="→" Style="{StaticResource ModernButton}" Width="34" Padding="0,4" Margin="0,0,6,0" Tag="4,0" Click="BtnCssIconNudge_Click"/>
+                                <Button Content="↑" Style="{StaticResource ModernButton}" Width="34" Padding="0,4" Margin="0,0,6,0" Tag="0,-4" Click="BtnCssIconNudge_Click"/>
+                                <Button Content="↓" Style="{StaticResource ModernButton}" Width="34" Padding="0,4" Tag="0,4" Click="BtnCssIconNudge_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
+                        <Button x:Name="BtnCssIconSave" Content="Save CSS icon" Style="{StaticResource AccentButton}"
+                                Padding="14,8" Margin="0,0,8,6" Click="BtnCssIconSave_Click"/>
+                        <Button Content="Open assets folder" Style="{StaticResource ModernButton}"
+                                Padding="12,8" Margin="0,0,10,6" Click="BtnCssIconOpenAssets_Click"/>
+                        <TextBlock x:Name="TxtCssIconStatus" VerticalAlignment="Center" FontSize="12"
+                                   Foreground="#FF6BD48A" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    </WrapPanel>
                 </StackPanel>
 
                 <StackPanel x:Name="PanelEditAssets" Visibility="Collapsed">
