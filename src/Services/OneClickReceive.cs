@@ -135,6 +135,9 @@ namespace SSF2ModManager.Services
 
         public static string FinishedStatus(int addedNew) => addedNew + " new";
 
+        public static string FinishedStatus(int shown, int total, int addedNew) =>
+            $"{shown}/{total} - {addedNew} new";
+
         public static async Task SaveDownloadAsync(
             Stream source,
             string path,

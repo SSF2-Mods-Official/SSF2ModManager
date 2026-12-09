@@ -82,7 +82,7 @@ namespace SSF2ModManager.Services
             return !TryLoadSnapshot(out _);
         }
 
-        public static bool TryLoadSnapshot(out List<GameBananaMod> mods)
+        public static bool TryLoadSnapshot(out List<GameBananaMod> mods, bool allowStale = false)
         {
             mods = new List<GameBananaMod>();
             var folder = Folder;
@@ -91,7 +91,7 @@ namespace SSF2ModManager.Services
                 EnsureFolderLocked(folder);
                 if (_memSnapshot?.Mods is { Count: > 0 })
                 {
-                    if (DateTime.UtcNow - _memSnapshot.SavedUtc <= SnapshotTtl)
+                    if (allowStale || DateTime.UtcNow - _memSnapshot.SavedUtc <= SnapshotTtl)
                     {
                         mods = _memSnapshot.Mods.ToList();
                         return true;
@@ -109,7 +109,7 @@ namespace SSF2ModManager.Services
                 var snap = JsonConvert.DeserializeObject<Snapshot>(json);
                 if (snap?.Mods == null || snap.Mods.Count == 0)
                     return false;
-                if (DateTime.UtcNow - snap.SavedUtc > SnapshotTtl)
+                if (!allowStale && DateTime.UtcNow - snap.SavedUtc > SnapshotTtl)
                 {
                     DebugLogger.Log($"[browse] cache snapshot stale age={(DateTime.UtcNow - snap.SavedUtc).TotalHours:0.0}h");
                     return false;

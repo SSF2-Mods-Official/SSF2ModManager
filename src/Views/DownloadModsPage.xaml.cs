@@ -60,6 +60,8 @@ namespace SSF2ModManager.Views
         private int _checkTotal;
         /// <summary>GameBanana + Archive rows added on the last refresh (not in the prior paint).</summary>
         private int _addedNew;
+        private int _shownCount;
+        private int _totalCount;
 
         private readonly string _shell;
 
@@ -181,7 +183,7 @@ namespace SSF2ModManager.Views
             var snapTask = _gbRows.Count == 0
                 ? Task.Run(() =>
                 {
-                    if (!BrowseModsCache.TryLoadSnapshot(out var cached))
+                    if (!BrowseModsCache.TryLoadSnapshot(out var cached, allowStale: true))
                         return new List<(GameBananaMod Mod, GameBananaMod? Details)>();
                     var list = new List<(GameBananaMod, GameBananaMod?)>(cached.Count);
                     foreach (var m in cached)
@@ -573,6 +575,7 @@ namespace SSF2ModManager.Views
                 SetLoadingSpinner(true);
             try
             {
+                _addedNew = 0;
                 if (!_archiveLoaded || refresh)
                     await LoadArchiveAsync(allowNetwork: true);
 
@@ -582,7 +585,7 @@ namespace SSF2ModManager.Views
                 {
                     var cachedList = await Task.Run(() =>
                     {
-                        if (!BrowseModsCache.TryLoadSnapshot(out var cached))
+                        if (!BrowseModsCache.TryLoadSnapshot(out var cached, allowStale: true))
                             return new List<(GameBananaMod Mod, GameBananaMod? Details)>();
                         var list = new List<(GameBananaMod, GameBananaMod?)>(cached.Count);
                         foreach (var m in cached)
@@ -626,10 +629,13 @@ namespace SSF2ModManager.Views
                     if (added.Count == 0)
                         break;
                     pages++;
-                    foreach (var row in added)
+                    if (priorIds.Count > 0)
                     {
-                        if (!priorIds.Contains(row.Mod.Id))
-                            addedNew++;
+                        foreach (var row in added)
+                        {
+                            if (!priorIds.Contains(row.Mod.Id))
+                                addedNew++;
+                        }
                     }
                     _checkDone += added.Count;
                     _checkTotal = Math.Max(_checkTotal, _checkDone);
@@ -939,6 +945,8 @@ namespace SSF2ModManager.Views
                 row.Queued = queuedKeys != null && queuedKeys.Contains(row.BrowseKey);
 
             LstMods.ItemsSource = shown;
+            _shownCount = shown.Count;
+            _totalCount = EnumerateCandidates().Count(r => r.Checked);
             SetBrowseStatus();
             DebugLogger.Log(
                 $"[browse] shown={shown.Count} added={_addedNew} gb={_gbRows.Count} archive={_archiveRows.Count} " +
@@ -951,7 +959,7 @@ namespace SSF2ModManager.Views
         {
             TxtStatus.Text = _checking
                 ? OneClickReceive.CheckingStatus(_checkDone, _checkTotal)
-                : OneClickReceive.FinishedStatus(_addedNew);
+                : OneClickReceive.FinishedStatus(_shownCount, _totalCount, _addedNew);
         }
 
         private IEnumerable<CategoryFeed> FeedsForFilter()
