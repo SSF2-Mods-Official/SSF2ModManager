@@ -44,6 +44,8 @@ namespace SSF2ModManager.Views
         private readonly List<Window> _hostedWindows = new();
         private readonly List<Crumb> _crumbs = new();
         private MakeModsWindow? _makeMods;
+        private UIElement? _makeModsPage;
+        private string? _makeModsShell;
         private ManageModsWindow? _manageMods;
         private DownloadModsPage? _downloadMods;
         private string? _downloadModsShell;
@@ -175,6 +177,7 @@ namespace SSF2ModManager.Views
                 _marqueeTimer?.Stop(); _marqueeTimer = null;
                 StopLogoBounce(false);
                 try { _logWindow?.Close(); } catch { }
+                try { _makeMods?.OnLeaveHosted(); _makeMods?.Close(); _makeMods = null; _makeModsPage = null; } catch { }
                 try { ReleaseHosted(); } catch { }
                 try { RememberMiniSong(); } catch { }
                 try { _miniPlayer.Dispose(); } catch { }
@@ -195,6 +198,7 @@ namespace SSF2ModManager.Views
             StartPresenceMonitor();
             _ = WarmMiniPlayerAsync();
             _ = WarmPaletteCacheAsync();
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, WarmMakeModsOnIdle);
             if (SetupService.IsNeeded(SetupService.Read(_settings)))
                 OpenSetup();
             else
@@ -2407,6 +2411,12 @@ namespace SSF2ModManager.Views
             }
         }
 
+        public void UpdateBusyMessage(string message)
+        {
+            if (_workLock && BusyOverlay.Visibility == Visibility.Visible && !string.IsNullOrWhiteSpace(message))
+                TxtBusy.Text = message;
+        }
+
         /// <summary>Busy overlay label + optional 0..1 bar (null keeps the bar indeterminate).</summary>
         private void SetBusyProgress(string message, double? fraction = null)
         {
@@ -2653,6 +2663,49 @@ namespace SSF2ModManager.Views
             }
         }
 
+        private void WarmMakeModsOnIdle()
+        {
+            try
+            {
+                if (_makeMods != null)
+                    return;
+                var shell = ResolveShellRoot();
+                if (!string.IsNullOrWhiteSpace(shell))
+                    EnsureMakeMods(shell);
+            }
+            catch { }
+        }
+
+        private void EnsureMakeMods(string shell)
+        {
+            if (_makeMods != null && _makeModsPage != null
+                && string.Equals(_makeModsShell, shell, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            if (_makeMods != null)
+            {
+                try { _makeMods.OnLeaveHosted(); } catch { }
+                try { _makeMods.Close(); } catch { }
+                _makeMods = null;
+                _makeModsPage = null;
+            }
+
+            _makeModsShell = shell;
+            _makeMods = new MakeModsWindow(shell);
+            _makeMods.SectionChanged += SyncMakeTrail;
+            _makeMods.PlayInManager = (songs, index) =>
+            {
+                var (queue, at) = LauncherMusicUi.PreviewQueue(_miniPlayer.Queue, _musicCache?.Songs, songs, index);
+                if (queue.Count == 0) return;
+                _miniPlayer.PlayTrack(queue[at], queue);
+            };
+            _makeModsPage = _makeMods.Content as UIElement ?? new TextBlock { Text = "Make Mods" };
+            _makeMods.Content = null;
+            if (_makeModsPage is System.Windows.Controls.Panel panel)
+                panel.Background = Brushes.Transparent;
+            _makeMods.WarmRosterInBackground();
+        }
+
         private void BtnMakeMods_Click(object sender, RoutedEventArgs e)
         {
             var shell = ResolveShellRoot();
@@ -2662,15 +2715,9 @@ namespace SSF2ModManager.Views
                     "Make Mods", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            _makeMods = new MakeModsWindow(shell);
-            _makeMods.SectionChanged += SyncMakeTrail;
-            _makeMods.PlayInManager = (songs, index) =>
-            {
-                var (queue, at) = LauncherMusicUi.PreviewQueue(_miniPlayer.Queue, _musicCache?.Songs, songs, index);
-                if (queue.Count == 0) return;
-                _miniPlayer.PlayTrack(queue[at], queue);
-            };
-            ShowHosted("Make Mods", _makeMods);
+            EnsureMakeMods(shell);
+            _makeMods!.OpenPanel("home");
+            ShowPage("Make Mods", _makeModsPage!);
             SyncMakeTrail();
         }
 
@@ -3697,7 +3744,7 @@ namespace SSF2ModManager.Views
 
         private void SyncMakeTrail()
         {
-            if (_makeMods == null || !_hostedWindows.Contains(_makeMods))
+            if (_makeMods == null || PageContent.Content != _makeModsPage)
                 return;
             _crumbs.Clear();
             _crumbs.Add(new Crumb("Home", LeavePage));
@@ -3800,14 +3847,13 @@ namespace SSF2ModManager.Views
 
         private void ReleaseHosted()
         {
+            if (_makeMods != null && PageContent.Content == _makeModsPage)
+            {
+                try { _makeMods.OnLeaveHosted(); } catch { }
+            }
             PageContent.Content = null;
             var windows = _hostedWindows.ToList();
             _hostedWindows.Clear();
-            if (_makeMods != null && windows.Contains(_makeMods))
-            {
-                try { _makeMods.OnLeaveHosted(); } catch { }
-                _makeMods = null;
-            }
             if (_manageMods != null && windows.Contains(_manageMods))
                 _manageMods = null;
             foreach (var w in windows)

@@ -25,6 +25,9 @@ namespace SSF2ModManager.Views
         private readonly ShellStageCloneService _stages = new();
         private readonly MappingsEditService _mappings = new();
         private JObject? _doc;
+        private List<ShellRosterCharacter>? _cachedChars;
+        private List<ShellRosterCharacter>? _cachedStages;
+        private Task? _rosterTask;
         private bool _charLinkageEdited;
         private bool _stageLinkageEdited;
         private string _lastCreatedCharFolder = "";
@@ -122,8 +125,6 @@ namespace SSF2ModManager.Views
             _panel = panel;
             TxtTitle.Text = title;
             BtnBack.Visibility = Visibility.Collapsed;
-            if (TxtLog != null)
-                TxtLog.Text = "";
             if (panel != "music")
                 HideTrail = false;
             foreach (var name in new[]
@@ -139,9 +140,6 @@ namespace SSF2ModManager.Views
                 if (FindName(name) is FrameworkElement el)
                     el.Visibility = Visibility.Collapsed;
             }
-            var showLog = panel is "newEvent" or "compile" or "makeStage" or "stageBg" or "makeCharacter" or "importStage" or "importCharacter" or "packageEdit" or "packageZip" or "intros" or "decompile" or "compileFolder" or "pressor" or "alts";
-            if (TxtLog != null)
-                TxtLog.Visibility = showLog ? Visibility.Visible : Visibility.Collapsed;
             if (FindName("Panel" + char.ToUpperInvariant(panel[0]) + panel[1..]) is FrameworkElement current)
                 current.Visibility = Visibility.Visible;
             else if (panel == "home" && FindName("PanelHome") is FrameworkElement home)
@@ -682,13 +680,7 @@ namespace SSF2ModManager.Views
             return clean.Length == 0 ? "alt" : clean;
         }
 
-        private void AppendLog(string line)
-        {
-            if (TxtLog.Visibility != Visibility.Visible)
-                TxtLog.Visibility = Visibility.Visible;
-            TxtLog.AppendText(line + Environment.NewLine);
-            TxtLog.ScrollToEnd();
-        }
+        private void AppendLog(string line) => Log(line);
 
         private void ReloadIntros()
         {
@@ -707,7 +699,7 @@ namespace SSF2ModManager.Views
             try
             {
                 var intro = ShellConfigureLaunchService.AddIntroFile(_shell, dlg.FileName);
-                TxtLog.Text = "Converted " + intro.Label + " to " + intro.Path;
+                Log("Converted " + intro.Label + " to " + intro.Path);
                 ReloadIntros();
             }
             catch (Exception ex)
@@ -724,7 +716,7 @@ namespace SSF2ModManager.Views
                 return;
             }
             ShellConfigureLaunchService.RemoveIntroFile(_shell, hit.Id);
-            TxtLog.Text = "Removed " + hit.Id;
+            Log("Removed intro " + hit.Id);
             ReloadIntros();
         }
 
@@ -893,7 +885,9 @@ namespace SSF2ModManager.Views
             try
             {
                 ModPackageService.SaveInfo(entry);
-                TxtLog.Text = "Saved info.json in " + entry.FolderPath;
+                var msg = "Saved info.json in " + entry.FolderPath;
+                Log(msg);
+                MessageBox.Show(msg, "Edit mod info", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -925,12 +919,13 @@ namespace SSF2ModManager.Views
                 return;
             try
             {
+                string msg;
                 if (dlg.FileName.EndsWith(".ssfe", StringComparison.OrdinalIgnoreCase))
                 {
                     if (picked.Count == 1)
                     {
                         SsfeSeal.Package(picked[0].FolderPath, dlg.FileName);
-                        TxtLog.Text = "Sealed " + picked[0].Name + " into " + dlg.FileName
+                        msg = "Sealed " + picked[0].Name + " into " + dlg.FileName
                             + "\nSource, fixtures, and rebuild scripts are left out.";
                     }
                     else
@@ -938,16 +933,18 @@ namespace SSF2ModManager.Views
                         if (!AskPackInfo(out var packName, out var packDesc))
                             return;
                         ModPackageService.PackageSsfe(picked, packName, packDesc, dlg.FileName);
-                        TxtLog.Text = "Sealed " + picked.Count + " mods into " + dlg.FileName
+                        msg = "Sealed " + picked.Count + " mods into " + dlg.FileName
                             + " as " + packName + ".";
                     }
                 }
                 else
                 {
                     ModPackageService.PackageZip(picked, dlg.FileName);
-                    TxtLog.Text = "Packaged " + picked.Count + " mod" + (picked.Count == 1 ? "" : "s") + " into " + dlg.FileName
+                    msg = "Packaged " + picked.Count + " mod" + (picked.Count == 1 ? "" : "s") + " into " + dlg.FileName
                         + "\nSource and build.bat are left out of the zip.";
                 }
+                Log(msg);
+                MessageBox.Show(msg, "Package mods", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -980,9 +977,11 @@ namespace SSF2ModManager.Views
                         MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
-                TxtLog.Text = "Installed " + placed.Count + " mod" + (placed.Count == 1 ? "" : "s") + ":\n"
+                var msg = "Installed " + placed.Count + " mod" + (placed.Count == 1 ? "" : "s") + ":\n"
                     + string.Join("\n", placed.Select(p => p.Kind + "  " + p.Dest));
+                Log(msg);
                 ReloadPackageList();
+                MessageBox.Show(msg, "Import a mod pack", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -2028,25 +2027,49 @@ namespace SSF2ModManager.Views
 
         private async void BtnMakeStage_Click(object sender, RoutedEventArgs e)
         {
-            await LoadRosterAsync();
-            CmbStageSource.ItemsSource = ShellStageCloneService.ListPlayableStages(_shell, _doc ?? new JObject());
-            if (CmbStageSource.Items.Count > 0) CmbStageSource.SelectedIndex = 0;
             _stageLinkageEdited = false;
-            Show("makeStage", "Clone a stage");
+            if (_cachedStages != null)
+            {
+                CmbStageSource.ItemsSource = _cachedStages;
+                if (CmbStageSource.Items.Count > 0 && CmbStageSource.SelectedIndex < 0)
+                    CmbStageSource.SelectedIndex = 0;
+            }
+            Show("makeStage", "Create a stage");
             RefreshStageNameClash();
+            if (_cachedStages == null)
+            {
+                await LoadRosterAsync();
+                if (_panel == "makeStage")
+                {
+                    CmbStageSource.ItemsSource = _cachedStages ?? new List<ShellRosterCharacter>();
+                    if (CmbStageSource.Items.Count > 0) CmbStageSource.SelectedIndex = 0;
+                    RefreshStageNameClash();
+                }
+            }
         }
 
         private async void BtnStageBackground_Click(object sender, RoutedEventArgs e)
         {
-            await LoadRosterAsync();
-            CmbStageBgDefault.ItemsSource = ShellStageCloneService.ListPlayableStages(_shell, _doc ?? new JObject());
-            if (CmbStageBgDefault.Items.Count > 0)
-                CmbStageBgDefault.SelectedIndex = 0;
             _stageBgFile = null;
             TxtStageBgFile.Text = "";
             TxtStageBgName.Text = "";
             ImgStageBg.Source = null;
+            if (_cachedStages != null)
+            {
+                CmbStageBgDefault.ItemsSource = _cachedStages;
+                if (CmbStageBgDefault.Items.Count > 0 && CmbStageBgDefault.SelectedIndex < 0)
+                    CmbStageBgDefault.SelectedIndex = 0;
+            }
             Show("stageBg", "Create a stage background");
+            if (_cachedStages == null)
+            {
+                await LoadRosterAsync();
+                if (_panel == "stageBg")
+                {
+                    CmbStageBgDefault.ItemsSource = _cachedStages ?? new List<ShellRosterCharacter>();
+                    if (CmbStageBgDefault.Items.Count > 0) CmbStageBgDefault.SelectedIndex = 0;
+                }
+            }
         }
 
         private void BtnBrowseStageBg_Click(object sender, RoutedEventArgs e)
@@ -2114,17 +2137,30 @@ namespace SSF2ModManager.Views
 
         public async Task OpenCreateCharacterAsync()
         {
-            await LoadRosterAsync();
-            CmbCharSource.ItemsSource = ShellCharacterCloneService.ListPlayableCharacters(_shell, _doc ?? new JObject());
-            if (CmbCharSource.Items.Count > 0) CmbCharSource.SelectedIndex = 0;
             TxtCharDisplay.Text = "";
             TxtCharLinkage.Text = "";
             _charLinkageEdited = false;
             _lastCreatedCharFolder = "";
             if (PanelMakeCharDone != null)
                 PanelMakeCharDone.Visibility = Visibility.Collapsed;
+            if (_cachedChars != null)
+            {
+                CmbCharSource.ItemsSource = _cachedChars;
+                if (CmbCharSource.Items.Count > 0 && CmbCharSource.SelectedIndex < 0)
+                    CmbCharSource.SelectedIndex = 0;
+            }
             Show("makeCharacter", "Create a character");
             RefreshCharNameClash();
+            if (_cachedChars == null)
+            {
+                await LoadRosterAsync();
+                if (_panel == "makeCharacter")
+                {
+                    CmbCharSource.ItemsSource = _cachedChars ?? new List<ShellRosterCharacter>();
+                    if (CmbCharSource.Items.Count > 0) CmbCharSource.SelectedIndex = 0;
+                    RefreshCharNameClash();
+                }
+            }
         }
 
         private async void BtnRunMakeStage_Click(object sender, RoutedEventArgs e)
@@ -2161,8 +2197,6 @@ namespace SSF2ModManager.Views
             }
             if (PanelMakeCharDone != null)
                 PanelMakeCharDone.Visibility = Visibility.Collapsed;
-            if (TxtLog != null)
-                TxtLog.Text = "";
             var launcher = ResolveLauncher();
             launcher?.LockForWork(true, "Creating character…");
             try
@@ -2184,6 +2218,7 @@ namespace SSF2ModManager.Views
                     Log("Asset extraction skipped: " + extractEx.Message);
                 }
                 _lastCreatedCharFolder = result.ExpansionFolder;
+                InvalidateRosterCache();
                 if (TxtMakeCharDonePath != null)
                     TxtMakeCharDonePath.Text = result.ExpansionFolder;
                 if (PanelMakeCharDone != null)
@@ -2808,17 +2843,42 @@ namespace SSF2ModManager.Views
             return id;
         }
 
-        private async Task LoadRosterAsync()
+        public void WarmRosterInBackground() => _ = LoadRosterAsync();
+
+        private void InvalidateRosterCache()
         {
-            try
+            _doc = null;
+            _cachedChars = null;
+            _cachedStages = null;
+            _rosterTask = null;
+            WarmRosterInBackground();
+        }
+
+        private Task LoadRosterAsync(bool forceRefresh = false)
+        {
+            if (!forceRefresh && _doc != null && _cachedChars != null && _cachedStages != null)
+                return Task.CompletedTask;
+            if (!forceRefresh && _rosterTask != null && !_rosterTask.IsCompleted)
+                return _rosterTask;
+            _rosterTask = Task.Run(() =>
             {
-                _doc ??= await _mappings.LoadDocumentAsync(_shell, exportIfMissing: false);
-            }
-            catch (Exception ex)
-            {
-                Log(ex.Message);
-                _doc ??= new JObject();
-            }
+                JObject doc;
+                try
+                {
+                    doc = _mappings.LoadDocumentAsync(_shell, exportIfMissing: false).GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log("[make-mods] " + ex.Message);
+                    doc = new JObject();
+                }
+                var chars = ShellCharacterCloneService.ListPlayableCharacters(_shell, doc);
+                var stages = ShellStageCloneService.ListPlayableStages(_shell, doc);
+                _doc = doc;
+                _cachedChars = chars;
+                _cachedStages = stages;
+            });
+            return _rosterTask;
         }
 
         private async Task RunLogged(string title, Func<Task<string>> work)
@@ -2847,15 +2907,15 @@ namespace SSF2ModManager.Views
 
         private void Log(string line)
         {
+            if (string.IsNullOrWhiteSpace(line))
+                return;
+            DebugLogger.Log("[make-mods] " + line);
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.BeginInvoke(() => Log(line));
+                _ = Dispatcher.BeginInvoke(() => ResolveLauncher()?.UpdateBusyMessage(line));
                 return;
             }
-            if (TxtLog.Text.Length > 0)
-                TxtLog.AppendText(Environment.NewLine);
-            TxtLog.AppendText(line);
-            TxtLog.ScrollToEnd();
+            ResolveLauncher()?.UpdateBusyMessage(line);
         }
 
         private static string WritePreviewPng(string label)

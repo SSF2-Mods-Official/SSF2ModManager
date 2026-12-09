@@ -458,18 +458,18 @@
 
                 <StackPanel x:Name="PanelMakeCharacter" Visibility="Collapsed">
                     <TextBlock Text="Character to base yours on" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <ComboBox x:Name="CmbCharSource" DisplayMemberPath="Label" Margin="0,0,0,10"/>
+                    <ComboBox x:Name="CmbCharSource" DisplayMemberPath="Label" Margin="0,0,0,8"/>
                     <TextBlock Text="Display name" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBox x:Name="TxtCharDisplay" Margin="0,0,0,10" TextChanged="TxtCharDisplay_TextChanged"/>
+                    <TextBox x:Name="TxtCharDisplay" Margin="0,0,0,8" TextChanged="TxtCharDisplay_TextChanged"/>
                     <TextBlock Text="Internal ID" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                     <TextBox x:Name="TxtCharLinkage" Margin="0,0,0,4" TextChanged="TxtCharLinkage_TextChanged"/>
                     <TextBlock Text="Auto-filled from your display name. Letters, numbers, and underscores only."
-                               FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <TextBlock x:Name="TxtCharNameError" TextWrapping="Wrap" Margin="0,0,0,10"
+                               FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="TxtCharNameError" TextWrapping="Wrap" Margin="0,0,0,8"
                                Foreground="#E07070" Visibility="Collapsed"/>
                     <Button x:Name="BtnMakeCharacterGo" Content="Create character" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnRunMakeCharacter_Click"/>
-                    <TextBlock Text="Creates a plug-and-play folder with an editable .fla, extracted assets/, costumes.json, info.json, and announcer.mp3."
+                    <TextBlock Text="Builds a ready-to-edit folder with .fla, assets/, costumes.json, info.json, and announcer.mp3."
                                FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     <Border x:Name="PanelMakeCharDone" Visibility="Collapsed"
                             Background="{DynamicResource SurfaceBrush}" BorderBrush="#FFE85D04" BorderThickness="1"
@@ -692,9 +692,6 @@
                             HorizontalAlignment="Left" Click="BtnRunCompileFolder_Click"/>
                 </StackPanel>
 
-                <TextBox x:Name="TxtLog" Margin="0,14,0,0" IsReadOnly="True" TextWrapping="Wrap"
-                         AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MinHeight="140"
-                         FontFamily="Consolas" FontSize="12" Visibility="Collapsed"/>
             </StackPanel>
             </ScrollViewer>
         </Grid>

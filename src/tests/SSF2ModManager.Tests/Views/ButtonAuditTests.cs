@@ -315,12 +315,22 @@ namespace SSF2ModManager.Tests.Views
             var xaml = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Views", "MakeModsWindow.xaml"));
             xaml.Should().Contain("x:Name=\"FormScroll\"");
             xaml.Should().Contain("FontFamily=\"Segoe UI\"");
+            xaml.Should().NotContain("x:Name=\"TxtLog\"");
             xaml.Should().NotContain("ChkCharKeepOldAssets");
             xaml.Should().NotContain("ChkCharWantFla");
             xaml.Should().Contain("PanelMakeCharDone");
             xaml.Should().Contain("BtnMakeCharOpenFolder_Click");
             xaml.Should().Contain("BtnMakeCharEditAssets_Click");
             xaml.Should().Contain("BtnMakeCharTestInGame_Click");
+
+            var cs = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Views", "MakeModsWindow.xaml.cs"));
+            cs.Should().Contain("DebugLogger.Log(\"[make-mods] \" + line)");
+            var openIdx = cs.IndexOf("public async Task OpenCreateCharacterAsync()", StringComparison.Ordinal);
+            var showIdx = cs.IndexOf("Show(\"makeCharacter\", \"Create a character\");", openIdx, StringComparison.Ordinal);
+            var awaitIdx = cs.IndexOf("await LoadRosterAsync();", openIdx, StringComparison.Ordinal);
+            openIdx.Should().BeGreaterThan(0);
+            showIdx.Should().BeGreaterThan(openIdx);
+            awaitIdx.Should().BeGreaterThan(showIdx);
 
             ProtocolService.TryParseOpenRoute("ssf2mm://open/make-mods/create-character", out var route).Should().BeTrue();
             route.Should().Be("make-mods/create-character");
