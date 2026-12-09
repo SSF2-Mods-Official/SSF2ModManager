@@ -318,13 +318,22 @@ namespace SSF2ModManager.Tests.Views
             xaml.Should().NotContain("x:Name=\"TxtLog\"");
             xaml.Should().NotContain("ChkCharKeepOldAssets");
             xaml.Should().NotContain("ChkCharWantFla");
-            xaml.Should().Contain("PanelMakeCharDone");
+            xaml.Should().Contain("x:Name=\"PanelMakeCharacterDone\"");
+            xaml.Should().NotContain("BtnMakeCharEditAssets_Click");
+            xaml.Should().NotContain("Edit icons &amp; portraits");
             xaml.Should().Contain("BtnMakeCharOpenFolder_Click");
-            xaml.Should().Contain("BtnMakeCharEditAssets_Click");
             xaml.Should().Contain("BtnMakeCharTestInGame_Click");
+            xaml.Should().Contain("BtnMakeCharCloneAnother_Click");
+            xaml.Should().Contain("BtnMakeCharExit_Click");
+
+            var launcherXaml = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Views", "LauncherWindow.xaml"));
+            launcherXaml.Should().Contain("x:Name=\"TxtBusyPercent\"");
+            launcherXaml.Should().Contain("x:Name=\"BtnBusyCancel\"");
 
             var cs = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Views", "MakeModsWindow.xaml.cs"));
             cs.Should().Contain("DebugLogger.Log(\"[make-mods] \" + line)");
+            cs.Should().Contain("Show(\"makeCharacterDone\", \"Character created\")");
+            cs.Should().Contain("ShellDirectLaunchService.LaunchTrainingTest");
             var openIdx = cs.IndexOf("public async Task OpenCreateCharacterAsync()", StringComparison.Ordinal);
             var showIdx = cs.IndexOf("Show(\"makeCharacter\", \"Create a character\");", openIdx, StringComparison.Ordinal);
             var awaitIdx = cs.IndexOf("await LoadRosterAsync();", openIdx, StringComparison.Ordinal);
@@ -348,6 +357,70 @@ namespace SSF2ModManager.Tests.Views
             finally
             {
                 try { Directory.Delete(dir, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void CharacterCreateProgressTracker_IsMonotonicFromZeroToOneHundredPercent()
+        {
+            var observed = new List<(string Label, double Fraction)>();
+            var tracker = new CharacterCreateProgressTracker((label, frac) => observed.Add((label, frac)));
+
+            tracker.ReportCloneMessage("Loading roster…");
+            tracker.ReportCloneMessage("Renaming goku → TestChar with JPEXS…");
+            tracker.ReportCloneMessage("Dumping identifiers via FFDec (in-memory)…");
+            tracker.ReportCloneMessage("Rewriting SWF identifiers in memory…");
+            tracker.ReportCloneMessage("Copying expansion template…");
+            tracker.ReportCloneMessage("Writing costumes.json and announcer.mp3…");
+            tracker.BeginParallelPhase();
+            tracker.ReportFlaMessage("Exporting FLA (TestChar.fla)…");
+            tracker.ReportExtractMessage("Starting SSF2 for soft extract…");
+            tracker.ReportFlaMessage("FLA: FFDec done (12.0s)");
+            tracker.ReportExtractMessage("CSS portraits 1/1: TestChar", 1.0);
+            tracker.MarkExtractComplete();
+            tracker.MarkFlaComplete();
+            tracker.Complete();
+
+            observed.Should().NotBeEmpty();
+            observed[0].Fraction.Should().BeGreaterThan(0.0);
+            observed[^1].Fraction.Should().Be(1.0);
+            for (var i = 1; i < observed.Count; i++)
+                observed[i].Fraction.Should().BeGreaterThanOrEqualTo(observed[i - 1].Fraction);
+        }
+
+        [Fact]
+        public void ShellDirectLaunchService_TrainingTest_PicksVanillaOpponentAndBuildsImmediateTrainingMatch()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-train-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "data", "character"));
+            Directory.CreateDirectory(Path.Combine(root, "data", "stage"));
+            try
+            {
+                File.WriteAllBytes(Path.Combine(root, "data", "character", "mario.swf"), Array.Empty<byte>());
+                File.WriteAllBytes(Path.Combine(root, "data", "character", "goku.swf"), Array.Empty<byte>());
+                File.WriteAllBytes(Path.Combine(root, "data", "character", "random.swf"), Array.Empty<byte>());
+                File.WriteAllBytes(Path.Combine(root, "data", "stage", "traininggrid.swf"), Array.Empty<byte>());
+
+                var opp = ShellDirectLaunchService.PickRandomVanillaCharacter(root, excludeId: "Jiggles", rng: new Random(42));
+                opp.Should().BeOneOf("mario", "goku");
+
+                var extra = ShellDirectLaunchService.BuildTrainingTestExtra(root, "Jiggles", opp);
+                extra["bootIntro"].Should().Be("skip");
+                var match = extra["match"].Should().BeOfType<Dictionary<string, object?>>().Subject;
+                match["immediate"].Should().Be(true);
+                match["stage"].Should().Be("traininggrid");
+                var players = match["players"].Should().BeOfType<object[]>().Subject;
+                players.Should().HaveCount(4);
+                var p1 = players[0].Should().BeOfType<Dictionary<string, object?>>().Subject;
+                var p2 = players[1].Should().BeOfType<Dictionary<string, object?>>().Subject;
+                p1["character"].Should().Be("Jiggles");
+                p1["human"].Should().Be(true);
+                p2["character"].Should().Be(opp);
+                p2["human"].Should().Be(false);
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
             }
         }
     }

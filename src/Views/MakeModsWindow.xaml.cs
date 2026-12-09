@@ -31,6 +31,8 @@ namespace SSF2ModManager.Views
         private bool _charLinkageEdited;
         private bool _stageLinkageEdited;
         private string _lastCreatedCharFolder = "";
+        private string _lastCreatedCharId = "";
+        private string _lastCreatedCharDisplay = "";
         private readonly List<ImportCharPendingRow> _importCharPending = new();
         private readonly List<ImportStagePendingRow> _importStagePending = new();
         private string? _stageBgFile;
@@ -131,7 +133,7 @@ namespace SSF2ModManager.Views
                      {
                          "PanelHome", "PanelNewEvent", "PanelCompile",
                          "PanelMakeStage", "PanelStageBg", "PanelImportStage",
-                         "PanelMakeCharacter", "PanelImportCharacter", "PanelEditAssets",
+                         "PanelMakeCharacter", "PanelMakeCharacterDone", "PanelImportCharacter", "PanelEditAssets",
                          "PanelAlts", "PanelIntros", "PanelMusicUpload",
                          "PanelPackageEdit", "PanelPackageZip",
                          "PanelDecompile", "PanelCompileFolder", "PanelPressor"
@@ -174,6 +176,7 @@ namespace SSF2ModManager.Views
                 "stageBg" => "Create a stage background",
                 "importStage" => "Import a stage",
                 "makeCharacter" => "Create a character",
+                "makeCharacterDone" => "Character created",
                 "importCharacter" => "Import a character",
                 "editAssets" => "Edit assets",
                 "alts" => "Character Alts",
@@ -205,6 +208,7 @@ namespace SSF2ModManager.Views
                 "stageBg" => "Create a stage background",
                 "importStage" => "Import a stage",
                 "makeCharacter" => "Create a character",
+                "makeCharacterDone" => "Character created",
                 "importCharacter" => "Import a character",
                 "editAssets" => "Edit assets",
                 "alts" => "Character Alts",
@@ -2141,8 +2145,8 @@ namespace SSF2ModManager.Views
             TxtCharLinkage.Text = "";
             _charLinkageEdited = false;
             _lastCreatedCharFolder = "";
-            if (PanelMakeCharDone != null)
-                PanelMakeCharDone.Visibility = Visibility.Collapsed;
+            _lastCreatedCharId = "";
+            _lastCreatedCharDisplay = "";
             if (_cachedChars != null)
             {
                 CmbCharSource.ItemsSource = _cachedChars;
@@ -2195,10 +2199,11 @@ namespace SSF2ModManager.Views
                 MessageBox.Show(clash, "Create a character", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            if (PanelMakeCharDone != null)
-                PanelMakeCharDone.Visibility = Visibility.Collapsed;
             var launcher = ResolveLauncher();
-            launcher?.LockForWork(true, "Creating character…");
+            using var cts = new System.Threading.CancellationTokenSource();
+            var ct = cts.Token;
+            string? createdFolder = null;
+            launcher?.LockForWork(true, "Creating character…", onCancel: () => cts.Cancel(), initialFraction: 0.0);
             try
             {
                 // Let WPF paint the busy overlay before background work begins.
@@ -2206,19 +2211,54 @@ namespace SSF2ModManager.Views
                 var sourceId = fighter.Id;
                 var linkage = TxtCharLinkage.Text;
                 var display = TxtCharDisplay.Text;
-                var progress = LogProgress();
+                var folderCandidate = Path.Combine(
+                    ShellWorkspaceService.ExpansionsDirectory(_shell),
+                    !string.IsNullOrWhiteSpace(linkage)
+                        ? CharacterCloneService.SanitizeExpansionFolderName(linkage)
+                        : ShellCharacterCloneService.ExpansionFolderName(display, linkage));
+                var existedBefore = Directory.Exists(folderCandidate);
+
+                var tracker = new CharacterCreateProgressTracker((label, frac) =>
+                    launcher?.UpdateBusyProgress(label, frac));
+
+                var cloneProgress = new Progress<string>(line =>
+                {
+                    Log(line);
+                    tracker.ReportCloneMessage(line);
+                });
+                var flaProgress = new Progress<string>(line =>
+                {
+                    Log(line);
+                    tracker.ReportFlaMessage(line);
+                });
+                var extractProgress = new Progress<string>(line =>
+                {
+                    Log(line);
+                    var (_, softFrac, _, _, _) = SoftExtractService.TryReadProgress(_shell);
+                    tracker.ReportExtractMessage(line, softFrac);
+                });
+
                 Log("Creating character…");
                 // Build fighter SWF + info.json + costumes.json + announcer.mp3 first,
                 // then export the FLA (writes FLA\) and run SSF2 soft extract (writes assets\) concurrently.
                 var result = await Task.Run(() => _characters.CloneIntoShellAsync(
                     _shell, sourceId, linkage, display,
-                    null, progress, default, linkage, skipFla: true, keepOldAssets: false));
+                    null, cloneProgress, ct, linkage, skipFla: true, keepOldAssets: false), ct);
+                if (!existedBefore)
+                    createdFolder = result.ExpansionFolder;
+                ct.ThrowIfCancellationRequested();
 
                 var newId = Path.GetFileNameWithoutExtension(result.FighterSwfPath);
                 var folderLeaf = Path.GetFileName(result.ExpansionFolder);
+                tracker.BeginParallelPhase();
                 Log("Exporting FLA and extracting CSS portraits in parallel…");
-                var flaTask = Task.Run(() => _characters.ExportCharacterFlaAsync(
-                    result.FighterSwfPath, result.ExpansionFolder, newId, null, progress, default));
+                var flaTask = Task.Run(async () =>
+                {
+                    var fla = await _characters.ExportCharacterFlaAsync(
+                        result.FighterSwfPath, result.ExpansionFolder, newId, null, flaProgress, ct);
+                    tracker.MarkFlaComplete();
+                    return fla;
+                }, ct);
                 var extractTask = Task.Run(async () =>
                 {
                     try
@@ -2226,22 +2266,50 @@ namespace SSF2ModManager.Views
                         await SoftExtractService.RunAsync(
                             _shell,
                             new[] { (OneClickKind.Character, folderLeaf) },
-                            progress);
+                            extractProgress,
+                            ct);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
                     }
                     catch (Exception extractEx)
                     {
                         Log("Asset extraction skipped: " + extractEx.Message);
                     }
-                });
+                    finally
+                    {
+                        if (!ct.IsCancellationRequested)
+                            tracker.MarkExtractComplete();
+                    }
+                }, ct);
                 await Task.WhenAll(flaTask, extractTask);
+                ct.ThrowIfCancellationRequested();
                 result.FlaPath = await flaTask;
+                tracker.Complete();
+
                 _lastCreatedCharFolder = result.ExpansionFolder;
+                _lastCreatedCharId = newId;
+                _lastCreatedCharDisplay = string.IsNullOrWhiteSpace(display) ? newId : display.Trim();
                 InvalidateRosterCache();
+                if (TxtMakeCharDoneTitle != null)
+                    TxtMakeCharDoneTitle.Text = $"{_lastCreatedCharDisplay} is ready!";
                 if (TxtMakeCharDonePath != null)
-                    TxtMakeCharDonePath.Text = result.ExpansionFolder;
-                if (PanelMakeCharDone != null)
-                    PanelMakeCharDone.Visibility = Visibility.Visible;
+                    TxtMakeCharDonePath.Text = $"{newId}  •  {result.ExpansionFolder}";
                 Log("Done! Ready to edit in " + result.ExpansionFolder);
+                Show("makeCharacterDone", "Character created");
+            }
+            catch (OperationCanceledException)
+            {
+                Log("Character creation canceled.");
+                if (!string.IsNullOrWhiteSpace(createdFolder) && Directory.Exists(createdFolder))
+                {
+                    try { Directory.Delete(createdFolder, recursive: true); }
+                    catch { /* best-effort cleanup of half-created folder */ }
+                    try { Services.RosterScale.RosterIndexService.RebuildFromFolders(_shell); }
+                    catch { /* ignore */ }
+                }
+                InvalidateRosterCache();
             }
             catch (Exception ex)
             {
@@ -2262,23 +2330,26 @@ namespace SSF2ModManager.Views
             catch (Exception ex) { MessageBox.Show(ex.Message, "Open mod folder", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
-        private void BtnMakeCharEditAssets_Click(object sender, RoutedEventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(_lastCreatedCharFolder) || !Directory.Exists(_lastCreatedCharFolder))
-                return;
-            OpenCharacterAssetsWindow(_lastCreatedCharFolder);
-        }
-
         private void BtnMakeCharTestInGame_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                ShellDirectLaunchService.Launch(_shell, ShellDirectLaunchService.ScreenCss);
+                ShellDirectLaunchService.LaunchTrainingTest(_shell, _lastCreatedCharId);
             }
             catch (Exception ex)
             {
                 MessageBox.Show(ex.Message, "Test in-game", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+        private async void BtnMakeCharCloneAnother_Click(object sender, RoutedEventArgs e)
+        {
+            await OpenCreateCharacterAsync();
+        }
+
+        private void BtnMakeCharExit_Click(object sender, RoutedEventArgs e)
+        {
+            Show("home", "Make Mods");
         }
 
         private void BtnOpenStageEditor_Click(object sender, RoutedEventArgs e)

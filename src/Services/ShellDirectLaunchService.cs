@@ -16,6 +16,7 @@ namespace SSF2ModManager.Services
         public const string RelativePath = @"expansions\state\launch.json";
         public const string ScreenHome = "home";
         public const string ScreenCss = "css";
+        public const string ScreenTraining = "training_css";
         public const string ScreenSss = "sss";
         public const string ScreenSssEdit = "sssedit";
         public const string ScreenJukebox = "jukebox";
@@ -108,6 +109,104 @@ namespace SSF2ModManager.Services
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot
             }, closeFirst: needClose);
             return null;
+        }
+
+        /// <summary>
+        /// Picks a random stock fighter id from <c>data/character</c>, falling back to <c>mario</c> when none are on disk.
+        /// </summary>
+        public static string PickRandomVanillaCharacter(string installRoot, string? excludeId = null, Random? rng = null)
+        {
+            var folder = ShellWorkspaceService.CharacterDirectory(installRoot);
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(folder))
+            {
+                foreach (var file in Directory.GetFiles(folder, "*.swf").Concat(Directory.GetFiles(folder, "*.ssf")))
+                {
+                    var id = Path.GetFileNameWithoutExtension(file);
+                    if (string.IsNullOrWhiteSpace(id)) continue;
+                    if (id.Equals("random", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (MappingsEditService.IsPlaceholderId(id)) continue;
+                    if (!string.IsNullOrWhiteSpace(excludeId)
+                        && id.Equals(excludeId, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    ids.Add(id);
+                }
+            }
+            if (ids.Count == 0)
+                return "mario";
+            var list = ids.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+            var random = rng ?? Random.Shared;
+            return list[random.Next(list.Count)];
+        }
+
+        /// <summary>Resolves the Training mode stage id (<c>traininggrid</c> when present, otherwise <c>battlefield</c>).</summary>
+        public static string ResolveTrainingStage(string installRoot)
+        {
+            var stageDir = Path.Combine(installRoot, "data", "stage");
+            if (File.Exists(Path.Combine(stageDir, "traininggrid.swf"))
+                || File.Exists(Path.Combine(stageDir, "traininggrid.ssf")))
+                return "traininggrid";
+            return "battlefield";
+        }
+
+        /// <summary>Builds the <c>launch.json</c> extra payload that jumps directly into Training mode.</summary>
+        public static Dictionary<string, object?> BuildTrainingTestExtra(
+            string installRoot, string playerCharacterId, string opponentCharacterId)
+        {
+            return new Dictionary<string, object?>
+            {
+                ["bootIntro"] = "skip",
+                ["match"] = new Dictionary<string, object?>
+                {
+                    ["immediate"] = true,
+                    ["stage"] = ResolveTrainingStage(installRoot),
+                    ["hazards"] = true,
+                    ["players"] = new object[]
+                    {
+                        new Dictionary<string, object?>
+                        {
+                            ["character"] = playerCharacterId,
+                            ["exist"] = true,
+                            ["human"] = true,
+                            ["level"] = 1
+                        },
+                        new Dictionary<string, object?>
+                        {
+                            ["character"] = opponentCharacterId,
+                            ["exist"] = true,
+                            ["human"] = false,
+                            ["level"] = 1
+                        },
+                        new Dictionary<string, object?>
+                        {
+                            ["character"] = "",
+                            ["exist"] = false,
+                            ["human"] = false,
+                            ["level"] = 1
+                        },
+                        new Dictionary<string, object?>
+                        {
+                            ["character"] = "",
+                            ["exist"] = false,
+                            ["human"] = false,
+                            ["level"] = 1
+                        }
+                    }
+                }
+            };
+        }
+
+        /// <summary>
+        /// Immediately launches <paramref name="characterId"/> into Training mode against a random vanilla character.
+        /// </summary>
+        public static Process? LaunchTrainingTest(string installRoot, string characterId, Random? rng = null)
+        {
+            if (string.IsNullOrWhiteSpace(characterId))
+                return Launch(installRoot, ScreenCss);
+            var opponent = PickRandomVanillaCharacter(installRoot, excludeId: characterId, rng: rng);
+            var extra = BuildTrainingTestExtra(installRoot, characterId, opponent);
+            DebugLogger.Log($"[launch] training test p1={characterId} p2={opponent}");
+            return Launch(installRoot, ScreenTraining, extra);
         }
 
         /// <summary>

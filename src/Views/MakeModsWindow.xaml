@@ -471,23 +471,35 @@
                             HorizontalAlignment="Left" Click="BtnRunMakeCharacter_Click"/>
                     <TextBlock Text="Builds a ready-to-edit folder with .fla, assets/, costumes.json, info.json, and announcer.mp3."
                                FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                    <Border x:Name="PanelMakeCharDone" Visibility="Collapsed"
-                            Background="{DynamicResource SurfaceBrush}" BorderBrush="#FFE85D04" BorderThickness="1"
-                            CornerRadius="8" Padding="12" Margin="0,12,0,0">
+                </StackPanel>
+
+                <StackPanel x:Name="PanelMakeCharacterDone" Visibility="Collapsed">
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="#FFE85D04" BorderThickness="1"
+                            CornerRadius="8" Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Character created!" FontSize="14" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock x:Name="TxtMakeCharDonePath" FontSize="11.5"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
-                            <TextBlock Text="Open the .fla in Adobe Animate or Flash CS6, make your edits, and export back to .swf in this folder to play your changes."
-                                       FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                                <Border Width="32" Height="32" CornerRadius="16" Background="#FF1F8A4C" Margin="0,0,10,0">
+                                    <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                               Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtMakeCharDoneTitle" Text="Character created!" FontSize="16" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock x:Name="TxtMakeCharDonePath" FontSize="11.5"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Text="Your new fighter is ready to play and has been added to Character Select. Open the .fla inside FLA/ in Adobe Animate or Flash CS6, make your edits, and export back to .swf in this folder."
+                                       FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,4,0,14"/>
                             <WrapPanel>
-                                <Button Content="Open mod folder" Style="{StaticResource AccentButton}"
-                                        Padding="12,6" Margin="0,0,8,4" Click="BtnMakeCharOpenFolder_Click"/>
-                                <Button Content="Edit icons &amp; portraits" Style="{StaticResource ModernButton}"
-                                        Padding="12,6" Margin="0,0,8,4" Click="BtnMakeCharEditAssets_Click"/>
-                                <Button Content="Test in-game" Style="{StaticResource ModernButton}"
-                                        Padding="12,6" Margin="0,0,8,4" Click="BtnMakeCharTestInGame_Click"/>
+                                <Button Content="Test in-game" Style="{StaticResource AccentButton}"
+                                        Padding="14,8" Margin="0,0,8,8" Click="BtnMakeCharTestInGame_Click"/>
+                                <Button Content="Open mod folder" Style="{StaticResource ModernButton}"
+                                        Padding="14,8" Margin="0,0,8,8" Click="BtnMakeCharOpenFolder_Click"/>
+                                <Button Content="Clone another character" Style="{StaticResource ModernButton}"
+                                        Padding="14,8" Margin="0,0,8,8" Click="BtnMakeCharCloneAnother_Click"/>
+                                <Button Content="Exit" Style="{StaticResource ModernButton}"
+                                        Padding="14,8" Margin="0,0,8,8" Click="BtnMakeCharExit_Click"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>

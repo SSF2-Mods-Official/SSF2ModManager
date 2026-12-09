@@ -704,6 +704,13 @@ namespace SSF2ModManager.Services
                         () => StartGame(installRoot, progress), cancellationToken)
                     .ConfigureAwait(false);
             }
+            catch (OperationCanceledException)
+            {
+                ClearJob(installRoot);
+                ClearQuietBoot(installRoot);
+                ClearProgress(installRoot);
+                throw;
+            }
             catch (Exception ex)
             {
                 DebugLogger.Log("[soft_extract] launch fail " + ex.Message);
@@ -740,105 +747,116 @@ namespace SSF2ModManager.Services
             string? lastDetailKey = null;
             string? lastReported = null;
             var stalled = false;
-            while (DateTime.UtcNow < deadline)
+            var canceled = false;
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (File.Exists(DonePath(installRoot)))
+                while (DateTime.UtcNow < deadline)
                 {
-                    DebugLogger.Log("[soft_extract] reached done");
-                    break;
-                }
-                if (proc.HasExited)
-                    break;
-
-                try
-                {
-                    if (File.Exists(progressPath))
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (File.Exists(DonePath(installRoot)))
                     {
-                        var write = File.GetLastWriteTimeUtc(progressPath);
-                        if (write > lastProgressWrite)
-                            lastProgressWrite = write;
+                        DebugLogger.Log("[soft_extract] reached done");
+                        break;
                     }
-                }
-                catch { /* ignore */ }
+                    if (proc.HasExited)
+                        break;
 
-                var snap = TryReadProgress(installRoot);
-                var busy = snap.Busy;
-                var detailKey = StripBusySeconds(snap.Detail);
-                var phase = snap.Phase ?? "";
-                if (!string.IsNullOrWhiteSpace(detailKey)
-                    && !string.Equals(detailKey, lastDetailKey, StringComparison.OrdinalIgnoreCase))
-                {
-                    lastDetailKey = detailKey;
-                    lastProgressWrite = DateTime.UtcNow;
-                    DebugLogger.Log($"[soft_extract] progress phase={phase} id={detailKey}");
-                }
-
-                var waitSec = (int)(DateTime.UtcNow - waitStarted).TotalSeconds;
-                // Heartbeat every poll — include elapsed so the line moves before Flash writes progress.
-                if (!string.IsNullOrWhiteSpace(busy))
-                    ReportProgressOnce(progress, ref lastReported, $"{busy} ({waitSec}s)");
-                else
-                    ReportProgressOnce(progress, ref lastReported,
-                        $"Waiting for SSF2 soft extract… ({waitSec}s)");
-
-                // Stall skip is stages-only — CSS portrait bakes can exceed 45s per id.
-                if (phase.Equals("stages", StringComparison.OrdinalIgnoreCase))
-                {
-                    var silentMs = (DateTime.UtcNow - lastProgressWrite).TotalMilliseconds;
-                    var busyMs = snap.BusyMs ?? 0;
-                    var hung = (busyMs >= StallMs)
-                        || (silentMs >= StallMs && !string.IsNullOrWhiteSpace(lastDetailKey));
-                    if (hung && !string.IsNullOrWhiteSpace(lastDetailKey)
-                        && !detailKeyLooksLikeQueueNoise(lastDetailKey))
+                    try
                     {
-                        DebugLogger.Log(
-                            $"[soft_extract] stall id={lastDetailKey} busyMs={busyMs} silentMs={(int)silentMs}");
-                        progress?.Report($"Stage preview stuck on {lastDetailKey} — skipping…");
-                        MarkStagePreviewSkipped(installRoot, lastDetailKey, "stall");
+                        if (File.Exists(progressPath))
+                        {
+                            var write = File.GetLastWriteTimeUtc(progressPath);
+                            if (write > lastProgressWrite)
+                                lastProgressWrite = write;
+                        }
+                    }
+                    catch { /* ignore */ }
+
+                    var snap = TryReadProgress(installRoot);
+                    var busy = snap.Busy;
+                    var detailKey = StripBusySeconds(snap.Detail);
+                    var phase = snap.Phase ?? "";
+                    if (!string.IsNullOrWhiteSpace(detailKey)
+                        && !string.Equals(detailKey, lastDetailKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        lastDetailKey = detailKey;
+                        lastProgressWrite = DateTime.UtcNow;
+                        DebugLogger.Log($"[soft_extract] progress phase={phase} id={detailKey}");
+                    }
+
+                    var waitSec = (int)(DateTime.UtcNow - waitStarted).TotalSeconds;
+                    // Heartbeat every poll — include elapsed so the line moves before Flash writes progress.
+                    if (!string.IsNullOrWhiteSpace(busy))
+                        ReportProgressOnce(progress, ref lastReported, $"{busy} ({waitSec}s)");
+                    else
+                        ReportProgressOnce(progress, ref lastReported,
+                            $"Waiting for SSF2 soft extract… ({waitSec}s)");
+
+                    // Stall skip is stages-only — CSS portrait bakes can exceed 45s per id.
+                    if (phase.Equals("stages", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var silentMs = (DateTime.UtcNow - lastProgressWrite).TotalMilliseconds;
+                        var busyMs = snap.BusyMs ?? 0;
+                        var hung = (busyMs >= StallMs)
+                            || (silentMs >= StallMs && !string.IsNullOrWhiteSpace(lastDetailKey));
+                        if (hung && !string.IsNullOrWhiteSpace(lastDetailKey)
+                            && !detailKeyLooksLikeQueueNoise(lastDetailKey))
+                        {
+                            DebugLogger.Log(
+                                $"[soft_extract] stall id={lastDetailKey} busyMs={busyMs} silentMs={(int)silentMs}");
+                            progress?.Report($"Stage preview stuck on {lastDetailKey} — skipping…");
+                            MarkStagePreviewSkipped(installRoot, lastDetailKey, "stall");
+                            stalled = true;
+                            break;
+                        }
+                    }
+                    else if (phase.Equals("boot", StringComparison.OrdinalIgnoreCase) && waitSec >= 60)
+                    {
+                        DebugLogger.Log($"[soft_extract] boot stall waitSec={waitSec} busyMs={snap.BusyMs ?? 0}");
+                        progress?.Report("SSF2 soft extract stalled during boot — stopping…");
                         stalled = true;
                         break;
                     }
-                }
-                else if (phase.Equals("boot", StringComparison.OrdinalIgnoreCase) && waitSec >= 60)
-                {
-                    DebugLogger.Log($"[soft_extract] boot stall waitSec={waitSec} busyMs={snap.BusyMs ?? 0}");
-                    progress?.Report("SSF2 soft extract stalled during boot — stopping…");
-                    stalled = true;
-                    break;
-                }
 
-                await Task.Delay(400, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(400, cancellationToken).ConfigureAwait(false);
+                }
             }
-
-            try
+            catch (OperationCanceledException)
             {
-                if (!proc.HasExited)
+                canceled = true;
+                throw;
+            }
+            finally
+            {
+                try
                 {
-                    if (stalled)
+                    if (!proc.HasExited)
                     {
-                        try { proc.Kill(entireProcessTree: true); }
-                        catch { proc.CloseMainWindow(); }
-                        proc.WaitForExit(4000);
-                    }
-                    else
-                    {
-                        proc.CloseMainWindow();
-                        if (!proc.WaitForExit(4000))
-                            proc.Kill(entireProcessTree: true);
+                        if (stalled)
+                        {
+                            try { proc.Kill(entireProcessTree: true); }
+                            catch { proc.CloseMainWindow(); }
+                            proc.WaitForExit(4000);
+                        }
+                        else
+                        {
+                            proc.CloseMainWindow();
+                            if (!proc.WaitForExit(4000))
+                                proc.Kill(entireProcessTree: true);
+                        }
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.Log("[soft_extract] stop " + ex.Message);
-            }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log("[soft_extract] stop " + ex.Message);
+                }
 
-            await WaitForGameExitAsync(cancellationToken).ConfigureAwait(false);
-            ClearJob(installRoot);
-            ClearDone(installRoot);
-            ClearProgress(installRoot);
-            ClearQuietBoot(installRoot);
+                await WaitForGameExitAsync(canceled ? CancellationToken.None : cancellationToken).ConfigureAwait(false);
+                ClearJob(installRoot);
+                ClearDone(installRoot);
+                ClearProgress(installRoot);
+                ClearQuietBoot(installRoot);
+            }
         }
 
         /// <summary>Test seam. Production is <see cref="LaunchForReal"/>.</summary>

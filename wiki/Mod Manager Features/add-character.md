@@ -22,7 +22,7 @@ Mod Manager automatically builds a complete folder with:
 - Extracted **`assets/`** (CSS portraits, stock icon, and series icon)
 - **`costumes.json`**, **`info.json`**, and **`announcer.mp3`**
 
-When it finishes, use the **Open mod folder**, **Edit icons & portraits**, or **Test in-game** buttons right on the completion card.
+When it finishes, the **Character created** screen lets you **Test in-game** (launches directly into Training mode against a random vanilla character), **Open mod folder**, **Clone another character**, or **Exit**.
 
 ## Option B: Import a Loose Character File (`.swf` / `.ssf`)
 

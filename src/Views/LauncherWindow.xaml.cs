@@ -1689,12 +1689,15 @@ namespace SSF2ModManager.Views
         }
 
         private System.Threading.CancellationTokenSource? _downloadCancel;
+        private Action? _busyCancelAction;
 
         private void BtnBusyCancel_Click(object sender, RoutedEventArgs e)
         {
             BtnBusyCancel.IsEnabled = false;
             TxtBusy.Text = "Canceling…";
             _downloadCancel?.Cancel();
+            try { _busyCancelAction?.Invoke(); }
+            catch { /* ignore cancel handler errors */ }
         }
 
         private static async System.Threading.Tasks.Task SaveGameBananaShotsAsync(GameBananaMod? details, OneClickReceipt receipt)
@@ -2375,25 +2378,64 @@ namespace SSF2ModManager.Views
             }
         }
 
-        public void LockForWork(bool on, string message)
+        public void LockForWork(bool on, string message) =>
+            LockForWork(on, message, onCancel: null, initialFraction: null);
+
+        public void LockForWork(bool on, string message, Action? onCancel, double? initialFraction = null)
         {
             _workLock = on;
+            _busyCancelAction = on ? onCancel : null;
             BusyOverlay.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             TxtBusy.Text = string.IsNullOrWhiteSpace(message) ? "Working…" : message;
             HomeView.IsEnabled = !on;
             PageHost.IsEnabled = !on;
+            if (BtnBusyCancel != null)
+            {
+                if (on && onCancel != null)
+                {
+                    BtnBusyCancel.IsEnabled = true;
+                    BtnBusyCancel.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    BtnBusyCancel.Visibility = Visibility.Collapsed;
+                    BtnBusyCancel.IsEnabled = false;
+                }
+            }
             if (BusyProgress != null)
             {
-                if (on)
+                if (on && initialFraction is double initF)
+                {
+                    var clamped = Math.Clamp(initF, 0, 1);
+                    BusyProgress.IsIndeterminate = false;
+                    BusyProgress.Maximum = 1;
+                    BusyProgress.Value = clamped;
+                    if (TxtBusyPercent != null)
+                    {
+                        TxtBusyPercent.Text = $"{(int)Math.Round(clamped * 100)}%";
+                        TxtBusyPercent.Visibility = Visibility.Visible;
+                    }
+                }
+                else if (on)
                 {
                     BusyProgress.IsIndeterminate = true;
                     BusyProgress.Maximum = 1;
                     BusyProgress.Value = 0;
+                    if (TxtBusyPercent != null)
+                    {
+                        TxtBusyPercent.Text = "";
+                        TxtBusyPercent.Visibility = Visibility.Collapsed;
+                    }
                 }
                 else
                 {
                     BusyProgress.IsIndeterminate = false;
                     BusyProgress.Value = 0;
+                    if (TxtBusyPercent != null)
+                    {
+                        TxtBusyPercent.Text = "";
+                        TxtBusyPercent.Visibility = Visibility.Collapsed;
+                    }
                 }
             }
             if (on)
@@ -2417,6 +2459,19 @@ namespace SSF2ModManager.Views
                 TxtBusy.Text = message;
         }
 
+        /// <summary>Thread-safe progress update for child pages running inside <see cref="LockForWork(bool,string,Action?,double?)"/>.</summary>
+        public void UpdateBusyProgress(string message, double? fraction)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(() => UpdateBusyProgress(message, fraction));
+                return;
+            }
+            if (!_workLock || BusyOverlay.Visibility != Visibility.Visible)
+                return;
+            SetBusyProgress(message, fraction);
+        }
+
         /// <summary>Busy overlay label + optional 0..1 bar (null keeps the bar indeterminate).</summary>
         private void SetBusyProgress(string message, double? fraction = null)
         {
@@ -2426,13 +2481,24 @@ namespace SSF2ModManager.Views
                 return;
             if (fraction is double f)
             {
+                var clamped = Math.Clamp(f, 0, 1);
                 BusyProgress.IsIndeterminate = false;
                 BusyProgress.Maximum = 1;
-                BusyProgress.Value = Math.Clamp(f, 0, 1);
+                BusyProgress.Value = clamped;
+                if (TxtBusyPercent != null)
+                {
+                    TxtBusyPercent.Text = $"{(int)Math.Round(clamped * 100)}%";
+                    TxtBusyPercent.Visibility = Visibility.Visible;
+                }
             }
             else
             {
                 BusyProgress.IsIndeterminate = true;
+                if (TxtBusyPercent != null)
+                {
+                    TxtBusyPercent.Text = "";
+                    TxtBusyPercent.Visibility = Visibility.Collapsed;
+                }
             }
         }
 
