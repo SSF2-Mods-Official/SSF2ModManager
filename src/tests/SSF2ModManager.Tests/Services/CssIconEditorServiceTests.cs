@@ -124,6 +124,18 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void TransformClamp_AllowsUnboundedFiniteOffsets()
+        {
+            var t = new CssIconTransform { Zoom = 2.5, OffsetX = 1250.5, OffsetY = -1800.0 }.Clamp();
+            Assert.Equal(1250.5, t.OffsetX);
+            Assert.Equal(-1800.0, t.OffsetY);
+
+            var bad = new CssIconTransform { OffsetX = double.NaN, OffsetY = double.PositiveInfinity }.Clamp();
+            Assert.Equal(0.0, bad.OffsetX);
+            Assert.Equal(0.0, bad.OffsetY);
+        }
+
+        [Fact]
         public void SplitNameplateLines_DoubleSpaceCreatesNewLine()
         {
             Assert.Equal(new[] { "DR.", "MARIO" }, CssIconEditorService.SplitNameplateLines("Dr.  Mario"));

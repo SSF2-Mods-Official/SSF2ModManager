@@ -280,8 +280,8 @@ namespace SSF2ModManager.Views
                 dy = Math.Sign(dy);
             }
 
-            _cssIconTransform.OffsetX = Math.Clamp(_cssIconTransform.OffsetX + dx, -400, 400);
-            _cssIconTransform.OffsetY = Math.Clamp(_cssIconTransform.OffsetY + dy, -400, 400);
+            _cssIconTransform.OffsetX += dx;
+            _cssIconTransform.OffsetY += dy;
             UpdateCssIconReadouts();
             RenderCssIconPreview();
         }
@@ -356,8 +356,8 @@ namespace SSF2ModManager.Views
                 return;
             var cur = e.GetPosition(BrdCssIconPreview);
             var scaleToChip = CssIconEditorService.ChipSize / Math.Max(1.0, BrdCssIconPreview.ActualWidth);
-            _cssIconTransform.OffsetX = Math.Clamp(_cssIconDragOriginX + (cur.X - _cssIconDragStart.X) * scaleToChip, -400, 400);
-            _cssIconTransform.OffsetY = Math.Clamp(_cssIconDragOriginY + (cur.Y - _cssIconDragStart.Y) * scaleToChip, -400, 400);
+            _cssIconTransform.OffsetX = _cssIconDragOriginX + (cur.X - _cssIconDragStart.X) * scaleToChip;
+            _cssIconTransform.OffsetY = _cssIconDragOriginY + (cur.Y - _cssIconDragStart.Y) * scaleToChip;
             UpdateCssIconReadouts();
             RenderCssIconPreview();
         }

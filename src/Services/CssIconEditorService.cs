@@ -26,8 +26,8 @@ namespace SSF2ModManager.Services
             return new CssIconTransform
             {
                 Zoom = Math.Clamp(double.IsFinite(Zoom) ? Zoom : 1.0, 0.25, 4.0),
-                OffsetX = Math.Clamp(double.IsFinite(OffsetX) ? OffsetX : 0.0, -400.0, 400.0),
-                OffsetY = Math.Clamp(double.IsFinite(OffsetY) ? OffsetY : 0.0, -400.0, 400.0),
+                OffsetX = double.IsFinite(OffsetX) ? OffsetX : 0.0,
+                OffsetY = double.IsFinite(OffsetY) ? OffsetY : 0.0,
                 FlipHorizontal = FlipHorizontal
             };
         }
