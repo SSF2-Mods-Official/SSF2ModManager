@@ -7,6 +7,8 @@
         Background="Transparent">
     <Window.Resources>
         <Style x:Key="MakeActionRow" TargetType="Button">
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
@@ -69,7 +71,7 @@
         <Grid Grid.Row="1">
             <ScrollViewer x:Name="PanelHome" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,4,8">
-                    <TextBlock Text="CREATE" FontSize="11" FontWeight="SemiBold" Foreground="#FFE85D04" Margin="2,4,0,6"/>
+                    <TextBlock Text="CREATE" FontSize="13" FontWeight="Normal" Foreground="#FFE85D04" Margin="2,4,0,6"/>
 
                     <Button Style="{StaticResource MakeActionRow}" Click="BtnMakeCharacter_Click" Tag="Clone an existing fighter into a new mod pack.">
                         <DockPanel LastChildFill="True">
@@ -78,7 +80,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Create a character" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Clone an existing fighter into a new mod pack." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Clone an existing fighter into a new mod pack." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -90,7 +92,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Create a stage" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Clone an existing stage into a new mod pack." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Clone an existing stage into a new mod pack." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -102,7 +104,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Create a stage background" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Put a PNG, GIF, or MP4 behind any stage." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Put a PNG, GIF, or MP4 behind any stage." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -114,7 +116,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Make a costume recolor" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Open Palette Maker in SSF2 Shell." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Open Palette Maker in SSF2 Shell." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -126,7 +128,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Make a new event" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Remix an Event match with your own stage, rules, and fighters." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Remix an Event match with your own stage, rules, and fighters." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -138,12 +140,12 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Compile an event" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Rebuild an existing event pack after editing its script." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Rebuild an existing event pack after editing its script." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
 
-                    <TextBlock Text="MUSIC &amp; MENUS" FontSize="11" FontWeight="SemiBold" Foreground="#FFE85D04" Margin="2,10,0,6"/>
+                    <TextBlock Text="MUSIC &amp; MENUS" FontSize="13" FontWeight="Normal" Foreground="#FFE85D04" Margin="2,10,0,6"/>
 
                     <Button Style="{StaticResource MakeActionRow}" Click="BtnOpenUploadSong_Click" Tag="Add an MP3 track to your game's song library.">
                         <DockPanel LastChildFill="True">
@@ -152,7 +154,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Upload a song (MP3)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Add an MP3 track to your game's song library." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Add an MP3 track to your game's song library." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -164,7 +166,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Manage music &amp; stage playlists" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Open My Jukebox in SSF2 Shell for menu music and stage playlists." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Open My Jukebox in SSF2 Shell for menu music and stage playlists." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -176,7 +178,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Manage game intros" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Add or remove custom boot intro videos." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Add or remove custom boot intro videos." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -188,12 +190,12 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Edit the menu background" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Open the Menu Background picker in SSF2 Shell." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Open the Menu Background picker in SSF2 Shell." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
 
-                    <TextBlock Text="IMPORT &amp; SHARE" FontSize="11" FontWeight="SemiBold" Foreground="#FFE85D04" Margin="2,10,0,6"/>
+                    <TextBlock Text="IMPORT &amp; SHARE" FontSize="13" FontWeight="Normal" Foreground="#FFE85D04" Margin="2,10,0,6"/>
 
                     <Button Style="{StaticResource MakeActionRow}" Click="BtnImportCharacter_Click" Tag="Import loose .swf or .ssf fighter files.">
                         <DockPanel LastChildFill="True">
@@ -202,7 +204,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Import a character" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Import loose .swf or .ssf fighter files." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Import loose .swf or .ssf fighter files." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -214,7 +216,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Import a stage" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Import loose .swf or .ssf stage files." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Import loose .swf or .ssf stage files." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -226,7 +228,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Import a mod pack" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Install a .ssfe, .zip, .rar, or .7z mod archive." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Install a .ssfe, .zip, .rar, or .7z mod archive." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -238,7 +240,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Edit mod info" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Set name, creator, version, description, and dependencies." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Set name, creator, version, description, and dependencies." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -250,12 +252,12 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Package a mod to share" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Bundle your local mods into a shareable .ssfe or .zip." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Bundle your local mods into a shareable .ssfe or .zip." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
 
-                    <TextBlock Text="TOOLS" FontSize="11" FontWeight="SemiBold" Foreground="#FFE85D04" Margin="2,10,0,6"/>
+                    <TextBlock Text="TOOLS" FontSize="13" FontWeight="Normal" Foreground="#FFE85D04" Margin="2,10,0,6"/>
 
                     <Button Style="{StaticResource MakeActionRow}" Click="BtnDecompileSection_Click" Tag="Decompile a .swf or .ssf into an editable .fla file.">
                         <DockPanel LastChildFill="True">
@@ -264,7 +266,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Convert a SSF2 file to FLA" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Decompile a .swf or .ssf into an editable .fla file." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Decompile a .swf or .ssf into an editable .fla file." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -276,7 +278,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Compile a mod folder" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Compile an ActionScript mod folder back into a .swf." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Compile an ActionScript mod folder back into a .swf." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
@@ -288,7 +290,7 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Use Pressor (compress / decompress)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Convert between .swf and compressed .ssf files." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Convert between .swf and compressed .ssf files." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                             </StackPanel>
                         </DockPanel>
                     </Button>
