@@ -1305,6 +1305,84 @@ namespace SSF2ModManager.Tests.Services
                     "Clone_Mage",
                     keep)
                 .Should().Contain("Clone_Mage_fla.Grab_106");
+
+            // Cloned characters inherit the donor's *_fla package (e.g. chibirobo_fla.Idle_5 in loli.fla).
+            var donorStripped = JpexsCliService.StripTimelineFlaExportLinkageFromSymbolXml(
+                """<DOMSymbolItem name="Stand" linkageClassName="chibirobo_fla.Idle_5" linkageExportForAS="true"/>""",
+                "loli");
+            donorStripped.Should().NotContain("linkageClassName");
+            donorStripped.Should().NotContain("linkageExportForAS");
+        }
+
+        [Fact]
+        public void ApplyFlaVanillaExportPatches_DisablesAutoDeclareAndStripsDonorFlaLinkage()
+        {
+            var fla = Path.Combine(Path.GetTempPath(), "ssf2mm-donor-fla-" + Guid.NewGuid().ToString("N") + ".fla");
+            try
+            {
+                using (var zip = ZipFile.Open(fla, ZipArchiveMode.Create))
+                {
+                    WriteZipEntry(zip, "DOMDocument.xml", """
+                        <DOMDocument xmlns="http://ns.adobe.com/xfl/2008/" currentTimeline="1"/>
+                        """);
+                    WriteZipEntry(zip, "PublishSettings.xml", """
+                        <flash_profiles>
+                          <PublishFlashProperties enabled="true">
+                            <AS3PackagePaths>.</AS3PackagePaths>
+                            <AS3Strict>2</AS3Strict>
+                            <AS3Coach>4</AS3Coach>
+                            <AS3AutoDeclare>4096</AS3AutoDeclare>
+                            <AS3Flags>4102</AS3Flags>
+                          </PublishFlashProperties>
+                        </flash_profiles>
+                        """);
+                    WriteZipEntry(zip, "LIBRARY/Loli.xml", """
+                        <DOMSymbolItem name="Loli" linkageClassName="loli" linkageExportForAS="true"/>
+                        """);
+                    WriteZipEntry(zip, "LIBRARY/Animations/Stand/Stand.xml", """
+                        <DOMSymbolItem name="Stand" linkageClassName="chibirobo_fla.Idle_5" linkageExportForAS="true"/>
+                        """);
+                    WriteZipEntry(zip, "LIBRARY/Animations/Entrance/Entrance.xml", """
+                        <DOMSymbolItem name="Entrance" linkageClassName="chibirobo_fla.Entrance_9" linkageExportForAS="true"/>
+                        """);
+                }
+
+                JpexsCliService.ApplyFlaVanillaExportPatches(fla, "loli");
+
+                using var read = ZipFile.OpenRead(fla);
+                using (var dom = new StreamReader(read.GetEntry("DOMDocument.xml")!.Open()))
+                {
+                    var domXml = dom.ReadToEnd();
+                    domXml.Should().Contain("autoDeclareStageInsts=\"false\"");
+                    domXml.Should().Contain("as3SourcePath=\".;common\"");
+                }
+                using (var pub = new StreamReader(read.GetEntry("PublishSettings.xml")!.Open()))
+                {
+                    var pubXml = pub.ReadToEnd();
+                    pubXml.Should().Contain("<AS3AutoDeclare>0</AS3AutoDeclare>");
+                    pubXml.Should().Contain("<AS3Flags>6</AS3Flags>");
+                    pubXml.Should().Contain("<AS3PackagePaths>.;common</AS3PackagePaths>");
+                    pubXml.Should().Contain("<OverrideSounds>1</OverrideSounds>");
+                }
+                using (var host = new StreamReader(read.GetEntry("LIBRARY/Loli.xml")!.Open()))
+                    host.ReadToEnd().Should().Contain("linkageClassName=\"loli\"");
+                using (var stand = new StreamReader(read.GetEntry("LIBRARY/Animations/Stand/Stand.xml")!.Open()))
+                {
+                    var standXml = stand.ReadToEnd();
+                    standXml.Should().NotContain("linkageClassName");
+                    standXml.Should().NotContain("linkageExportForAS");
+                }
+                using (var entrance = new StreamReader(read.GetEntry("LIBRARY/Animations/Entrance/Entrance.xml")!.Open()))
+                {
+                    var entXml = entrance.ReadToEnd();
+                    entXml.Should().NotContain("linkageClassName");
+                    entXml.Should().NotContain("linkageExportForAS");
+                }
+            }
+            finally
+            {
+                try { File.Delete(fla); } catch { /* ignore */ }
+            }
         }
 
         [Fact]

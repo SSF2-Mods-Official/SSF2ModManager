@@ -1330,9 +1330,10 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// One copy-then-patch after FFDec: <c>common</c> source path, strip
-        /// <c>{ident}_fla.*</c> export linkage, declare timeline <c>self</c>/<c>xSpeedDecay</c>,
-        /// and drop duplicate XML attributes. Does not empty or delete Scene 1.
+        /// One copy-then-patch after FFDec: <c>common</c> source path, disable
+        /// stage-instance auto-declare, strip <c>*_fla.*</c> export linkage, declare
+        /// timeline <c>self</c>/<c>xSpeedDecay</c>, and drop duplicate XML attributes.
+        /// Does not empty or delete Scene 1.
         /// </summary>
         public static void ApplyFlaVanillaExportPatches(string flaPath, string ident)
         {
@@ -1345,14 +1346,19 @@ namespace SSF2ModManager.Services
             var dir = Path.GetDirectoryName(flaPath) ?? "";
             // Bitmaps stay compressed in the zip. Loading them just to write them back was the slow part.
             var entries = ReadFlaZipXmlEntries(flaPath);
-            // Extra methods like setupTaunt must land before {ident}_fla linkage is stripped.
+            // Extra methods like setupTaunt must land before *_fla linkage is stripped.
             var injected = InjectLeftoverFlaMethodsInEntries(entries, dir);
-            var n = ApplyFlaLibraryXmlFixes(entries, name);
+            injected += InjectStanceChildFlaMethodsInEntries(entries, dir, name);
+            var keepFla = CollectRemainingFlaSidecarClassNames(dir, name);
+            var n = ApplyFlaLibraryXmlFixes(entries, name, keepFla);
             if (injected > 0 || n > 0)
                 ReplaceFlaZipXmlEntries(flaPath, entries);
         }
 
-        private static int ApplyFlaLibraryXmlFixes(Dictionary<string, byte[]> entries, string ident)
+        private static int ApplyFlaLibraryXmlFixes(
+            Dictionary<string, byte[]> entries,
+            string ident,
+            ISet<string>? keepFla = null)
         {
             var n = 0;
             foreach (var key in entries.Keys.ToList())
@@ -1363,16 +1369,18 @@ namespace SSF2ModManager.Services
                 var next = DeduplicateXmlAttributes(xml);
                 var file = Path.GetFileName(key.Replace('\\', '/'));
                 if (file.Equals("DOMDocument.xml", StringComparison.OrdinalIgnoreCase))
+                {
+                    next = ApplyAutoDeclareStageInstancesOff(next);
                     next = MergeCommonIntoDomSourcePath(next);
+                }
                 if (file.Equals("PublishSettings.xml", StringComparison.OrdinalIgnoreCase))
                 {
+                    next = ApplyAnimateCompilerSettings(next);
                     next = MergeCommonIntoAs3PackagePaths(next);
-                    next = ApplyPublishSoundQuality(next);
                 }
                 if (key.StartsWith("LIBRARY/", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!string.IsNullOrWhiteSpace(ident))
-                        next = StripTimelineFlaExportLinkageFromSymbolXml(next, ident);
+                    next = StripTimelineFlaExportLinkageFromSymbolXml(next, ident, keepFla);
                     if (next.IndexOf("Actionscript", StringComparison.OrdinalIgnoreCase) >= 0)
                         next = SanitizeSymbolActionsSelfBindings(next);
                 }
@@ -4777,7 +4785,6 @@ namespace SSF2ModManager.Services
             var items = CollectStanceChildLibraryItemNames(host.Value.Xml);
             if (items.Count == 0)
                 return names;
-            var prefix = (string.IsNullOrWhiteSpace(baseName) ? "character" : baseName.Trim()) + "_fla.";
             foreach (var kv in entries)
             {
                 if (!kv.Key.StartsWith("LIBRARY/", StringComparison.OrdinalIgnoreCase) ||
@@ -4791,7 +4798,7 @@ namespace SSF2ModManager.Services
                 if (!classMatch.Success)
                     continue;
                 var className = classMatch.Groups[1].Value;
-                if (!className.StartsWith(prefix, StringComparison.Ordinal))
+                if (!IsTimelineFlaClassName(className))
                     continue;
                 names.Add(className);
                 var dot = className.LastIndexOf('.');
@@ -4827,18 +4834,15 @@ namespace SSF2ModManager.Services
                 return 0;
 
             var asByShort = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (Directory.Exists(outputDirectory))
+            foreach (var dir in EnumerateFlaSidecarPackageDirs(outputDirectory))
             {
-                foreach (var dir in Directory.GetDirectories(outputDirectory, "*_fla", SearchOption.AllDirectories))
+                foreach (var asFile in Directory.GetFiles(dir, "*.as"))
                 {
-                    foreach (var asFile in Directory.GetFiles(dir, "*.as"))
-                    {
-                        var text = File.ReadAllText(asFile);
-                        var shortName = ParseAs3ClassName(text) ?? Path.GetFileNameWithoutExtension(asFile);
-                        if (string.IsNullOrEmpty(shortName) || !stanceClasses.Contains(shortName))
-                            continue;
-                        asByShort[shortName] = asFile;
-                    }
+                    var text = File.ReadAllText(asFile);
+                    var shortName = ParseAs3ClassName(text) ?? Path.GetFileNameWithoutExtension(asFile);
+                    if (string.IsNullOrEmpty(shortName) || !stanceClasses.Contains(shortName))
+                        continue;
+                    asByShort[shortName] = asFile;
                 }
             }
 
@@ -4877,7 +4881,25 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Class names from leftover <c>{base}_fla/*.as</c> sidecars (empty stubs already pruned).
+        /// Enumerates <c>*_fla</c> sidecar package folders directly under <paramref name="outputDirectory"/>
+        /// or <c>common/</c>, without recursively walking unrelated subdirectories.
+        /// </summary>
+        private static IEnumerable<string> EnumerateFlaSidecarPackageDirs(string? outputDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(outputDirectory) || !Directory.Exists(outputDirectory))
+                yield break;
+            foreach (var dir in Directory.GetDirectories(outputDirectory, "*_fla", SearchOption.TopDirectoryOnly))
+                yield return dir;
+            var common = Path.Combine(outputDirectory, "common");
+            if (Directory.Exists(common))
+            {
+                foreach (var dir in Directory.GetDirectories(common, "*_fla", SearchOption.TopDirectoryOnly))
+                    yield return dir;
+            }
+        }
+
+        /// <summary>
+        /// Class names from leftover <c>*_fla/*.as</c> sidecars (empty stubs already pruned).
         /// Those clips keep AS3 linkage so methods like <c>xSpeedDecay</c> still compile.
         /// </summary>
         public static HashSet<string> CollectRemainingFlaSidecarClassNames(string outputDirectory, string baseName)
@@ -4886,7 +4908,7 @@ namespace SSF2ModManager.Services
             if (string.IsNullOrWhiteSpace(outputDirectory) || !Directory.Exists(outputDirectory))
                 return names;
             var prefix = (string.IsNullOrWhiteSpace(baseName) ? "character" : baseName.Trim()) + "_fla";
-            foreach (var dir in Directory.GetDirectories(outputDirectory, "*_fla", SearchOption.AllDirectories))
+            foreach (var dir in EnumerateFlaSidecarPackageDirs(outputDirectory))
             {
                 foreach (var asFile in Directory.GetFiles(dir, "*.as"))
                 {
@@ -4905,9 +4927,25 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
+        /// True when <paramref name="className"/> is an Adobe Flash/Animate auto-generated
+        /// timeline class in a <c>&lt;doc&gt;_fla.&lt;Symbol&gt;</c> package (for example
+        /// <c>chibirobo_fla.Idle_5</c> or <c>Clone_Mage_fla.Grab_106</c>).
+        /// </summary>
+        public static bool IsTimelineFlaClassName(string? className)
+        {
+            if (string.IsNullOrWhiteSpace(className))
+                return false;
+            var dot = className.IndexOf('.');
+            if (dot <= 4 || dot >= className.Length - 1 || className.IndexOf('.', dot + 1) >= 0)
+                return false;
+            return className.AsSpan(0, dot).EndsWith("_fla", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
         /// Strips <c>linkageExportForAS</c> / <c>linkageClassName</c> when the symbol class is
-        /// <c>{baseName}_fla.*</c>. Other exports stay unchanged. Classes in
-        /// <paramref name="keepFlaClasses"/> (e.g. Grab_106) keep linkage.
+        /// an auto-generated timeline class (<c>*_fla.*</c>, including donor packages on cloned
+        /// fighters such as <c>chibirobo_fla.Idle_5</c>). Other exports stay unchanged. Classes
+        /// in <paramref name="keepFlaClasses"/> (e.g. Grab_106) keep linkage.
         /// </summary>
         public static string StripTimelineFlaExportLinkageFromSymbolXml(
             string xml,
@@ -4917,19 +4955,15 @@ namespace SSF2ModManager.Services
             if (string.IsNullOrWhiteSpace(xml))
                 return xml;
 
-            var name = string.IsNullOrWhiteSpace(baseName) ? "character" : baseName.Trim();
             var classMatch = LinkageClassNameRegex.Match(xml);
             if (!classMatch.Success)
                 return xml;
 
             var className = classMatch.Groups[1].Value;
-            if (!className.StartsWith(name + "_fla.", StringComparison.Ordinal))
+            if (!IsTimelineFlaClassName(className))
                 return xml;
 
-            var shortName = className;
-            var dot = className.LastIndexOf('.');
-            if (dot >= 0 && dot < className.Length - 1)
-                shortName = className[(dot + 1)..];
+            var shortName = className[(className.LastIndexOf('.') + 1)..];
             if (keepFlaClasses != null &&
                 (keepFlaClasses.Contains(className) || keepFlaClasses.Contains(shortName)))
                 return xml;
@@ -4942,6 +4976,16 @@ namespace SSF2ModManager.Services
             stripped = Regex.Replace(
                 stripped,
                 @"\s+linkageClassName=""[^""]+""",
+                "",
+                RegexOptions.CultureInvariant);
+            stripped = Regex.Replace(
+                stripped,
+                @"\s+linkageExportInFirstFrame=""(?:true|false)""",
+                "",
+                RegexOptions.CultureInvariant);
+            stripped = Regex.Replace(
+                stripped,
+                @"\s+linkageBaseClass=""[^""]+""",
                 "",
                 RegexOptions.CultureInvariant);
             return stripped;
@@ -5583,7 +5627,7 @@ namespace SSF2ModManager.Services
                 return 0;
 
             var sidecars = new List<(string ShortName, string Path, string Text)>();
-            foreach (var dir in Directory.GetDirectories(outputDirectory, "*_fla", SearchOption.AllDirectories))
+            foreach (var dir in EnumerateFlaSidecarPackageDirs(outputDirectory))
             {
                 foreach (var asFile in Directory.GetFiles(dir, "*.as"))
                 {
@@ -5636,7 +5680,7 @@ namespace SSF2ModManager.Services
         {
             if (!Directory.Exists(outputDirectory))
                 return;
-            foreach (var dir in Directory.GetDirectories(outputDirectory, "*_fla", SearchOption.AllDirectories)
+            foreach (var dir in EnumerateFlaSidecarPackageDirs(outputDirectory)
                          .OrderByDescending(d => d.Length))
             {
                 if (Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Length == 0)
