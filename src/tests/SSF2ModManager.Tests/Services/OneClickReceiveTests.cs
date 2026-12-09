@@ -175,7 +175,7 @@ namespace SSF2ModManager.Tests.Services
         public void PlanSongIds_Accepts_Compact_Bgm_Ids()
         {
             var map = OneClickReceive.PlanSongIds(
-                new[] { ("bgmbombermanstheme", "Bomberman Theme") },
+                new (string, string?)[] { ("bgmbombermanstheme", "Bomberman Theme") },
                 new[] { "bgmbombermanstheme" });
             map.Should().ContainKey("bgmbombermanstheme");
             map["bgmbombermanstheme"].Should().Be("bgm_bombermantheme");

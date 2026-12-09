@@ -853,7 +853,7 @@ namespace SSF2ModManager.Views
                 VidLauncherStage.Source = new Uri(path);
                 if (IsLauncherHomeActive())
                     VidLauncherStage.Play();
-                Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
+                _ = Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
                 return;
             }
             if (kind == ManagerBackgroundKind.Gif)
@@ -872,7 +872,7 @@ namespace SSF2ModManager.Views
                     _gifTimer.Tick += AdvanceGif;
                     if (IsLauncherHomeActive())
                         _gifTimer.Start();
-                    Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
+                    _ = Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
                     return;
                 }
             }
@@ -906,7 +906,7 @@ namespace SSF2ModManager.Views
                 BannerScale.ScaleY = 1.08;
             }
             StartBannerDrift();
-            Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
+            _ = Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
         }
 
         private void AdvanceGif(object? sender, EventArgs e)
@@ -930,7 +930,7 @@ namespace SSF2ModManager.Views
             VidLauncherStage.Stop();
             VidLauncherStage.Source = null;
             VidLauncherStage.Visibility = Visibility.Collapsed;
-            Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
+            _ = Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
         }
 
         private bool IsLauncherHomeActive() =>

@@ -148,9 +148,9 @@ namespace SSF2ModManager.Tests.Services
             var entries = DatMappingService.TryReadMappings(swf);
             entries.Should().NotBeNull();
             entries!.Should().ContainSingle();
-            entries[0].DatFileName.Should().Be("DAT14.ssf");
-            entries[0].Category.Should().Be("character");
-            PressorService.PlacementRelative(entries[0]).Should().Be(Path.Combine("character", "mario.swf"));
+            entries![0].DatFileName.Should().Be("DAT14.ssf");
+            entries![0].Category.Should().Be("character");
+            PressorService.PlacementRelative(entries![0]).Should().Be(Path.Combine("character", "mario.swf"));
         }
 
         [Fact]

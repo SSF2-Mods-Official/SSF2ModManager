@@ -254,7 +254,7 @@ namespace SSF2ModManager.Views
                 {
                     _stickToEnd = true;
                     _pinningEnd = true;
-                    Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, PinLogToEnd);
+                    _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, PinLogToEnd);
                 }
             }
             finally

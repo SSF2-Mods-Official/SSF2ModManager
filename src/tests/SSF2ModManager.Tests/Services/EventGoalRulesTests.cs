@@ -62,7 +62,7 @@ namespace SSF2ModManager.Tests.Services
             Assert.Contains("getDefinitionByName(\"MotherBrain\")", source);
             Assert.Contains("setSizeStatus(1)", source);
             Assert.DoesNotContain("getGameTimer().getCurrentTime())", source);
-            Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(source, @"function\s+initialize\s*\(").Count);
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(source, @"function\s+initialize\s*\("));
         }
 
         [Fact]
@@ -77,7 +77,7 @@ namespace SSF2ModManager.Tests.Services
             Assert.Contains("generateItem(\"homerunbat\"", source);
             Assert.Contains("function checkBat", source);
             Assert.Contains("CHAR_KO_DEATH, this.checkBat", source);
-            Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(source, @"function\s+initialize\s*\(").Count);
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(source, @"function\s+initialize\s*\("));
         }
 
         [Fact]
@@ -93,7 +93,7 @@ namespace SSF2ModManager.Tests.Services
             Assert.Contains("grantFinalSmash", source);
             Assert.Contains("homeruncontest", source);
             Assert.Contains("hrc_groundloop1", source);
-            Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(source, @"function\s+initialize\s*\(").Count);
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(source, @"function\s+initialize\s*\("));
         }
         [Fact]
         public void MotherBrain_SpawnsTheBossAndKeepsBowser()

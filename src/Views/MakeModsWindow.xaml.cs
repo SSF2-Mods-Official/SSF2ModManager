@@ -140,7 +140,8 @@ namespace SSF2ModManager.Views
                     el.Visibility = Visibility.Collapsed;
             }
             var showLog = panel is "newEvent" or "compile" or "makeStage" or "stageBg" or "makeCharacter" or "importStage" or "importCharacter" or "packageEdit" or "packageZip" or "intros" or "decompile" or "compileFolder" or "pressor" or "alts";
-            TxtLog.Visibility = showLog ? Visibility.Visible : Visibility.Collapsed;
+            if (TxtLog != null)
+                TxtLog.Visibility = showLog ? Visibility.Visible : Visibility.Collapsed;
             if (FindName("Panel" + char.ToUpperInvariant(panel[0]) + panel[1..]) is FrameworkElement current)
                 current.Visibility = Visibility.Visible;
             else if (panel == "home" && FindName("PanelHome") is FrameworkElement home)
