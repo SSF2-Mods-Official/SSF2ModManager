@@ -49,6 +49,7 @@ namespace SSF2ModManager.Views
         private double _dragOriginY;
 
         private DispatcherTimer? _saveDebounce;
+        private DispatcherTimer? _labelDebounce;
         private bool _disposed;
         private Brush? _origBorderBrush;
         private Thickness _origBorderThickness;
@@ -99,6 +100,8 @@ namespace SSF2ModManager.Views
             _host.BorderBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xA7, 0x26));
             _host.BorderThickness = new Thickness(1.5);
             _onStatus?.Invoke("Drag portrait to move • Scroll wheel to zoom • Double-click to reset");
+            if (!_assetsLoaded && !_assetsLoading && !_assetsUnavailable)
+                _ = EnsureAssetsAsync();
         }
 
         private void OnMouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
@@ -125,23 +128,20 @@ namespace SSF2ModManager.Views
             }
 
             e.Handled = true;
-            _dragging = true;
-            _dragMoved = false;
-            _dragStart = e.GetPosition(_host);
-            _host.CaptureMouse();
-
-            if (!await EnsureAssetsAsync())
+            if (!_assetsLoaded)
             {
-                if (_dragging)
-                {
-                    _dragging = false;
-                    _host.ReleaseMouseCapture();
-                }
-                return;
+                if (!await EnsureAssetsAsync() || _disposed)
+                    return;
+                if (Mouse.LeftButton != MouseButtonState.Pressed)
+                    return;
             }
 
+            _dragging = true;
+            _dragMoved = false;
+            _dragStart = Mouse.GetPosition(_host);
             _dragOriginX = _transform.OffsetX;
             _dragOriginY = _transform.OffsetY;
+            _host.CaptureMouse();
         }
 
         private void OnMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
@@ -289,6 +289,28 @@ namespace SSF2ModManager.Views
             catch { /* ignore transient render issue */ }
         }
 
+        public void RefreshLabelPreview(bool saveAfter = true)
+        {
+            if (_disposed) return;
+            if (_labelDebounce == null)
+            {
+                _labelDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+                _labelDebounce.Tick += async (_, _) =>
+                {
+                    _labelDebounce.Stop();
+                    if (_disposed) return;
+                    if (await EnsureAssetsAsync() && !_disposed)
+                    {
+                        RenderLive();
+                        if (saveAfter)
+                            ScheduleSave();
+                    }
+                };
+            }
+            _labelDebounce.Stop();
+            _labelDebounce.Start();
+        }
+
         private void ScheduleSave()
         {
             if (_disposed) return;
@@ -342,6 +364,8 @@ namespace SSF2ModManager.Views
             _disposed = true;
             _saveDebounce?.Stop();
             _saveDebounce = null;
+            _labelDebounce?.Stop();
+            _labelDebounce = null;
             _donor?.Dispose();
             _donor = null;
             _bust?.Dispose();

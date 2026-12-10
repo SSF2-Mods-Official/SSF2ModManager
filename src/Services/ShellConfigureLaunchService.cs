@@ -119,6 +119,8 @@ namespace SSF2ModManager.Services
             {
                 foreach (var dir in Directory.GetDirectories(exp))
                 {
+                    if (AlternateVoicesPlus.IsVoicesPlusFolder(dir))
+                        continue;
                     foreach (var id in ListIds(dir, "*.swf", n => !n.Equals("assets", StringComparison.OrdinalIgnoreCase)))
                         ids.Add(id);
                     foreach (var id in ListIds(dir, "*.ssf", n => !n.Equals("assets", StringComparison.OrdinalIgnoreCase)))
@@ -170,6 +172,8 @@ namespace SSF2ModManager.Services
                     try
                     {
                         var info = JObject.Parse(File.ReadAllText(infoPath));
+                        if (AlternateVoicesPlus.IsVoicesPlusFolder(dir, info))
+                            continue;
                         if (info["enabled"]?.Type == JTokenType.Boolean && info["enabled"]!.Value<bool>() == false)
                             continue;
                         var id = info["id"]?.ToString()
@@ -240,6 +244,8 @@ namespace SSF2ModManager.Services
                     try
                     {
                         var info = JObject.Parse(File.ReadAllText(infoPath));
+                        if (AlternateVoicesPlus.IsVoicesPlusFolder(dir, info))
+                            continue;
                         if (info["enabled"]?.Type == JTokenType.Boolean && info["enabled"]!.Value<bool>() == false)
                             continue;
                         var id = info["id"]?.ToString()

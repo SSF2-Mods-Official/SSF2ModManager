@@ -1164,11 +1164,8 @@ namespace SSF2ModManager.Views
                 LockForWork(false, "");
 
                 var reviewAlts = PromptAndPrepareAlts(shell, keepItems, new[] { receipt }, title);
-                var chooseKeep = _settings.GetChooseWhatModsToKeep() || reviewAlts;
-                var namingItems = chooseKeep
-                    ? keepItems
-                    : OneClickReceive.FilterKeepNeedsNaming(shell, receipt, keepItems);
-                if (namingItems.Count == 0)
+                var chooseKeep = true;
+                if (keepItems.Count == 0)
                 {
                     DebugLogger.Log("[oneclick] keep skip-dialog n=0");
                     SetStatus(title, "Import finished");
@@ -1176,7 +1173,7 @@ namespace SSF2ModManager.Views
                 }
 
                 var dlg = new OneClickReceiveWindow(
-                    receipt, shell, title, keepMode: true, namingMode: !chooseKeep)
+                    receipt, shell, title, keepMode: true, namingMode: false)
                 { Owner = this };
                 if (dlg.ShowDialog() != true)
                 {
@@ -1881,11 +1878,8 @@ namespace SSF2ModManager.Views
                     YoutubeId = meta.YoutubeId
                 };
                 var reviewAlts = PromptAndPrepareAlts(shell, keepItems, new[] { receipt }, modName ?? "1-Click Install");
-                var chooseKeep = _settings.GetChooseWhatModsToKeep() || reviewAlts;
-                var namingItems = chooseKeep
-                    ? keepItems
-                    : OneClickReceive.FilterKeepNeedsNaming(shell, receipt, keepItems);
-                if (namingItems.Count == 0)
+                var chooseKeep = true;
+                if (keepItems.Count == 0)
                 {
                     DebugLogger.Log("[oneclick] keep skip-dialog n=0");
                     foreach (var i in keepItems) i.Selected = true;
@@ -1897,14 +1891,14 @@ namespace SSF2ModManager.Views
                     SetStatus("1-Click", "Import finished.");
                     if (!quietFinish)
                     {
-                        MessageBox.Show($"Kept {keepItems.Count} item(s).", "Name imported mods",
+                        MessageBox.Show($"Kept {keepItems.Count} item(s).", "Review Imported Mods",
                             MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                     return;
                 }
 
                 var dlg = new OneClickReceiveWindow(
-                    new[] { keepJob }, shell, keepMode: true, namingMode: !chooseKeep)
+                    new[] { keepJob }, shell, keepMode: true, namingMode: false)
                 { Owner = this };
                 if (dlg.ShowDialog() != true)
                 {

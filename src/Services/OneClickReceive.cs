@@ -2339,6 +2339,16 @@ namespace SSF2ModManager.Services
                     ? PreferListingOrStored(DecodeDisplayLabel(modName), item)
                     : "";
             }
+            if (item.Kind == OneClickKind.Character && !string.IsNullOrWhiteSpace(item.FullPath) && File.Exists(item.FullPath))
+            {
+                try
+                {
+                    var swfName = ExpansionArtIdentity.ResolveFile(item.FullPath, item.Id).DisplayName?.Trim();
+                    if (!string.IsNullOrWhiteSpace(swfName) && !CharacterFolderNormalize.IsExactPackIdPlaceholder(swfName, item.Id))
+                        return swfName!;
+                }
+                catch { }
+            }
             var alone = receipt.Items.Count(i => i.Kind == item.Kind && i.Selected) == 1 && item.Selected;
             if (alone && !string.IsNullOrWhiteSpace(modName))
                 return PreferListingOrStored(ChipLabel(modName), item);

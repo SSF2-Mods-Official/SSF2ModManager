@@ -82,23 +82,13 @@ namespace SSF2ModManager.Views
             _namingMode = keepMode && namingMode;
             _jobs.AddRange(packages);
 
-            Title = _namingMode
-                ? "Name imported mods"
-                : (keepMode ? "Keep imported mods" : "1-Click Install");
-            BtnImport.Content = _namingMode
-                ? "Save names"
-                : (keepMode ? "Keep selected" : "Import");
-            IntroText.Text = _namingMode
-                ? (packages.Count == 1
-                    ? OneClickReceive.NameIntro(packages[0].Receipt)
-                    : $"Imported {packages.Count} mods. Name the packs that still need one.")
-                : keepMode
-                    ? (packages.Count == 1
-                        ? OneClickReceive.KeepIntro(packages[0].Receipt)
-                        : $"Imported {packages.Count} mods. Uncheck anything you do not want to keep.")
-                    : (packages.Count == 1
-                        ? OneClickReceive.ReceiptIntro(packages[0].Receipt)
-                        : $"Downloaded {packages.Count} mods. Check what to import from each.");
+            Title = keepMode ? "Review Imported Mods" : "1-Click Install";
+            BtnImport.Content = keepMode ? "Save" : "Import";
+            IntroText.Text = keepMode
+                ? "Review your imported mods before saving. Edit names, drag/zoom CSS portraits, or uncheck anything you do not want to keep."
+                : (packages.Count == 1
+                    ? OneClickReceive.ReceiptIntro(packages[0].Receipt)
+                    : $"Downloaded {packages.Count} mods. Check what to import from each.");
 
             var text = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush");
             foreach (var job in packages)
@@ -173,6 +163,37 @@ namespace SSF2ModManager.Views
                     var nameText = !string.IsNullOrWhiteSpace(item.DisplayName)
                         ? item.DisplayName
                         : OneClickReceive.DefaultDisplayName(receipt, item, modName);
+                    if (_keepMode && item.Kind == OneClickKind.Character
+                        && (CharacterFolderNormalize.IsExactPackIdPlaceholder(nameText, item.InstalledId)
+                            || CharacterFolderNormalize.IsExactPackIdPlaceholder(nameText, item.Id)))
+                    {
+                        var folder = OneClickReceive.ResolveKeepFolder(_shellRoot, item);
+                        if (Directory.Exists(folder))
+                        {
+                            var info = ExpansionInfo.Load(folder);
+                            var infoName = info["name"]?.ToString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(infoName)
+                                && !CharacterFolderNormalize.IsExactPackIdPlaceholder(infoName, item.InstalledId)
+                                && !CharacterFolderNormalize.IsExactPackIdPlaceholder(infoName, item.Id))
+                            {
+                                nameText = infoName;
+                            }
+                            else
+                            {
+                                var swf = Directory.GetFiles(folder, "*.swf").FirstOrDefault();
+                                if (!string.IsNullOrEmpty(swf))
+                                {
+                                    try
+                                    {
+                                        var swfDisp = ExpansionArtIdentity.ResolveFile(swf, item.Id).DisplayName?.Trim();
+                                        if (!string.IsNullOrWhiteSpace(swfDisp))
+                                            nameText = swfDisp;
+                                    }
+                                    catch { }
+                                }
+                            }
+                        }
+                    }
                     row.Name = new TextBox { Text = nameText, MinWidth = 240 };
                     line.Children.Add(row.Name);
                     panel.Children.Add(line);
@@ -226,8 +247,12 @@ namespace SSF2ModManager.Views
                             chipBorder.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
                             var folder = OneClickReceive.ResolveKeepFolder(_shellRoot, item);
                             if (Directory.Exists(folder))
-                                InlineCssIconAdjuster.Attach(chipBorder, previewImg, _shellRoot, folder,
+                            {
+                                var adjuster = InlineCssIconAdjuster.Attach(chipBorder, previewImg, _shellRoot, folder,
                                     getLabelOverride: () => row.Name?.Text);
+                                if (row.Name != null)
+                                    row.Name.TextChanged += (_, _) => adjuster.RefreshLabelPreview();
+                            }
                             chipStack.Children.Add(chipBorder);
                             chipStack.Children.Add(new TextBlock
                             {

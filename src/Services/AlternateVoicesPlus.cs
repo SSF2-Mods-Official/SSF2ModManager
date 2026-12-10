@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
 
 namespace SSF2ModManager.Services
 {
@@ -11,6 +12,30 @@ namespace SSF2ModManager.Services
     /// </summary>
     public static class AlternateVoicesPlus
     {
+        public const int GameBananaModId = 641874;
+
+        /// <summary>
+        /// True when an expansion character folder belongs to Alternate Voices Plus
+        /// (voice/alt pack sharing PA &amp; costumes) and should be hidden from main character lists.
+        /// </summary>
+        public static bool IsVoicesPlusFolder(string folderPath, JObject? info = null)
+        {
+            if (string.IsNullOrWhiteSpace(folderPath))
+                return false;
+            try
+            {
+                info ??= ExpansionInfo.Load(folderPath);
+                if ((int?)info["gamebanana"] == GameBananaModId)
+                    return true;
+                var alts = info["alts"]?.ToString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(alts)
+                    && (bool?)info["sharePa"] == true
+                    && (bool?)info["shareCostumes"] == true)
+                    return true;
+            }
+            catch { }
+            return false;
+        }
         private static readonly Dictionary<int, string> DatParent = new()
         {
             [0] = "luffy",

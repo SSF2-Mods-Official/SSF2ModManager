@@ -115,6 +115,8 @@ namespace SSF2ModManager.Services
                 var id = Path.GetFileName(dir);
                 if (string.IsNullOrWhiteSpace(id) || id.StartsWith("_", StringComparison.Ordinal) || id.StartsWith(".", StringComparison.Ordinal))
                     continue;
+                if (AlternateVoicesPlus.IsVoicesPlusFolder(dir))
+                    continue;
 
                 var item = LoadCharacterItem(dir);
                 if (item != null)
