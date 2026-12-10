@@ -58,7 +58,9 @@ namespace SSF2ModManager.Services
                 changed |= EnsureEngineTag(characterFolder);
                 changed |= EnsureHighColorTag(characterFolder);
                 changed |= UpgradePlaceholderNameFromSwf(characterFolder);
-                changed |= AlignFromDisplayName(characterFolder, out _);
+                changed |= AlignFromDisplayName(characterFolder, out var alignedFolder);
+                var normDir = !string.IsNullOrWhiteSpace(alignedFolder) && Directory.Exists(alignedFolder) ? alignedFolder : characterFolder;
+                changed |= NormalizeSwfLinkages(normDir);
                 if (changed)
                     DebugLogger.Log($"[charfolder] normalize id={folderName}");
             }
@@ -189,6 +191,7 @@ namespace SSF2ModManager.Services
             if (string.IsNullOrWhiteSpace(characterFolder) || !Directory.Exists(characterFolder))
                 return characterFolder;
             AlignFromDisplayName(characterFolder, out characterFolder);
+            NormalizeSwfLinkages(characterFolder);
             CopyModAssets(modDirectory, characterFolder);
             SwfNineBSsf2Event.DeleteMergeFiles(characterFolder);
             DeleteDownloadLitter(characterFolder);
@@ -255,8 +258,22 @@ namespace SSF2ModManager.Services
             "yoshi", "zelda", "zerosuitsamus"
         };
 
-        private static bool IsVanillaRosterId(string id) =>
+        internal static bool IsVanillaRosterId(string id) =>
             !string.IsNullOrWhiteSpace(id) && VanillaRosterIds.Contains(id.Trim());
+
+        private static bool NormalizeSwfLinkages(string characterFolder)
+        {
+            var swf = FindPrimarySwfOnDisk(characterFolder);
+            if (string.IsNullOrEmpty(swf))
+                return false;
+            var info = LoadInfo(characterFolder);
+            var id = info["id"]?.ToString()?.Trim();
+            if (string.IsNullOrWhiteSpace(id))
+                id = ReadSwfRegisterId(characterFolder);
+            if (string.IsNullOrWhiteSpace(id))
+                return false;
+            return SwfLinkageNormalizer.NormalizeCharacterSwf(swf, id, out _);
+        }
 
         public static bool AlignFromDisplayName(string characterFolder, out string alignedFolder)
         {
