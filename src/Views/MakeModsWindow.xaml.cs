@@ -288,6 +288,9 @@ namespace SSF2ModManager.Views
                 case "menuBg":
                     BtnOpenMenuBg_Click(this, new RoutedEventArgs());
                     return;
+                case "intros":
+                    BtnIntros_Click(this, new RoutedEventArgs());
+                    return;
             }
             var title = panel switch
             {
@@ -759,7 +762,17 @@ namespace SSF2ModManager.Views
 
         private void BtnPackageZipSection_Click(object sender, RoutedEventArgs e) => Show("packageZip", "Package a mod to share");
 
-        private void BtnIntros_Click(object sender, RoutedEventArgs e) => Show("intros", "Manage game intros");
+        private void BtnIntros_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                ShellDirectLaunchService.Launch(_shell, ShellDirectLaunchService.ScreenModMenuIntros);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Manage game intros", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
 
         private void AppendLog(string line) => Log(line);
 

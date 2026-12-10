@@ -23,6 +23,7 @@ namespace SSF2ModManager.Services
         public const string ScreenCssEdit = "cssedit";
         public const string ScreenVaultCostumes = "vault";
         public const string ScreenMenuBg = "menubg";
+        public const string ScreenModMenuIntros = "mod_menu_intros";
 
         /// <summary>Test seams for running-game detection and closing.</summary>
         public static Func<bool> IsGameRunningCheck { get; set; } = ShellConfigureLaunchService.IsGameRunning;

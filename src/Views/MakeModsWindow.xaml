@@ -227,17 +227,24 @@
                         <Button Grid.Column="1" Style="{StaticResource MakeWikiRowBtn}" Tag="music-player.html" ToolTip="My Jukebox &amp; music Wiki guide" Click="BtnRowWiki_Click"/>
                     </Grid>
 
-                    <Button Style="{StaticResource MakeActionRow}" Click="BtnIntros_Click" Tag="Choose which boot intros play and add or remove custom intro videos.">
-                        <DockPanel LastChildFill="True">
-                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFC44E08" Margin="0,0,12,0">
-                                <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="Manage game intros" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Choose which boot intros play and add or remove custom intro videos." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </DockPanel>
-                    </Button>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Style="{StaticResource MakeActionRow}" Click="BtnIntros_Click" Tag="Open Manage Game Intros in SSF2 Shell Mod Menu — preview intros, set Random pool, or open the intros folder.">
+                            <DockPanel LastChildFill="True">
+                                <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFC44E08" Margin="0,0,12,0">
+                                    <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Manage game intros" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="Open Manage Game Intros in SSF2 Shell Mod Menu — preview intros, set Random pool, or open the intros folder." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+                        <Button Grid.Column="1" Style="{StaticResource MakeWikiRowBtn}" Tag="game-intros.html" ToolTip="Manage Game Intros Wiki guide" Click="BtnRowWiki_Click"/>
+                    </Grid>
 
                     <Grid>
                         <Grid.ColumnDefinitions>

@@ -1,6 +1,6 @@
 ---
 title: Manage Game Intros
-summary: Add custom boot intro videos and choose which intro plays at startup — or build a custom Random intro pool.
+summary: Preview boot intros, set your startup or Random pool, and open the intros folder directly inside SSF2 Shell Mod Menu.
 order: 54
 ---
 
@@ -8,22 +8,17 @@ order: 54
 
 ![Manage game intros screen](../_images/ui-game-intros.png)
 
-**Manage game intros** is the single place to add custom intro videos and decide which intro plays when SSF2 Shell boots.
+**Manage game intros** launches straight into **Mod Menu → Manage game intros** inside **SSF2 Shell** so you can preview intros with real game audio and video, switch your startup intro, or edit your Random pool in one place.
 
-## Step 1: Choose Which Intro Plays at Boot
+## Step 1: Open Manage Game Intros
 
-At the top of **Manage game intros**, pick your **Boot intro** mode:
-- **Default:** Standard SSF2 Shell intro behavior.
-- **Skip:** Jump straight past the intro video to the title screen.
-- **Intro 1 / Intro 2 / Intro 3:** Always play one of the built-in vanilla intros.
-- **Random:** Picks randomly from the intros you check in the **Random pool** below every time the game starts.
-- **Custom intro:** Pick any custom intro you've added to play it every boot.
+- From **Make Mods**, click **Manage game intros** (or open **Options → Mod Menu → Manage game intros** in-game).
 
-## Step 2: Add or Remove Custom Intros
+## Step 2: Configure, Preview, or Add Custom Intros
 
-1. Click **Add intro…** and select a **`.mp4`** or **`.swf`** video file.
-2. Give it a name — Mod Manager installs it under `expansions/intros/` and adds it to both the **Boot intro** selector and the **Random pool**.
-3. Check or uncheck any vanilla or custom intros under **Random pool** to control what plays when **Random** is active.
-4. Click **Remove** on any custom intro you no longer want.
+1. **Playback:** Cycle between **Default (Beta)**, **Skip**, **Random**, **v0.9**, **v0.8**, or any custom `.flv`/`.mp4` file in `expansions/intros/`.
+2. **Preview selected intro:** Plays the selected intro immediately inside SSF2 Shell and returns to **Manage game intros** when finished or skipped.
+3. **Open intros folder:** Opens `expansions/intros/` in Explorer so you can drop in or remove custom `.flv`/`.mp4` intro videos.
+4. **Pool toggles:** Turn individual stock or custom intros **On** / **Off** for the **Random** boot pool.
 
-> **Note:** [Configure](configure.md) displays your active boot intro setting and links straight back here whenever you want to change it.
+> **Note:** [Configure](configure.md) displays your active boot intro setting and links straight here whenever you want to change it.
