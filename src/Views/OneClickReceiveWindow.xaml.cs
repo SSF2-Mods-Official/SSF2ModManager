@@ -194,23 +194,55 @@ namespace SSF2ModManager.Views
                 if (_keepMode && item.Kind is OneClickKind.Character or OneClickKind.Stage or OneClickKind.Alt)
                 {
                     var shot = Load(item.PreviewPath);
-                    if (shot != null)
+                    var chip = item.Kind is OneClickKind.Character or OneClickKind.Alt;
+                    if (shot != null || chip)
                     {
-                        var chip = item.Kind is OneClickKind.Character or OneClickKind.Alt;
                         var line = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
                         line.Children.Add(new TextBlock
                         {
                             Text = chip ? "Select:" : "Preview:",
                             Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Top
                         });
-                        line.Children.Add(new Image
+                        var previewImg = new Image
                         {
                             Source = shot,
                             Width = chip ? 88 : 160,
                             Height = chip ? 88 : 90,
                             Stretch = System.Windows.Media.Stretch.Uniform,
                             Opacity = 0.95
-                        });
+                        };
+                        if (chip && !string.IsNullOrWhiteSpace(item.InstalledId))
+                        {
+                            var chipStack = new StackPanel { Orientation = System.Windows.Controls.Orientation.Vertical };
+                            var chipBorder = new Border
+                            {
+                                Width = 88,
+                                Height = 88,
+                                ClipToBounds = true,
+                                CornerRadius = new CornerRadius(4),
+                                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                                Child = previewImg
+                            };
+                            chipBorder.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+                            var folder = OneClickReceive.ResolveKeepFolder(_shellRoot, item);
+                            if (Directory.Exists(folder))
+                                InlineCssIconAdjuster.Attach(chipBorder, previewImg, _shellRoot, folder,
+                                    getLabelOverride: () => row.Name?.Text);
+                            chipStack.Children.Add(chipBorder);
+                            chipStack.Children.Add(new TextBlock
+                            {
+                                Text = "Drag portrait to move • Scroll wheel to zoom • Double-click to reset",
+                                FontSize = 11,
+                                Opacity = 0.72,
+                                Margin = new Thickness(0, 3, 0, 0),
+                                Foreground = text
+                            });
+                            line.Children.Add(chipStack);
+                        }
+                        else
+                        {
+                            line.Children.Add(previewImg);
+                        }
                         panel.Children.Add(line);
                     }
                 }

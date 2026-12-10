@@ -49,6 +49,14 @@ namespace SSF2ModManager.Views
             Show("editCssIcon", "Edit CSS icon");
         }
 
+        private void OpenEditCssIconForFolder(string folder)
+        {
+            _cssIconPendingSelectId = string.IsNullOrWhiteSpace(folder)
+                ? null
+                : Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            Show("editCssIcon", "Edit CSS icon");
+        }
+
         private async void EnsureCssIconCharacters()
         {
             if (!_cssIconClosedHooked)
@@ -134,10 +142,11 @@ namespace SSF2ModManager.Views
             try
             {
                 _cssIconCustomImagePath = null;
-                _cssIconTransform.Zoom = 1.0;
-                _cssIconTransform.OffsetX = 0;
-                _cssIconTransform.OffsetY = 0;
-                _cssIconTransform.FlipHorizontal = false;
+                var saved = CssIconEditorService.LoadSavedTransform(item.FolderPath);
+                _cssIconTransform.Zoom = saved.Zoom;
+                _cssIconTransform.OffsetX = saved.OffsetX;
+                _cssIconTransform.OffsetY = saved.OffsetY;
+                _cssIconTransform.FlipHorizontal = saved.FlipHorizontal;
 
                 TxtCssIconName.Text = item.DisplayName;
                 ChkCssIconUpdateName.IsChecked = false;
@@ -146,8 +155,8 @@ namespace SSF2ModManager.Views
                 ChkCssIconBaseRecolor.IsEnabled = item.HasBaseRecolor;
                 ChkCssIconBaseRecolor.IsChecked = item.IsBeta && item.HasBaseRecolor;
                 BtnCssIconRevertImage.IsEnabled = false;
-                SldCssIconZoom.Value = 1.0;
-                ChkCssIconFlip.IsChecked = false;
+                SldCssIconZoom.Value = saved.Zoom;
+                ChkCssIconFlip.IsChecked = saved.FlipHorizontal;
                 UpdateCssIconReadouts();
                 TxtCssIconStatus.Text = "";
                 TxtCssIconImageName.Text = !string.IsNullOrWhiteSpace(item.BustPath)

@@ -73,7 +73,11 @@ function Write-NewsChangelog {
 		if ($title -match 'v(\d+(?:\.\d+)*)') { $version = $Matches[1] }
 		$posts += [pscustomobject]@{ Title = $title; Date = $date; Version = $version; Id = $_.Name; Shell = $shell; Body = $body.Trim() }
 	}
-	$posts = @($posts | Sort-Object { $_.Date }, { $_.Version }, { $_.Shell }, { $_.Id } -Descending)
+	$posts = @($posts | Sort-Object `
+		@{ Expression = { $_.Date }; Descending = $true }, `
+		@{ Expression = { try { [version]($_.Version + $(if ($_.Version -notmatch '\.') { '.0' } else { '' })) } catch { [version]'0.0' } }; Descending = $true }, `
+		@{ Expression = { if ($_.Shell) { 1 } else { 0 } }; Descending = $false }, `
+		@{ Expression = { $_.Id }; Descending = $true })
 	function Write-ChangelogPost($sb, $post) {
 		[void]$sb.AppendLine("## $($post.Title)")
 		[void]$sb.AppendLine("")
@@ -86,7 +90,7 @@ function Write-NewsChangelog {
 	}
 	$openCount = 0
 	if ($posts.Count -gt 0) { $openCount = 1 }
-	if ($posts.Count -gt 1 -and $posts[1].Shell -and $posts[1].Date -eq $posts[0].Date) { $openCount = 2 }
+	if ($posts.Count -gt 1 -and $posts[1].Date -eq $posts[0].Date -and ($posts[0].Shell -ne $posts[1].Shell)) { $openCount = 2 }
 	$sb = New-Object System.Text.StringBuilder
 	[void]$sb.AppendLine("---")
 	[void]$sb.AppendLine("title: Changelog")

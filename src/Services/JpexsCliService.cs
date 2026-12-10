@@ -250,10 +250,25 @@ namespace SSF2ModManager.Services
 
         public static string DecompiledOutputDirectory(string installRoot, string relativeSwf)
         {
-            var stem = Path.ChangeExtension((relativeSwf ?? "").Replace('/', Path.DirectorySeparatorChar), null);
+            var raw = (relativeSwf ?? "").Trim();
+            if (Path.IsPathRooted(raw))
+                return DecompiledCustomOutputDirectory(installRoot, raw);
+            var stem = Path.ChangeExtension(raw.Replace('/', Path.DirectorySeparatorChar), null);
             if (string.IsNullOrWhiteSpace(stem))
                 stem = "swf";
             return Path.Combine(ShellWorkspaceService.DecompiledExpansionsDirectory(installRoot), stem);
+        }
+
+        public static string DecompiledCustomOutputDirectory(string installRoot, string filePath)
+        {
+            var stem = Path.GetFileNameWithoutExtension((filePath ?? "").Trim());
+            if (string.IsNullOrWhiteSpace(stem))
+                stem = "swf";
+            var invalid = Path.GetInvalidFileNameChars();
+            var safe = new string(stem.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
+            if (string.IsNullOrWhiteSpace(safe))
+                safe = "swf";
+            return Path.Combine(ShellWorkspaceService.DecompiledExpansionsDirectory(installRoot), "custom", safe);
         }
 
         /// <summary>

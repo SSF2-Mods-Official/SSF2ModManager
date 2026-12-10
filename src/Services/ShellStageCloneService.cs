@@ -167,13 +167,7 @@ namespace SSF2ModManager.Services
 
                 if (!skipFla)
                 {
-                    var flaDir = Path.Combine(dest, "FLA");
-                    Directory.CreateDirectory(flaDir);
-                    progress?.Report("Exporting FLA…");
-                    await _jpexs.ExportFlaAsync(
-                        "", swfDest, flaDir, "cs6", cancellationToken,
-                        outputBaseName: newId, progress: progress, characterPretty: false,
-                        stageLibrary: true);
+                    await ExportStageFlaAsync(swfDest, dest, newId, progress, cancellationToken);
                 }
             }
             finally
@@ -184,6 +178,32 @@ namespace SSF2ModManager.Services
             progress?.Report("Done.");
             try { CreditsService.Update(installRoot); } catch { }
             return dest;
+        }
+
+        /// <summary>
+        /// Exports the editable CS6 FLA for a cloned stage into <c>&lt;stageFolder&gt;\FLA\&lt;newId&gt;.fla</c>.
+        /// Safe to run concurrently with <see cref="SoftExtractService.RunAsync"/>.
+        /// </summary>
+        public async Task<string> ExportStageFlaAsync(
+            string stageSwfPath,
+            string stageFolder,
+            string newId,
+            IProgress<string>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            var flaDir = Path.Combine(stageFolder, "FLA");
+            Directory.CreateDirectory(flaDir);
+            progress?.Report($"Exporting FLA ({newId}.fla)…");
+            await _jpexs.ExportFlaAsync(
+                "", stageSwfPath, flaDir, "cs6", cancellationToken,
+                outputBaseName: newId, progress: progress, characterPretty: false,
+                stageLibrary: true);
+            var fla = Path.Combine(flaDir, newId + ".fla");
+            if (!File.Exists(fla) && !Directory.Exists(fla))
+                fla = Path.Combine(flaDir, "FLA1", newId + ".fla");
+            if (!File.Exists(fla) && !Directory.Exists(fla))
+                throw new InvalidOperationException($"FLA export did not produce {newId}.fla under {flaDir}.");
+            return fla;
         }
 
         /// <summary>

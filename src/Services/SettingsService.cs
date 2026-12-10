@@ -36,6 +36,8 @@ namespace SSF2ModManager.Services
         public LaunchConfigurePrefs LaunchConfigure { get; set; } = new();
         /// <summary>Open the log when SSF2 starts and close it when SSF2 exits.</summary>
         public bool OpenLogWithGame { get; set; }
+        /// <summary>When true, keep META-INF/AIR/DEBUG in the Build folder; when false, delete it.</summary>
+        public bool? AirDebugEnabled { get; set; }
         /// <summary>Blur the shell folder path so screenshots do not show the username.</summary>
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Populate)]
         [System.ComponentModel.DefaultValue(true)]
@@ -395,6 +397,14 @@ namespace SSF2ModManager.Services
         {
             lock (Gate) ModelLocked(_path).OpenLogWithGame = enabled;
             Save(notify: true, key: nameof(SettingsModel.OpenLogWithGame));
+        }
+
+        public bool? GetAirDebugEnabled() { lock (Gate) return ModelLocked(_path).AirDebugEnabled; }
+
+        public void SetAirDebugEnabled(bool enabled)
+        {
+            lock (Gate) ModelLocked(_path).AirDebugEnabled = enabled;
+            Save(notify: true, key: nameof(SettingsModel.AirDebugEnabled));
         }
 
         public bool GetBlurFilePaths() { lock (Gate) return ModelLocked(_path).BlurFilePaths; }

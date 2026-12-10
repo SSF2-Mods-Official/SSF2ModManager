@@ -90,16 +90,10 @@
 
                 <StackPanel x:Name="BootPanel" Margin="0,0,0,14">
                     <TextBlock Text="Boot intro" FontSize="14" Margin="0,0,0,6"/>
-                    <TextBlock Text="Plays when Starting menu is Home." Margin="0,0,0,6" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    <ComboBox x:Name="CmbBoot" Margin="0,0,0,8" SelectionChanged="CmbBoot_SelectionChanged"/>
-                    <StackPanel x:Name="PoolPanel" Margin="0,0,0,8">
-                        <TextBlock Text="Random pool" Margin="0,0,0,4"/>
-                        <WrapPanel x:Name="PoolHost"/>
-                    </StackPanel>
-                    <TextBlock Text="Custom intros" Margin="0,8,0,4"/>
-                    <TextBlock Text="Add and remove custom intros from Make Mods. They are stored in expansions/intros and listed here for the boot intro."
-                               Margin="0,0,0,6" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    <ListBox x:Name="LstCustoms" Height="88" DisplayMemberPath="Label" IsEnabled="False"/>
+                    <TextBlock x:Name="TxtBootSummary" Text="Managed in Make Mods → Manage game intros."
+                               Margin="0,0,0,8" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <Button Content="Manage game intros…" Style="{StaticResource ModernButton}"
+                            HorizontalAlignment="Left" Padding="12,5" Click="BtnManageIntros_Click"/>
                 </StackPanel>
 
                 <StackPanel x:Name="VaultPanel" Margin="0,0,0,14">
@@ -202,7 +196,9 @@
                                     <TextBlock Text="{Binding Slot}" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Column="1" Margin="0,0,6,0"
                                               ItemsSource="{Binding Characters}"
-                                              SelectedItem="{Binding Character, UpdateSourceTrigger=PropertyChanged}"/>
+                                              DisplayMemberPath="Label"
+                                              SelectedValuePath="Id"
+                                              SelectedValue="{Binding Character, UpdateSourceTrigger=PropertyChanged}"/>
                                     <CheckBox Grid.Column="2" IsChecked="{Binding Human}" VerticalAlignment="Center"
                                               Visibility="{Binding ShowHuman, Converter={StaticResource BoolVis}}"/>
                                     <TextBox Grid.Column="3" Width="40" HorizontalAlignment="Left"

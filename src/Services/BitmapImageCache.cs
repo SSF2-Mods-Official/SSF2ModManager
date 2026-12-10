@@ -41,6 +41,33 @@ namespace SSF2ModManager.Services
             return GetCore(full, decodePixelWidth, isFile: true);
         }
 
+        public static void InvalidateFile(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return;
+            string prefix;
+            try { prefix = Path.GetFullPath(path) + "|"; }
+            catch { return; }
+            lock (Gate)
+            {
+                var toRemove = new List<string>();
+                foreach (var key in Entries.Keys)
+                {
+                    if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        toRemove.Add(key);
+                }
+                foreach (var key in toRemove)
+                {
+                    if (Entries.TryGetValue(key, out var entry))
+                    {
+                        if (entry.Node.List == Order)
+                            Order.Remove(entry.Node);
+                        Entries.Remove(key);
+                    }
+                }
+            }
+        }
+
         private static string CacheKey(string source, int? decodePixelWidth) =>
             $"{source}|{decodePixelWidth ?? 0}";
 

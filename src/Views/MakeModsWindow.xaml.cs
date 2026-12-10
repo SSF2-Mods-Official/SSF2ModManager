@@ -33,10 +33,40 @@ namespace SSF2ModManager.Views
         private string _lastCreatedCharFolder = "";
         private string _lastCreatedCharId = "";
         private string _lastCreatedCharDisplay = "";
+        private string _lastCreatedStageFolder = "";
+        private string _lastCreatedStageId = "";
+        private string _lastCreatedStageDisplay = "";
         private readonly List<ImportCharPendingRow> _importCharPending = new();
         private readonly List<ImportStagePendingRow> _importStagePending = new();
-        private string? _stageBgFile;
+        private string _decompileCustomFilePath = "";
+        private bool _introsUpdating;
+        private readonly List<System.Windows.Controls.CheckBox> _introPoolBoxes = new();
         private string _panel = "home";
+        private string _currentWikiSlug = "make-mods.html";
+
+        private const string WikiBaseUrl = "https://ssf2-mods-official.github.io/SSF2ModManager/";
+
+        private static readonly Dictionary<string, (string Slug, string Title)> PanelWikiMap =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                ["home"] = ("make-mods.html", "Make Mods overview"),
+                ["makeCharacter"] = ("add-character.html", "Create a character"),
+                ["makeCharacterDone"] = ("add-character.html", "Create a character"),
+                ["editCssIcon"] = ("edit-css-icon.html", "Edit CSS icon"),
+                ["makeStage"] = ("add-stage.html", "Create a stage"),
+                ["makeStageDone"] = ("add-stage.html", "Create a stage"),
+                ["newEvent"] = ("add-event.html", "Make a new event"),
+                ["compile"] = ("compile-event.html", "Compile an event"),
+                ["intros"] = ("game-intros.html", "Manage game intros"),
+                ["importCharacter"] = ("import-character.html", "Import a character"),
+                ["importStage"] = ("import-stage.html", "Import a stage"),
+                ["importPack"] = ("import-mod-pack.html", "Import a mod pack"),
+                ["packageEdit"] = ("package-mods.html", "Edit mod info"),
+                ["packageZip"] = ("package-mods.html", "Package a mod to share"),
+                ["decompile"] = ("convert-to-fla.html", "Convert a SSF2 file to FLA"),
+                ["compileFolder"] = ("compile-mod-folder.html", "Compile a mod folder"),
+                ["pressor"] = ("pressor.html", "Use Pressor"),
+            };
         private bool _eventFilling;
         private readonly List<EventSlot> _eventSlots = new();
         private readonly List<System.Windows.Controls.CheckBox> _eventNeedBoxes = new();
@@ -120,6 +150,70 @@ namespace SSF2ModManager.Views
         {
             _shell = shellRoot;
             InitializeComponent();
+            RefreshHomeButtonStates();
+        }
+
+        public void RefreshHomeButtonStates()
+        {
+            if (BtnCompileEvent == null) return;
+            var hasEvents = false;
+            try
+            {
+                hasEvents = EventAuthorService.ListPacks(_shell).Count > 0;
+            }
+            catch
+            {
+                hasEvents = false;
+            }
+            BtnCompileEvent.IsEnabled = hasEvents;
+            if (TxtCompileEventSubtext != null)
+            {
+                TxtCompileEventSubtext.Text = hasEvents
+                    ? "Rebuild an existing event pack after editing its script."
+                    : "No custom event packs found yet — create an event first.";
+            }
+        }
+
+        private static void OpenWikiSlug(string? slug)
+        {
+            var clean = (slug ?? "make-mods.html").TrimStart('/');
+            var url = WikiBaseUrl + clean;
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = url,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not open Wiki:\n" + ex.Message, "Wiki", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void BtnPanelWiki_Click(object sender, RoutedEventArgs e) =>
+            OpenWikiSlug(_currentWikiSlug);
+
+        private void BtnRowWiki_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement fe && fe.Tag is string slug && !string.IsNullOrWhiteSpace(slug))
+                OpenWikiSlug(slug);
+            else
+                OpenWikiSlug("make-mods.html");
+        }
+
+        private void UpdateWikiFooter(string panel)
+        {
+            if (!PanelWikiMap.TryGetValue(panel, out var info))
+                info = ("make-mods.html", "Make Mods overview");
+            _currentWikiSlug = info.Slug;
+            if (TxtPanelWikiTitle != null)
+                TxtPanelWikiTitle.Text = "Wiki guide: " + info.Title;
+            if (TxtPanelWikiSub != null)
+                TxtPanelWikiSub.Text = WikiBaseUrl + info.Slug;
+            if (PanelWikiFooter != null)
+                PanelWikiFooter.Visibility = panel == "home" ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void Show(string panel, string title)
@@ -127,14 +221,13 @@ namespace SSF2ModManager.Views
             _panel = panel;
             TxtTitle.Text = title;
             BtnBack.Visibility = Visibility.Collapsed;
-            if (panel != "music")
-                HideTrail = false;
+            HideTrail = false;
             foreach (var name in new[]
                      {
                          "PanelHome", "PanelNewEvent", "PanelCompile",
-                         "PanelMakeStage", "PanelStageBg", "PanelImportStage",
-                         "PanelMakeCharacter", "PanelMakeCharacterDone", "PanelImportCharacter", "PanelEditCssIcon", "PanelEditAssets",
-                         "PanelAlts", "PanelIntros", "PanelMusicUpload",
+                         "PanelMakeStage", "PanelMakeStageDone", "PanelImportStage",
+                         "PanelMakeCharacter", "PanelMakeCharacterDone", "PanelImportCharacter",
+                         "PanelImportPack", "PanelEditCssIcon", "PanelIntros",
                          "PanelPackageEdit", "PanelPackageZip",
                          "PanelDecompile", "PanelCompileFolder", "PanelPressor"
                      })
@@ -148,14 +241,15 @@ namespace SSF2ModManager.Views
                 home.Visibility = Visibility.Visible;
             if (FindName("FormScroll") is FrameworkElement form)
                 form.Visibility = panel == "home" ? Visibility.Collapsed : Visibility.Visible;
+            UpdateWikiFooter(panel);
+            if (panel == "home")
+                RefreshHomeButtonStates();
             if (panel == "editCssIcon")
                 EnsureCssIconCharacters();
             if (panel == "packageEdit")
                 EnsurePackageForm();
             if (panel == "packageZip")
                 EnsurePackageZip();
-            if (panel == "alts")
-                EnsureAltCharacters();
             if (panel == "intros")
                 ReloadIntros();
             if (panel == "decompile")
@@ -167,24 +261,48 @@ namespace SSF2ModManager.Views
 
         public void OpenPanel(string panel)
         {
-            if (panel == "music")
-                panel = "musicUpload";
+            switch (panel)
+            {
+                case "makeCharacter":
+                    _ = OpenCreateCharacterAsync();
+                    return;
+                case "makeStage":
+                    _ = OpenCreateStageAsync();
+                    return;
+                case "newEvent":
+                    _ = OpenNewEventAsync();
+                    return;
+                case "compile":
+                    OpenCompileEvent();
+                    return;
+                case "stageBg":
+                    OpenStageBackgroundFolder();
+                    return;
+                case "costumeRecolor":
+                    BtnOpenPaletteMaker_Click(this, new RoutedEventArgs());
+                    return;
+                case "music":
+                case "jukebox":
+                    BtnOpenJukebox_Click(this, new RoutedEventArgs());
+                    return;
+                case "menuBg":
+                    BtnOpenMenuBg_Click(this, new RoutedEventArgs());
+                    return;
+            }
             var title = panel switch
             {
                 "home" => "Make Mods",
                 "newEvent" => "Make a new event",
                 "compile" => "Compile an event",
                 "makeStage" => "Create a stage",
-                "stageBg" => "Create a stage background",
+                "makeStageDone" => "Stage created",
                 "importStage" => "Import a stage",
                 "makeCharacter" => "Create a character",
                 "makeCharacterDone" => "Character created",
                 "importCharacter" => "Import a character",
+                "importPack" => "Import a mod pack",
                 "editCssIcon" => "Edit CSS icon",
-                "editAssets" => "Edit assets",
-                "alts" => "Character Alts",
                 "intros" => "Manage game intros",
-                "musicUpload" => "Upload a song (MP3)",
                 "packageEdit" => "Edit mod info",
                 "packageZip" => "Package a mod to share",
                 "decompile" => "Convert a SSF2 file to FLA",
@@ -208,16 +326,14 @@ namespace SSF2ModManager.Views
                 "newEvent" => "Make a new event",
                 "compile" => "Compile an event",
                 "makeStage" => "Create a stage",
-                "stageBg" => "Create a stage background",
+                "makeStageDone" => "Stage created",
                 "importStage" => "Import a stage",
                 "makeCharacter" => "Create a character",
                 "makeCharacterDone" => "Character created",
                 "importCharacter" => "Import a character",
+                "importPack" => "Import a mod pack",
                 "editCssIcon" => "Edit CSS icon",
-                "editAssets" => "Edit assets",
-                "alts" => "Character Alts",
                 "intros" => "Manage game intros",
-                "musicUpload" => "Upload a song (MP3)",
                 "packageEdit" => "Edit mod info",
                 "packageZip" => "Package a mod to share",
                 "decompile" => "Convert a SSF2 file to FLA",
@@ -400,6 +516,19 @@ namespace SSF2ModManager.Views
                 CmbDecompileFolder.SelectedIndex = 0;
             else
                 FillDecompileFiles();
+            UpdateDecompileModeUi();
+        }
+
+        private void RadDecompileMode_Changed(object sender, RoutedEventArgs e) =>
+            UpdateDecompileModeUi();
+
+        private void UpdateDecompileModeUi()
+        {
+            if (PanelDecompileGameData == null || PanelDecompileCustomFile == null)
+                return;
+            var custom = RadDecompileCustomFile?.IsChecked == true;
+            PanelDecompileGameData.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+            PanelDecompileCustomFile.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void CmbDecompileFolder_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
@@ -437,68 +566,166 @@ namespace SSF2ModManager.Views
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = "SWF or SSF|*.swf;*.ssf",
-                Title = "Choose file"
+                Title = "Choose a SSF2 .swf or .ssf file"
             };
-            if (dialog.ShowDialog(this) != true)
+            var owner = KeepCloneAssetsWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
+            var ok = owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+            if (ok != true)
                 return;
-            if (!DecompileFileChoice.TryFromPath(dialog.FileName, out var full, out var label))
+            if (!DecompileFileChoice.TryFromPath(dialog.FileName, out var full, out _))
             {
                 MessageBox.Show("Pick a .swf or .ssf file.", "Convert to FLA",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            var items = (CmbDecompileSwf.ItemsSource as IEnumerable<DataSwfItem>)?.ToList()
-                        ?? new List<DataSwfItem>();
-            items.Insert(0, new DataSwfItem { Label = label, Relative = full, FullPath = full });
-            CmbDecompileSwf.ItemsSource = items;
-            CmbDecompileSwf.SelectedIndex = 0;
+            _decompileCustomFilePath = full;
+            if (TxtDecompileCustomFile != null)
+                TxtDecompileCustomFile.Text = full;
+            if (RadDecompileCustomFile != null)
+                RadDecompileCustomFile.IsChecked = true;
+            if (TxtDecompileDetectedKind != null)
+            {
+                try
+                {
+                    var (isChar, isStage) = DetectCustomSwfKind(full);
+                    TxtDecompileDetectedKind.Text = isChar
+                        ? "Detected: Character SWF (will apply character timeline & hitbox FLA cleanup)."
+                        : isStage
+                            ? "Detected: Stage SWF (will apply stage library FLA organization)."
+                            : "Detected: Standard SWF/SSF (will export cleaned CS6 FLA).";
+                }
+                catch
+                {
+                    TxtDecompileDetectedKind.Text = "Ready to convert to CS6 FLA.";
+                }
+            }
+        }
+
+        private static (bool IsCharacter, bool IsStage) DetectCustomSwfKind(string path)
+        {
+            var bytes = SwfPackage.ToSwf(File.ReadAllBytes(path));
+            if (SwfPackage.IsStage(bytes))
+                return (false, true);
+            var (linkage, display) = CharacterCloneService.ReadImportIdentity(bytes);
+            if (CharacterCloneService.IsPlainLinkage(linkage) && !string.IsNullOrWhiteSpace(display))
+                return (true, false);
+            return (false, false);
+        }
+
+        private void BtnOpenDecompiledFolder_Click(object sender, RoutedEventArgs e)
+        {
+            var dir = ShellWorkspaceService.DecompiledExpansionsDirectory(_shell);
+            Directory.CreateDirectory(dir);
+            try { System.Diagnostics.Process.Start("explorer.exe", dir); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Convert to FLA", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private async void BtnRunDecompile_Click(object sender, RoutedEventArgs e)
         {
-            if (CmbDecompileSwf.SelectedItem is not DataSwfItem swf)
+            var isCustom = RadDecompileCustomFile?.IsChecked == true;
+            string sourcePath;
+            string relativeKey;
+            bool isEngine = false;
+            bool characterPretty;
+            bool stageLibrary;
+
+            if (isCustom)
             {
-                MessageBox.Show("Pick a folder, then a file.", "Convert to FLA",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+                if (string.IsNullOrWhiteSpace(_decompileCustomFilePath) || !File.Exists(_decompileCustomFilePath))
+                {
+                    MessageBox.Show("Choose a .swf or .ssf file on disk first.", "Convert to FLA",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+                sourcePath = _decompileCustomFilePath;
+                relativeKey = "";
+                try
+                {
+                    var detected = await Task.Run(() => DetectCustomSwfKind(sourcePath));
+                    characterPretty = detected.IsCharacter;
+                    stageLibrary = detected.IsStage;
+                }
+                catch
+                {
+                    characterPretty = false;
+                    stageLibrary = false;
+                }
+            }
+            else
+            {
+                if (CmbDecompileSwf.SelectedItem is not DataSwfItem swf)
+                {
+                    MessageBox.Show("Pick a data folder, then a file.", "Convert to FLA",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+                sourcePath = swf.FullPath;
+                relativeKey = swf.Relative;
+                isEngine = FolderCompileService.IsEngineFolder(SelectedDecompileFolder());
+                characterPretty = swf.Relative.StartsWith("character/", StringComparison.OrdinalIgnoreCase);
+                stageLibrary = JpexsCliService.IsStageDataSwf(swf.Relative);
+            }
+
+            var jpexs = new JpexsCliService();
+            if (!isEngine && !jpexs.IsAvailable(null))
+            {
+                MessageBox.Show(
+                    "Next2Flash could not be found. Open the manager once so it can download Next2Flash.",
+                    "Convert to FLA", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+
+            var launcher = ResolveLauncher();
+            using var cts = new System.Threading.CancellationTokenSource();
+            var ct = cts.Token;
+            launcher?.LockForWork(true, "Converting to FLA…", onCancel: () => cts.Cancel());
             var work = Path.Combine(Path.GetTempPath(), "ssf2mm-fla-src-" + Guid.NewGuid().ToString("N"));
-            string plain;
             try
             {
-                plain = SwfPackage.EnsurePlainSwf(swf.FullPath, work);
-            }
-            catch (Exception ex) when (ex is InvalidDataException or IOException)
-            {
-                MessageBox.Show(ex.Message, "Convert to FLA",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            try
-            {
-                if (FolderCompileService.IsEngineFolder(SelectedDecompileFolder()))
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+                var plain = await Task.Run(() => SwfPackage.EnsurePlainSwf(sourcePath, work), ct);
+                ct.ThrowIfCancellationRequested();
+
+                string outPath;
+                if (isEngine)
                 {
-                    var dest = FolderCompileService.EngineDecompileDirectory(_shell, swf.FullPath);
-                    await RunLogged("Convert to FLA", () =>
-                        FolderCompileService.DecompileSwfAsync(plain, dest, LogProgress()));
-                    return;
+                    var dest = FolderCompileService.EngineDecompileDirectory(_shell, sourcePath);
+                    Log("Decompiling engine SWF…");
+                    outPath = await Task.Run(() =>
+                        FolderCompileService.DecompileSwfAsync(plain, dest, LogProgress()), ct);
                 }
-                var flaDest = JpexsCliService.DecompiledOutputDirectory(_shell, swf.Relative);
-                var jpexs = new JpexsCliService();
-                if (!jpexs.IsAvailable(null))
+                else
                 {
-                    MessageBox.Show(
-                        "Next2Flash could not be found. Open the manager once so it can download Next2Flash.",
-                        "Convert to FLA", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    var flaDest = isCustom
+                        ? JpexsCliService.DecompiledCustomOutputDirectory(_shell, sourcePath)
+                        : JpexsCliService.DecompiledOutputDirectory(_shell, relativeKey);
+                    Log("Converting " + Path.GetFileName(sourcePath) + " to FLA…");
+                    outPath = await Task.Run(() => jpexs.ConvertSwfToFlaAsync(
+                        plain, flaDest, LogProgress(), ct, characterPretty, stageLibrary), ct);
                 }
-                var characterPretty = swf.Relative.StartsWith("character/", StringComparison.OrdinalIgnoreCase);
-                var stageLibrary = JpexsCliService.IsStageDataSwf(swf.Relative);
-                await RunLogged("Convert to FLA", () => jpexs.ConvertSwfToFlaAsync(
-                    plain, flaDest, LogProgress(), default, characterPretty, stageLibrary));
+
+                Log("Wrote " + outPath);
+                var open = MessageBox.Show(
+                    "Converted successfully!\n\n" + outPath + "\n\nOpen the output folder now?",
+                    "Convert to FLA", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (open == MessageBoxResult.Yes)
+                {
+                    var openDir = Directory.Exists(outPath) ? outPath : (Path.GetDirectoryName(outPath) ?? outPath);
+                    try { System.Diagnostics.Process.Start("explorer.exe", openDir); } catch { }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                Log("Convert to FLA canceled.");
+            }
+            catch (Exception ex)
+            {
+                Log(ex.Message);
+                MessageBox.Show(ex.Message, "Convert to FLA", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
+                launcher?.LockForWork(false, "");
                 if (Directory.Exists(work))
                 {
                     try { Directory.Delete(work, recursive: true); }
@@ -530,189 +757,148 @@ namespace SSF2ModManager.Views
 
         private void BtnPackageEdit_Click(object sender, RoutedEventArgs e) => Show("packageEdit", "Edit mod info");
 
-        private void BtnPackageZipSection_Click(object sender, RoutedEventArgs e) => Show("packageZip", "Package mods");
-
-        private void BtnAltsSection_Click(object sender, RoutedEventArgs e) => Show("alts", "Character Alts");
+        private void BtnPackageZipSection_Click(object sender, RoutedEventArgs e) => Show("packageZip", "Package a mod to share");
 
         private void BtnIntros_Click(object sender, RoutedEventArgs e) => Show("intros", "Manage game intros");
-
-        private DispatcherTimer? _altPickTimer;
-        private long _altPickAt;
-
-        private void EnsureAltCharacters()
-        {
-            if (CmbAltCharacter.Items.Count > 0)
-                return;
-            foreach (var id in ShellConfigureLaunchService.ListCharacters(_shell))
-                CmbAltCharacter.Items.Add(id);
-            if (CmbAltCharacter.Items.Count > 0)
-                CmbAltCharacter.SelectedIndex = 0;
-            RadAltScope_Changed(this, new RoutedEventArgs());
-        }
-
-        private void RadAltScope_Changed(object sender, RoutedEventArgs e)
-        {
-            if (PanelAltCostumePick == null) return;
-            PanelAltCostumePick.Visibility = RadAltCostume?.IsChecked == true
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        }
-
-        private void BtnAltPickCostume_Click(object sender, RoutedEventArgs e)
-        {
-            var character = CmbAltCharacter.SelectedItem as string;
-            if (string.IsNullOrWhiteSpace(character))
-            {
-                MessageBox.Show("Pick a character.", "Character Alts", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            try
-            {
-                var pickPaths = new[]
-                {
-                    Path.Combine(ShellWorkspaceService.StateDirectory(_shell), "alt-costume-pick.json"),
-                    Path.Combine(ShellWorkspaceService.UserStateDirectory(_shell), "alt-costume-pick.json")
-                };
-                foreach (var p in pickPaths)
-                    try { if (File.Exists(p)) File.Delete(p); } catch { }
-                _altPickAt = 0;
-                ShellDirectLaunchService.Launch(_shell, ShellDirectLaunchService.ScreenCss,
-                    new Dictionary<string, object?>
-                    {
-                        ["altCostumePick"] = true,
-                        ["altCostumePickChar"] = character,
-                        ["match"] = new Dictionary<string, object?>
-                        {
-                            ["players"] = new object[]
-                            {
-                                new Dictionary<string, object?> { ["character"] = character }
-                            }
-                        }
-                    });
-                TxtAltWork.Text = "Opened Character Select with " + character
-                    + " — click costumes to update the index, then Install.";
-                _altPickTimer?.Stop();
-                _altPickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-                var started = DateTime.UtcNow;
-                _altPickTimer.Tick += (_, _) =>
-                {
-                    if (DateTime.UtcNow - started > TimeSpan.FromMinutes(15))
-                    {
-                        _altPickTimer.Stop();
-                        TxtAltWork.Text = "Costume pick timed out. Type the index (−1 = base) yourself.";
-                        return;
-                    }
-                    var pickPath = pickPaths.FirstOrDefault(File.Exists);
-                    if (pickPath == null) return;
-                    try
-                    {
-                        var jo = JObject.Parse(File.ReadAllText(pickPath));
-                        if (jo["costume"] == null) return;
-                        var at = jo["at"]?.Value<long>() ?? 0;
-                        if (at != 0 && at == _altPickAt) return;
-                        _altPickAt = at;
-                        TxtAltCostume.Text = jo["costume"]!.ToString();
-                        var pickName = ((string?)jo["name"] ?? "").Trim();
-                        if (pickName.Length > 0)
-                            TxtAltName.Text = pickName;
-                        TxtAltWork.Text = "Costume " + TxtAltCostume.Text
-                            + (pickName.Length > 0 ? " (" + pickName + ")" : "")
-                            + " — keep clicking to change; then Install.";
-                    }
-                    catch { }
-                };
-                _altPickTimer.Start();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "Pick costume", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        private async void BtnAltInstall_Click(object sender, RoutedEventArgs e)
-        {
-            var character = CmbAltCharacter.SelectedItem as string;
-            if (string.IsNullOrWhiteSpace(character))
-            {
-                MessageBox.Show("Pick a character.", "Character Alts", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            int? costume = null;
-            if (RadAltCostume?.IsChecked == true)
-            {
-                if (!int.TryParse(TxtAltCostume.Text.Trim(), out var c))
-                {
-                    MessageBox.Show("Costume index must be an integer (−1 = base).", "Character Alts",
-                        MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
-                }
-                costume = c;
-            }
-            try
-            {
-                TxtAltWork.Text = "Installing voice alt…";
-                await LoadRosterAsync();
-                var swf = MusicEditService.ResolveCharacterSwfPath(_shell, _doc ?? new JObject(), character);
-                if (string.IsNullOrWhiteSpace(swf) || !File.Exists(swf))
-                    throw new FileNotFoundException("Character SWF not found for " + character + ".");
-                var name = string.IsNullOrWhiteSpace(TxtAltName.Text) ? null : TxtAltName.Text.Trim();
-                var folderName = SafeAltFolder(name, character);
-                // Voice alt pack under expansions/character — audio from this SWF's library in-game.
-                var folder = CharacterAltsService.InstallSounds(_shell, character, swf, name, folderName, costume);
-                _altPickTimer?.Stop();
-                var scopeNote = costume.HasValue ? "costume " + costume : "all costumes";
-                var abs = Path.Combine(ShellWorkspaceService.ExpansionsRoot(_shell), folder.Replace('/', Path.DirectorySeparatorChar));
-                TxtAltWork.Text = "Installed " + folder + " (" + scopeNote + ") voice alt — SWF library audio.";
-                AppendLog("Installed alt " + (name ?? character) + " → " + folder + " altKind=voice " + scopeNote);
-                try { System.Diagnostics.Process.Start("explorer.exe", abs); } catch { }
-                var msg = "Alt installed (" + scopeNote + ").\n\nVoice alt under expansions/character.\n"
-                    + abs
-                    + "\n\ninfo.json alts=" + character + ". No CSS chip — Jump on "
-                    + character + " cycles to it; audio comes from the SWF library.";
-                if (costume.HasValue)
-                    msg += "\n\nJump cycles to this alt and selects costume " + costume + ".";
-                MessageBox.Show(msg, "Character Alts", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "Install alt", MessageBoxButton.OK, MessageBoxImage.Warning);
-                TxtAltWork.Text = ex.Message;
-            }
-        }
-
-        private static string SafeAltFolder(string? name, string character)
-        {
-            var raw = string.IsNullOrWhiteSpace(name) ? character + "-alt" : name.Trim();
-            var invalid = Path.GetInvalidFileNameChars();
-            var clean = new string(raw.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
-            return clean.Length == 0 ? "alt" : clean;
-        }
 
         private void AppendLog(string line) => Log(line);
 
         private void ReloadIntros()
         {
-            LstIntros.ItemsSource = ShellConfigureLaunchService.ListIntroFiles(_shell);
+            _introsUpdating = true;
+            try
+            {
+                var settings = new SettingsService();
+                var prefs = settings.GetLaunchConfigure();
+                prefs.EnsureDefaults();
+                var files = ShellConfigureLaunchService.ListIntroFiles(_shell);
+                // Keep LaunchConfigurePrefs.BootCustomIntros synchronized with expansions/intros on disk.
+                prefs.BootCustomIntros = files.ToList();
+                LstIntros.ItemsSource = files;
+
+                var choices = ShellConfigureLaunchService.BootIntros
+                    .Select(x => new EventFormPick(x.Id, x.Label))
+                    .ToList();
+                foreach (var c in files.Where(c => !string.IsNullOrWhiteSpace(c.Id)))
+                    choices.Add(new EventFormPick("custom:" + c.Id, c.Label));
+
+                if (CmbIntroMode != null)
+                {
+                    CmbIntroMode.ItemsSource = choices;
+                    var hit = choices.FirstOrDefault(c => string.Equals(c.Id, prefs.BootIntro, StringComparison.OrdinalIgnoreCase))
+                              ?? choices.FirstOrDefault();
+                    CmbIntroMode.SelectedItem = hit;
+                }
+
+                if (IntroPoolHost != null)
+                {
+                    IntroPoolHost.Children.Clear();
+                    _introPoolBoxes.Clear();
+                    var selectedPool = new HashSet<string>(
+                        prefs.BootRandomPool ?? new List<string>(),
+                        StringComparer.OrdinalIgnoreCase);
+                    var poolCandidates = choices.Where(c => c.Id is not "skip" and not "random").ToList();
+                    var useAll = selectedPool.Count == 0;
+                    foreach (var c in poolCandidates)
+                    {
+                        var box = new System.Windows.Controls.CheckBox
+                        {
+                            Content = c.Label,
+                            Tag = c.Id,
+                            IsChecked = useAll || selectedPool.Contains(c.Id),
+                            Margin = new Thickness(0, 0, 12, 6)
+                        };
+                        box.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextPrimaryBrush");
+                        box.Checked += IntroPoolBox_Changed;
+                        box.Unchecked += IntroPoolBox_Changed;
+                        _introPoolBoxes.Add(box);
+                        IntroPoolHost.Children.Add(box);
+                    }
+                }
+                UpdateIntroPoolVisibility();
+            }
+            finally
+            {
+                _introsUpdating = false;
+            }
         }
 
-        private void BtnAddMakeIntro_Click(object sender, RoutedEventArgs e)
+        private void UpdateIntroPoolVisibility()
+        {
+            if (PanelIntroPool == null || CmbIntroMode == null)
+                return;
+            var mode = (CmbIntroMode.SelectedItem as EventFormPick)?.Id ?? "default";
+            PanelIntroPool.Visibility = string.Equals(mode, "random", StringComparison.OrdinalIgnoreCase)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        private void CmbIntroMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_introsUpdating) return;
+            UpdateIntroPoolVisibility();
+            SaveIntroPlaybackPrefs();
+        }
+
+        private void IntroPoolBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_introsUpdating) return;
+            SaveIntroPlaybackPrefs();
+        }
+
+        private void SaveIntroPlaybackPrefs()
+        {
+            try
+            {
+                var settings = new SettingsService();
+                var prefs = settings.GetLaunchConfigure();
+                prefs.EnsureDefaults();
+                prefs.BootIntro = (CmbIntroMode?.SelectedItem as EventFormPick)?.Id ?? "default";
+                prefs.BootCustomIntros = ShellConfigureLaunchService.ListIntroFiles(_shell);
+                var checkedPool = _introPoolBoxes.Where(b => b.IsChecked == true).Select(b => (string)b.Tag!).ToList();
+                prefs.BootRandomPool = checkedPool.Count == _introPoolBoxes.Count ? new List<string>() : checkedPool;
+                settings.SetLaunchConfigure(prefs);
+                ShellConfigureLaunchService.WriteBoot(_shell, prefs);
+                if (TxtIntroStatus != null)
+                {
+                    TxtIntroStatus.Text = "Saved boot intro preference (" + ((CmbIntroMode?.SelectedItem as EventFormPick)?.Label ?? prefs.BootIntro) + ").";
+                    TxtIntroStatus.Visibility = Visibility.Visible;
+                }
+                Log("Saved boot intro preference: " + prefs.BootIntro);
+            }
+            catch (Exception ex)
+            {
+                Log("Failed saving boot intro: " + ex.Message);
+            }
+        }
+
+        private async void BtnAddMakeIntro_Click(object sender, RoutedEventArgs e)
         {
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Custom intro",
+                Title = "Add custom boot intro",
                 Filter = "Video|*.mp4;*.flv;*.mov;*.webm;*.mkv|All files|*.*"
             };
             if (dlg.ShowDialog() != true)
                 return;
+            var launcher = ResolveLauncher();
+            launcher?.LockForWork(true, "Converting intro video…");
             try
             {
-                var intro = ShellConfigureLaunchService.AddIntroFile(_shell, dlg.FileName);
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+                var intro = await Task.Run(() => ShellConfigureLaunchService.AddIntroFile(_shell, dlg.FileName));
                 Log("Converted " + intro.Label + " to " + intro.Path);
                 ReloadIntros();
+                SaveIntroPlaybackPrefs();
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Intros", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Log(ex.Message);
+                MessageBox.Show(ex.Message, "Manage game intros", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
             }
         }
 
@@ -720,12 +906,21 @@ namespace SSF2ModManager.Views
         {
             if (LstIntros.SelectedItem is not LaunchCustomIntro hit)
             {
-                MessageBox.Show("Pick an intro to remove.", "Intros", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("Pick a custom intro to remove.", "Manage game intros", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             ShellConfigureLaunchService.RemoveIntroFile(_shell, hit.Id);
             Log("Removed intro " + hit.Id);
             ReloadIntros();
+            SaveIntroPlaybackPrefs();
+        }
+
+        private void BtnOpenIntrosFolder_Click(object sender, RoutedEventArgs e)
+        {
+            var dir = Path.Combine(ShellWorkspaceService.ExpansionsRoot(_shell), "intros");
+            Directory.CreateDirectory(dir);
+            try { System.Diagnostics.Process.Start("explorer.exe", dir); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Manage game intros", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private void EnsurePackageZip()
@@ -903,7 +1098,7 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private void BtnPackageZip_Click(object sender, RoutedEventArgs e)
+        private async void BtnPackageZip_Click(object sender, RoutedEventArgs e)
         {
             var picked = PackageZipSelection();
             if (picked == null)
@@ -915,7 +1110,7 @@ namespace SSF2ModManager.Views
                 safe = "mod";
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Package mods",
+                Title = "Package a mod to share",
                 FileName = safe + ".ssfe",
                 Filter = "Supported package (*.ssfe)|*.ssfe|Zip archive (*.zip)|*.zip",
                 AddExtension = true,
@@ -925,75 +1120,189 @@ namespace SSF2ModManager.Views
                 return;
             if (!PackCreditsWindow.PromptAndApply(this, picked.Select(p => p.FolderPath).ToList()))
                 return;
+            var isSsfe = dlg.FileName.EndsWith(".ssfe", StringComparison.OrdinalIgnoreCase);
+            var packName = "";
+            var packDesc = "";
+            if (isSsfe && picked.Count > 1 && !AskPackInfo(out packName, out packDesc))
+                return;
+
+            var launcher = ResolveLauncher();
+            launcher?.LockForWork(true, "Packaging mod…");
             try
             {
-                string msg;
-                if (dlg.FileName.EndsWith(".ssfe", StringComparison.OrdinalIgnoreCase))
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+                var outFile = dlg.FileName;
+                string msg = await Task.Run(() =>
                 {
-                    if (picked.Count == 1)
+                    if (isSsfe)
                     {
-                        SsfeSeal.Package(picked[0].FolderPath, dlg.FileName);
-                        msg = "Sealed " + picked[0].Name + " into " + dlg.FileName
-                            + "\nSource, fixtures, and rebuild scripts are left out.";
+                        if (picked.Count == 1)
+                        {
+                            SsfeSeal.Package(picked[0].FolderPath, outFile);
+                            return "Sealed " + picked[0].Name + " into " + outFile
+                                + "\nSource, fixtures, and rebuild scripts are left out.";
+                        }
+                        ModPackageService.PackageSsfe(picked, packName, packDesc, outFile);
+                        return "Sealed " + picked.Count + " mods into " + outFile + " as " + packName + ".";
                     }
-                    else
-                    {
-                        if (!AskPackInfo(out var packName, out var packDesc))
-                            return;
-                        ModPackageService.PackageSsfe(picked, packName, packDesc, dlg.FileName);
-                        msg = "Sealed " + picked.Count + " mods into " + dlg.FileName
-                            + " as " + packName + ".";
-                    }
-                }
-                else
-                {
-                    ModPackageService.PackageZip(picked, dlg.FileName);
-                    msg = "Packaged " + picked.Count + " mod" + (picked.Count == 1 ? "" : "s") + " into " + dlg.FileName
+                    ModPackageService.PackageZip(picked, outFile);
+                    return "Packaged " + picked.Count + " mod" + (picked.Count == 1 ? "" : "s") + " into " + outFile
                         + "\nSource and build.bat are left out of the zip.";
-                }
+                });
                 Log(msg);
-                MessageBox.Show(msg, "Package mods", MessageBoxButton.OK, MessageBoxImage.Information);
+                var open = MessageBox.Show(msg + "\n\nOpen output folder?", "Package a mod to share",
+                    MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (open == MessageBoxResult.Yes)
+                {
+                    var folder = Path.GetDirectoryName(outFile);
+                    if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+                        try { System.Diagnostics.Process.Start("explorer.exe", folder); } catch { }
+                }
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Package mods", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Log(ex.Message);
+                MessageBox.Show(ex.Message, "Package a mod to share", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
             }
         }
 
         private void BtnPackageInstall_Click(object sender, RoutedEventArgs e)
         {
+            if (TxtImportPackStatus != null)
+            {
+                TxtImportPackStatus.Text = "";
+                TxtImportPackStatus.Visibility = Visibility.Collapsed;
+            }
+            if (LstImportPackResults != null)
+            {
+                LstImportPackResults.ItemsSource = null;
+                LstImportPackResults.Visibility = Visibility.Collapsed;
+            }
+            Show("importPack", "Import a mod pack");
+        }
+
+        private async void BtnImportPackArchive_Click(object sender, RoutedEventArgs e)
+        {
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Install a mod archive",
+                Title = "Import a mod archive",
                 Filter = "Mod archive (*.ssfe;*.zip;*.rar;*.7z)|*.ssfe;*.zip;*.rar;*.7z"
             };
             if (dlg.ShowDialog() != true)
                 return;
+            await ImportPackSourceAsync(dlg.FileName, isFolder: false);
+        }
+
+        private async void BtnImportPackFolder_Click(object sender, RoutedEventArgs e)
+        {
+            using var dlg = new System.Windows.Forms.FolderBrowserDialog
+            {
+                Description = "Select a mod pack folder or folder containing characters/stages/mods",
+                ShowNewFolderButton = false
+            };
+            if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+                return;
+            await ImportPackSourceAsync(dlg.SelectedPath, isFolder: true);
+        }
+
+        private async Task ImportPackSourceAsync(string sourcePath, bool isFolder)
+        {
+            var launcher = ResolveLauncher();
+            launcher?.LockForWork(true, "Importing mod pack…");
             try
             {
-                if (dlg.FileName.EndsWith(".ssfe", StringComparison.OrdinalIgnoreCase)
-                    && !SsfeSeal.Accept(dlg.FileName))
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+                if (!isFolder
+                    && sourcePath.EndsWith(".ssfe", StringComparison.OrdinalIgnoreCase)
+                    && !SsfeSeal.Accept(sourcePath))
                 {
-                    MessageBox.Show("That .ssfe package did not check out.", "Package mods",
+                    MessageBox.Show("That .ssfe package did not pass verification.", "Import a mod pack",
                         MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                var placed = ModPackageService.InstallArchive(_shell, dlg.FileName);
-                if (placed.Count == 0)
+
+                var placed = await Task.Run(() => isFolder
+                    ? ModPackageService.DeployExtracted(_shell, sourcePath, includeSingleGenericMod: true)
+                    : ModPackageService.InstallArchive(_shell, sourcePath));
+
+                if (placed.Count > 0)
                 {
-                    MessageBox.Show("No mods with an info.json were found in that archive.", "Package mods",
+                    var lines = placed.Select(p => $"{p.Kind}  —  {p.Name} ({p.Dest})").ToList();
+                    var msg = $"Installed {placed.Count} mod{(placed.Count == 1 ? "" : "s")}.";
+                    Log(msg + "\n" + string.Join("\n", lines));
+                    InvalidateRosterCache();
+                    ReloadPackageList();
+                    RefreshHomeButtonStates();
+                    if (TxtImportPackStatus != null)
+                    {
+                        TxtImportPackStatus.Text = msg;
+                        TxtImportPackStatus.Visibility = Visibility.Visible;
+                    }
+                    if (LstImportPackResults != null)
+                    {
+                        LstImportPackResults.ItemsSource = lines;
+                        LstImportPackResults.Visibility = Visibility.Visible;
+                    }
+                    MessageBox.Show(msg + "\n\n" + string.Join("\n", lines), "Import a mod pack",
                         MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
-                var msg = "Installed " + placed.Count + " mod" + (placed.Count == 1 ? "" : "s") + ":\n"
-                    + string.Join("\n", placed.Select(p => p.Kind + "  " + p.Dest));
-                Log(msg);
-                ReloadPackageList();
-                MessageBox.Show(msg, "Import a mod pack", MessageBoxButton.OK, MessageBoxImage.Information);
+
+                // Fallback: scan for loose characters, stages, songs, or alts (replaces Check install folder).
+                var receipt = await Task.Run(() => isFolder
+                    ? OneClickReceive.ClassifyDirectory(sourcePath)
+                    : OneClickReceive.ClassifyArchive(sourcePath));
+                if (receipt.Items.Count == 0)
+                {
+                    var note = "No installable mod packs, characters, stages, or songs were found there.";
+                    if (receipt.LeftOutNineB > 0)
+                        note += $"\n\n• {receipt.LeftOutNineB} file(s) were made for SSF2 0.9b and skipped.";
+                    if (TxtImportPackStatus != null)
+                    {
+                        TxtImportPackStatus.Text = note;
+                        TxtImportPackStatus.Visibility = Visibility.Visible;
+                    }
+                    MessageBox.Show(note, "Import a mod pack", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                launcher?.LockForWork(false, "");
+                if (launcher == null)
+                {
+                    MessageBox.Show("Open Make Mods from the launcher to import loose characters/stages.",
+                        "Import a mod pack", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var kept = await launcher.SoftInstallAndKeepAsync(receipt, "Import a mod pack");
+                if (kept == null)
+                    return;
+                InvalidateRosterCache();
+                var keptLines = kept.Select(k => $"{k.Kind}  —  {k.DisplayName}").ToList();
+                var summary = kept.Count == 0 ? "Nothing kept." : $"Kept {kept.Count} item(s).";
+                Log(summary);
+                if (TxtImportPackStatus != null)
+                {
+                    TxtImportPackStatus.Text = summary;
+                    TxtImportPackStatus.Visibility = Visibility.Visible;
+                }
+                if (LstImportPackResults != null)
+                {
+                    LstImportPackResults.ItemsSource = keptLines;
+                    LstImportPackResults.Visibility = keptLines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                }
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Package mods", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Log(ex.Message);
+                MessageBox.Show(ex.Message, "Import a mod pack", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
             }
         }
 
@@ -1018,6 +1327,7 @@ namespace SSF2ModManager.Views
             name = "";
             description = "";
             var nameBox = new System.Windows.Controls.TextBox { Margin = new Thickness(0, 0, 0, 8) };
+            nameBox.SetResourceReference(System.Windows.FrameworkElement.StyleProperty, "ModernTextBox");
             var descBox = new System.Windows.Controls.TextBox
             {
                 AcceptsReturn = true,
@@ -1025,26 +1335,36 @@ namespace SSF2ModManager.Views
                 Height = 72,
                 Margin = new Thickness(0, 0, 0, 12)
             };
+            descBox.SetResourceReference(System.Windows.FrameworkElement.StyleProperty, "ModernTextBox");
             var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
             var ok = new System.Windows.Controls.Button { Content = "Package", Padding = new Thickness(14, 6, 14, 6), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+            ok.SetResourceReference(System.Windows.FrameworkElement.StyleProperty, "AccentButton");
             var cancel = new System.Windows.Controls.Button { Content = "Cancel", Padding = new Thickness(14, 6, 14, 6), IsCancel = true };
+            cancel.SetResourceReference(System.Windows.FrameworkElement.StyleProperty, "ModernButton");
             buttons.Children.Add(ok);
             buttons.Children.Add(cancel);
             var form = new StackPanel { Margin = new Thickness(16) };
-            form.Children.Add(new TextBlock { Text = "Name", Margin = new Thickness(0, 0, 0, 4) });
+            var lblName = new TextBlock { Text = "Pack name", Margin = new Thickness(0, 0, 0, 4) };
+            lblName.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            var lblDesc = new TextBlock { Text = "Description", Margin = new Thickness(0, 0, 0, 4) };
+            lblDesc.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            form.Children.Add(lblName);
             form.Children.Add(nameBox);
-            form.Children.Add(new TextBlock { Text = "Description", Margin = new Thickness(0, 0, 0, 4) });
+            form.Children.Add(lblDesc);
             form.Children.Add(descBox);
             form.Children.Add(buttons);
             var win = new Window
             {
                 Title = "Package mods",
-                Width = 420,
-                Height = 260,
+                Width = 440,
+                Height = 270,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Content = form,
                 ResizeMode = ResizeMode.NoResize
             };
+            win.SetResourceReference(Window.BackgroundProperty, "BackgroundBrush");
+            win.SetResourceReference(Window.ForegroundProperty, "TextPrimaryBrush");
             var owner = System.Windows.Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsVisible && w.IsLoaded);
             if (owner != null)
                 win.Owner = owner;
@@ -1092,44 +1412,9 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private void BtnOpenUploadSong_Click(object sender, RoutedEventArgs e) =>
-            Show("musicUpload", "Upload a song (MP3)");
-
         public Action<IReadOnlyList<CachedSongInfo>, int>? PlayInManager { get; set; }
         private readonly MusicLibraryCacheService _musicCache = new();
         private MusicLibraryCache? _musicLib;
-
-        private void BtnUploadBrowse_Click(object sender, RoutedEventArgs e)
-        {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "MP3|*.mp3" };
-            if (dlg.ShowDialog() == true)
-                TxtUploadFile.Text = dlg.FileName;
-        }
-
-        private async void BtnUploadSong_Click(object sender, RoutedEventArgs e)
-        {
-            var file = TxtUploadFile.Text?.Trim() ?? "";
-            var id = TxtUploadId.Text?.Trim() ?? "";
-            if (!File.Exists(file) || string.IsNullOrWhiteSpace(id))
-            {
-                MessageBox.Show("Pick an MP3 and enter a track id.", "Upload", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            try
-            {
-                var mappings = new MappingsEditService();
-                var doc = await mappings.LoadDocumentAsync(_shell, exportIfMissing: false);
-                await new MusicEditService().CreateMusicFromMp3Async(
-                    _shell, file, id, 0, TxtUploadName.Text?.Trim() ?? id, TxtUploadArtist.Text?.Trim() ?? "", doc);
-                await mappings.SaveDocumentAsync(_shell, doc);
-                _musicLib = null;
-                MessageBox.Show("Song uploaded.", "Upload", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "Upload", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
 
         private void BtnOpenJukebox_Click(object sender, RoutedEventArgs e)
         {
@@ -1143,7 +1428,10 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private async void BtnNewEvent_Click(object sender, RoutedEventArgs e)
+        private async void BtnNewEvent_Click(object sender, RoutedEventArgs e) =>
+            await OpenNewEventAsync();
+
+        public async Task OpenNewEventAsync()
         {
             await LoadRosterAsync();
             EnsureEventForm();
@@ -1169,14 +1457,22 @@ namespace SSF2ModManager.Views
                 FillEventPicks();
                 return;
             }
-            var chars = ShellConfigureLaunchService.ListCharacters(_shell);
+            var chars = new List<EventFormPick> { new("(player)", "(player)") };
+            chars.AddRange(ShellConfigureLaunchService.ListCharacterChoices(_shell)
+                .Select(c => new EventFormPick(c.Id, c.Label)));
             for (var i = 0; i < 4; i++)
             {
                 var row = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
                 var line = new WrapPanel();
                 var slot = new EventSlot
                 {
-                    Character = new System.Windows.Controls.ComboBox { Width = 140, ItemsSource = chars, IsEditable = true },
+                    Character = new System.Windows.Controls.ComboBox
+                    {
+                        Width = 170,
+                        ItemsSource = chars,
+                        DisplayMemberPath = nameof(EventFormPick.Label),
+                        SelectedValuePath = nameof(EventFormPick.Id)
+                    },
                     Human = new System.Windows.Controls.CheckBox { VerticalAlignment = VerticalAlignment.Center },
                     Level = new System.Windows.Controls.TextBox { Width = 36 },
                     Lives = new System.Windows.Controls.TextBox { Width = 36 },
@@ -1238,6 +1534,8 @@ namespace SSF2ModManager.Views
             CmbEventStage.ItemsSource = stages.Where(s => s.Id.Length > 0).ToList();
             var backgrounds = new List<EventFormPick> { new("", "(stage picture)") };
             backgrounds.AddRange(stages.Where(s => s.Id.Length > 0));
+            foreach (var media in StageBackgroundStore.ListLooseMedia(_shell))
+                backgrounds.Add(new EventFormPick("media:" + media.Id, "Media: " + media.Name));
             foreach (var pack in StageBackgroundStore.List(_shell))
                 backgrounds.Add(new EventFormPick("pack:" + pack.Id, "Background pack: " + pack.Label));
             CmbEventStageBg.ItemsSource = backgrounds;
@@ -1406,7 +1704,7 @@ namespace SSF2ModManager.Views
             {
                 if (_eventSlots[i].Row.Visibility != Visibility.Visible)
                     continue;
-                var who = _eventSlots[i].Character.Text?.Trim() ?? "";
+                var who = PickId(_eventSlots[i].Character);
                 if (who.Length == 0)
                     continue;
                 var fighter = after.Fighters[i];
@@ -1519,7 +1817,7 @@ namespace SSF2ModManager.Views
             var currentCast = new List<string>();
             foreach (var slot in _eventSlots)
             {
-                var who = slot.Character.Text?.Trim() ?? "";
+                var who = PickId(slot.Character);
                 if (who.Length > 0) currentCast.Add(who);
             }
             var stage = PickId(CmbEventStage);
@@ -1548,7 +1846,7 @@ namespace SSF2ModManager.Views
 
         private static void ShowFighter(EventSlot slot, EventFighter fighter)
         {
-            ChooseCombo(slot.Character, fighter.CharacterFromPlayer ? "(player)" : fighter.Character);
+            ChoosePick(slot.Character, fighter.CharacterFromPlayer ? "(player)" : fighter.Character);
             slot.Human.IsChecked = fighter.Human;
             slot.Level.Text = fighter.Level.ToString();
             slot.Lives.Text = fighter.Lives.ToString();
@@ -1557,7 +1855,7 @@ namespace SSF2ModManager.Views
 
         private static void ClearFighter(EventSlot slot)
         {
-            slot.Character.Text = "";
+            slot.Character.SelectedIndex = -1;
             slot.Human.IsChecked = false;
             slot.Level.Text = "";
             slot.Lives.Text = "";
@@ -1605,7 +1903,7 @@ namespace SSF2ModManager.Views
             if (_eventSlots.Count > 0)
             {
                 var slot = _eventSlots[0];
-                var who = slot.Character.Text?.Trim() ?? "";
+                var who = PickId(slot.Character);
                 if (who.Length > 0 && !who.Equals("(player)", StringComparison.OrdinalIgnoreCase))
                 {
                     draft.PreviewCharacter = who;
@@ -1675,12 +1973,23 @@ namespace SSF2ModManager.Views
             PlayInManager(new[] { song }, 0);
         }
 
-        private void BtnCompileEvent_Click(object sender, RoutedEventArgs e)
+        private void BtnCompileEvent_Click(object sender, RoutedEventArgs e) =>
+            OpenCompileEvent();
+
+        public void OpenCompileEvent()
         {
             _eventFilling = true;
-            CmbCompilePack.ItemsSource = EventAuthorService.ListPacks(_shell);
-            CmbCompilePack.SelectedIndex = -1;
+            var packs = EventAuthorService.ListPacks(_shell);
+            CmbCompilePack.ItemsSource = packs;
+            CmbCompilePack.SelectedIndex = packs.Count > 0 ? 0 : -1;
             _eventFilling = false;
+            var hasAny = packs.Count > 0;
+            if (TxtCompileEmpty != null)
+                TxtCompileEmpty.Visibility = hasAny ? Visibility.Collapsed : Visibility.Visible;
+            if (BtnRunCompile != null)
+                BtnRunCompile.IsEnabled = hasAny;
+            if (BtnCompileTest != null)
+                BtnCompileTest.IsEnabled = hasAny;
             Show("compile", "Compile an event");
         }
 
@@ -1692,6 +2001,7 @@ namespace SSF2ModManager.Views
 
         private async Task CreateEventAsync(bool test)
         {
+            var launcher = ResolveLauncher();
             try
             {
                 if (CmbEventSource.SelectedItem is not EventSourceChoice source)
@@ -1719,21 +2029,25 @@ namespace SSF2ModManager.Views
                     _eventPreviewPath = WriteNamedPreview(eventName);
                 var draft = EventDraft();
                 var script = CloneScript(draft);
+                launcher?.LockForWork(true, "Creating and compiling event…");
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
                 var scriptPath = Path.Combine(Path.GetTempPath(), "ssf2mm-event-" + Guid.NewGuid().ToString("N") + ".as");
                 File.WriteAllText(scriptPath, script);
                 string dir;
                 try
                 {
-                    dir = EventAuthorService.CreateEvent(_shell, scriptPath, "", draft);
+                    dir = await Task.Run(() => EventAuthorService.CreateEvent(_shell, scriptPath, "", draft));
                 }
                 finally
                 {
                     try { File.Delete(scriptPath); } catch { /* temp script */ }
                 }
                 Log("Created " + dir);
-                Log("Compiling…");
+                Log("Compiling event…");
                 var (ok, log) = await EventAuthorService.CompileAsync(dir);
                 Log(log);
+                RefreshHomeButtonStates();
+                launcher?.LockForWork(false, "");
                 if (!ok)
                 {
                     MessageBox.Show("The event was written, and the compile failed.\n\n" + log,
@@ -1742,7 +2056,10 @@ namespace SSF2ModManager.Views
                 }
                 if (!test)
                 {
-                    MessageBox.Show("Created " + dir, "Events");
+                    var open = MessageBox.Show("Event created and compiled!\n\n" + dir + "\n\nOpen event folder?",
+                        "Events", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                    if (open == MessageBoxResult.Yes)
+                        try { System.Diagnostics.Process.Start("explorer.exe", dir); } catch { }
                     return;
                 }
                 var id = EventAuthorService.PackEventId(dir);
@@ -1762,6 +2079,10 @@ namespace SSF2ModManager.Views
             {
                 Log(ex.Message);
                 MessageBox.Show(ex.Message, "Events", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
             }
         }
 
@@ -1794,7 +2115,6 @@ namespace SSF2ModManager.Views
 
         public void OnLeaveHosted()
         {
-            _altPickTimer?.Stop();
         }
 
         private static BitmapSource RenderPreview(string title)
@@ -1979,23 +2299,27 @@ namespace SSF2ModManager.Views
         {
             if (CmbCompilePack.SelectedItem is not EventSourceChoice pack)
             {
-                MessageBox.Show("Pick an event pack.", "Compile");
+                MessageBox.Show("Pick an event pack.", "Compile an event");
                 return;
             }
+            var launcher = ResolveLauncher();
+            launcher?.LockForWork(true, "Compiling " + pack.Label + "…");
             Log("Compiling " + pack.Label + "…");
             try
             {
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
                 var (ok, log) = await EventAuthorService.CompileAsync(pack.Path);
                 Log(log);
+                launcher?.LockForWork(false, "");
                 if (!ok)
                 {
-                    MessageBox.Show("Compile failed. See the log.", "Compile", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show("Compile failed. See the log.\n\n" + log, "Compile an event", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 var id = EventAuthorService.PackEventId(pack.Path);
                 if (string.IsNullOrWhiteSpace(id))
                 {
-                    MessageBox.Show("The pack has no event id.", "Compile");
+                    MessageBox.Show("The pack has no event id.", "Compile an event");
                     return;
                 }
                 Log("Starting event " + id);
@@ -2008,7 +2332,11 @@ namespace SSF2ModManager.Views
             catch (Exception ex)
             {
                 Log(ex.Message);
-                MessageBox.Show(ex.Message, "Compile", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(ex.Message, "Compile an event", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
             }
         }
 
@@ -2016,26 +2344,43 @@ namespace SSF2ModManager.Views
         {
             if (CmbCompilePack.SelectedItem is not EventSourceChoice pack)
             {
-                MessageBox.Show("Pick an event pack.", "Compile");
+                MessageBox.Show("Pick an event pack.", "Compile an event");
                 return;
             }
+            var launcher = ResolveLauncher();
+            launcher?.LockForWork(true, "Compiling " + pack.Label + "…");
             Log("Compiling " + pack.Label + "…");
             try
             {
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
                 var (ok, log) = await EventAuthorService.CompileAsync(pack.Path);
                 Log(log);
-                MessageBox.Show(ok ? "Compiled successfully." : "Compile failed. See the log.",
-                    "Compile", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+                launcher?.LockForWork(false, "");
+                MessageBox.Show(ok ? "Compiled successfully." : "Compile failed. See the log.\n\n" + log,
+                    "Compile an event", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
             }
             catch (Exception ex)
             {
                 Log(ex.Message);
+                MessageBox.Show(ex.Message, "Compile an event", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
             }
         }
 
-        private async void BtnMakeStage_Click(object sender, RoutedEventArgs e)
+        private async void BtnMakeStage_Click(object sender, RoutedEventArgs e) =>
+            await OpenCreateStageAsync();
+
+        public async Task OpenCreateStageAsync()
         {
+            TxtStageDisplay.Text = "";
+            TxtStageLinkage.Text = "";
             _stageLinkageEdited = false;
+            _lastCreatedStageFolder = "";
+            _lastCreatedStageId = "";
+            _lastCreatedStageDisplay = "";
             if (_cachedStages != null)
             {
                 CmbStageSource.ItemsSource = _cachedStages;
@@ -2056,86 +2401,22 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private async void BtnStageBackground_Click(object sender, RoutedEventArgs e)
-        {
-            _stageBgFile = null;
-            TxtStageBgFile.Text = "";
-            TxtStageBgName.Text = "";
-            ImgStageBg.Source = null;
-            if (_cachedStages != null)
-            {
-                CmbStageBgDefault.ItemsSource = _cachedStages;
-                if (CmbStageBgDefault.Items.Count > 0 && CmbStageBgDefault.SelectedIndex < 0)
-                    CmbStageBgDefault.SelectedIndex = 0;
-            }
-            Show("stageBg", "Create a stage background");
-            if (_cachedStages == null)
-            {
-                await LoadRosterAsync();
-                if (_panel == "stageBg")
-                {
-                    CmbStageBgDefault.ItemsSource = _cachedStages ?? new List<ShellRosterCharacter>();
-                    if (CmbStageBgDefault.Items.Count > 0) CmbStageBgDefault.SelectedIndex = 0;
-                }
-            }
-        }
+        private void BtnStageBackground_Click(object sender, RoutedEventArgs e) =>
+            OpenStageBackgroundFolder();
 
-        private void BtnBrowseStageBg_Click(object sender, RoutedEventArgs e)
-        {
-            var dlg = new Microsoft.Win32.OpenFileDialog
-            {
-                Title = "Stage background",
-                Filter = "Stage background (*.png;*.gif;*.mp4)|*.png;*.gif;*.mp4"
-            };
-            if (dlg.ShowDialog() != true)
-                return;
-            _stageBgFile = dlg.FileName;
-            TxtStageBgFile.Text = dlg.FileName;
-            if (string.IsNullOrWhiteSpace(TxtStageBgName.Text))
-            {
-                var stem = Path.GetFileNameWithoutExtension(dlg.FileName);
-                TxtStageBgName.Text = stem;
-            }
-            ShowStageBgPreview(dlg.FileName);
-        }
-
-        private void ShowStageBgPreview(string path)
+        public void OpenStageBackgroundFolder()
         {
             try
             {
-                var preview = Path.Combine(Path.GetTempPath(), "ssf2mm-stagebg-preview.png");
-                StageBackgroundStore.WritePreview(path, preview);
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.UriSource = new Uri(preview);
-                image.EndInit();
-                image.Freeze();
-                ImgStageBg.Source = image;
+                var dir = StageBackgroundStore.EnsureFolder(_shell);
+                Log("Opening stage background folder: " + dir);
+                System.Diagnostics.Process.Start("explorer.exe", dir);
             }
             catch (Exception ex)
             {
-                ImgStageBg.Source = null;
                 Log(ex.Message);
+                MessageBox.Show(ex.Message, "Open stage background folder", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-        }
-
-        private async void BtnRunStageBackground_Click(object sender, RoutedEventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(_stageBgFile) || !File.Exists(_stageBgFile))
-            {
-                MessageBox.Show("Pick a png, gif, or mp4.", "Create a stage background", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            if (CmbStageBgDefault.SelectedItem is not ShellRosterCharacter stage)
-            {
-                MessageBox.Show("Pick the default stage.", "Create a stage background", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            var name = TxtStageBgName.Text;
-            var file = _stageBgFile;
-            await RunLogged("Create a stage background", () =>
-                Task.FromResult(StageBackgroundStore.Create(_shell, name, file!, stage.Id)));
         }
 
         private async void BtnMakeCharacter_Click(object sender, RoutedEventArgs e)
@@ -2174,18 +2455,168 @@ namespace SSF2ModManager.Views
         private async void BtnRunMakeStage_Click(object sender, RoutedEventArgs e)
         {
             if (CmbStageSource.SelectedItem is not ShellRosterCharacter stage) return;
+            if (string.IsNullOrWhiteSpace(TxtStageDisplay.Text) && string.IsNullOrWhiteSpace(TxtStageLinkage.Text))
+            {
+                MessageBox.Show("Enter a display name for your stage.", "Create a stage", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             RefreshStageNameClash();
             var clash = StageNameClash();
             if (!string.IsNullOrWhiteSpace(clash))
             {
-                MessageBox.Show(clash, "Clone a stage", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(clash, "Create a stage", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            var keepPreview = ChkStageKeepOldAssets.IsChecked == true;
-            var preview = keepPreview ? null : WritePreviewPng(TxtStageLinkage.Text);
-            await RunLogged("Clone a stage", () => _stages.CloneIntoShellAsync(
-                _shell, stage.Id, TxtStageDisplay.Text, TxtStageLinkage.Text, preview, LogProgress(),
-                default, skipFla: ChkStageWantFla.IsChecked != true, keepPreview));
+
+            var launcher = ResolveLauncher();
+            using var cts = new System.Threading.CancellationTokenSource();
+            var ct = cts.Token;
+            string? createdFolder = null;
+            launcher?.LockForWork(true, "Creating stage…", onCancel: () => cts.Cancel(), initialFraction: 0.0);
+            try
+            {
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+                var sourceId = stage.Id;
+                var display = TxtStageDisplay.Text;
+                var linkage = TxtStageLinkage.Text;
+                var shown = string.IsNullOrWhiteSpace(display) ? linkage.Trim() : display.Trim();
+                var newId = ShellCharacterCloneService.PreferredLinkage(shown, linkage);
+                var folderName = ShellCharacterCloneService.ImportFolderName(shown, newId);
+                var folderCandidate = Path.Combine(ShellWorkspaceService.StageExpansionsDirectory(_shell), folderName);
+                var existedBefore = Directory.Exists(folderCandidate);
+
+                var tracker = new CharacterCreateProgressTracker((label, frac) =>
+                    launcher?.UpdateBusyProgress(label, frac));
+
+                var cloneProgress = new Progress<string>(line =>
+                {
+                    Log(line);
+                    tracker.ReportCloneMessage(line);
+                });
+                var flaProgress = new Progress<string>(line =>
+                {
+                    Log(line);
+                    tracker.ReportFlaMessage(line);
+                });
+                var extractProgress = new Progress<string>(line =>
+                {
+                    Log(line);
+                    var (_, softFrac, _, _, _) = SoftExtractService.TryReadProgress(_shell);
+                    tracker.ReportExtractMessage(line, softFrac);
+                });
+
+                Log("Creating stage…");
+                // Always keep source preview if available, then always export FLA + extract stage preview if missing.
+                var dest = await Task.Run(() => _stages.CloneIntoShellAsync(
+                    _shell, sourceId, display, linkage, null, cloneProgress,
+                    ct, skipFla: true, keepSourcePreview: true), ct);
+                if (!existedBefore)
+                    createdFolder = dest;
+                ct.ThrowIfCancellationRequested();
+
+                var folderLeaf = Path.GetFileName(dest.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                var swfDest = Path.Combine(dest, folderLeaf + ".swf");
+                var hasPreview = File.Exists(Path.Combine(dest, "stagepreview.png"));
+
+                tracker.BeginParallelPhase();
+                Log(hasPreview
+                    ? "Exporting stage FLA…"
+                    : "Exporting stage FLA and extracting stage preview in parallel…");
+
+                var flaTask = Task.Run(async () =>
+                {
+                    var fla = await _stages.ExportStageFlaAsync(swfDest, dest, newId, flaProgress, ct);
+                    tracker.MarkFlaComplete();
+                    return fla;
+                }, ct);
+
+                var extractTask = Task.Run(async () =>
+                {
+                    try
+                    {
+                        if (!hasPreview)
+                        {
+                            await SoftExtractService.RunAsync(
+                                _shell,
+                                new[] { (OneClickKind.Stage, folderLeaf) },
+                                extractProgress,
+                                ct);
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception extractEx)
+                    {
+                        Log("Stage preview extraction skipped: " + extractEx.Message);
+                    }
+                    finally
+                    {
+                        if (!ct.IsCancellationRequested)
+                            tracker.MarkExtractComplete();
+                    }
+                }, ct);
+
+                await Task.WhenAll(flaTask, extractTask);
+                ct.ThrowIfCancellationRequested();
+                tracker.Complete();
+
+                _lastCreatedStageFolder = dest;
+                _lastCreatedStageId = newId;
+                _lastCreatedStageDisplay = string.IsNullOrWhiteSpace(display) ? newId : display.Trim();
+                InvalidateRosterCache();
+                if (TxtMakeStageDoneTitle != null)
+                    TxtMakeStageDoneTitle.Text = $"{_lastCreatedStageDisplay} is ready!";
+                if (TxtMakeStageDonePath != null)
+                    TxtMakeStageDonePath.Text = $"{newId}  •  {dest}";
+                Log("Done! Ready to edit in " + dest);
+                Show("makeStageDone", "Stage created");
+            }
+            catch (OperationCanceledException)
+            {
+                Log("Stage creation canceled.");
+                if (!string.IsNullOrWhiteSpace(createdFolder) && Directory.Exists(createdFolder))
+                {
+                    try { Directory.Delete(createdFolder, recursive: true); }
+                    catch { /* best-effort cleanup */ }
+                }
+                InvalidateRosterCache();
+            }
+            catch (Exception ex)
+            {
+                Log(ex.Message);
+                MessageBox.Show(ex.Message, "Create a stage", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
+            }
+        }
+
+        private void BtnMakeStageOpenFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_lastCreatedStageFolder) || !Directory.Exists(_lastCreatedStageFolder))
+                return;
+            try { System.Diagnostics.Process.Start("explorer.exe", _lastCreatedStageFolder); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Open mod folder", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+
+        private void BtnMakeStageTestInGame_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                ShellDirectLaunchService.LaunchStageTest(_shell, _lastCreatedStageId);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Test in-game", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private async void BtnMakeStageCloneAnother_Click(object sender, RoutedEventArgs e)
+        {
+            await OpenCreateStageAsync();
         }
 
         private async void BtnRunMakeCharacter_Click(object sender, RoutedEventArgs e)
@@ -2356,18 +2787,6 @@ namespace SSF2ModManager.Views
             Show("home", "Make Mods");
         }
 
-        private void BtnOpenStageEditor_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                ShellDirectLaunchService.Launch(_shell, ShellDirectLaunchService.ScreenSssEdit);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "Stage select", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
         private void BtnImportStage_Click(object sender, RoutedEventArgs e)
         {
             Show("importStage", "Import a stage");
@@ -2376,6 +2795,28 @@ namespace SSF2ModManager.Views
         private void BtnImportCharacter_Click(object sender, RoutedEventArgs e)
         {
             Show("importCharacter", "Import a character");
+        }
+
+        private void BtnClearImportStage_Click(object sender, RoutedEventArgs e)
+        {
+            _importStagePending.Clear();
+            RefreshImportStagePending();
+            if (TxtImportStageError != null)
+            {
+                TxtImportStageError.Text = "";
+                TxtImportStageError.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void BtnClearImportChar_Click(object sender, RoutedEventArgs e)
+        {
+            _importCharPending.Clear();
+            RefreshImportCharPending();
+            if (TxtImportCharError != null)
+            {
+                TxtImportCharError.Text = "";
+                TxtImportCharError.Visibility = Visibility.Collapsed;
+            }
         }
 
         private LauncherWindow? ResolveLauncher() =>
@@ -2473,9 +2914,11 @@ namespace SSF2ModManager.Views
                         errors.Add(Path.GetFileName(path) + ": could not read identity.");
                         continue;
                     }
-                    var shown = string.IsNullOrWhiteSpace(display) ? linkage! : display!.Trim();
+                    var hasExplicit = !string.IsNullOrWhiteSpace(display)
+                        && !display!.Trim().Equals(linkage, StringComparison.OrdinalIgnoreCase);
+                    var shown = hasExplicit ? display!.Trim() : "";
                     _importStagePending.Add(new ImportStagePendingRow(
-                        path, Path.GetFileName(path), shown, linkage!));
+                        path, Path.GetFileName(path), shown, linkage!, hasExplicit));
                 }
                 catch (Exception ex)
                 {
@@ -2503,11 +2946,11 @@ namespace SSF2ModManager.Views
                     continue;
                 if (_importStagePending.Any(r => r.Path.Equals(file.Path, StringComparison.OrdinalIgnoreCase)))
                     continue;
-                var shown = !string.IsNullOrWhiteSpace(file.DisplayName)
-                    ? file.DisplayName.Trim()
-                    : file.Id;
+                var hasExplicit = !string.IsNullOrWhiteSpace(file.DisplayName)
+                    && !file.DisplayName.Trim().Equals(file.Id, StringComparison.OrdinalIgnoreCase);
+                var shown = hasExplicit ? file.DisplayName.Trim() : "";
                 _importStagePending.Add(new ImportStagePendingRow(
-                    file.Path, Path.GetFileName(file.Path), shown, file.Id));
+                    file.Path, Path.GetFileName(file.Path), shown, file.Id, hasExplicit));
             }
             RefreshImportStagePending();
             TxtImportStageError.Visibility = Visibility.Collapsed;
@@ -2725,6 +3168,7 @@ namespace SSF2ModManager.Views
             var items = new List<OneClickItem>();
             foreach (var row in rows)
             {
+                var typed = (row.DisplayName ?? "").Trim();
                 items.Add(new OneClickItem
                 {
                     Kind = OneClickKind.Stage,
@@ -2732,7 +3176,8 @@ namespace SSF2ModManager.Views
                     FullPath = row.Path,
                     Id = row.SourceId,
                     OriginalName = row.SourceId,
-                    DisplayName = string.IsNullOrWhiteSpace(row.DisplayName) ? row.SourceId : row.DisplayName.Trim(),
+                    DisplayName = typed.Length > 0 ? typed : row.SourceId,
+                    HasExplicitName = typed.Length > 0 && !OneClickReceive.NeedsNaming(typed, row.SourceId),
                     Selected = true
                 });
             }
@@ -2812,57 +3257,28 @@ namespace SSF2ModManager.Views
                 rows.Add(new ImportCharResultRow(id, display, folder, hasAssets));
             }
             LstImportCharResults.ItemsSource = rows;
+            var hasRows = rows.Count > 0;
+            if (TxtImportCharResultsHeader != null)
+                TxtImportCharResultsHeader.Visibility = hasRows ? Visibility.Visible : Visibility.Collapsed;
+            if (LstImportCharResults != null)
+                LstImportCharResults.Visibility = hasRows ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void BtnImportCharAssets_Click(object sender, RoutedEventArgs e)
+        private void BtnImportCharEditCss_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not System.Windows.Controls.Button btn || btn.Tag is not ImportCharResultRow row)
                 return;
-            OpenCharacterAssetsWindow(row.Folder);
+            OpenEditCssIconForFolder(row.Folder);
         }
 
-        private void BtnEditAssets_Click(object sender, RoutedEventArgs e)
+        private void BtnImportCharOpenFolder_Click(object sender, RoutedEventArgs e)
         {
-            Show("editAssets", "Edit assets");
-            var packs = ExpansionAssetsEditor.ListPacks(_shell);
-            CmbEditAssetsPack.ItemsSource = packs;
-            CmbEditAssetsPack.SelectedIndex = packs.Count > 0 ? 0 : -1;
-        }
-
-        private void BtnOpenEditAssets_Click(object sender, RoutedEventArgs e)
-        {
-            if (CmbEditAssetsPack.SelectedItem is not ExpansionAssetPackRow pack)
-            {
-                MessageBox.Show("Pick a character pack with assets.swf.", "Edit assets",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (sender is not System.Windows.Controls.Button btn || btn.Tag is not ImportCharResultRow row)
                 return;
-            }
-            OpenCharacterAssetsWindow(pack.Folder);
-        }
-
-        private void OpenCharacterAssetsWindow(string folder)
-        {
-            try
-            {
-                if (!File.Exists(ExpansionAssetsEditor.AssetsPath(folder)))
-                {
-                    MessageBox.Show(
-                        "This pack has no assets.swf yet. Import or clone a character with a template assets pack first.",
-                        "Character assets", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
-                }
-                var win = new CharacterAssetsWindow(folder);
-                var owner = KeepCloneAssetsWindow.PickOwner(this, System.Windows.Application.Current?.Windows);
-                if (owner != null)
-                    win.Owner = owner;
-                else
-                    win.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                win.Show();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message, "Character assets", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
+            if (!Directory.Exists(row.Folder))
+                return;
+            try { System.Diagnostics.Process.Start("explorer.exe", row.Folder); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Open folder", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private void TxtStageDisplay_TextChanged(object sender, TextChangedEventArgs e)
@@ -2915,7 +3331,8 @@ namespace SSF2ModManager.Views
             var msg = StageNameClash();
             TxtStageNameError.Text = msg ?? "";
             TxtStageNameError.Visibility = string.IsNullOrWhiteSpace(msg) ? Visibility.Collapsed : Visibility.Visible;
-            BtnMakeStageGo.IsEnabled = string.IsNullOrWhiteSpace(msg);
+            var hasName = !string.IsNullOrWhiteSpace(TxtStageDisplay.Text) || !string.IsNullOrWhiteSpace(TxtStageLinkage.Text);
+            BtnMakeStageGo.IsEnabled = hasName && string.IsNullOrWhiteSpace(msg);
         }
 
         private void RefreshCharNameClash()
@@ -3076,17 +3493,19 @@ namespace SSF2ModManager.Views
     {
         private string _displayName;
 
-        public ImportStagePendingRow(string path, string fileName, string displayName, string sourceId)
+        public ImportStagePendingRow(string path, string fileName, string displayName, string sourceId, bool hasExplicitName = false)
         {
             Path = path;
             FileName = fileName;
             _displayName = displayName;
             SourceId = sourceId;
+            HasExplicitName = hasExplicitName;
         }
 
         public string Path { get; }
         public string FileName { get; }
         public string SourceId { get; }
+        public bool HasExplicitName { get; }
 
         public string DisplayName
         {

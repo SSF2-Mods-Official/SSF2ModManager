@@ -20,8 +20,38 @@ namespace SSF2ModManager.Services
     {
         public const string TypeName = "StageBackground";
 
+        public static readonly string[] SupportedMediaExtensions =
+            [".png", ".jpg", ".jpeg", ".gif", ".mp4", ".flv", ".swf"];
+
         public static string Root(string installRoot) =>
             Path.Combine(ShellWorkspaceService.ExpansionsRoot(installRoot), "stage_backgrounds");
+
+        public static string EnsureFolder(string installRoot)
+        {
+            var root = Root(installRoot);
+            Directory.CreateDirectory(root);
+            return root;
+        }
+
+        public static List<Choice> ListLooseMedia(string installRoot)
+        {
+            var list = new List<Choice>();
+            var root = Root(installRoot);
+            if (!Directory.Exists(root))
+                return list;
+            foreach (var file in Directory.GetFiles(root, "*.*", SearchOption.TopDirectoryOnly)
+                         .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
+            {
+                var name = Path.GetFileName(file);
+                if (name.StartsWith('_') || name.StartsWith('.'))
+                    continue;
+                var ext = Path.GetExtension(file).ToLowerInvariant();
+                if (!SupportedMediaExtensions.Contains(ext))
+                    continue;
+                list.Add(new Choice { Id = name, Name = Path.GetFileNameWithoutExtension(file) + " (" + ext.TrimStart('.') + ")" });
+            }
+            return list;
+        }
 
         /// <summary>Folder id from the display name, using the same sanitize rules as a stage clone.</summary>
         public static string MakeId(string displayName, string? linkage = null)

@@ -1,24 +1,29 @@
 ---
-title: How to Make a Custom Event
-summary: Copy an existing Event, customize the rules, stage, music, and fighters, and test it right away.
+title: Make a New Event
+summary: Copy an existing Event, customize its stage, music, rules, and fighters, compile it, and playtest immediately.
 order: 90
 ---
 
-Open **Make Mods** → **Make a new event**. Events let you build custom scripted matches without writing code from scratch.
+> **Quick Launch:** [Open "Make a new event" in Mod Manager](ssf2mm://open/make-mods/new-event)
+
+![Make a new event screen](../_images/ui-new-event.png)
+
+Custom Events let you build scripted challenge matches without writing ActionScript from scratch.
 
 ## Step 1: Pick a Base & Name It
 
-1. **Clone from:** Choose an existing event whose win/lose rules you want to start from.
-2. Fill in **Name**, **Description**, and click **Change preview** if you want a custom `.png` thumbnail. *(Your **Creator name** from **Settings** is added automatically.)*
+1. Open **Make Mods** → **Make a new event**.
+2. **Clone from:** Pick an existing event whose win/lose structure you want to start from.
+3. Fill in **Name** and **Description**, and click **Change preview** to pick a custom `.png` thumbnail if you like. *(Your **Creator name** from **Settings** is filled in automatically.)*
 
-## Step 2: Customize the Match & Fighters
+## Step 2: Customize Match Settings & Fighters
 
-- **Match:** Pick the **Stage**, optional **Stage background** (image/video backdrop or default stage picture), **Music** (with **Preview**), **Stocks**, **Minutes**, **Hazards**, and **Team damage**.
-- **Fighters:** Configure each slot's character, costume, Human vs CPU, CPU level, and stocks. Check **Player chooses a character** if you want players to pick their own fighter before starting.
+- **Match:** Pick the **Stage**, optional **Stage background** (image/video backdrop or default stage art), **Music** (with **Preview** playback), **Stocks**, **Minutes**, **Hazards**, and **Team damage**.
+- **Fighters:** Configure each slot's fighter (listed by Display Name), costume, Human vs CPU, CPU level, and stocks. Check **Player chooses a character** if you want the player to select their own fighter before starting.
 
 ## Step 3: Build & Test
 
-- Click **Create and test** to build your event pack and jump straight into playing it!
-- When editing an event later, use **Save and compile** or **Compile and test** (or **Compile an event** in **Make Mods**).
+1. Click **Create and test** to generate the event pack under `expansions/events/<id>/`, compile its SWF automatically, and launch straight into playing your event!
+2. If you tweak the generated source later, rebuild it anytime with [Compile an Event](compile-event.md).
 
-> **Event not showing up in-game?** Make sure you clicked **Compile**, and check that the event is enabled under **Events** in **Manage Mods**.
+> **Event not showing up in-game?** Make sure compilation succeeded with no errors, and verify the event is checked under **Events** in [Manage Mods](manage-mods.md).

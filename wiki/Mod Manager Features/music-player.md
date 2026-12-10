@@ -1,29 +1,40 @@
 ---
-title: How to Add Custom Music & Costumes
-summary: Recolor any fighter with Palette Maker and add your own MP3s with My Jukebox.
+title: My Jukebox & Stage Playlists
+summary: Upload custom MP3 songs inside My Jukebox, assign tracks to stages or menus, and control playback from Mod Manager.
 order: 50
 ---
 
-Recoloring a fighter and adding custom music are the **two easiest ways to start modding SSF2** — no Flash or coding tools needed!
-
-## Part 1: Recolor a Fighter (Palette Maker)
-
-1. Click **Make Mods** → **Make a costume recolor** (or open **Vault → Manage Costumes** inside the game).
-2. Pick the fighter you want to recolor.
-3. Click colors on the sprite/palette list and pick new colors to create your custom alt, then **Save**.
-4. Your saved costume automatically shows up on the Character Select Screen when cycling alts!
-
-## Part 2: Add Custom Music (My Jukebox)
-
-1. Go to **Make Mods** → **Upload a song (MP3)** and pick your `.mp3` file(s).
-2. Click **Make Mods** → **Manage music & stage playlists** (or click the music bar in the top-left corner of Mod Manager) to open **My Jukebox** in SSF2 Shell and assign your songs to any stage or menu playlist.
-
-## Using the Music Bar on Mod Manager
+> **Quick Launch:** [Open My Jukebox in SSF2 Shell](ssf2mm://open/make-mods/music)
 
 ![The music player strip in the top-left corner of Mod Manager](../_images/My Jukebox.png)
 
-The music bar in the **top-left corner** of Mod Manager acts as a remote control for **My Jukebox**:
+All custom music importing and playlist editing happens inside **My Jukebox** right in **SSF2 Shell** — no separate upload dialog needed.
 
-- Play, pause, scrub, and switch songs right from the launcher.
-- When **Sync music with the game** is on in **Settings** (default), picking a song in the bar plays it in-game and shows the song title banner — and the launcher stays muted so the song never plays twice.
-- Turn on **Pause music when the game launches** in **Settings** if you prefer the launcher bar to stop when you open SSF2.
+## Step 1: Open My Jukebox
+
+You can jump straight into **My Jukebox** from any of three places:
+- **Make Mods** → **Manage music & stage playlists**
+- **Manage Mods** → **Open my jukebox**
+- Clicking the **My Jukebox** music strip in the top-left corner of Mod Manager
+
+## Step 2: Upload Custom MP3 Songs
+
+1. Inside **My Jukebox**, open the **Upload / Add Song** button.
+2. Browse your computer and select one or more **`.mp3`** files.
+3. Enter (or confirm) the **Song title**, **Artist / Game**, and optional loop points, then save.
+4. SSF2 Shell automatically wraps the `.mp3` into a playable music pack and registers it in your library so it shows up immediately in both My Jukebox and the Mod Manager music bar!
+
+## Step 3: Assign Songs to Stages & Menu Music
+
+1. In **My Jukebox**, pick any **Stage** (vanilla or expansion) or **Menu** playlist.
+2. Toggle which songs can play on that stage and adjust their frequency/weights.
+3. Changes save automatically and take effect on your very next match or menu transition.
+
+## Using the Music Bar in Mod Manager
+
+The music bar in the **top-left corner** of Mod Manager acts as a live remote control for **My Jukebox**:
+- Play, pause, scrub, and switch songs directly from the launcher.
+- When **Sync music with the game** is enabled in **Settings** (default), selecting a track in Mod Manager plays it in-game and shows the song title banner while muting the launcher so audio never doubles up.
+- Turn on **Pause music when the game launches** in **Settings** if you prefer the launcher bar to pause automatically when SSF2 starts.
+
+> **Looking for Costume Recolors?** Palette Maker now has its own guide: [Make a Costume Recolor](costume-recolors.md).

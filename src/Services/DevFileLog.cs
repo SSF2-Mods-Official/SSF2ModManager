@@ -10,11 +10,7 @@ namespace SSF2ModManager.Services
     {
         private static bool _enabled;
 
-#if DEBUG
         private static readonly bool DefaultEnabled = true;
-#else
-        private static readonly bool DefaultEnabled = false;
-#endif
 
         static DevFileLog()
         {

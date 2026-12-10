@@ -741,6 +741,12 @@ namespace SSF2ModManager.Views
             if (save)
                 _settings.SetLauncherInstallFolder(path);
             ApplyLauncherBanner();
+            if (_settings.GetAirDebugEnabled() is bool airDbg)
+            {
+                var shell = ResolveShellRoot();
+                if (!string.IsNullOrWhiteSpace(shell))
+                    ShellConfigureLaunchService.SyncAirDebugFile(shell, airDbg);
+            }
         }
 
         private void OnSettingsChanged(string? key)
@@ -1086,52 +1092,38 @@ namespace SSF2ModManager.Views
         public void ReceiveOneClick(string url, string? modName = null, string? archiveId = null) =>
             _ = ReceiveOneClickAsync(url, modName, archiveId);
 
-        /// <summary>Scans <c>expansions/install</c>, shows the 1-Click confirm, installs, soft-extracts.</summary>
-        public async System.Threading.Tasks.Task CheckInstallFolderAsync()
+        /// <summary>
+        /// When imported items include character alts, asks the user whether they want to review and add
+        /// any alts (starting unchecked). Returns true if full checkbox keep mode should be forced so the
+        /// user can check whichever alts they want; if the user answers No, removes all alts right away.
+        /// </summary>
+        private bool PromptAndPrepareAlts(string shell, List<OneClickItem> allItems, IEnumerable<OneClickReceipt> receipts, string title)
         {
-            var shell = ResolveShellRoot();
-            if (string.IsNullOrWhiteSpace(shell) || !Directory.Exists(shell))
+            var alts = allItems.Where(i => i.Kind == OneClickKind.Alt && !string.IsNullOrWhiteSpace(i.InstalledId)).ToList();
+            if (alts.Count == 0)
+                return false;
+
+            var answer = MessageBox.Show(
+                this,
+                $"This import includes {alts.Count} character alt(s).\n\n" +
+                "Do you want to go through the list and add any alts? (Alts start unchecked so you can pick only the ones you want.)",
+                title,
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (answer == MessageBoxResult.Yes)
             {
-                MessageBox.Show("SSF2 Shell build folder was not found.", "Check install folder",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                foreach (var alt in alts)
+                    alt.Selected = false;
+                return true;
             }
 
-            DebugLogger.Log("[install_folder] check");
-            var folder = InstallFolderService.Ensure(shell);
-            OneClickReceipt receipt;
-            try
-            {
-                LockForWork(true, "Scanning install folder…");
-                receipt = await System.Threading.Tasks.Task.Run(() => InstallFolderService.Scan(shell));
-            }
-            finally
-            {
-                LockForWork(false, "");
-            }
-
-            if (receipt.Items.Count == 0)
-            {
-                // Not NothingToInstallMessage — that copy is for GameBanana downloads (temp deleted).
-                var nothing = InstallFolderService.NothingToInstallMessage(folder, receipt);
-                MessageBox.Show(nothing, "Check install folder", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            var keep = await SoftInstallAndKeepAsync(receipt, "Install folder");
-            if (keep == null)
-                return;
-            var sources = receipt.Items
-                .Where(i => !string.IsNullOrWhiteSpace(i.FullPath)
-                    && i.FullPath.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
-                .Select(i => i.FullPath)
-                .ToList();
-            InstallFolderService.MoveProcessed(shell, sources);
-            MessageBox.Show(
-                keep.Count == 0 ? "Nothing kept — imports were removed." : $"Kept {keep.Count} item(s) from the install folder.",
-                "Check install folder",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            OneClickReceive.RemoveInstalled(shell, alts);
+            var altSet = new HashSet<OneClickItem>(alts);
+            allItems.RemoveAll(altSet.Contains);
+            foreach (var r in receipts)
+                r.Items.RemoveAll(altSet.Contains);
+            return false;
         }
 
         /// <summary>
@@ -1171,7 +1163,8 @@ namespace SSF2ModManager.Views
                 OneClickReceive.RefreshKeepPresentation(shell, keepItems);
                 LockForWork(false, "");
 
-                var chooseKeep = _settings.GetChooseWhatModsToKeep();
+                var reviewAlts = PromptAndPrepareAlts(shell, keepItems, new[] { receipt }, title);
+                var chooseKeep = _settings.GetChooseWhatModsToKeep() || reviewAlts;
                 var namingItems = chooseKeep
                     ? keepItems
                     : OneClickReceive.FilterKeepNeedsNaming(shell, receipt, keepItems);
@@ -1450,7 +1443,8 @@ namespace SSF2ModManager.Views
                     return;
                 }
 
-                var chooseKeep = _settings.GetChooseWhatModsToKeep();
+                var reviewAlts = PromptAndPrepareAlts(shell, softAll, packages.Select(p => p.Receipt), "Download queue");
+                var chooseKeep = _settings.GetChooseWhatModsToKeep() || reviewAlts;
                 var keptSnapshot = packages
                     .Select(p => (Job: p, Kept: p.Receipt.Items.ToList()))
                     .ToList();
@@ -1886,7 +1880,8 @@ namespace SSF2ModManager.Views
                     DownloadUrl = meta.DownloadUrl,
                     YoutubeId = meta.YoutubeId
                 };
-                var chooseKeep = _settings.GetChooseWhatModsToKeep();
+                var reviewAlts = PromptAndPrepareAlts(shell, keepItems, new[] { receipt }, modName ?? "1-Click Install");
+                var chooseKeep = _settings.GetChooseWhatModsToKeep() || reviewAlts;
                 var namingItems = chooseKeep
                     ? keepItems
                     : OneClickReceive.FilterKeepNeedsNaming(shell, receipt, keepItems);
@@ -2615,6 +2610,15 @@ namespace SSF2ModManager.Views
                 case "configure":
                     BtnConfigure_Click(this, new RoutedEventArgs());
                     return;
+                case "settings":
+                    BtnSettings_Click(this, new RoutedEventArgs());
+                    return;
+                case "news":
+                    BtnNews_Click(this, new RoutedEventArgs());
+                    return;
+                case "credits":
+                    BtnCredits_Click(this, new RoutedEventArgs());
+                    return;
                 case "make-mods":
                     BtnMakeMods_Click(this, new RoutedEventArgs());
                     return;
@@ -2622,24 +2626,34 @@ namespace SSF2ModManager.Views
                     BtnMakeMods_Click(this, new RoutedEventArgs());
                     _ = _makeMods?.OpenCreateCharacterAsync();
                     return;
+                case "make-mods/create-stage":
+                    BtnMakeMods_Click(this, new RoutedEventArgs());
+                    _ = _makeMods?.OpenCreateStageAsync();
+                    return;
+                case "make-mods/new-event":
+                    BtnMakeMods_Click(this, new RoutedEventArgs());
+                    _ = _makeMods?.OpenNewEventAsync();
+                    return;
             }
 
             if (norm.StartsWith("make-mods/", StringComparison.Ordinal))
             {
                 var panel = norm["make-mods/".Length..] switch
                 {
-                    "create-stage" => "makeStage",
+                    "edit-css-icon" => "editCssIcon",
                     "stage-background" => "stageBg",
-                    "new-event" => "newEvent",
+                    "costume-recolor" => "costumeRecolor",
                     "compile-event" => "compile",
-                    "upload-song" => "musicUpload",
+                    "music" or "jukebox" => "jukebox",
                     "intros" => "intros",
+                    "menu-background" => "menuBg",
                     "import-character" => "importCharacter",
                     "import-stage" => "importStage",
-                    "edit-info" => "packageEdit",
-                    "package" => "packageZip",
-                    "convert-fla" => "decompile",
-                    "compile-folder" => "compileFolder",
+                    "import-mod-pack" => "importPack",
+                    "edit-info" or "edit-mod-info" => "packageEdit",
+                    "package" or "package-mod" => "packageZip",
+                    "convert-fla" or "convert-to-fla" => "decompile",
+                    "compile-folder" or "compile-mod-folder" => "compileFolder",
                     "pressor" => "pressor",
                     _ => "home"
                 };
@@ -2682,6 +2696,11 @@ namespace SSF2ModManager.Views
                 {
                     RefreshPlayLabel();
                     LeavePage();
+                };
+                dlg.OpenIntrosRequested += (_, _) =>
+                {
+                    LeavePage();
+                    OpenDeepRoute("make-mods/intros");
                 };
                 ShowHosted("Configure", dlg);
             }
@@ -3690,12 +3709,16 @@ namespace SSF2ModManager.Views
             {
                 DevFileLog.SetEnabled(true);
                 var shell = ResolveShellRoot();
+                var airDebug = _settings.GetAirDebugEnabled()
+                               ?? ShellConfigureLaunchService.HasAirDebugFile(shell);
                 if (_logWindow != null)
                 {
                     if (_logWindow.WindowState == WindowState.Minimized)
                         _logWindow.WindowState = WindowState.Normal;
                     if (ssf2ErrorsOnly)
                         _logWindow.ShowSsf2ErrorsOnly();
+                    else
+                        _logWindow.SetDebugMode(airDebug);
                     _logWindow.SetFollow(_settings.GetOpenLogWithGame());
                     if (activate)
                         _logWindow.Activate();
@@ -3703,8 +3726,11 @@ namespace SSF2ModManager.Views
                 }
                 _logWindow = new LauncherLogWindow(shell, ssf2ErrorsOnly);
                 _logWindow.ShowActivated = activate;
+                if (!ssf2ErrorsOnly)
+                    _logWindow.SetDebugMode(airDebug);
                 _logWindow.SetFollow(_settings.GetOpenLogWithGame());
                 _logWindow.FollowChanged += (_, on) => _settings.SetOpenLogWithGame(on);
+                _logWindow.DebugModeChanged += (_, on) => _settings.SetAirDebugEnabled(on);
                 _logWindow.Closed += (_, _) =>
                 {
                     _logWindow = null;

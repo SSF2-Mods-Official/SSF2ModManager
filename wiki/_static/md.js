@@ -9,7 +9,7 @@
   }
 
   function rewriteHref(href) {
-    if (!href || /^(https?:|mailto:|#)/i.test(href)) return href;
+    if (!href || /^(https?:|mailto:|ssf2mm:|#)/i.test(href)) return href;
     if (/\.md$/i.test(href)) {
       return "#md-rel:" + encodeURIComponent(href.replace(/\\/g, "/"));
     }
@@ -21,7 +21,9 @@
     s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (_, label, href) {
-      return '<a href="' + rewriteHref(href) + '">' + label + "</a>";
+      var target = rewriteHref(href);
+      var cls = /^ssf2mm:/i.test(target) ? ' class="open-mm-btn"' : "";
+      return '<a' + cls + ' href="' + target + '">' + label + "</a>";
     });
     return s;
   }

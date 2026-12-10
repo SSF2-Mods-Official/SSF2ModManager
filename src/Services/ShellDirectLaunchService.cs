@@ -151,7 +151,7 @@ namespace SSF2ModManager.Services
 
         /// <summary>Builds the <c>launch.json</c> extra payload that jumps directly into Training mode.</summary>
         public static Dictionary<string, object?> BuildTrainingTestExtra(
-            string installRoot, string playerCharacterId, string opponentCharacterId)
+            string installRoot, string playerCharacterId, string opponentCharacterId, string? stageIdOverride = null)
         {
             return new Dictionary<string, object?>
             {
@@ -159,7 +159,9 @@ namespace SSF2ModManager.Services
                 ["match"] = new Dictionary<string, object?>
                 {
                     ["immediate"] = true,
-                    ["stage"] = ResolveTrainingStage(installRoot),
+                    ["stage"] = string.IsNullOrWhiteSpace(stageIdOverride)
+                        ? ResolveTrainingStage(installRoot)
+                        : stageIdOverride.Trim(),
                     ["hazards"] = true,
                     ["players"] = new object[]
                     {
@@ -194,6 +196,19 @@ namespace SSF2ModManager.Services
                     }
                 }
             };
+        }
+
+        /// <summary>
+        /// Immediately launches Training mode on <paramref name="stageId"/> with Mario vs a random vanilla character.
+        /// </summary>
+        public static Process? LaunchStageTest(string installRoot, string stageId, Random? rng = null)
+        {
+            if (string.IsNullOrWhiteSpace(stageId))
+                throw new ArgumentException("Stage id is required.", nameof(stageId));
+            var p1 = PickRandomVanillaCharacter(installRoot, excludeId: null, rng: rng);
+            var p2 = PickRandomVanillaCharacter(installRoot, excludeId: p1, rng: rng);
+            var extra = BuildTrainingTestExtra(installRoot, p1, p2, stageId.Trim());
+            return Launch(installRoot, ScreenTraining, extra);
         }
 
         /// <summary>
@@ -245,13 +260,15 @@ namespace SSF2ModManager.Services
         /// </summary>
         public static void StartOffUi(ProcessStartInfo psi, bool closeFirst = false)
         {
+            var closeFn = CloseRunningGameAction;
+            var startFn = StartProcess;
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
                 {
                     if (closeFirst)
-                        CloseRunningGameAction();
-                    StartProcess(psi);
+                        closeFn();
+                    startFn(psi);
                 }
                 catch (Exception ex) { DebugLogger.Log("[launch] " + ex.Message); }
             });

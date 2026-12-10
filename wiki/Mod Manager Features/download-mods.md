@@ -1,35 +1,37 @@
 ---
 title: How to Download & Play Mods
-summary: Install characters, stages, and packs from GameBanana or YouTube Archive and jump straight into a match.
+summary: Install characters, stages, alts, and packs from GameBanana or YouTube Archive, name unnamed stages, and adjust CSS icons on the spot.
 order: 20
 ---
 
-Once Setup is done, here is the fastest way to get new characters, stages, and mods into your game.
+> **Quick Launch:** [Open Download Mods in Mod Manager](ssf2mm://open/download-mods)
 
-## Step 1: Find & Download a Mod
+![Download Mods screen](../_images/ui-download-mods.png)
 
-Open **Download Mods** on the sidebar and pick a source at the top:
+Once Setup is complete, **Download Mods** is the fastest way to add new characters, stages, music, and mods to your game.
 
-- **GameBanana:** The live community mod feed, split into **Characters**, **Stages**, **Events**, **Music**, **Intros**, **Tutorials**, and **General Mods**. Click **Load more** at the bottom to see older uploads.
-- **YouTube Archive:** A curated list of Character and Stage mods from YouTube videos with working download links that aren't on GameBanana.
+## Step 1: Browse & Download
 
-On any mod row you can:
-- **Download** — installs the mod straight into your SSF2 Shell folder (or **Queue** / **View queue** to grab several mods at once).
-- **Uninstall** — removes a mod you already installed.
+Open **Download Mods** on the sidebar and choose a source at the top:
+- **GameBanana:** Live community feed split into **Characters**, **Stages**, **Events**, **Music**, **Intros**, **Tutorials**, and **General Mods**. Click **Load more** at the bottom for older uploads.
+- **YouTube Archive:** Curated character and stage mods from YouTube releases with verified working download links.
+
+On any mod card you can:
+- **Download** — installs directly into SSF2 Shell (or **Queue** / **View queue** to batch-download several mods at once).
+- **Uninstall** — cleanly removes an installed mod.
 - **Page / Share** — opens the mod's page or copies a shareable link.
 
-## Step 2: Installing a Mod a Friend Sent You
+## Step 2: Review Alts, Stage Names & CSS Icons
 
-If someone sent you a `.ssfe`, `.zip`, `.rar`, or `.7z` mod file directly:
+When a download finishes importing:
+- **Alts prompt:** If the mod includes character alts, Mod Manager asks whether you want to go through the list and add any alts — alts start **unchecked** so you only keep the ones you want.
+- **Unnamed stages:** If a downloaded stage did not come with a built-in display name, Mod Manager asks you to name it before finishing.
+- **Inline CSS icon adjustment:** Whenever character CSS icons are shown in the import review dialog, hover your mouse over any icon to **drag** the portrait inside the mask, **scroll wheel** to zoom, or **double-click** to reset!
 
-1. Go to **Make Mods** → **Package mods** → **Install a mod archive**.
-2. Pick the file and Mod Manager imports it for you.
+## Step 3: Installing a Mod File or Folder Locally
 
-*(Only use **Import a character** or **Import a stage** if you have a loose `.swf` or `.ssf` file by itself, not a packaged `.ssfe` or `.zip`.)*
+If someone sent you a `.ssfe`, `.zip`, `.rar`, `.7z` archive or an extracted mod folder, go to **Make Mods** → [Import a Mod Pack](import-mod-pack.md). *(For loose `.swf` or `.ssf` files by themselves, see [Import a Character](import-character.md) or [Import a Stage](import-stage.md).)*
 
-## Step 3: Hit Play!
+## Step 4: Hit Play!
 
-Downloaded characters and stages are automatically added to your Character Select Screen and Stage Select Screen!
-
-1. Hit **Play** on the sidebar to jump right in.
-2. If you want to turn a mod off later or move where a character/stage sits on the grid, open **Manage Mods** (see [Manage Mods & In-Game Editors](manage-mods.md)).
+Downloaded characters and stages are automatically added to your Character Select Screen and Stage Select Screen. Hit **Play** to jump in, or open [Manage Mods](manage-mods.md) to toggle mods or reorder slots.

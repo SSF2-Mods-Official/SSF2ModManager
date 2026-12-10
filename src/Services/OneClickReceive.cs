@@ -31,6 +31,11 @@ namespace SSF2ModManager.Services
         public string? OriginalName { get; set; }
         /// <summary>The name the user confirmed. A stage or character file is rewritten when it differs from <see cref="OriginalName"/>.</summary>
         public string? DisplayName { get; set; }
+        /// <summary>
+        /// False when the source file itself had no embedded display name (only a fallback/mod title);
+        /// forces unnamed stages to be shown in the naming step before completion.
+        /// </summary>
+        public bool? HasExplicitName { get; set; }
         /// <summary>A stage preview the user picked (PNG or JPG); saved as stagepreview.png.</summary>
         public string? PreviewPath { get; set; }
         /// <summary>An alt's files: the resource id each one registers, and its path in the download.</summary>
@@ -504,6 +509,11 @@ namespace SSF2ModManager.Services
                     continue;
                 if (string.IsNullOrWhiteSpace(item.InstalledId))
                     continue;
+                if (item.Kind == OneClickKind.Stage && item.HasExplicitName == false)
+                {
+                    need.Add(item);
+                    continue;
+                }
                 var folder = ResolveKeepFolder(shellRoot, item);
                 var packId = item.InstalledId;
                 try
@@ -536,7 +546,7 @@ namespace SSF2ModManager.Services
             return need;
         }
 
-        private static string ResolveKeepFolder(string shellRoot, OneClickItem item)
+        public static string ResolveKeepFolder(string shellRoot, OneClickItem item)
         {
             if (item.Kind == OneClickKind.Character)
                 return Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), item.InstalledId!);
@@ -672,9 +682,16 @@ namespace SSF2ModManager.Services
             if (chars.Count == 0 && stages.Count == 0 && alts.Count == 0)
                 return receipt.Items.ToList();
 
+            var prevItems = receipt.Items.ToList();
+            OneClickItem? MatchPrev(OneClickKind kind, string folder) =>
+                prevItems.FirstOrDefault(p => p.Kind == kind
+                    && (string.Equals(p.InstalledId, folder, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(p.Id, folder, StringComparison.OrdinalIgnoreCase)));
+
             var items = new List<OneClickItem>();
             foreach (var folder in chars)
             {
+                var prev = MatchPrev(OneClickKind.Character, folder);
                 items.Add(new OneClickItem
                 {
                     Kind = OneClickKind.Character,
@@ -682,11 +699,14 @@ namespace SSF2ModManager.Services
                     RelativePath = folder,
                     InstalledId = folder,
                     DisplayName = folder,
+                    OriginalName = prev?.OriginalName,
+                    HasExplicitName = prev?.HasExplicitName,
                     Selected = true
                 });
             }
             foreach (var folder in stages)
             {
+                var prev = MatchPrev(OneClickKind.Stage, folder);
                 items.Add(new OneClickItem
                 {
                     Kind = OneClickKind.Stage,
@@ -694,6 +714,8 @@ namespace SSF2ModManager.Services
                     RelativePath = folder,
                     InstalledId = folder,
                     DisplayName = folder,
+                    OriginalName = prev?.OriginalName,
+                    HasExplicitName = prev?.HasExplicitName,
                     Selected = true
                 });
             }
@@ -824,6 +846,18 @@ namespace SSF2ModManager.Services
                     var linkage = ExpansionInfo.Load(folder)["id"]?.ToString()
                         ?? ShellCharacterCloneService.ExpansionGameId(item.InstalledId!);
                     ApplyStageClassicUniverse(shellRoot, folder, linkage, item);
+                }
+                else if (item.Kind == OneClickKind.Alt)
+                {
+                    var folder = ResolveKeepFolder(shellRoot, item);
+                    if (!Directory.Exists(folder))
+                        continue;
+                    if (!string.IsNullOrWhiteSpace(item.DisplayName))
+                    {
+                        var info = ExpansionInfo.Load(folder);
+                        info["name"] = item.DisplayName;
+                        ExpansionInfo.Save(folder, info);
+                    }
                 }
             }
             if (mappings != null && mappingsEdit != null)
@@ -2063,12 +2097,16 @@ namespace SSF2ModManager.Services
                 if (kind == OneClickKind.Costume
                     && id.Equals("misc", StringComparison.OrdinalIgnoreCase))
                     return null;
+                var origName = kind == OneClickKind.Costume
+                    ? null
+                    : DecodeStoredDisplayName(StoredName(kind.Value, swf));
                 return new OneClickItem
                 {
                     Kind = kind.Value, RelativePath = relative, FullPath = path, Id = id, Selected = true,
-                    OriginalName = kind == OneClickKind.Costume
-                        ? null
-                        : DecodeStoredDisplayName(StoredName(kind.Value, swf)),
+                    OriginalName = origName,
+                    HasExplicitName = kind == OneClickKind.Stage
+                        ? (!string.IsNullOrWhiteSpace(origName) && !NeedsNaming(origName, id))
+                        : null,
                     Note = kind == OneClickKind.Costume ? "Costumes for " + id : ""
                 };
             }
@@ -2104,6 +2142,7 @@ namespace SSF2ModManager.Services
                 var id = stageId;
                 if (string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(flaRoot))
                     id = flaRoot;
+                var origStageName = DecodeStoredDisplayName(stageName);
                 return new OneClickItem
                 {
                     Kind = OneClickKind.Stage,
@@ -2111,7 +2150,8 @@ namespace SSF2ModManager.Services
                     FullPath = path,
                     Id = id,
                     Selected = true,
-                    OriginalName = DecodeStoredDisplayName(stageName)
+                    OriginalName = origStageName,
+                    HasExplicitName = !string.IsNullOrWhiteSpace(origStageName) && !NeedsNaming(origStageName, id)
                 };
             }
 

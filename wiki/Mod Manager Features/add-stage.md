@@ -1,32 +1,35 @@
 ---
-title: How to Add a Stage or Background
-summary: Add a PNG, GIF, or MP4 stage background, clone an existing stage, or import a stage file.
+title: Create a Stage
+summary: Clone an existing stage into an expansion pack with an editable FLA and extracted assets, then test it in-game.
 order: 80
 ---
 
-Open **Make Mods**. You have three ways to add or customize stages:
+> **Quick Launch:** [Open "Create a stage" in Mod Manager](ssf2mm://open/make-mods/create-stage)
 
-## 1. Create a Stage Background (Easiest — No Flash Needed)
+![Create a stage screen](../_images/ui-create-stage.png)
 
-Put any image or video behind an existing stage:
+Cloning duplicates any stage already in your game into its own expansion pack so you can customize its geometry, artwork, camera, and music without modifying vanilla files.
 
-1. Click **Create a stage background**.
-2. Enter a **Display name**, click **Browse** to pick a **`.png`**, **`.gif`**, or **`.mp4`**, and choose the **Default stage** it plays behind.
-3. Click **Create stage background**.
+## Step 1: Clone a Base Stage
 
-## 2. Create a Stage (Clone)
+1. Open **Make Mods** → **Create a stage**.
+2. **Stage to base yours on:** Choose the vanilla or expansion stage you want to clone.
+3. **Display name:** Type the stage name shown on the Stage Select Screen.
+4. **Internal ID:** Auto-filled from your display name (used for linkages and folder name).
+5. Click **Create stage**.
 
-Duplicate a stage into its own pack so you can edit its layout or `.fla`:
+Mod Manager automatically:
+- Converts the stage into an editable **`.fla`** inside `FLA/` for Adobe Animate / Flash CS6
+- Extracts available stage assets into the pack folder
+- Registers the stage in your expansion list so it shows up automatically on the Stage Select Screen
 
-1. Click **Create a stage**.
-2. Pick **Stage to clone**, enter a **Display name** and **Stage name (linkages)**.
-3. Check **Also convert to FLA** if you want an editable `.fla` for Adobe Animate / Flash CS6.
-4. Click **Clone stage**.
+## Step 2: Test & Reorder In-Game
 
-## 3. Import a Stage (`.swf` / `.ssf`)
+- Click **Test in-game** on the completion screen to load straight into Training mode on your new stage.
+- Click **Open mod folder** to edit your `.fla` or replace `stagepreview.png`.
+- To move where your stage appears on the grid, open **Manage Mods** → **Open stage select editor** and drag it to any slot.
 
-Click **Import a stage** → **Browse files…** → pick loose `.swf` or `.ssf` stage files → click **Import**. *(For `.ssfe` or `.zip` packs, use **Make Mods → Import a mod pack**.)*
+## Related Stage Tools
 
-## Step 2: Check In-Game
-
-Your new stage is **enabled** under **Stages** in **Manage Mods** and added to your Stage Select Screen automatically. If you want to move or reorder it, click **Open stage select editor** in **Manage Mods** and drag it to any slot.
+- Want to put a PNG, GIF, MP4, FLV, or SWF behind an existing stage without Flash? See [Stage Backgrounds](stage-backgrounds.md).
+- Have a loose `.swf` or `.ssf` stage file to add? See [Import a Stage](import-stage.md).

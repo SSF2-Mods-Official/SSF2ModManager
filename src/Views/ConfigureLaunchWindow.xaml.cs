@@ -15,38 +15,46 @@ namespace SSF2ModManager.Views
     {
         private readonly SettingsService _settings;
         private string _installRoot;
-        private readonly List<string> _characters;
+        private readonly List<Choice> _characters;
         private readonly List<(string Id, string Label, bool ChooseCharacter)> _events;
         private readonly ObservableCollection<PlayerRow> _players = new();
-        private readonly List<System.Windows.Controls.CheckBox> _poolBoxes = new();
         private readonly List<System.Windows.Controls.CheckBox> _specialBoxes = new();
         private readonly ObservableCollection<string> _tagChoices = new();
         private bool _gameLive;
+        private string _lastDifficultyMenu = "";
         private const string NoTag = "(none)";
         private const string AddTag = "Add new…";
         private const string ManageTags = "Manage tags…";
         private const string NoneCharacter = "none";
+
+        public event EventHandler? OpenIntrosRequested;
 
         public ConfigureLaunchWindow(SettingsService settings, string installRoot)
         {
             _settings = settings;
             _installRoot = installRoot;
             InitializeComponent();
-            _characters = ShellConfigureLaunchService.ListCharacters(installRoot);
+            _characters = ShellConfigureLaunchService.ListCharacterChoices(installRoot)
+                .Select(c => new Choice(c.Id, c.Label))
+                .ToList();
             if (_characters.Count == 0)
-                _characters.Add("mario");
+                _characters.Add(new Choice("mario", "Mario"));
 
             Fill(CmbMenu, ShellConfigureLaunchService.Menus);
-            Fill(CmbBoot, ShellConfigureLaunchService.BootIntros);
-            Fill(CmbVaultAction, new[] { ("intro", "Play intro"), ("costumes", "Palette Maker") });
+            Fill(CmbVaultAction, new[]
+            {
+                ("intro", "Play intro"),
+                ("costumes", "Palette Maker"),
+                ("manage", "Manage Costumes")
+            });
             Fill(CmbVaultIntro, new[] { ("intro1", "Intro 1"), ("intro2", "Intro 2"), ("intro3", "Intro 3") });
-            Fill(CmbDifficulty, ShellConfigureLaunchService.Difficulties);
-            Fill(CmbPalette, _characters.Select(c => (c, c)));
+            Fill(CmbDifficulty, ShellConfigureLaunchService.ClassicDifficulties);
+            Fill(CmbPalette, _characters.Select(c => (c.Id, c.Label)));
             _events = ShellConfigureLaunchService.ListEvents(installRoot);
             Fill(CmbEvent, _events.Select(e => (e.Id, e.Label)));
-            Fill(CmbEventChar, _characters.Select(c => (c, c)));
-            Fill(CmbSandbag, _characters.Select(c => (c, c)));
-            CmbStage.ItemsSource = ShellConfigureLaunchService.ListStages(installRoot);
+            Fill(CmbEventChar, _characters.Select(c => (c.Id, c.Label)));
+            Fill(CmbSandbag, _characters.Select(c => (c.Id, c.Label)));
+            Fill(CmbStage, ShellConfigureLaunchService.ListStageChoices(installRoot));
             CmbMusic.ItemsSource = ShellConfigureLaunchService.ListMusic(installRoot);
 
             foreach (var mode in ShellConfigureLaunchService.SpecialModes)
@@ -69,7 +77,7 @@ namespace SSF2ModManager.Views
             {
                 // P3/P4 can be an empty slot ("none").
                 var chars = i >= 2
-                    ? new List<string> { NoneCharacter }.Concat(_characters).ToList()
+                    ? new List<Choice> { new(NoneCharacter, "(none)") }.Concat(_characters).ToList()
                     : _characters;
                 var row = new PlayerRow(chars, _tagChoices) { Slot = "P" + (i + 1) };
                 row.AddTagRequested += OnAddTag;
@@ -107,8 +115,8 @@ namespace SSF2ModManager.Views
             }
             Select(CmbMenu, prefs.StartingMenu);
             ChkImmediate.IsChecked = prefs.LoadMatchImmediate;
-            RebuildBootChoices(prefs);
-            Select(CmbBoot, prefs.BootIntro);
+            RebuildVaultChoices(prefs);
+            UpdateBootSummary(prefs);
             Select(CmbVaultAction, prefs.VaultAction);
             Select(CmbVaultIntro, prefs.VaultIntro);
             Select(CmbPalette, prefs.VaultPaletteChar);
@@ -116,7 +124,7 @@ namespace SSF2ModManager.Views
             ChkKeepOpen.IsChecked = prefs.KeepConfigureOpen;
             ChkOpenFullscreen.IsChecked = prefs.OpenFullscreen;
             RebuildTagChoices(prefs);
-            CmbStage.Text = prefs.MatchStage;
+            Select(CmbStage, string.IsNullOrWhiteSpace(prefs.MatchStage) ? "battlefield" : prefs.MatchStage);
             if (CmbMusic.Items.Contains(prefs.MatchMusic))
                 CmbMusic.SelectedItem = prefs.MatchMusic;
             else
@@ -138,7 +146,6 @@ namespace SSF2ModManager.Views
             TxtScore.Text = prefs.MatchScoreLimit.ToString();
             foreach (var box in _specialBoxes)
                 box.IsChecked = (prefs.MatchSpecialModes & (int)box.Tag!) != 0;
-            LstCustoms.ItemsSource = prefs.BootCustomIntros.ToList();
             for (var i = 0; i < 4; i++)
             {
                 var p = prefs.Players[i];
@@ -149,13 +156,53 @@ namespace SSF2ModManager.Views
                 else if (charId.Length == 0)
                     _players[i].Character = i == 0 ? "mario" : "fox";
                 else
-                    _players[i].Character = charId;
+                    _players[i].Character = ResolveCharacterId(charId, i == 0 ? "mario" : "fox");
                 _players[i].Human = p.Human;
                 _players[i].Level = p.Level;
                 _players[i].Team = p.Team;
                 _players[i].Tag = p.Tag;
             }
             ApplyMenuVisibility();
+        }
+
+        private string ResolveCharacterId(string raw, string fallback)
+        {
+            var hit = _characters.FirstOrDefault(c => c.Id.Equals(raw, StringComparison.OrdinalIgnoreCase))
+                      ?? _characters.FirstOrDefault(c => c.Label.Equals(raw, StringComparison.OrdinalIgnoreCase));
+            return hit?.Id ?? fallback;
+        }
+
+        private void UpdateBootSummary(LaunchConfigurePrefs prefs)
+        {
+            if (TxtBootSummary == null)
+                return;
+            var intro = (prefs.BootIntro ?? "default").Trim();
+            var label = ShellConfigureLaunchService.BootIntros
+                .FirstOrDefault(x => x.Id.Equals(intro, StringComparison.OrdinalIgnoreCase)).Label;
+            if (string.IsNullOrWhiteSpace(label) && intro.StartsWith("custom:", StringComparison.OrdinalIgnoreCase))
+            {
+                var id = intro["custom:".Length..];
+                label = prefs.BootCustomIntros.FirstOrDefault(c => c.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Label ?? id;
+            }
+            if (string.IsNullOrWhiteSpace(label))
+                label = intro;
+            TxtBootSummary.Text = $"Current boot intro: {label}. Boot intro playback and custom intro videos are managed in Make Mods → Manage game intros.";
+        }
+
+        private void BtnManageIntros_Click(object sender, RoutedEventArgs e)
+        {
+            PersistPrefs(Collect());
+            if (OpenIntrosRequested != null)
+            {
+                OpenIntrosRequested.Invoke(this, EventArgs.Empty);
+                return;
+            }
+            var makeMods = new MakeModsWindow(_installRoot) { Owner = this };
+            makeMods.OpenPanel("intros");
+            makeMods.ShowDialog();
+            var refreshed = _settings.GetLaunchConfigure();
+            RebuildVaultChoices(refreshed);
+            UpdateBootSummary(refreshed);
         }
 
         private void RebuildTagChoices(LaunchConfigurePrefs prefs)
@@ -227,18 +274,13 @@ namespace SSF2ModManager.Views
 
         private LaunchConfigurePrefs Collect()
         {
-            var customs = (LstCustoms.ItemsSource as IEnumerable<LaunchCustomIntro>)?.ToList()
-                          ?? new List<LaunchCustomIntro>();
+            var saved = _settings.GetLaunchConfigure();
             var bits = 0;
             foreach (var box in _specialBoxes)
             {
                 if (box.IsChecked == true)
                     bits |= (int)box.Tag!;
             }
-            var pool = _poolBoxes.Where(b => b.IsChecked == true).Select(b => (string)b.Tag!).ToList();
-            var allPool = _poolBoxes.Select(b => (string)b.Tag!).ToList();
-            if (pool.Count == allPool.Count)
-                pool = new List<string>();
 
             var prefs = new LaunchConfigurePrefs
             {
@@ -247,13 +289,13 @@ namespace SSF2ModManager.Views
                 KeepConfigureOpen = ChkKeepOpen.IsChecked == true,
                 OpenFullscreen = ChkOpenFullscreen.IsChecked == true,
                 LoadMatchImmediate = ChkImmediate.IsChecked == true,
-                BootIntro = SelectedId(CmbBoot, "default"),
+                BootIntro = saved.BootIntro,
                 VaultAction = SelectedId(CmbVaultAction, "intro"),
                 VaultIntro = SelectedId(CmbVaultIntro, "intro3"),
                 VaultPaletteChar = SelectedId(CmbPalette, "mario"),
-                BootCustomIntros = customs,
-                BootRandomPool = pool,
-                MatchStage = CmbStage.Text.Trim(),
+                BootCustomIntros = saved.BootCustomIntros ?? new List<LaunchCustomIntro>(),
+                BootRandomPool = saved.BootRandomPool ?? new List<string>(),
+                MatchStage = SelectedId(CmbStage, "battlefield"),
                 MatchMusic = CmbMusic.Text.Trim(),
                 UseMusicOnLaunch = ChkMusicOnLaunch.IsChecked == true,
                 UseMusicEverywhere = ChkMusicEverywhere.IsChecked == true,
@@ -262,7 +304,7 @@ namespace SSF2ModManager.Views
                 EventCharacter = SelectedId(CmbEventChar, "mario"),
                 SandbagOverride = ChkSandbag.IsChecked == true,
                 SandbagCharacter = SelectedId(CmbSandbag, "mario"),
-                MenuMusicId = _settings.GetLaunchConfigure().MenuMusicId,
+                MenuMusicId = saved.MenuMusicId,
                 MenuPlaylist = ShellConfigureLaunchService.ReadMenuPlaylist(_installRoot),
                 MenuPlaylistEnabled = ShellConfigureLaunchService.ReadMenuPlaylistEnabled(_installRoot),
                 MatchCustomModeId = SelectedId(CmbMode, CmbMode.Text.Trim()),
@@ -301,41 +343,6 @@ namespace SSF2ModManager.Views
             ShellConfigureLaunchService.StoreRemember(_installRoot, prefs);
         }
 
-        private void RebuildBootChoices(LaunchConfigurePrefs prefs)
-        {
-            var choices = ShellConfigureLaunchService.BootIntros
-                .Select(x => new Choice(x.Id, x.Label))
-                .ToList();
-            foreach (var c in prefs.BootCustomIntros.Where(c => !string.IsNullOrWhiteSpace(c.Id)))
-                choices.Add(new Choice("custom:" + c.Id, c.Label));
-            var current = SelectedId(CmbBoot, prefs.BootIntro);
-            CmbBoot.ItemsSource = choices;
-            CmbBoot.DisplayMemberPath = nameof(Choice.Label);
-            Select(CmbBoot, current);
-            RebuildVaultChoices(prefs);
-
-            PoolHost.Children.Clear();
-            _poolBoxes.Clear();
-            var selected = new HashSet<string>(
-                prefs.BootRandomPool ?? new List<string>(),
-                StringComparer.OrdinalIgnoreCase);
-            var all = choices.Where(c => c.Id is not "skip" and not "random").ToList();
-            var useAll = selected.Count == 0;
-            foreach (var c in all)
-            {
-                var box = new System.Windows.Controls.CheckBox
-                {
-                    Content = c.Label,
-                    Tag = c.Id,
-                    IsChecked = useAll || selected.Contains(c.Id),
-                    Margin = new Thickness(0, 0, 12, 6)
-                };
-                box.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextPrimaryBrush");
-                _poolBoxes.Add(box);
-                PoolHost.Children.Add(box);
-            }
-        }
-
         private void RebuildVaultChoices(LaunchConfigurePrefs prefs)
         {
             var choices = new List<Choice>
@@ -352,9 +359,6 @@ namespace SSF2ModManager.Views
             Select(CmbVaultIntro, string.IsNullOrWhiteSpace(current) ? prefs.VaultIntro : current);
         }
 
-        private void CmbBoot_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-            ApplyMenuVisibility();
-
         private void CmbVaultAction_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
             ApplyMenuVisibility();
 
@@ -368,9 +372,6 @@ namespace SSF2ModManager.Views
             var menu = SelectedId(CmbMenu, "home");
             var home = string.IsNullOrWhiteSpace(menu) || menu == "home";
             BootPanel.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
-            var boot = SelectedId(CmbBoot, "default");
-            if (PoolPanel != null)
-                PoolPanel.Visibility = home && boot == "random" ? Visibility.Visible : Visibility.Collapsed;
 
             var vault = menu == "vault";
             VaultPanel.Visibility = vault ? Visibility.Visible : Visibility.Collapsed;
@@ -411,7 +412,18 @@ namespace SSF2ModManager.Views
             if (CmbSandbag != null)
                 CmbSandbag.IsEnabled = ChkSandbag.IsChecked == true;
             if (DifficultyPanel != null)
+            {
                 DifficultyPanel.Visibility = classic ? Visibility.Visible : Visibility.Collapsed;
+                if (classic && !string.Equals(_lastDifficultyMenu, menu, StringComparison.OrdinalIgnoreCase))
+                {
+                    _lastDifficultyMenu = menu;
+                    var curDiff = SelectedId(CmbDifficulty, "NORMAL");
+                    Fill(CmbDifficulty, menu == "classic"
+                        ? ShellConfigureLaunchService.ClassicDifficulties
+                        : ShellConfigureLaunchService.Difficulties);
+                    Select(CmbDifficulty, curDiff);
+                }
+            }
             ChkHazards.Visibility = versus || training ? Visibility.Visible : Visibility.Collapsed;
             ChkUsingTime.Visibility = versus ? Visibility.Visible : Visibility.Collapsed;
             TxtTime.Visibility = versus ? Visibility.Visible : Visibility.Collapsed;
@@ -481,9 +493,7 @@ namespace SSF2ModManager.Views
                     break;
                 case "btt":
                     label = "BTT stage";
-                    items = ShellConfigureLaunchService.ListBttStages(_installRoot)
-                        .Select(id => (id, id))
-                        .ToList();
+                    items = ShellConfigureLaunchService.ListBttStageChoices(_installRoot);
                     break;
                 case "crystal":
                     label = "Crystal stage";
@@ -508,46 +518,6 @@ namespace SSF2ModManager.Views
                 return;
             Fill(CmbMode, items);
             Select(CmbMode, current);
-        }
-
-        private void BtnAddIntro_Click(object sender, RoutedEventArgs e)
-        {
-            using var dlg = new Forms.OpenFileDialog
-            {
-                Title = "Custom intro",
-                Filter = "Video|*.mp4;*.flv;*.mov;*.webm;*.mkv|All files|*.*"
-            };
-            if (dlg.ShowDialog() != Forms.DialogResult.OK)
-                return;
-            var prefs = Collect();
-            var id = Path.GetFileNameWithoutExtension(dlg.FileName);
-            id = new string(id.Where(ch => char.IsLetterOrDigit(ch) || ch == '_').ToArray());
-            if (string.IsNullOrWhiteSpace(id))
-                id = "intro";
-            var n = 1;
-            var baseId = id;
-            while (prefs.BootCustomIntros.Any(c => c.Id.Equals(id, StringComparison.OrdinalIgnoreCase)))
-                id = baseId + (++n);
-            prefs.BootCustomIntros.Add(new LaunchCustomIntro
-            {
-                Id = id,
-                Label = Path.GetFileNameWithoutExtension(dlg.FileName),
-                Path = dlg.FileName
-            });
-            LstCustoms.ItemsSource = prefs.BootCustomIntros.ToList();
-            RebuildBootChoices(prefs);
-        }
-
-        private void BtnRemoveIntro_Click(object sender, RoutedEventArgs e)
-        {
-            if (LstCustoms.SelectedItem is not LaunchCustomIntro hit)
-                return;
-            var prefs = Collect();
-            prefs.BootCustomIntros.RemoveAll(c => c.Id.Equals(hit.Id, StringComparison.OrdinalIgnoreCase));
-            LstCustoms.ItemsSource = prefs.BootCustomIntros.ToList();
-            if (prefs.BootIntro.Equals("custom:" + hit.Id, StringComparison.OrdinalIgnoreCase))
-                prefs.BootIntro = "default";
-            RebuildBootChoices(prefs);
         }
 
         public bool IsHosted { get; set; }
@@ -1040,7 +1010,7 @@ namespace SSF2ModManager.Views
                         == MessageBoxResult.Yes))
                     return;
                 var prefs = Collect();
-                _settings.SetLaunchConfigure(prefs);
+                PersistPrefs(prefs);
                 TxtStatus.Text = "Writing launch files…";
                 LauncherWindow.ShowLogBeforeGame();
                 var root = _installRoot;
@@ -1093,13 +1063,13 @@ namespace SSF2ModManager.Views
 
         private sealed class PlayerRow : INotifyPropertyChanged
         {
-            public PlayerRow(List<string> characters, ObservableCollection<string> tagChoices)
+            public PlayerRow(List<Choice> characters, ObservableCollection<string> tagChoices)
             {
                 Characters = characters;
                 TagChoices = tagChoices;
             }
             public string Slot { get; set; } = "";
-            public IReadOnlyList<string> Characters { get; }
+            public IReadOnlyList<Choice> Characters { get; }
             public ObservableCollection<string> TagChoices { get; }
             public event EventHandler? AddTagRequested;
             public event EventHandler? ManageTagsRequested;

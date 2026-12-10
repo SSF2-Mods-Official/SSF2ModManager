@@ -5,10 +5,10 @@
     <Application.Resources>
             <FontFamily x:Key="AppFont">pack://application:,,,/Assets/Fonts/NimbusSansT-BlackCondensed.otf#NimbuSanTBlaCon</FontFamily>
             <Style TargetType="{x:Type Window}">
-                <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
+                <Setter Property="FontFamily" Value="Segoe UI"/>
             </Style>
             <Style TargetType="{x:Type UserControl}">
-                <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
+                <Setter Property="FontFamily" Value="Segoe UI"/>
             </Style>
             <!-- Map system selection brushes to theme resources so selection text/background respect theme -->
             <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="{DynamicResource SelectionBackgroundColor}"/>

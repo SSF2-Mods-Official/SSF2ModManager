@@ -11,8 +11,8 @@ namespace SSF2ModManager.Services
     {
         private readonly record struct LogOp(string? Line, bool Clear, TaskCompletionSource? FlushTcs);
 
-        private const int MaxLinesPerSecond = 40;
-        private const int MaxInMemoryEntries = 4000;
+        private const int MaxLinesPerSecond = 2000;
+        private const int MaxInMemoryEntries = 10000;
 
         private static readonly List<string> _entries = new();
         private static readonly string _logPath;

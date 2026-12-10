@@ -116,36 +116,73 @@ namespace SSF2ModManager.Services
                 if (string.IsNullOrWhiteSpace(id) || id.StartsWith("_", StringComparison.Ordinal) || id.StartsWith(".", StringComparison.Ordinal))
                     continue;
 
-                var assetsDir = Path.Combine(dir, "assets");
-                var displayName = ReadDisplayName(dir, id);
-                string? bustPath = null;
-                foreach (var candidate in BustCandidates)
-                {
-                    var p = Path.Combine(assetsDir, candidate);
-                    if (File.Exists(p))
-                    {
-                        bustPath = p;
-                        break;
-                    }
-                }
-
-                var selectPath = Path.Combine(assetsDir, CssSelectChipPng.SelectFileName);
-                var isBeta = ReadIsBeta(dir);
-                var baseRecolor = LoadBaseRecolor(dir);
-                result.Add(new CssIconCharacterItem
-                {
-                    Id = id,
-                    FolderPath = dir,
-                    DisplayName = displayName,
-                    BustPath = bustPath,
-                    SelectPath = selectPath,
-                    IsBeta = isBeta,
-                    BaseRecolor = baseRecolor
-                });
+                var item = LoadCharacterItem(dir);
+                if (item != null)
+                    result.Add(item);
             }
 
             result.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
             return result;
+        }
+
+        public static CssIconCharacterItem? LoadCharacterItem(string folderPath)
+        {
+            if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+                return null;
+
+            var id = Path.GetFileName(folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (string.IsNullOrWhiteSpace(id))
+                return null;
+
+            var assetsDir = Path.Combine(folderPath, "assets");
+            var displayName = ReadDisplayName(folderPath, id);
+            string? bustPath = null;
+            foreach (var candidate in BustCandidates)
+            {
+                var p = Path.Combine(assetsDir, candidate);
+                if (File.Exists(p))
+                {
+                    bustPath = p;
+                    break;
+                }
+            }
+
+            var selectPath = Path.Combine(assetsDir, CssSelectChipPng.SelectFileName);
+            var isBeta = ReadIsBeta(folderPath);
+            var baseRecolor = LoadBaseRecolor(folderPath);
+            return new CssIconCharacterItem
+            {
+                Id = id,
+                FolderPath = folderPath,
+                DisplayName = displayName,
+                BustPath = bustPath,
+                SelectPath = selectPath,
+                IsBeta = isBeta,
+                BaseRecolor = baseRecolor
+            };
+        }
+
+        public static CssIconTransform LoadSavedTransform(string folderPath)
+        {
+            try
+            {
+                var infoPath = Path.Combine(folderPath, "info.json");
+                if (!File.Exists(infoPath))
+                    return new CssIconTransform();
+                var obj = JObject.Parse(File.ReadAllText(infoPath, Encoding.UTF8));
+                if (obj["cssIconTransform"] is JObject t)
+                {
+                    return new CssIconTransform
+                    {
+                        Zoom = ReadDouble(t["zoom"]) is > 0 and var z ? z : 1.0,
+                        OffsetX = ReadDouble(t["offsetX"]),
+                        OffsetY = ReadDouble(t["offsetY"]),
+                        FlipHorizontal = t["flipHorizontal"]?.Value<bool>() == true
+                    }.Clamp();
+                }
+            }
+            catch { /* ignore */ }
+            return new CssIconTransform();
         }
 
         public static string? ResolveTemplatePath(string shellRoot)
@@ -377,14 +414,20 @@ namespace SSF2ModManager.Services
                 character.Id,
                 options.UpdateInfoDisplayName ? NormalizeInfoDisplayName(options.DisplayLabel) : null,
                 bust?.Width ?? 0,
-                bust?.Height ?? 0);
+                bust?.Height ?? 0,
+                options.Transform);
+
+            BitmapImageCache.InvalidateFile(outSelect);
 
             // Invalidate legacy sidecar preview cache so Manage Mods refreshes immediately.
             try
             {
                 var sidecarPreview = Path.Combine(character.FolderPath, CharacterSelectPreviewService.PreviewFileName);
                 if (File.Exists(sidecarPreview))
+                {
                     File.Delete(sidecarPreview);
+                    BitmapImageCache.InvalidateFile(sidecarPreview);
+                }
             }
             catch { /* ignore */ }
 
@@ -413,7 +456,7 @@ namespace SSF2ModManager.Services
             }
         }
 
-        private static void UpdateInfoJson(string folderPath, string id, string? newDisplayName, int paW, int paH)
+        private static void UpdateInfoJson(string folderPath, string id, string? newDisplayName, int paW, int paH, CssIconTransform? transform = null)
         {
             var infoPath = Path.Combine(folderPath, "info.json");
             JObject obj;
@@ -441,6 +484,17 @@ namespace SSF2ModManager.Services
             }
 
             obj["selectFromHead"] = $"id={id} pa={paW}x{paH}";
+            if (transform != null)
+            {
+                var t = transform.Clamp();
+                obj["cssIconTransform"] = new JObject
+                {
+                    ["zoom"] = Math.Round(t.Zoom, 4),
+                    ["offsetX"] = Math.Round(t.OffsetX, 2),
+                    ["offsetY"] = Math.Round(t.OffsetY, 2),
+                    ["flipHorizontal"] = t.FlipHorizontal
+                };
+            }
 
             var tmp = infoPath + ".tmp." + Guid.NewGuid().ToString("N");
             try

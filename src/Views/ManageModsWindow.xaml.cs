@@ -142,13 +142,12 @@ namespace SSF2ModManager.Views
 
             if (string.IsNullOrEmpty(_section) || sections.All(s => s.Section != _section))
             {
-                var actions = new UniformGrid { Columns = 5, Margin = new Thickness(0, 0, 0, 4) };
+                var actions = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 4) };
                 AddLaunchTile(actions, "Open character select editor", ShellDirectLaunchService.ScreenCssEdit);
                 AddLaunchTile(actions, "Open stage select editor", ShellDirectLaunchService.ScreenSssEdit);
                 AddLaunchTile(actions, "Costume gallery", ShellDirectLaunchService.ScreenVaultCostumes,
                     new Dictionary<string, object?> { ["vaultAction"] = "manage" });
                 AddLaunchTile(actions, "Open my jukebox", ShellDirectLaunchService.ScreenJukebox);
-                AddInstallFolderTile(actions);
                 SectionsHost.Children.Add(actions);
                 var settings = new SettingsService();
                 var chooseKeep = new CheckBox
@@ -395,60 +394,6 @@ namespace SSF2ModManager.Views
             host.Children.Add(button);
         }
 
-        private void AddInstallFolderTile(UniformGrid host)
-        {
-            var button = new Button
-            {
-                Margin = new Thickness(2),
-                MinHeight = 40,
-                Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2D, 0x6B, 0x8B)),
-                Foreground = System.Windows.Media.Brushes.White,
-                Cursor = System.Windows.Input.Cursors.Hand,
-                Content = new TextBlock
-                {
-                    Text = "Check install folder",
-                    TextWrapping = TextWrapping.Wrap,
-                    TextAlignment = TextAlignment.Center,
-                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center
-                }
-            };
-            var fill = new FrameworkElementFactory(typeof(Border));
-            fill.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-            fill.SetValue(Border.PaddingProperty, new Thickness(4, 2, 4, 2));
-            fill.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background")
-            {
-                RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent)
-            });
-            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
-            presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            fill.AppendChild(presenter);
-            button.Template = new ControlTemplate(typeof(Button)) { VisualTree = fill };
-            button.Click += async (_, _) =>
-            {
-                try
-                {
-                    DebugLogger.Log("[install_folder] check");
-                    InstallFolderService.Ensure(_shellRoot);
-                    var launcher = Window.GetWindow(this) as LauncherWindow
-                        ?? System.Windows.Application.Current?.Windows.OfType<LauncherWindow>().FirstOrDefault();
-                    if (launcher != null)
-                        await launcher.CheckInstallFolderAsync();
-                    else
-                        MessageBox.Show(
-                            "Open Manage Mods from the launcher to install from expansions/install.",
-                            "Check install folder",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(ex.Message, "Check install folder", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-            };
-            host.Children.Add(button);
-        }
-
         private static void SelectAltParent(ComboBox parents, string? parentId)
         {
             if (string.IsNullOrWhiteSpace(parentId) || parents.ItemsSource is not IEnumerable<ManageCharacterList.AltParentChoice> choices)
@@ -466,7 +411,7 @@ namespace SSF2ModManager.Views
             var col = 0;
             if (!essentials)
             {
-                var chipW = isStage ? 72 : (isCharacter ? 44 : 32);
+                var chipW = isStage ? 72 : (isCharacter ? 56 : 32);
                 var chipH = isStage ? 46 : chipW;
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(chipW + 8) });
                 var img = new Image
@@ -491,7 +436,11 @@ namespace SSF2ModManager.Views
                 grid.Children.Add(previewHost);
                 var weakImg = new WeakReference<Image>(img);
                 if (isCharacter)
+                {
                     _previewSlots[mod.FolderPath] = weakImg;
+                    InlineCssIconAdjuster.Attach(previewHost, img, _shellRoot, mod.FolderPath,
+                        onStatus: msg => TxtStatus.Text = msg);
+                }
                 var decodeWidth = chipW * 2;
                 var token = _previewCts?.Token ?? CancellationToken.None;
                 var modFolder = mod.FolderPath;

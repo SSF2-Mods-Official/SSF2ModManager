@@ -53,6 +53,15 @@ namespace SSF2ModManager.Services
             ("INSANE", "Insane")
         };
 
+        public static readonly (string Id, string Label)[] ClassicDifficulties =
+        {
+            ("EASY", "Easy"),
+            ("NORMAL", "Normal"),
+            ("HARD", "Hard"),
+            ("INSANE", "Insane"),
+            ("CLASSIC_PLUS", "Classic Plus")
+        };
+
         public static readonly (string Id, string Label, int Bit)[] SpecialModes =
         {
             ("MINI", "Mini", 1 << 0),
@@ -117,6 +126,219 @@ namespace SSF2ModManager.Services
                 }
             }
             return ids.ToList();
+        }
+
+        /// <summary>
+        /// Playable characters as <c>(LinkageId, DisplayName)</c>, merging <c>expansions/state/catalog.json</c>,
+        /// installed <c>expansions/character/*/info.json</c> packs, and <c>data/character</c> fallback.
+        /// Always shows friendly display names while keeping exact linkage IDs for the game.
+        /// </summary>
+        public static List<(string Id, string Label)> ListCharacterChoices(string installRoot)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            void Add(string? id, string? label)
+            {
+                if (string.IsNullOrWhiteSpace(id)) return;
+                id = id.Trim();
+                if (MappingsEditService.IsPlaceholderId(id)
+                    || id.Equals("random", StringComparison.OrdinalIgnoreCase))
+                    return;
+                var cleanLabel = string.IsNullOrWhiteSpace(label) ? id : label.Trim();
+                if (!map.TryGetValue(id, out var existing)
+                    || (existing.Equals(id, StringComparison.OrdinalIgnoreCase)
+                        && !cleanLabel.Equals(id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    map[id] = cleanLabel;
+                }
+            }
+
+            ReadCatalogChoices(installRoot, "characters", Add);
+
+            // Expansion characters: read linkage ID + display name from info.json (never raw SWF filename stems).
+            var expRoot = ShellWorkspaceService.CharacterExpansionsDirectory(installRoot);
+            if (Directory.Exists(expRoot))
+            {
+                foreach (var dir in Directory.GetDirectories(expRoot))
+                {
+                    var folderName = Path.GetFileName(dir);
+                    if (string.IsNullOrWhiteSpace(folderName) || folderName.StartsWith('.') || folderName.StartsWith('_'))
+                        continue;
+                    var infoPath = Path.Combine(dir, "info.json");
+                    if (!File.Exists(infoPath))
+                        continue;
+                    try
+                    {
+                        var info = JObject.Parse(File.ReadAllText(infoPath));
+                        if (info["enabled"]?.Type == JTokenType.Boolean && info["enabled"]!.Value<bool>() == false)
+                            continue;
+                        var id = info["id"]?.ToString()
+                                 ?? info["linkageId"]?.ToString()
+                                 ?? folderName;
+                        var name = info["displayName"]?.ToString()
+                                   ?? info["name"]?.ToString()
+                                   ?? id;
+                        Add(id, name);
+                    }
+                    catch { }
+                }
+            }
+
+            // Stock fallback if catalog.json hasn't been dumped yet.
+            var stockDir = ShellWorkspaceService.CharacterDirectory(installRoot);
+            foreach (var id in ListIds(stockDir, "*.swf").Concat(ListIds(stockDir, "*.ssf")))
+                Add(id, id);
+
+            if (map.Count == 0)
+                Add("mario", "Mario");
+
+            return map
+                .Select(kv => (Id: kv.Key, Label: kv.Value))
+                .OrderBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Stages as <c>(LinkageId, DisplayName)</c>, merging <c>catalog.json</c>,
+        /// <c>expansions/stage/*/info.json</c>, and <c>data/stage</c>.
+        /// </summary>
+        public static List<(string Id, string Label)> ListStageChoices(string installRoot)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            void Add(string? id, string? label)
+            {
+                if (string.IsNullOrWhiteSpace(id)) return;
+                id = id.Trim();
+                if (MappingsEditService.IsPlaceholderId(id)
+                    || id.StartsWith("locked", StringComparison.OrdinalIgnoreCase)
+                    || id.Equals("random", StringComparison.OrdinalIgnoreCase))
+                    return;
+                var cleanLabel = string.IsNullOrWhiteSpace(label) ? id : label.Trim();
+                if (!map.TryGetValue(id, out var existing)
+                    || (existing.Equals(id, StringComparison.OrdinalIgnoreCase)
+                        && !cleanLabel.Equals(id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    map[id] = cleanLabel;
+                }
+            }
+
+            ReadCatalogChoices(installRoot, "stages", Add);
+
+            var expRoot = ShellWorkspaceService.StageExpansionsDirectory(installRoot);
+            if (Directory.Exists(expRoot))
+            {
+                foreach (var dir in Directory.GetDirectories(expRoot))
+                {
+                    var folderName = Path.GetFileName(dir);
+                    if (string.IsNullOrWhiteSpace(folderName) || folderName.StartsWith('.') || folderName.StartsWith('_'))
+                        continue;
+                    var infoPath = Path.Combine(dir, "info.json");
+                    if (!File.Exists(infoPath))
+                        continue;
+                    try
+                    {
+                        var info = JObject.Parse(File.ReadAllText(infoPath));
+                        if (info["enabled"]?.Type == JTokenType.Boolean && info["enabled"]!.Value<bool>() == false)
+                            continue;
+                        var id = info["id"]?.ToString()
+                                 ?? info["linkageId"]?.ToString()
+                                 ?? folderName;
+                        var name = info["displayName"]?.ToString()
+                                   ?? info["name"]?.ToString()
+                                   ?? id;
+                        Add(id, name);
+                    }
+                    catch { }
+                }
+            }
+
+            foreach (var id in ListStages(installRoot))
+                Add(id, id);
+
+            if (map.Count == 0)
+                Add("battlefield", "Battlefield");
+
+            return map
+                .Select(kv => (Id: kv.Key, Label: kv.Value))
+                .OrderBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        public static List<(string Id, string Label)> ListBttStageChoices(string installRoot)
+        {
+            var list = new List<(string Id, string Label)>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ReadCatalogChoices(installRoot, "targetStages", (id, label) =>
+            {
+                if (!string.IsNullOrWhiteSpace(id) && seen.Add(id))
+                    list.Add((id.Trim(), string.IsNullOrWhiteSpace(label) ? id.Trim() : label.Trim()));
+            });
+            if (list.Count > 0)
+                return list;
+            return ListBttStages(installRoot).Select(id => (id, id)).ToList();
+        }
+
+        private static void ReadCatalogChoices(string installRoot, string arrayKey, Action<string?, string?> add)
+        {
+            if (string.IsNullOrWhiteSpace(installRoot))
+                return;
+            var path = Path.Combine(ShellWorkspaceService.StateDirectory(installRoot), "catalog.json");
+            if (!File.Exists(path))
+                return;
+            try
+            {
+                var root = JObject.Parse(File.ReadAllText(path));
+                if (root[arrayKey] is not JArray arr)
+                    return;
+                foreach (var item in arr.OfType<JObject>())
+                {
+                    var id = item["id"]?.ToString();
+                    var label = item["label"]?.ToString() ?? item["name"]?.ToString();
+                    add(id, label);
+                }
+            }
+            catch { }
+        }
+
+        public static bool HasAirDebugFile(string? installRoot)
+        {
+            if (string.IsNullOrWhiteSpace(installRoot))
+                return false;
+            return File.Exists(Path.Combine(installRoot, "META-INF", "AIR", "DEBUG"));
+        }
+
+        /// <summary>
+        /// Creates or removes <c>META-INF/AIR/DEBUG</c> (no extension) inside the SSF2 Shell Build folder
+        /// so Adobe AIR enables or disables debug mode according to the Log window's Debug checkbox.
+        /// </summary>
+        public static void SyncAirDebugFile(string? installRoot, bool enabled)
+        {
+            if (string.IsNullOrWhiteSpace(installRoot))
+                return;
+            var airDir = Path.Combine(installRoot, "META-INF", "AIR");
+            if (!Directory.Exists(airDir))
+                return;
+            var debugFile = Path.Combine(airDir, "DEBUG");
+            try
+            {
+                if (enabled)
+                {
+                    if (!File.Exists(debugFile))
+                        File.WriteAllBytes(debugFile, Array.Empty<byte>());
+                }
+                else
+                {
+                    if (File.Exists(debugFile))
+                        File.Delete(debugFile);
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log($"[Debug] Failed to sync META-INF/AIR/DEBUG ({enabled}): {ex.Message}");
+            }
         }
 
         /// <summary>Stage ids under <c>data/stage</c> from both <c>.swf</c> and <c>.ssf</c> (menu backgrounds still ship as .ssf).</summary>
@@ -252,6 +474,8 @@ namespace SSF2ModManager.Services
                 throw new InvalidOperationException("SSF2 is not running. Launch the game first.");
             prefs.EnsureDefaults();
             var screen = (prefs.StartingMenu ?? "home").Trim().ToLowerInvariant();
+            if (screen == "build_info")
+                screen = "home";
             var match = BuildMatch(installRoot, prefs) as JObject;
             if (match != null && gotoMenu)
                 match["immediate"] = false;
@@ -973,7 +1197,8 @@ namespace SSF2ModManager.Services
         {
             if (screen == "vault")
             {
-                if (string.Equals(prefs.VaultAction, "costumes", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(prefs.VaultAction, "costumes", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(prefs.VaultAction, "manage", StringComparison.OrdinalIgnoreCase))
                     return "skip";
                 return prefs.VaultIntro;
             }

@@ -622,3 +622,22 @@ html[data-theme="contrast"] .modal {
   color: #fff;
   border-color: #fff;
 }
+
+.main a.open-mm-btn {
+  display: inline-block;
+  background: var(--accent);
+  color: #fff;
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  font-weight: 600;
+  text-decoration: none;
+  margin: 0.15rem 0;
+}
+.main a.open-mm-btn:hover {
+  filter: brightness(1.1);
+  text-decoration: none;
+}
+html[data-theme="contrast"] .main a.open-mm-btn {
+  background: #ff0;
+  color: #000;
+}

@@ -6,7 +6,6 @@
         Width="640" Height="360"
         MinWidth="480" MinHeight="300"
         WindowStartupLocation="CenterScreen"
-        FontFamily="{StaticResource AppFont}"
         ResizeMode="CanResize"
         Background="{DynamicResource BackgroundBrush}"
         PreviewKeyDown="Shell_PreviewKeyDown"

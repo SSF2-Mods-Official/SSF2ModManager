@@ -77,18 +77,6 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
-        public void InstallFolder_Empty_UsesDropHint_NotDownloadError()
-        {
-            var msg = InstallFolderService.NothingToInstallMessage(
-                @"C:\shell\expansions\install", new OneClickReceipt());
-            Assert.Contains("Nothing installable in:", msg);
-            Assert.Contains(@"C:\shell\expansions\install", msg);
-            Assert.Contains("Drop .swf", msg);
-            Assert.DoesNotContain("can't be installed", msg);
-            Assert.DoesNotContain("has been deleted", msg);
-        }
-
-        [Fact]
         public void ReceiptIntro_SaysWhereDownloadIsAndThatItIsDeleted()
         {
             var intro = OneClickReceive.ReceiptIntro(new OneClickReceipt

@@ -80,7 +80,9 @@ namespace SSF2ModManager.Views
 
 
         public event EventHandler<bool>? FollowChanged;
+        public event EventHandler<bool>? DebugModeChanged;
         private bool _suppressFollow;
+        private bool _suppressDebugSync;
 
         public void SetFollow(bool on)
         {
@@ -88,6 +90,15 @@ namespace SSF2ModManager.Views
             if (ChkFollowGame != null)
                 ChkFollowGame.IsChecked = on;
             _suppressFollow = false;
+        }
+
+        public void SetDebugMode(bool on)
+        {
+            _suppressDebugSync = true;
+            if (ChkDebug != null)
+                ChkDebug.IsChecked = on;
+            _suppressDebugSync = false;
+            ShellConfigureLaunchService.SyncAirDebugFile(_installRoot, on);
         }
 
         private void Follow_Changed(object sender, RoutedEventArgs e)
@@ -99,6 +110,12 @@ namespace SSF2ModManager.Views
 
         private void Filter_Changed(object sender, RoutedEventArgs e)
         {
+            if (ReferenceEquals(sender, ChkDebug) && !_suppressDebugSync && ChkDebug != null)
+            {
+                var on = ChkDebug.IsChecked == true;
+                ShellConfigureLaunchService.SyncAirDebugFile(_installRoot, on);
+                DebugModeChanged?.Invoke(this, on);
+            }
             _lastText = "";
             _lastStampKey = "";
             Reload();
@@ -116,7 +133,9 @@ namespace SSF2ModManager.Views
         {
             if (ChkSsf2ErrorsOnly?.IsChecked != true)
                 return;
+            _suppressDebugSync = true;
             if (ChkDebug != null) ChkDebug.IsChecked = false;
+            _suppressDebugSync = false;
             if (ChkManager != null) ChkManager.IsChecked = false;
             if (ChkGame != null) ChkGame.IsChecked = true;
         }
@@ -375,6 +394,7 @@ namespace SSF2ModManager.Views
             if (string.IsNullOrWhiteSpace(_installRoot))
                 yield break;
             yield return ShellWorkspaceService.GameLogPath(_installRoot);
+            yield return Path.Combine(ShellWorkspaceService.StateDirectory(_installRoot), "air_trace.txt");
             yield return Path.Combine(_installRoot, GamePrepareService.DebugLogFileName);
         }
 

@@ -279,12 +279,12 @@ namespace SSF2ModManager.Tests.Views
             var expectedHandlers = new[]
             {
                 "BtnMakeCharacter_Click",
+                "BtnEditCssIcon_Click",
                 "BtnMakeStage_Click",
                 "BtnStageBackground_Click",
                 "BtnOpenPaletteMaker_Click",
                 "BtnNewEvent_Click",
                 "BtnCompileEvent_Click",
-                "BtnOpenUploadSong_Click",
                 "BtnOpenJukebox_Click",
                 "BtnIntros_Click",
                 "BtnOpenMenuBg_Click",
@@ -297,10 +297,11 @@ namespace SSF2ModManager.Tests.Views
                 "BtnCompileFolder_Click",
                 "BtnPressor_Click"
             };
+            var cssCs = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Views", "MakeModsWindow.CssIcon.cs"));
             foreach (var h in expectedHandlers)
             {
                 xaml.Should().Contain(h);
-                cs.Should().Contain(h);
+                (cs.Contains(h) || cssCs.Contains(h)).Should().BeTrue($"handler {h} should exist");
             }
 
             foreach (var removed in new[] { "PanelEvents", "PanelStage\"", "PanelCharacter", "PanelPackageHome", "PanelN2f", "MusicMenu", "PanelCostume" })
