@@ -68,8 +68,10 @@ namespace SSF2ModManager.Tests.Services
         public void IsExactPackIdPlaceholder_OnlyExactId()
         {
             Assert.True(CharacterFolderNormalize.IsExactPackIdPlaceholder("gohan", "gohan"));
+            Assert.True(CharacterFolderNormalize.IsExactPackIdPlaceholder("sukapon ssf2", "sukapon_ssf2"));
             Assert.True(CharacterFolderNormalize.IsExactPackIdPlaceholder("", "gohan"));
             Assert.False(CharacterFolderNormalize.IsExactPackIdPlaceholder("Gohan", "gohan"));
+            Assert.False(CharacterFolderNormalize.IsExactPackIdPlaceholder("Sukapon", "sukapon_ssf2"));
             Assert.False(CharacterFolderNormalize.IsExactPackIdPlaceholder("Captain cristiano", "cristiano"));
         }
 

@@ -163,14 +163,16 @@ namespace SSF2ModManager.Services
             return string.Join(packId.Contains(' ') ? " " : (packId.Contains('-') ? "-" : (packId.Contains('_') ? " " : "")), parts);
         }
 
-        /// <summary>True when name is empty or the exact pack id string (not Title Case).</summary>
+        /// <summary>True when name is empty or a raw pack id variant (e.g. underscores/spaces/hyphens, not Title Case).</summary>
         public static bool IsExactPackIdPlaceholder(string? name, string? packId)
         {
             if (string.IsNullOrWhiteSpace(name))
                 return true;
             if (string.IsNullOrWhiteSpace(packId))
                 return false;
-            return name == packId;
+            var normName = name.Trim().Replace(' ', '_').Replace('-', '_');
+            var normId = packId.Trim().Replace(' ', '_').Replace('-', '_');
+            return normName == normId;
         }
 
         /// <summary>
