@@ -14,7 +14,7 @@ namespace SSF2ModManager.Tests.Services
             const string machineCheckout = @"C:\Users\glwex\Documents\GitHub";
             var root = Path.Combine(Path.GetTempPath(), "plug-play-" + Guid.NewGuid().ToString("N"));
             var exeDir = Path.Combine(root, "manager");
-            var shell = Path.Combine(exeDir, "Build");
+            var shell = Path.Combine(exeDir, "SSF2 Shell");
             var beside = Path.Combine(exeDir, "Next2Flash");
             var parentDecoy = Path.Combine(root, "Next2Flash");
             try

@@ -14,7 +14,7 @@ namespace SSF2ModManager.Services
         public const string VersionName = "SSF2 Shell";
         public const string GameExeName = "Super Smash Flash 2 Beta.exe";
         public const string DevFolderName = "shell-dev";
-        /// <summary>Playable shell shipped beside the tester exe.</summary>
+        /// <summary>Older tester layout. <see cref="VersionName"/> is the folder testers get.</summary>
         public const string PlugAndPlayBuildName = "Build";
 
         public static readonly string[] GameExeNames =
@@ -121,7 +121,8 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Saved install when it is a shell. With no saved path, the sibling <c>.\Build</c> folder.
+        /// Saved install when it is a shell. With no saved path, the sibling <c>.\SSF2 Shell</c> folder.
+        /// A sibling <c>.\Build</c> still counts when that is the only shell next to the exe.
         /// </summary>
         public static string? SelectShell(string exeDirectory, string? savedPath)
         {
@@ -130,12 +131,12 @@ namespace SSF2ModManager.Services
                 return fromSaved;
             if (string.IsNullOrWhiteSpace(exeDirectory))
                 return null;
-            var build = Path.Combine(exeDirectory, PlugAndPlayBuildName);
-            if (IsShellFolder(build))
-                return Path.GetFullPath(build);
             var named = Path.Combine(exeDirectory, VersionName);
             if (IsShellFolder(named))
                 return Path.GetFullPath(named);
+            var build = Path.Combine(exeDirectory, PlugAndPlayBuildName);
+            if (IsShellFolder(build))
+                return Path.GetFullPath(build);
             return null;
         }
 
