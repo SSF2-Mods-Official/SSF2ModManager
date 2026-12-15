@@ -164,35 +164,26 @@ if (Test-Path $legacyWinX64) {
     Write-Host "  removed legacy win-x64 publish folder"
 }
 
-$readme = @"
-SSF2 Mod Manager
-================
+$readmePath = Join-Path $release "README.txt"
+if (Test-Path -LiteralPath $readmePath) {
+    Write-Host "  kept README.txt"
+} else {
+    $readme = @"
+How to play
+===========
 
-Run SSF2ModManager.exe - no .NET install required (single-file).
+1. Double-click SSF2ModManager.exe.
+2. If Windows says it protected your PC, click More info, then Run anyway.
 
-Release folder layout:
-  SSF2ModManager.exe
-  README.txt
-  runtime\        tools and app content
-    shell-dev\    open in VS Code for F5
-    aflex_lite\   Flex/AIR lite SDK for Shell F5 / compile
-    extensions\   ssf2-stream.vsix
-    ffdec\        JPEXS Free Flash Decompiler
-    ffmpeg\       music trim / 44.1 kHz convert / FLV->WAV
-    jre\          Eclipse Temurin Java runtime
-    Languages\ News\ Themes\
+How to get updates
+==================
 
-The game is the sibling SSF2 Shell folder. Next2Flash is next to the exe.
-The first launch with no saved path uses that SSF2 Shell folder.
-
-Make Mods (launcher) or Setup Modding Tools installs VS Code + AS3MXML + SSF2 Stream.
-
-Your settings and mod data are stored in:
-  %AppData%\SSF2ModManager\
+Double-click Check for Updates.exe.
 "@
-$utf8NoBom = New-Object System.Text.UTF8Encoding $false
-[System.IO.File]::WriteAllText((Join-Path $release "README.txt"), $readme, $utf8NoBom)
-Write-Host "  updated README.txt"
+    $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($readmePath, $readme, $utf8NoBom)
+    Write-Host "  wrote README.txt"
+}
 
 if ($ownedStage) {
     Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
