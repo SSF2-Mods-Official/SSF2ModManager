@@ -148,17 +148,15 @@ namespace SSF2ModManager.Services
                     Next2FlashFile(n2f, "toolchain", "jre", "bin", "java.exe")
                     ?? Next2FlashFile(n2f, "runtime", "resources", "toolchain", "jre", "bin", "java.exe")
                     ?? FindUnderSidecar("jre", "bin", "java.exe");
-                _cachedFfmpegExe =
-                    FindUnderSidecar("ffmpeg", "ffmpeg.exe")
-                    ?? FindUnderSidecar("ffmpeg", "bin", "ffmpeg.exe");
+                _cachedFfmpegExe = ProbeFfmpegExe();
                 _toolchainCached = true;
             }
         }
 
         /// <summary>
-        /// Next2Flash repo that owns FFDec, Flex lite, and the JRE.
-        /// Set <c>NEXT2FLASH_HOME</c> to the repo root, or keep the repo as a
-        /// sibling of this one (Documents\GitHub\Next2Flash).
+        /// Next2Flash folder that owns FFDec, Flex lite, and the JRE.
+        /// A saved folder and <c>NEXT2FLASH_HOME</c> win. Otherwise the folder
+        /// named Next2Flash next to this exe wins over any parent checkout.
         /// </summary>
         public static string? Next2FlashRoot { get { EnsureToolchainCache(); return _cachedN2fRoot; } }
 
@@ -242,43 +240,46 @@ namespace SSF2ModManager.Services
             return Directory.Exists(full) || File.Exists(full) ? full : null;
         }
 
-        private static string? ProbeNext2FlashRoot()
+        private static string? ProbeNext2FlashRoot() =>
+            SelectNext2Flash(
+                ExeDirectory,
+                SavedNext2FlashFolder(),
+                Environment.GetEnvironmentVariable("NEXT2FLASH_HOME"));
+
+        /// <summary>
+        /// Next2Flash for a plug-and-play folder. The copy next to the exe is used
+        /// before any parent folder, so a tester clone does not bind to a developer checkout.
+        /// </summary>
+        public static string? SelectNext2Flash(string exeDirectory, string? saved, string? environmentHome)
         {
-            var saved = SavedNext2FlashFolder();
             if (LooksLikeNext2Flash(saved))
                 return Path.GetFullPath(saved!);
+            if (LooksLikeNext2Flash(environmentHome))
+                return Path.GetFullPath(environmentHome!);
 
-            var env = Environment.GetEnvironmentVariable("NEXT2FLASH_HOME");
-            if (LooksLikeNext2Flash(env))
-                return Path.GetFullPath(env!);
-
-            var dir = ExeDirectory;
-            for (var i = 0; i < 10 && !string.IsNullOrWhiteSpace(dir); i++)
+            if (!string.IsNullOrWhiteSpace(exeDirectory))
             {
-                if (LooksLikeNext2Flash(dir))
-                    return Path.GetFullPath(dir);
-                var parent = Directory.GetParent(dir)?.FullName;
-                if (!string.IsNullOrWhiteSpace(parent))
+                var besideExe = Path.Combine(exeDirectory, "Next2Flash");
+                if (LooksLikeNext2Flash(besideExe))
+                    return Path.GetFullPath(besideExe);
+
+                var dir = exeDirectory;
+                for (var i = 0; i < 10 && !string.IsNullOrWhiteSpace(dir); i++)
                 {
-                    var sibling = Path.Combine(parent, "Next2Flash");
-                    if (LooksLikeNext2Flash(sibling))
-                        return Path.GetFullPath(sibling);
+                    if (LooksLikeNext2Flash(dir))
+                        return Path.GetFullPath(dir);
+                    var parent = Directory.GetParent(dir)?.FullName;
+                    if (!string.IsNullOrWhiteSpace(parent))
+                    {
+                        var sibling = Path.Combine(parent, "Next2Flash");
+                        if (LooksLikeNext2Flash(sibling))
+                            return Path.GetFullPath(sibling);
+                    }
+                    if (string.IsNullOrWhiteSpace(parent) || parent == dir)
+                        break;
+                    dir = parent;
                 }
-                if (string.IsNullOrWhiteSpace(parent) || parent == dir)
-                    break;
-                dir = parent;
             }
-
-            var docs = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "GitHub",
-                "Next2Flash");
-            if (LooksLikeNext2Flash(docs))
-                return Path.GetFullPath(docs);
-
-            var besideExe = Path.Combine(ExeDirectory, "Next2Flash");
-            if (LooksLikeNext2Flash(besideExe))
-                return Path.GetFullPath(besideExe);
 
             var downloaded = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -286,9 +287,51 @@ namespace SSF2ModManager.Services
                 "Next2Flash");
             if (LooksLikeNext2Flash(downloaded))
                 return Path.GetFullPath(downloaded);
-            var nested = FindNestedInstall(downloaded);
-            if (nested != null)
-                return nested;
+            return FindNestedInstall(downloaded);
+        }
+
+        private static string? ProbeFfmpegExe()
+        {
+            var direct = FindUnderSidecar("ffmpeg", "ffmpeg.exe")
+                ?? FindUnderSidecar("ffmpeg", "bin", "ffmpeg.exe");
+            if (direct != null)
+                return direct;
+
+            foreach (var startDir in new[] { ExeDirectory, AppContext.BaseDirectory })
+            {
+                var dir = startDir;
+                for (var i = 0; i < 8 && !string.IsNullOrWhiteSpace(dir); i++)
+                {
+                    var relFfmpeg = Path.Combine(dir, "SSF2 Mod Manager Release", "runtime", "ffmpeg", "ffmpeg.exe");
+                    if (File.Exists(relFfmpeg))
+                        return Path.GetFullPath(relFfmpeg);
+
+                    var rtFfmpeg = Path.Combine(dir, "runtime", "ffmpeg", "ffmpeg.exe");
+                    if (File.Exists(rtFfmpeg))
+                        return Path.GetFullPath(rtFfmpeg);
+
+                    var parent = Directory.GetParent(dir)?.FullName;
+                    if (string.IsNullOrWhiteSpace(parent) || parent == dir)
+                        break;
+                    dir = parent;
+                }
+            }
+
+            var pathEnv = Environment.GetEnvironmentVariable("PATH");
+            if (!string.IsNullOrWhiteSpace(pathEnv))
+            {
+                foreach (var entry in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    try
+                    {
+                        var candidate = Path.Combine(entry.Trim('"'), "ffmpeg.exe");
+                        if (File.Exists(candidate))
+                            return Path.GetFullPath(candidate);
+                    }
+                    catch { /* ignore malformed PATH entries */ }
+                }
+            }
+
             return null;
         }
 

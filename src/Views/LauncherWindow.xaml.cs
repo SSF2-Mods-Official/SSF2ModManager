@@ -703,7 +703,14 @@ namespace SSF2ModManager.Views
                 return;
             }
 
-            var exeDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var exeDir = AppPaths.ExeDirectory;
+            var siblingBuild = ShellWorkspaceService.SelectShell(exeDir, savedPath: null);
+            if (!string.IsNullOrWhiteSpace(siblingBuild))
+            {
+                SetInstallFolder(siblingBuild);
+                return;
+            }
+
             var nestedShell = Path.Combine(exeDir, "SSF2 Shell");
             if (Directory.Exists(nestedShell) || File.Exists(Path.Combine(exeDir, "SSF2ModManager.exe")))
             {
@@ -1086,6 +1093,9 @@ namespace SSF2ModManager.Views
             var nested = Path.Combine(root, "SSF2 Shell");
             if (ShellWorkspaceService.IsShellFolder(nested))
                 return nested;
+            var build = Path.Combine(root, ShellWorkspaceService.PlugAndPlayBuildName);
+            if (ShellWorkspaceService.IsShellFolder(build))
+                return build;
             return ShellWorkspaceService.FindShellFolder();
         }
 
