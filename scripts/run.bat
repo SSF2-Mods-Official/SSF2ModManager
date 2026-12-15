@@ -3,7 +3,7 @@ setlocal EnableExtensions
 cd /d "%~dp0\.."
 
 :: Usage:
-::   run.bat           Fast DEV sync into "SSF2 Mod Manager Release\" + start (default, double-click)
+::   run.bat           Fast DEV sync into the tester folder + start (default, double-click)
 ::   run.bat ship      Full self-contained single-file sync (what users get; slower)
 ::   run.bat sync      Alias for ship
 ::   run.bat publish   Full release zip via release\publish.ps1
@@ -27,7 +27,7 @@ if not "%~1"=="" (
 :: --- default: fast portable-layout DEV sync ---
 call :kill_app
 echo.
-echo DEV sync into "SSF2 Mod Manager Release\" (framework-dependent exe + runtime content)...
+echo DEV sync into the tester folder (framework-dependent exe + runtime content)...
 echo.
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0release\sync-dev.ps1"
 if errorlevel 1 (
@@ -42,7 +42,7 @@ goto start_portable
 :ship
 call :kill_app
 echo.
-echo SHIP sync (self-contained single-file — slower)...
+echo SHIP sync (self-contained single-file -- slower)...
 echo.
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0release\sync-release-exe.ps1"
 if errorlevel 1 (
@@ -54,7 +54,7 @@ if errorlevel 1 (
 goto start_portable
 
 :start_portable
-set "RELEASE=%~dp0..\SSF2 Mod Manager Release"
+set "RELEASE=%~dp0..\..\SSF2 Mod Manager Test Build"
 set "EXE=%RELEASE%\SSF2ModManager.exe"
 if not exist "%EXE%" (
     echo Could not find "%EXE%"
@@ -83,7 +83,7 @@ if not exist "%EXE%" (
     exit /b 1
 )
 echo Starting: %EXE%
-echo Tip: plain run.bat updates "SSF2 Mod Manager Release\" instead.
+echo Tip: plain run.bat updates the tester folder instead.
 start "" "%EXE%"
 exit /b 0
 

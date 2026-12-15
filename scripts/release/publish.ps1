@@ -1,6 +1,7 @@
-# Self-contained single-file release — no .NET runtime install required.
+# Self-contained single-file release -- no .NET runtime install required.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path (Split-Path -Parent $PSScriptRoot) "tester-layout.ps1")
 $outDir = Join-Path $root "publish"
 $distDir = Join-Path $root "dist"
 $version = (Get-Content (Join-Path $root "version.txt") -Raw).Trim()
@@ -12,17 +13,17 @@ try {
     if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-    Write-Host "Ensuring bundled ffmpeg…"
+    Write-Host "Ensuring bundled ffmpeg..."
     & (Join-Path $root "scripts\deps\fetch-native-tools.ps1")
 
-    Write-Host "Ensuring aflex_lite + asconfigc…"
+    Write-Host "Ensuring aflex_lite + asconfigc..."
     & (Join-Path $root "scripts\deps\fetch-aflex-lite.ps1")
 
-    Write-Host "Packaging SSF2 Stream VSIX…"
+    Write-Host "Packaging SSF2 Stream VSIX..."
     & (Join-Path $root "scripts\deps\package-ssf2-stream.ps1")
 
-    Write-Host "Publishing FixJpexsExport (self-contained)…"
-    $shellTools = Join-Path $root "SSF2 Mod Manager Release\runtime\shell-dev\tools"
+    Write-Host "Publishing FixJpexsExport (self-contained)..."
+    $shellTools = Join-Path $TesterRoot "runtime\shell-dev\tools"
     dotnet publish (Join-Path $root "src\tools\FixJpexsExport\FixJpexsExport.csproj") `
         -c Release -r win-x64 --self-contained true `
         -p:PublishSingleFile=true `
@@ -52,13 +53,13 @@ try {
 
     Get-ChildItem $outDir -Filter "*.pdb" -Recurse | Remove-Item -Force
 
-    $vsix = Join-Path $root "SSF2 Mod Manager Release\runtime\extensions\ssf2-stream.vsix"
+    $vsix = Join-Path $TesterRoot "runtime\extensions\ssf2-stream.vsix"
     if (-not (Test-Path $vsix)) { throw "ssf2-stream.vsix missing: $vsix" }
     New-Item -ItemType Directory -Force -Path (Join-Path $outDir "extensions") | Out-Null
     Copy-Item $vsix (Join-Path $outDir "extensions\ssf2-stream.vsix") -Force
 
     # Merge into the day-to-day release folder (does not wipe SSF2 Shell)
-    Write-Host "Syncing single-file exe into SSF2 Mod Manager Release\…"
+    Write-Host "Syncing single-file exe into the tester folder..."
     & (Join-Path $root "scripts\release\sync-release-exe.ps1") -StageDir $outDir
 
     $readme = @"

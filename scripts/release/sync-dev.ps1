@@ -1,11 +1,12 @@
 # Fast daily sync for developers:
-#  - Framework-dependent single-file exe into "SSF2 Mod Manager Release\" (needs .NET 8 runtime)
+#  - Framework-dependent single-file exe into the tester folder (needs .NET 8 runtime)
 #  - Refresh runtime content from src (Languages, News, Themes, ffdec)
 #  - Refresh extensions VSIX when sources are newer
 # Does NOT bake in the .NET runtime (~200MB self-contained). Use sync-release-exe.ps1 / run.bat ship for that.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$release = Join-Path $root "SSF2 Mod Manager Release"
+. (Join-Path (Split-Path -Parent $PSScriptRoot) "tester-layout.ps1")
+$release = $TesterRoot
 $runtime = Join-Path $release "runtime"
 $stage = Join-Path $root ".tools-cache\dev-stage"
 
@@ -154,5 +155,5 @@ foreach ($name in $junkNames) {
     }
 }
 
-Write-Host 'Done (dev). Layout: SSF2 Mod Manager Release\ exe + runtime\'
+Write-Host "Done (dev). Layout: $release exe + runtime\"
 Write-Host 'Note: needs .NET 8 desktop runtime. For a fully portable ship build use: run.bat ship'

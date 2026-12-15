@@ -6,12 +6,13 @@ param(
 # Layout: exe + README + SSF2 Shell + runtime\ (all tool/content sidecars).
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$release = Join-Path $root "SSF2 Mod Manager Release"
+. (Join-Path (Split-Path -Parent $PSScriptRoot) "tester-layout.ps1")
+$release = $TesterRoot
 $runtime = Join-Path $release "runtime"
 $stage = if ($StageDir) { $StageDir } else { Join-Path $root ".tools-cache\single-file-stage" }
 $ownedStage = [string]::IsNullOrWhiteSpace($StageDir)
 
-# Explorer / some shells omit user PATH — find the SDK explicitly.
+# Explorer / some shells omit user PATH -- find the SDK explicitly.
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     $dotnetExe = Join-Path ${env:ProgramFiles} "dotnet\dotnet.exe"
     if (Test-Path -LiteralPath $dotnetExe) {
@@ -177,11 +178,12 @@ Release folder layout:
     aflex_lite\   Flex/AIR lite SDK for Shell F5 / compile
     extensions\   ssf2-stream.vsix
     ffdec\        JPEXS Free Flash Decompiler
-    ffmpeg\       music trim / 44.1 kHz convert / FLV→WAV
+    ffmpeg\       music trim / 44.1 kHz convert / FLV->WAV
     jre\          Eclipse Temurin Java runtime
     Languages\ News\ Themes\
 
-The playable SSF2 Shell folder is chosen in the launcher. It is not copied here.
+The game is the sibling SSF2 Shell folder. Next2Flash is next to the exe.
+The first launch with no saved path uses that SSF2 Shell folder.
 
 Make Mods (launcher) or Setup Modding Tools installs VS Code + AS3MXML + SSF2 Stream.
 
