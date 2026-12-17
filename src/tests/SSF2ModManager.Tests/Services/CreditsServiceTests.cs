@@ -17,6 +17,7 @@ namespace SSF2ModManager.Tests.Services
             notes.Should().Contain("IDK — David (stariwinkle)");
             notes.Should().Contain("Palette Maker (original) — VAL");
             notes.Should().Contain("Discord Presence — Jotardo");
+            notes.Should().Contain("Testers — Haitam, ComicalTNM");
             var page = CreditsService.GeneralCreditsText();
             page.Should().Contain("Created by MasterWex");
             page.Should().Contain("Discord Presence — Jotardo");

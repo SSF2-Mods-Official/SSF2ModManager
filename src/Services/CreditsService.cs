@@ -294,7 +294,7 @@ namespace SSF2ModManager.Services
         /// <summary>Standing names stay in Notes, which a launch rewrite keeps. The list is wiki/_static/credits.json.</summary>
         public static string StandingCredits(string notes)
         {
-            var people = People().ToList();
+            var people = StandingPeople().ToList();
             var text = (notes ?? "").Replace("- IDK — David (stariwinkle)", "- SSF2 IDK — David (stariwinkle)");
             if (people.All(person => text.Contains(person.Mark, StringComparison.Ordinal)))
                 return text;
@@ -343,6 +343,22 @@ namespace SSF2ModManager.Services
                 if (string.IsNullOrWhiteSpace(mark))
                     mark = by;
                 yield return (name, by, mark);
+            }
+        }
+
+        private static IEnumerable<(string Name, string By, string Mark)> StandingPeople()
+        {
+            foreach (var p in People())
+                yield return p;
+
+            if (GeneralFile()["testers"] is JArray testersArr)
+            {
+                var testers = testersArr
+                    .Select(t => t?.ToString()?.Trim() ?? "")
+                    .Where(t => t.Length > 0)
+                    .ToList();
+                if (testers.Count > 0)
+                    yield return ("Testers", string.Join(", ", testers), "Testers — ");
             }
         }
 
