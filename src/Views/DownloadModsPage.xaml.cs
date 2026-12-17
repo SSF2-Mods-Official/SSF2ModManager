@@ -78,6 +78,9 @@ namespace SSF2ModManager.Views
         private int _totalCount;
 
         private readonly string _shell;
+        private CancellationTokenSource? _roaAuthorCts;
+        private DispatcherTimer? _roaScrollTimer;
+        private int _roaScrollOffset;
 
         public DownloadModsPage(string shell)
         {
@@ -97,6 +100,7 @@ namespace SSF2ModManager.Views
             CmbSort.Items.Add("Title Z–A");
             CmbSort.SelectedIndex = 0;
             _ready = true;
+            LstMods.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(LstMods_ScrollChanged));
             Loaded += (_, _) =>
             {
                 _ = Task.Run(() => { try { ManagerTemp.Sweep(); } catch { } });
@@ -110,6 +114,8 @@ namespace SSF2ModManager.Views
             };
             Unloaded += (_, _) =>
             {
+                _roaAuthorCts?.Cancel();
+                _roaScrollTimer?.Stop();
                 SetLoadingSpinner(false);
                 if (Window.GetWindow(this) is LauncherWindow launcher)
                     launcher.OneClickQueueChanged -= OnLauncherQueueChanged;
@@ -1849,6 +1855,7 @@ namespace SSF2ModManager.Views
                     row.Queued = extQueuedKeys != null && extQueuedKeys.Contains(row.BrowseKey);
                 }
                 LstMods.ItemsSource = extShown;
+                ScheduleVisibleRoaAuthorResolve(extShown);
                 if (extLauncher != null)
                     RefreshQueueButton(extLauncher);
                 _shownCount = extShown.Count;
@@ -1883,6 +1890,7 @@ namespace SSF2ModManager.Views
             var shown = SortRows(EnumerateVisible(filter, query), SelectedSort(), SelectedSortAscending()).ToList();
 
             LstMods.ItemsSource = shown;
+            ScheduleVisibleRoaAuthorResolve(shown);
             _shownCount = shown.Count;
             _totalCount = EnumerateCandidates().Count(r => r.Checked);
             SetBrowseStatus();
@@ -1898,6 +1906,74 @@ namespace SSF2ModManager.Views
             TxtStatus.Text = _checking
                 ? OneClickReceive.CheckingStatus(_checkDone, _checkTotal)
                 : OneClickReceive.FinishedStatus(_shownCount, _totalCount, _addedNew);
+        }
+
+        private void LstMods_ScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            if (Math.Abs(e.VerticalChange) < 0.5)
+                return;
+            _roaScrollOffset = Math.Max(0, (int)e.VerticalOffset);
+            if (_roaScrollTimer == null)
+            {
+                _roaScrollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                _roaScrollTimer.Tick += (_, _) =>
+                {
+                    _roaScrollTimer?.Stop();
+                    ScheduleVisibleRoaAuthorResolve(LstMods.ItemsSource as IList<BrowseRow>, _roaScrollOffset);
+                };
+            }
+            _roaScrollTimer.Stop();
+            _roaScrollTimer.Start();
+        }
+
+        private void ScheduleVisibleRoaAuthorResolve(IList<BrowseRow>? rows, int startIndex = 0)
+        {
+            if (rows == null || rows.Count == 0)
+                return;
+            var begin = Math.Clamp(startIndex - 5, 0, Math.Max(0, rows.Count - 1));
+            var targetRows = new List<BrowseRow>();
+            var targetItems = new List<RoaWorkshopCatalogItem>();
+            for (var i = begin; i < rows.Count && targetRows.Count < 50; i++)
+            {
+                var r = rows[i];
+                if (r.RoaItem == null || !RoaWorkshopSearchService.IsSteamId64(r.RoaItem.Author))
+                    continue;
+                var cached = RoaWorkshopSearchService.TryGetCachedSteamName(r.RoaItem.Author);
+                if (!string.IsNullOrWhiteSpace(cached))
+                {
+                    r.RoaItem.Author = cached;
+                    r.Refresh();
+                    continue;
+                }
+                targetRows.Add(r);
+                targetItems.Add(r.RoaItem);
+            }
+            if (targetItems.Count == 0)
+                return;
+
+            _roaAuthorCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _roaAuthorCts = cts;
+            var token = cts.Token;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (await RoaWorkshopSearchService.ResolveAuthorsAsync(targetItems, token).ConfigureAwait(false)
+                        && !token.IsCancellationRequested)
+                    {
+                        _ = Dispatcher.BeginInvoke(() =>
+                        {
+                            foreach (var row in targetRows)
+                            {
+                                if (row.RoaItem != null && !RoaWorkshopSearchService.IsSteamId64(row.RoaItem.Author))
+                                    row.Refresh();
+                            }
+                        });
+                    }
+                }
+                catch { }
+            }, token);
         }
 
         private IEnumerable<CategoryFeed> FeedsForFilter()
@@ -2012,10 +2088,26 @@ namespace SSF2ModManager.Views
                     : (string.IsNullOrWhiteSpace(Mod.Name) ? "Mod " + Mod.Id : Mod.Name);
 
             public string AuthorName => RoaItem != null
-                ? (string.IsNullOrWhiteSpace(RoaItem.Author) ? "Workshop Creator" : RoaItem.Author)
+                ? FormatRoaAuthor(RoaItem)
                 : Archive != null
                     ? (string.IsNullOrWhiteSpace(Archive.Creator) ? "Unknown" : Archive.Creator!)
                     : (string.IsNullOrWhiteSpace(Mod.Submitter?.Name) ? "Unknown" : Mod.Submitter!.Name);
+
+            private static string FormatRoaAuthor(RoaWorkshopCatalogItem item)
+            {
+                var raw = item.Author;
+                if (RoaWorkshopSearchService.IsSteamId64(raw))
+                {
+                    var cached = RoaWorkshopSearchService.TryGetCachedSteamName(raw);
+                    if (!string.IsNullOrWhiteSpace(cached))
+                    {
+                        item.Author = cached;
+                        return cached;
+                    }
+                    return "Workshop Creator";
+                }
+                return string.IsNullOrWhiteSpace(raw) ? "Workshop Creator" : raw;
+            }
 
             public string BylineRest
             {
