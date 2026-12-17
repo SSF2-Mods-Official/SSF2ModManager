@@ -11,9 +11,12 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Documents;
 using System.Windows.Media.Imaging;
+using SSF2ModManager.Dialogs;
 using SSF2ModManager.Models;
 using Button = System.Windows.Controls.Button;
 using SSF2ModManager.Services;
+using SSF2ModManager.Services.CharacterPorting;
+using SSF2ModManager.Services.StagePorting;
 using MessageBox = System.Windows.MessageBox;
 using SelectionChangedEventArgs = System.Windows.Controls.SelectionChangedEventArgs;
 
@@ -36,6 +39,18 @@ namespace SSF2ModManager.Views
         private readonly object _suppressLock = new();
         private HashSet<string> _installedArchiveIds = new(StringComparer.OrdinalIgnoreCase);
         private HashSet<int> _installedGbIds = new();
+        private HashSet<int> _installedStageGbIds = new();
+        private HashSet<string> _installedRoaStageIds = new(StringComparer.OrdinalIgnoreCase);
+        private HashSet<string> _installedRoaBuddyIds = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _activeRoaDownloads = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<BrowseRow> _crusadeRows = new();
+        private readonly List<BrowseRow> _roaStageRows = new();
+        private readonly List<BrowseRow> _roaBuddyRows = new();
+        private readonly List<BrowseRow> _localPortedInstalledRows = new();
+        private bool _externalCachesLoaded;
+        private int _externalPage = 1;
+        private bool _externalHasMore;
+        private int _externalTotal;
         private readonly SemaphoreSlim _detailGate = new(8);
         private readonly CategoryFeed[] _feeds =
         [
@@ -45,8 +60,7 @@ namespace SSF2ModManager.Views
             new("character", "Characters", "Character", CharactersCategory),
             new("stage", "Stages", "Stage", StagesCategory),
             new("intro", "Intros", "Intro", PlaceholderCategory),
-            new("mod", "General Mods", "Mod", GeneralModsCategory),
-            new("other", "Other", "Other", PlaceholderCategory)
+            new("mod", "General Mods", "Mod", GeneralModsCategory)
         ];
         private readonly CategoryFeed _gameFeed = new("all", "All", "Mod", 0);
         private bool _loading;
@@ -71,8 +85,9 @@ namespace SSF2ModManager.Views
             InitializeComponent();
             CmbCategory.Items.Add("All");
             CmbCategory.Items.Add("Installed");
-            foreach (var feed in _feeds)
-                CmbCategory.Items.Add(feed.Label);
+            CmbCategory.Items.Add("Crusade Stages");
+            CmbCategory.Items.Add("RoA Stages");
+            CmbCategory.Items.Add("RoA Buddies");
             CmbCategory.SelectedIndex = 0;
             CmbSort.Items.Add("Newest");
             CmbSort.Items.Add("Oldest");
@@ -155,16 +170,206 @@ namespace SSF2ModManager.Views
 
         private async Task RefreshInstalledAsync()
         {
-            var (arch, gb) = await Task.Run(() =>
-                (ArchiveInstalls.InstalledIds(_shell), GameBananaInstalls.InstalledModIds(_shell)));
+            var (arch, gb, stageGb, roaStages, roaBuddies, localPorted) = await Task.Run(() => CollectInstalledSnapshot(_shell));
             _installedArchiveIds = arch;
             _installedGbIds = gb;
-            if (_gbRows.Count > 0 || _archiveRows.Count > 0 || _painted)
+            _installedStageGbIds = stageGb;
+            _installedRoaStageIds = roaStages;
+            _installedRoaBuddyIds = roaBuddies;
+            _localPortedInstalledRows.Clear();
+            _localPortedInstalledRows.AddRange(localPorted);
+            if (_gbRows.Count > 0 || _archiveRows.Count > 0 || _externalRows.Count > 0 || _crusadeRows.Count > 0 || _roaStageRows.Count > 0 || _roaBuddyRows.Count > 0 || _painted)
                 ApplyFilter();
+        }
+
+        private async Task EnsureExternalCachesLoadedAsync()
+        {
+            if (_externalCachesLoaded)
+                return;
+            _externalCachesLoaded = true;
+            var (crusade, roaS, roaB) = await Task.Run(() =>
+            {
+                var c = ExternalCatalogStore.LoadCrusadeStagesCatalog();
+                var rs = ExternalCatalogStore.LoadRoaCatalog(false);
+                var rb = ExternalCatalogStore.LoadRoaCatalog(true);
+                return (c, rs, rb);
+            });
+            _crusadeRows.Clear();
+            foreach (var m in crusade)
+            {
+                _crusadeRows.Add(new BrowseRow
+                {
+                    Mod = m,
+                    CategoryLabel = "Crusade Stage",
+                    CategoryName = "Crusade Stages",
+                    Kind = "crusadeStages",
+                    Checked = true
+                });
+            }
+            _roaStageRows.Clear();
+            foreach (var item in roaS)
+            {
+                _roaStageRows.Add(new BrowseRow
+                {
+                    RoaItem = item,
+                    CategoryLabel = "RoA Stage",
+                    CategoryName = "RoA Stages",
+                    Kind = "roaStages",
+                    Checked = true
+                });
+            }
+            _roaBuddyRows.Clear();
+            foreach (var item in roaB)
+            {
+                _roaBuddyRows.Add(new BrowseRow
+                {
+                    RoaItem = item,
+                    CategoryLabel = "RoA Buddy",
+                    CategoryName = "RoA Buddies",
+                    Kind = "roaBuddies",
+                    Checked = true
+                });
+            }
+        }
+
+        private static (HashSet<string> Arch, HashSet<int> Gb, HashSet<int> StageGb, HashSet<string> RoaStages, HashSet<string> RoaBuddies, List<BrowseRow> LocalPorted) CollectInstalledSnapshot(string shell)
+        {
+            var arch = ArchiveInstalls.InstalledIds(shell);
+            var gb = GameBananaInstalls.InstalledModIds(shell);
+            var stageGb = new HashSet<int>();
+            var roaStages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var roaBuddies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var localPorted = new List<BrowseRow>();
+            try
+            {
+                var stagesDir = ShellWorkspaceService.StageExpansionsDirectory(shell);
+                if (Directory.Exists(stagesDir))
+                {
+                    foreach (var dir in Directory.GetDirectories(stagesDir))
+                    {
+                        var infoPath = Path.Combine(dir, "info.json");
+                        if (!File.Exists(infoPath)) continue;
+                        try
+                        {
+                            var info = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(infoPath));
+                            if (int.TryParse(info["gamebanana"]?.ToString(), out var modId) && modId > 0)
+                                stageGb.Add(modId);
+                            var dl = info["download"]?.ToString() ?? "";
+                            var m = System.Text.RegularExpressions.Regex.Match(dl, @"gamebanana\.com/mods/(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                            if (m.Success && int.TryParse(m.Groups[1].Value, out var dlId) && dlId > 0)
+                                stageGb.Add(dlId);
+                            var rwid = info["roaWorkshopId"]?.ToString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(rwid))
+                                roaStages.Add(rwid);
+
+                            var portedFrom = info["portedFrom"]?.ToString() ?? "";
+                            var previewFile = Path.Combine(dir, "stagepreview.png");
+                            var previewUri = File.Exists(previewFile) ? new Uri(previewFile).AbsoluteUri : null;
+                            var title = info["name"]?.ToString()?.Trim();
+                            if (string.IsNullOrWhiteSpace(title)) title = Path.GetFileName(dir);
+                            var author = info["originalAuthor"]?.ToString()?.Trim()
+                                ?? info["creator"]?.ToString()?.Trim()
+                                ?? info["author"]?.ToString()?.Trim()
+                                ?? "Unknown";
+
+                            if (!string.IsNullOrWhiteSpace(rwid))
+                            {
+                                localPorted.Add(new BrowseRow
+                                {
+                                    RoaItem = new RoaWorkshopCatalogItem
+                                    {
+                                        WorkshopId = rwid,
+                                        Title = title,
+                                        Author = author,
+                                        PreviewUrl = previewUri ?? "",
+                                        IsBuddy = false,
+                                        IsSubscribed = true,
+                                        LocalFolderPath = dir
+                                    },
+                                    CategoryLabel = "RoA Stage",
+                                    CategoryName = "RoA Stages",
+                                    Kind = "roaStages",
+                                    Checked = true,
+                                    Installed = true
+                                });
+                            }
+                            else if (portedFrom.Contains("Crusade", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var gbId = int.TryParse(info["gamebanana"]?.ToString(), out var gid) && gid > 0 ? gid : 0;
+                                if (gbId == 0 && m.Success && int.TryParse(m.Groups[1].Value, out var dgid))
+                                    gbId = dgid;
+                                if (gbId > 0)
+                                {
+                                    localPorted.Add(new BrowseRow
+                                    {
+                                        Mod = new GameBananaMod
+                                        {
+                                            Id = gbId,
+                                            Name = title,
+                                            Submitter = new GameBananaSubmitter { Name = author },
+                                            ProfileUrl = $"https://gamebanana.com/mods/{gbId}"
+                                        },
+                                        CategoryLabel = "Crusade Stage",
+                                        CategoryName = "Crusade Stages",
+                                        Kind = "crusadeStages",
+                                        Checked = true,
+                                        Installed = true
+                                    });
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                var buddiesDir = Path.Combine(ShellWorkspaceService.ExpansionsDirectory(shell), "buddies");
+                if (Directory.Exists(buddiesDir))
+                {
+                    foreach (var dir in Directory.GetDirectories(buddiesDir))
+                    {
+                        var bj = Path.Combine(dir, "buddy.json");
+                        if (!File.Exists(bj)) continue;
+                        try
+                        {
+                            var info = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(bj));
+                            var wid = info["roaWorkshopId"]?.ToString()?.Trim();
+                            if (string.IsNullOrWhiteSpace(wid))
+                                wid = info["workshopId"]?.ToString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(wid))
+                            {
+                                roaBuddies.Add(wid);
+                                var previewFile = Path.Combine(dir, "preview.png");
+                                var previewUri = File.Exists(previewFile) ? new Uri(previewFile).AbsoluteUri : null;
+                                localPorted.Add(new BrowseRow
+                                {
+                                    RoaItem = new RoaWorkshopCatalogItem
+                                    {
+                                        WorkshopId = wid,
+                                        Title = info["name"]?.ToString()?.Trim() ?? Path.GetFileName(dir),
+                                        Author = info["originalAuthor"]?.ToString()?.Trim() ?? info["author"]?.ToString()?.Trim() ?? "Workshop Creator",
+                                        PreviewUrl = previewUri ?? "",
+                                        IsBuddy = true,
+                                        IsSubscribed = true,
+                                        LocalFolderPath = dir
+                                    },
+                                    CategoryLabel = "RoA Buddy",
+                                    CategoryName = "RoA Buddies",
+                                    Kind = "roaBuddies",
+                                    Checked = true,
+                                    Installed = true
+                                });
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+            return (arch, gb, stageGb, roaStages, roaBuddies, localPorted);
         }
 
         private async Task InitializeOrResumeAsync()
         {
+            await EnsureExternalCachesLoadedAsync();
             if (!_painted)
                 await PaintFromCacheAsync();
             else
@@ -194,12 +399,14 @@ namespace SSF2ModManager.Views
                     return list;
                 })
                 : Task.FromResult(new List<(GameBananaMod Mod, GameBananaMod? Details)>());
-            var installedTask = Task.Run(() =>
-                (ArchiveInstalls.InstalledIds(_shell), GameBananaInstalls.InstalledModIds(_shell)));
+            var installedTask = Task.Run(() => CollectInstalledSnapshot(_shell));
 
             await Task.WhenAll(archiveTask, snapTask, installedTask);
-            _installedArchiveIds = installedTask.Result.Item1;
-            _installedGbIds = installedTask.Result.Item2;
+            _installedArchiveIds = installedTask.Result.Arch;
+            _installedGbIds = installedTask.Result.Gb;
+            _installedStageGbIds = installedTask.Result.StageGb;
+            _installedRoaStageIds = installedTask.Result.RoaStages;
+            _installedRoaBuddyIds = installedTask.Result.RoaBuddies;
 
             if (_gbRows.Count == 0 && snapTask.Result.Count > 0)
                 AddCachedRows(snapTask.Result);
@@ -237,12 +444,6 @@ namespace SSF2ModManager.Views
                         : mod.RootCategory!.Name,
                     Checked = details != null || !string.IsNullOrWhiteSpace(mod.FullText) || (mod.Files?.Count ?? 0) > 0
                 };
-                if (BrowseModFilter.IsUnsupported(row.Mod))
-                {
-                    row.Kind = "other";
-                    row.CategoryLabel = "Other";
-                    row.CategoryName = "Other";
-                }
                 _gbRows.Add(row);
                 _gbById[mod.Id] = row;
             }
@@ -290,6 +491,15 @@ namespace SSF2ModManager.Views
         private void OnSearchTick(object? sender, EventArgs e)
         {
             _searchTimer?.Stop();
+            var filter = SelectedFilter();
+            if (IsExternalCatalogFilter(filter))
+            {
+                if (!_externalIsLive && _externalRows.Count > 0)
+                    ApplyFilter();
+                else
+                    _ = LoadExternalCatalogAsync();
+                return;
+            }
             ApplyFilter();
         }
 
@@ -299,20 +509,57 @@ namespace SSF2ModManager.Views
                 return;
             if (TryStartPasteDownload())
                 return;
+            var filter = SelectedFilter();
+            if (IsExternalCatalogFilter(filter))
+            {
+                await LoadExternalCatalogAsync();
+                return;
+            }
             ApplyFilter();
             if (!_gbIndexComplete && HasMoreForFilter() && BrowseModsCache.ShouldFetchNetwork(refreshRequested: false))
                 await LoadAllAsync(refresh: false);
         }
 
+        private int _resolvingPasteModId;
+
         /// <summary>
-        /// Paste a MediaFire / Drive / Dropbox / archive.org (or direct zip/swf) URL into search to 1-Click it.
+        /// Paste a MediaFire / Drive / Dropbox / archive.org / direct zip-swf URL, or a
+        /// Crusade GameBanana mod link (<c>https://gamebanana.com/mods/…</c> or <c>cmcmm:…</c>), into search to 1-Click it.
         /// </summary>
         private bool TryStartPasteDownload()
         {
             var text = (TxtSearch.Text ?? "").Trim();
-            if (!HostUrlResolver.IsPasteDownloadUrl(text))
+            if (string.IsNullOrWhiteSpace(text) || text.Contains(' ') || text.Contains('\n') || text.Contains('\t'))
                 return false;
             if (Window.GetWindow(this) is not LauncherWindow launcher)
+                return false;
+
+            if (ProtocolService.IsOneClickLaunch(text) && ProtocolService.TryParse(text, out _))
+            {
+                DebugLogger.Log("[browse] paste 1-click protocol");
+                TxtSearch.Text = "";
+                TxtStatus.Text = "Downloading pasted 1-Click link…";
+                launcher.ReceiveOneClick(text);
+                return true;
+            }
+
+            if ((text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                 text.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) &&
+                text.Contains("gamebanana.com/", StringComparison.OrdinalIgnoreCase))
+            {
+                BrowseSearchQuery.TryExtractLinks(text, out var gbModId, out _);
+                if (gbModId is int modId && modId > 0 && !_gbById.ContainsKey(modId))
+                {
+                    if (_resolvingPasteModId != modId)
+                    {
+                        _resolvingPasteModId = modId;
+                        _ = TryStartExternalGameBananaModPasteAsync(modId, launcher);
+                    }
+                    return true;
+                }
+            }
+
+            if (!HostUrlResolver.IsPasteDownloadUrl(text))
                 return false;
             text = HostUrlResolver.UnwrapRedirectTarget(text) ?? text;
             var host = HostUrlResolver.HostName(text);
@@ -322,6 +569,91 @@ namespace SSF2ModManager.Views
             TxtStatus.Text = "Downloading pasted " + host + " link…";
             launcher.ReceiveOneClick(text, name);
             return true;
+        }
+
+        private async Task TryStartExternalGameBananaModPasteAsync(int modId, LauncherWindow launcher)
+        {
+            try
+            {
+                TxtStatus.Text = $"Checking GameBanana mod #{modId}…";
+                var details = await _api.GetModDetailsAsync(modId);
+                if (details == null)
+                {
+                    TxtStatus.Text = $"Could not find GameBanana mod #{modId}.";
+                    return;
+                }
+
+                var gameId = details.Game?.Id ?? 0;
+                if (gameId != 0 && gameId != GameBananaApiClient.SSBC_GAME_ID && gameId != 5789)
+                {
+                    TxtStatus.Text = $"Mod #{modId} is for {details.Game?.Name ?? "another game"}, not SSF2 or SSBC.";
+                    return;
+                }
+
+                var files = (details.Files ?? await _api.GetModFilesAsync(modId))
+                    ?.Where(f => f != null && f.Id > 0)
+                    .ToList()
+                    ?? new List<GameBananaFile>();
+                if (files.Count == 0)
+                {
+                    TxtStatus.Text = $"\"{details.Name}\" has no downloadable files on GameBanana.";
+                    return;
+                }
+
+                IReadOnlyList<GameBananaFile> picked = files;
+                if (files.Count > 1)
+                {
+                    var pick = new GameBananaFilePickWindow(files, details.Name)
+                    {
+                        Owner = Window.GetWindow(this)
+                    };
+                    if (pick.ShowDialog() != true)
+                    {
+                        SetBrowseStatus();
+                        return;
+                    }
+                    picked = pick.Selected();
+                    if (picked.Count == 0)
+                    {
+                        SetBrowseStatus();
+                        return;
+                    }
+                }
+
+                TxtSearch.Text = "";
+                TxtStatus.Text = gameId == GameBananaApiClient.SSBC_GAME_ID
+                    ? $"Downloading & porting Crusade stage \"{details.Name}\"…"
+                    : $"Downloading \"{details.Name}\"…";
+
+                if (picked.Count == 1)
+                {
+                    var f = picked[0];
+                    var label = JobLabelForFile(details.Name, f);
+                    launcher.ReceiveOneClick($"ssf2mm:https://gamebanana.com/mmdl/{f.Id},Mod,{details.Id}", label);
+                    return;
+                }
+
+                var queued = 0;
+                foreach (var f in OrderStageFilesBeforeMusicPacks(picked))
+                {
+                    var label = JobLabelForFile(details.Name, f);
+                    if (launcher.EnqueueOneClick($"ssf2mm:https://gamebanana.com/mmdl/{f.Id},Mod,{details.Id}", label, null, $"gb:{details.Id}"))
+                        queued++;
+                }
+                if (queued > 0)
+                    launcher.StartOneClickQueue();
+                RefreshQueueButton(launcher);
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Error("External GameBanana paste failed", ex);
+                TxtStatus.Text = "Could not load GameBanana mod #" + modId + ": " + ex.Message;
+            }
+            finally
+            {
+                if (_resolvingPasteModId == modId)
+                    _resolvingPasteModId = 0;
+            }
         }
 
         private static string PasteDownloadLabel(string url, string host)
@@ -364,6 +696,11 @@ namespace SSF2ModManager.Views
                 return;
             if (Window.GetWindow(this) is not LauncherWindow launcher)
                 return;
+            if (row.RoaItem != null)
+            {
+                await DownloadOrSubscribeRoaItemAsync(row.RoaItem, launcher);
+                return;
+            }
             try
             {
                 var jobs = await BuildOneClickJobsAsync(row);
@@ -402,6 +739,11 @@ namespace SSF2ModManager.Views
                 return;
             if (Window.GetWindow(this) is not LauncherWindow launcher)
                 return;
+            if (row.RoaItem != null)
+            {
+                await DownloadOrSubscribeRoaItemAsync(row.RoaItem, launcher);
+                return;
+            }
             try
             {
                 var jobs = await BuildOneClickJobsAsync(row);
@@ -412,11 +754,19 @@ namespace SSF2ModManager.Views
                 var browseKey = row.BrowseKey;
                 foreach (var job in jobs)
                 {
-                    if (launcher.EnqueueOneClick(job.Url, job.Name, job.ArchiveId, browseKey))
+                    if (launcher.EnqueueOneClick(
+                        job.Url,
+                        job.Name,
+                        job.ArchiveId,
+                        browseKey,
+                        row.PreviewUrl,
+                        row.AuthorName,
+                        row.CategoryLabel))
                         queued++;
                     else
                         skipped++;
                 }
+                row.Queued = true;
                 if (queued == 0 && skipped > 0)
                     TxtStatus.Text = row.Name + " is already in the queue";
                 else if (queued > 0)
@@ -439,6 +789,7 @@ namespace SSF2ModManager.Views
             if (Window.GetWindow(this) is not LauncherWindow launcher)
                 return;
             var n = launcher.RemoveOneClickByBrowseKey(row.BrowseKey);
+            row.Queued = false;
             TxtStatus.Text = n > 0 ? $"Removed {n} from queue" : "Not in queue";
             RefreshQueueButton(launcher);
             ApplyFilter();
@@ -466,7 +817,10 @@ namespace SSF2ModManager.Views
                 if (row.Archive != null)
                     _installedArchiveIds.Remove(row.Archive.Id);
                 else
+                {
                     _installedGbIds.Remove(row.Mod.Id);
+                    _installedStageGbIds.Remove(row.Mod.Id);
+                }
                 ApplyFilter();
             }
             catch (Exception ex)
@@ -532,6 +886,20 @@ namespace SSF2ModManager.Views
                 }
                 return new List<(string, string, string?)> { ($"ssf2mm:{url},Mod,0", row.Name, row.Archive.Id) };
             }
+            if (row.Mod.Id == AlternateVoicesPlus.GameBananaModId)
+            {
+                var choiceDlg = new VoicesPlusDownloadChoiceDialog { Owner = Window.GetWindow(this) };
+                if (choiceDlg.ShowDialog() != true || choiceDlg.Choice == VoicesPlusDownloadChoice.Cancel)
+                    return null;
+                if (choiceDlg.Choice == VoicesPlusDownloadChoice.Compact)
+                {
+                    DebugLogger.Log($"[browse] voices plus compact chosen mod={row.Mod.Id}");
+                    return new List<(string, string, string?)>
+                    {
+                        ($"ssf2mm:{AlternateVoicesPlus.CompactVersionUrl},Mod,{AlternateVoicesPlus.GameBananaModId}", row.Name + " (Compact)", null)
+                    };
+                }
+            }
             var files = (row.Mod.Files ?? await _api.GetModFilesAsync(row.Mod.Id))
                 ?.Where(f => f != null && f.Id > 0)
                 .ToList()
@@ -555,12 +923,28 @@ namespace SSF2ModManager.Views
                     return null;
             }
             var jobs = new List<(string Url, string Name, string? ArchiveId)>();
-            foreach (var file in picked)
+            foreach (var file in OrderStageFilesBeforeMusicPacks(picked))
             {
                 var label = JobLabelForFile(row.Name, file);
                 jobs.Add(($"ssf2mm:https://gamebanana.com/mmdl/{file.Id},Mod,{row.Mod.Id}", label, null));
             }
             return jobs;
+        }
+
+        private static IReadOnlyList<GameBananaFile> OrderStageFilesBeforeMusicPacks(IReadOnlyList<GameBananaFile> files)
+        {
+            if (files.Count <= 1)
+                return files;
+            return files
+                .OrderBy(f => LooksLikeMusicPackFile(f) ? 1 : 0)
+                .ToList();
+        }
+
+        private static bool LooksLikeMusicPackFile(GameBananaFile f)
+        {
+            var text = ((f.FileName ?? "") + " " + (f.Description ?? "")).ToLowerInvariant();
+            return text.Contains("music") || text.Contains("ost") || text.Contains("bgm")
+                || text.Contains("soundtrack") || text.Contains("song") || text.Contains("track");
         }
 
         private static string JobLabelForFile(string modName, GameBananaFile file) =>
@@ -795,8 +1179,12 @@ namespace SSF2ModManager.Views
 
         private IEnumerable<BrowseRow> EnumerateCandidates()
         {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var r in _gbRows)
-                yield return r;
+            {
+                if (seen.Add(r.BrowseKey))
+                    yield return r;
+            }
             HashSet<string> suppressed;
             lock (_suppressLock)
                 suppressed = new HashSet<string>(_suppressYoutubeIds, StringComparer.Ordinal);
@@ -805,7 +1193,28 @@ namespace SSF2ModManager.Views
                 var yt = (r.Archive?.YoutubeId ?? r.Archive?.Id ?? "").Trim();
                 if (yt.Length > 0 && suppressed.Contains(yt))
                     continue;
-                yield return r;
+                if (seen.Add(r.BrowseKey))
+                    yield return r;
+            }
+            foreach (var r in _crusadeRows)
+            {
+                if (seen.Add(r.BrowseKey))
+                    yield return r;
+            }
+            foreach (var r in _roaStageRows)
+            {
+                if (seen.Add(r.BrowseKey))
+                    yield return r;
+            }
+            foreach (var r in _roaBuddyRows)
+            {
+                if (seen.Add(r.BrowseKey))
+                    yield return r;
+            }
+            foreach (var r in _localPortedInstalledRows)
+            {
+                if (seen.Add(r.BrowseKey))
+                    yield return r;
             }
         }
 
@@ -826,7 +1235,7 @@ namespace SSF2ModManager.Views
                 var owner = fromGame ? FeedFor(BrowseModFilter.KindFor(mod.RootCategory?.Name)) ?? FeedFor("mod")! : feed;
                 if (_gbById.TryGetValue(mod.Id, out var existing))
                 {
-                    if (!fromGame && existing.Kind != "other")
+                    if (!fromGame)
                     {
                         existing.Kind = owner.Kind;
                         existing.CategoryName = owner.CategoryName;
@@ -876,12 +1285,6 @@ namespace SSF2ModManager.Views
                     if ((row.Mod.PreviewMedia?.Images?.Count ?? 0) == 0
                         && (details.PreviewMedia?.Images?.Count ?? 0) > 0)
                         row.Mod.PreviewMedia = details.PreviewMedia;
-                    if (BrowseModFilter.IsUnsupported(row.Mod))
-                    {
-                        row.Kind = "other";
-                        row.CategoryLabel = "Other";
-                        row.CategoryName = "Other";
-                    }
                     int hits;
                     lock (_suppressLock)
                         hits = SuppressArchiveDupesLocked(new[] { row });
@@ -925,9 +1328,538 @@ namespace SSF2ModManager.Views
             return added;
         }
 
+        private readonly List<BrowseRow> _externalRows = new();
+        private CancellationTokenSource? _externalSearchCts;
+        private bool _externalIsLive;
+
+        private static bool IsExternalCatalogFilter(string filter) =>
+            filter is "crusadeStages" or "roaStages" or "roaBuddies";
+
+        private void BtnLoadMore_Click(object sender, RoutedEventArgs e)
+        {
+            _ = LoadExternalCatalogAsync(append: true);
+        }
+
+        private async Task LoadExternalCatalogAsync(bool append = false)
+        {
+            var filter = SelectedFilter();
+            if (!IsExternalCatalogFilter(filter))
+                return;
+
+            _externalSearchCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _externalSearchCts = cts;
+            var ct = cts.Token;
+            var queryText = (TxtSearch.Text ?? "").Trim();
+
+            if (!append)
+            {
+                _externalPage = 1;
+                _externalHasMore = false;
+                _externalTotal = 0;
+
+                if (filter == "crusadeStages")
+                {
+                    var localCrusade = await Task.Run(() => ExternalCatalogStore.LoadCrusadeStagesCatalog(), ct);
+                    if (ct.IsCancellationRequested) return;
+                    if (localCrusade.Count > 0)
+                    {
+                        _externalIsLive = false;
+                        _externalRows.Clear();
+                        foreach (var m in localCrusade)
+                        {
+                            _externalRows.Add(new BrowseRow
+                            {
+                                Mod = m,
+                                CategoryLabel = "Crusade Stage",
+                                CategoryName = "Crusade Stages",
+                                Kind = "crusadeStages",
+                                Checked = true
+                            });
+                        }
+                        _externalTotal = _externalRows.Count;
+                        ApplyFilter();
+                        return;
+                    }
+                }
+                else
+                {
+                    var isBuddies = filter == "roaBuddies";
+                    var localRoa = await Task.Run(() => ExternalCatalogStore.LoadRoaCatalog(isBuddies), ct);
+                    if (ct.IsCancellationRequested) return;
+                    if (localRoa.Count > 0)
+                    {
+                        _externalIsLive = false;
+                        _externalRows.Clear();
+                        foreach (var item in localRoa)
+                        {
+                            _externalRows.Add(new BrowseRow
+                            {
+                                RoaItem = item,
+                                CategoryLabel = isBuddies ? "RoA Buddy" : "RoA Stage",
+                                CategoryName = isBuddies ? "RoA Buddies" : "RoA Stages",
+                                Kind = filter,
+                                Checked = true
+                            });
+                        }
+                        _externalTotal = _externalRows.Count;
+                        ApplyFilter();
+                        _ = ResolveVisibleRoaAuthorsAsync(localRoa.Take(40).ToList(), ct);
+                        return;
+                    }
+                }
+            }
+
+            async Task ResolveVisibleRoaAuthorsAsync(List<RoaWorkshopCatalogItem> batch, CancellationToken token)
+            {
+                try
+                {
+                    if (await RoaWorkshopSearchService.ResolveAuthorsAsync(batch, token).ConfigureAwait(false))
+                    {
+                        await Dispatcher.InvokeAsync(() => LstMods.Items.Refresh());
+                    }
+                }
+                catch { }
+            }
+
+            _externalIsLive = true;
+            var targetPage = append ? (_externalPage + 1) : 1;
+            if (!append)
+            {
+                _externalPage = 1;
+                _externalHasMore = false;
+                _externalTotal = 0;
+            }
+
+            SetLoadingSpinner(true);
+            BtnLoadMore.IsEnabled = false;
+            TxtStatus.Text = filter switch
+            {
+                "crusadeStages" => append ? $"Loading page {targetPage} of Crusade stages…" : "Searching Smash Bros. Crusade stages on GameBanana…",
+                "roaStages" => append ? $"Loading page {targetPage} of RoA stages…" : "Searching Rivals of Aether stages on Steam Workshop…",
+                "roaBuddies" => append ? $"Loading page {targetPage} of RoA buddies…" : "Searching Rivals of Aether buddies on Steam Workshop…",
+                _ => "Searching…"
+            };
+
+            try
+            {
+                var rows = new List<BrowseRow>();
+                bool hasMore = false;
+                int totalCount = 0;
+                if (filter == "crusadeStages")
+                {
+                    var (mods, more, total) = await _api.SearchCrusadeStagesAsync(queryText, page: targetPage, perPage: 30, ct);
+                    hasMore = more;
+                    totalCount = total;
+                    foreach (var m in mods)
+                    {
+                        rows.Add(new BrowseRow
+                        {
+                            Mod = m,
+                            CategoryLabel = "Crusade Stage",
+                            CategoryName = "Crusade Stages",
+                            Kind = "crusadeStages",
+                            Checked = true
+                        });
+                    }
+                }
+                else
+                {
+                    var isBuddies = filter == "roaBuddies";
+                    var sortMode = SelectedSort() == "date" && !SelectedSortAscending() ? "mostrecent" : "trend";
+                    var (items, more, total) = await RoaWorkshopSearchService.SearchPageAsync(isBuddies, queryText, sortMode, page: targetPage, ct);
+                    hasMore = more;
+                    totalCount = total;
+                    foreach (var item in items)
+                    {
+                        rows.Add(new BrowseRow
+                        {
+                            RoaItem = item,
+                            CategoryLabel = isBuddies ? "RoA Buddy" : "RoA Stage",
+                            CategoryName = isBuddies ? "RoA Buddies" : "RoA Stages",
+                            Kind = filter,
+                            Checked = true
+                        });
+                    }
+                }
+
+                if (ct.IsCancellationRequested)
+                    return;
+
+                _externalPage = targetPage;
+                _externalHasMore = hasMore;
+                if (totalCount > 0)
+                    _externalTotal = totalCount;
+
+                if (!append)
+                {
+                    _externalRows.Clear();
+                    _externalRows.AddRange(rows);
+                }
+                else
+                {
+                    var existingKeys = new HashSet<string>(_externalRows.Select(r => r.BrowseKey), StringComparer.OrdinalIgnoreCase);
+                    foreach (var r in rows)
+                    {
+                        if (existingKeys.Add(r.BrowseKey))
+                            _externalRows.Add(r);
+                    }
+                }
+                ApplyFilter();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Error("External catalog search failed", ex);
+                TxtStatus.Text = "Search failed: " + ex.Message;
+            }
+            finally
+            {
+                BtnLoadMore.IsEnabled = true;
+                if (!ct.IsCancellationRequested)
+                    SetLoadingSpinner(false);
+            }
+        }
+
+        private async void BtnImportRoaStage_Click(object sender, RoutedEventArgs e)
+        {
+            if (Window.GetWindow(this) is not LauncherWindow launcher) return;
+            BtnImportRoaStage.IsEnabled = false;
+            try
+            {
+                TxtStatus.Text = "Scanning local Rivals of Aether stages…";
+                var stages = await Task.Run(() => RoaWorkshopScanner.ScanStages(_shell));
+                SetBrowseStatus();
+                if (stages.Count == 0)
+                {
+                    MessageBox.Show(
+                        launcher,
+                        "No local Rivals of Aether stages were found in your Steam libraries.\n\nSubscribe to stages on the Rivals of Aether Steam Workshop (or install Rivals of Aether) and try again.",
+                        "Import RoA stages",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+
+                var picker = new RoaStagePickWindow(stages) { Owner = launcher };
+                if (picker.ShowDialog() != true)
+                    return;
+
+                var selected = picker.SelectedStages();
+                if (selected.Count == 0)
+                    return;
+
+                var receipt = new OneClickReceipt
+                {
+                    ExtractedRoot = "",
+                    DeleteExtractOnCleanup = false
+                };
+                foreach (var s in selected)
+                {
+                    var id = string.IsNullOrWhiteSpace(s.SuggestedId) ? "roa_" + s.WorkshopId : s.SuggestedId;
+                    receipt.Items.Add(new OneClickItem
+                    {
+                        Kind = OneClickKind.Stage,
+                        ExternalStageKind = ExternalStageSourceKind.RivalsOfAether,
+                        ExternalStageRoot = s.FolderPath,
+                        RoaWorkshopId = s.IsVanilla ? "" : s.WorkshopId,
+                        RelativePath = s.FolderPath,
+                        FullPath = s.FolderPath,
+                        Id = id,
+                        OriginalName = s.Name,
+                        DisplayName = s.Name,
+                        HasExplicitName = true,
+                        Selected = true,
+                        Note = s.IsVanilla ? "Ported from Rivals of Aether (Vanilla)" : "Ported from Rivals of Aether"
+                    });
+                }
+
+                var kept = await launcher.SoftInstallAndKeepAsync(receipt, "Import Rivals of Aether Stages");
+                if (kept != null)
+                    await RefreshInstalledAsync();
+                SetBrowseStatus();
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Error("Import RoA stages failed", ex);
+                SetBrowseStatus();
+                MessageBox.Show(launcher, "Could not import RoA stages:\n\n" + ex.Message, "Import RoA stages",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                BtnImportRoaStage.IsEnabled = true;
+            }
+        }
+
+        private async void BtnImportRoaBuddy_Click(object sender, RoutedEventArgs e)
+        {
+            if (Window.GetWindow(this) is not LauncherWindow launcher) return;
+            BtnImportRoaBuddy.IsEnabled = false;
+            try
+            {
+                TxtStatus.Text = "Scanning local Rivals of Aether buddies…";
+                var buddies = await Task.Run(() => SSF2ModManager.Services.BuddyPorting.RoaBuddyScanner.ScanBuddies(_shell));
+                SetBrowseStatus();
+                if (buddies.Count == 0)
+                {
+                    MessageBox.Show(
+                        launcher,
+                        "No supported local Rivals of Aether Workshop buddies were found in your Steam libraries.\n\nSubscribe to basic buddies on the Rivals of Aether Steam Workshop and try again.",
+                        "Import RoA buddies",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+
+                var picker = new RoaBuddyPickWindow(buddies) { Owner = launcher };
+                if (picker.ShowDialog() != true)
+                    return;
+
+                var selected = picker.SelectedBuddies();
+                if (selected.Count == 0)
+                    return;
+
+                var imported = 0;
+                foreach (var b in selected)
+                {
+                    TxtStatus.Text = $"Importing RoA buddy: {b.Name}…";
+                    await SSF2ModManager.Services.BuddyPorting.RoaBuddyImporter.ImportAsync(_shell, b);
+                    imported++;
+                }
+
+                await RefreshInstalledAsync();
+                SetBrowseStatus();
+                MessageBox.Show(
+                    launcher,
+                    $"Imported {imported} RoA {(imported == 1 ? "buddy" : "buddies")}.\n\nOpen the + icon on your Character Select HUD in-game to equip!",
+                    "Import RoA buddies",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Error("Import RoA buddies failed", ex);
+                SetBrowseStatus();
+                MessageBox.Show(launcher, "Could not import RoA buddies:\n\n" + ex.Message, "Import RoA buddies",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                BtnImportRoaBuddy.IsEnabled = true;
+            }
+        }
+
+        private async Task DownloadOrSubscribeRoaItemAsync(RoaWorkshopCatalogItem item, LauncherWindow launcher)
+        {
+            if (!_activeRoaDownloads.Add(item.WorkshopId))
+            {
+                TxtStatus.Text = $"Already waiting for '{item.Title}' from Steam…";
+                return;
+            }
+            try
+            {
+                var localDir = (!string.IsNullOrWhiteSpace(item.LocalFolderPath) && Directory.Exists(item.LocalFolderPath)
+                                && File.Exists(Path.Combine(item.LocalFolderPath, "config.ini")))
+                    ? item.LocalFolderPath
+                    : RoaWorkshopSearchService.FindLocalWorkshopItemDir(item.WorkshopId);
+                if (localDir == null)
+                {
+                    var roaInstall = RoaDataWinReader.FindRoaInstallDirectory();
+                    var wsRoot = RoaWorkshopScanner.FindWorkshopRoot();
+                    if (string.IsNullOrWhiteSpace(roaInstall) && string.IsNullOrWhiteSpace(wsRoot))
+                    {
+                        SetBrowseStatus();
+                        MessageBox.Show(
+                            launcher,
+                            $"Rivals of Aether is not installed on this PC.\n\nSteam only downloads Workshop items when Rivals of Aether is installed locally (owning it on Steam is not enough by itself).\n\nInstall Rivals of Aether via Steam on this PC, then click Download again.",
+                            "Rivals of Aether Required",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                        return;
+                    }
+
+                    var steamUrl = $"steam://url/CommunityFilePage/{item.WorkshopId}";
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(steamUrl) { UseShellExecute = true });
+                    }
+                    catch
+                    {
+                        Process.Start(new ProcessStartInfo($"https://steamcommunity.com/sharedfiles/filedetails/?id={item.WorkshopId}")
+                        {
+                            UseShellExecute = true
+                        });
+                    }
+
+                    TxtStatus.Text = $"Opened '{item.Title}' in Steam — click Subscribe; waiting for Steam download…";
+                    using var waitCts = new CancellationTokenSource();
+                    launcher.LockForWork(true,
+                        $"Waiting for Steam to download '{item.Title}'…\nClick Subscribe in Steam (or Cancel).",
+                        onCancel: () => waitCts.Cancel());
+                    try
+                    {
+                        var deadline = DateTime.UtcNow.AddMinutes(3);
+                        var lastCount = -1;
+                        long lastBytes = -1;
+                        while (DateTime.UtcNow < deadline && !waitCts.IsCancellationRequested)
+                        {
+                            await Task.Delay(2000, waitCts.Token);
+                            var probe = RoaWorkshopSearchService.FindLocalWorkshopItemDir(item.WorkshopId);
+                            if (probe != null)
+                            {
+                                try
+                                {
+                                    var files = Directory.GetFiles(probe, "*", SearchOption.AllDirectories);
+                                    long totalBytes = 0;
+                                    foreach (var f in files) totalBytes += new FileInfo(f).Length;
+                                    if (files.Length > 0 && files.Length == lastCount && totalBytes == lastBytes)
+                                    {
+                                        localDir = probe;
+                                        break;
+                                    }
+                                    lastCount = files.Length;
+                                    lastBytes = totalBytes;
+                                }
+                                catch { /* Steam still writing/moving files */ }
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        SetBrowseStatus();
+                        TxtStatus.Text = "RoA Workshop download canceled.";
+                        return;
+                    }
+                    finally
+                    {
+                        launcher.LockForWork(false, "");
+                    }
+
+                    if (localDir == null)
+                    {
+                        SetBrowseStatus();
+                        MessageBox.Show(
+                            launcher,
+                            $"Timed out waiting for Steam to download '{item.Title}'.\n\nOnce Steam finishes downloading it, click Download again or use Import RoA {(item.IsBuddy ? "buddy" : "stage")}.",
+                            "RoA Workshop",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                        return;
+                    }
+                }
+
+                if (item.IsBuddy)
+                {
+                    TxtStatus.Text = $"Importing RoA buddy: {item.Title}…";
+                    var buddies = await Task.Run(() => SSF2ModManager.Services.BuddyPorting.RoaBuddyScanner.ScanBuddies(_shell));
+                    var match = buddies.FirstOrDefault(b => b.WorkshopId == item.WorkshopId)
+                        ?? buddies.FirstOrDefault(b => string.Equals(b.FolderPath, localDir, StringComparison.OrdinalIgnoreCase));
+                    if (match == null)
+                    {
+                        SetBrowseStatus();
+                        MessageBox.Show(
+                            launcher,
+                            $"'{item.Title}' uses advanced RoA buddy scripting that is not supported (only basic buddies are supported).",
+                            "Import RoA buddy",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                        return;
+                    }
+                    var importedId = await SSF2ModManager.Services.BuddyPorting.RoaBuddyImporter.ImportAsync(_shell, match);
+                    SetBrowseStatus();
+                    MessageBox.Show(
+                        launcher,
+                        $"Imported RoA buddy '{item.Title}' ({importedId}).\n\nOpen the + icon on your Character Select HUD in-game to equip it!",
+                        "Import RoA buddy",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                else
+                {
+                    TxtStatus.Text = $"Porting RoA stage: {item.Title}…";
+                    var receipt = new OneClickReceipt
+                    {
+                        ExtractedRoot = "",
+                        DeleteExtractOnCleanup = false
+                    };
+                    var suggestedId = CrusadeStageParser.SanitizeId(item.Title);
+                    receipt.Items.Add(new OneClickItem
+                    {
+                        Kind = OneClickKind.Stage,
+                        ExternalStageKind = ExternalStageSourceKind.RivalsOfAether,
+                        ExternalStageRoot = localDir,
+                        RoaWorkshopId = item.WorkshopId,
+                        RelativePath = localDir,
+                        FullPath = localDir,
+                        Id = string.IsNullOrWhiteSpace(suggestedId) ? "roa_" + item.WorkshopId : suggestedId,
+                        OriginalName = item.Title,
+                        DisplayName = item.Title,
+                        HasExplicitName = true,
+                        Selected = true,
+                        Note = "Ported from Rivals of Aether"
+                    });
+                    var kept = await launcher.SoftInstallAndKeepAsync(receipt, "Import Rivals of Aether Stage");
+                    if (kept != null)
+                        await RefreshInstalledAsync();
+                    SetBrowseStatus();
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Error("RoA Workshop install failed", ex);
+                SetBrowseStatus();
+                MessageBox.Show(launcher, "Could not import RoA Workshop item:\n\n" + ex.Message, "RoA Workshop",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _activeRoaDownloads.Remove(item.WorkshopId);
+            }
+        }
+
         private void ApplyFilter()
         {
             var filter = SelectedFilter();
+            if (IsExternalCatalogFilter(filter))
+            {
+                var q = (TxtSearch.Text ?? "").Trim();
+                IEnumerable<BrowseRow> extSeq = _externalRows;
+                if (!_externalIsLive && q.Length > 0)
+                {
+                    extSeq = extSeq.Where(r =>
+                        r.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                        || r.AuthorName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                        || (r.RoaItem?.Description ?? r.Mod?.Description ?? "").Contains(q, StringComparison.OrdinalIgnoreCase));
+                }
+                var extLauncher = Window.GetWindow(this) as LauncherWindow;
+                var extQueuedKeys = extLauncher?.SnapshotOneClickBrowseKeys();
+                var extShown = SortRows(extSeq, SelectedSort(), SelectedSortAscending()).ToList();
+                foreach (var row in extShown)
+                {
+                    row.Installed = filter switch
+                    {
+                        "crusadeStages" => _installedGbIds.Contains(row.Mod.Id) || _installedStageGbIds.Contains(row.Mod.Id),
+                        "roaStages" => row.RoaItem != null && _installedRoaStageIds.Contains(row.RoaItem.WorkshopId),
+                        "roaBuddies" => row.RoaItem != null && _installedRoaBuddyIds.Contains(row.RoaItem.WorkshopId),
+                        _ => false
+                    };
+                    row.Queued = extQueuedKeys != null && extQueuedKeys.Contains(row.BrowseKey);
+                }
+                LstMods.ItemsSource = extShown;
+                if (extLauncher != null)
+                    RefreshQueueButton(extLauncher);
+                _shownCount = extShown.Count;
+                _totalCount = _externalTotal > 0 ? _externalTotal : extShown.Count;
+                BtnLoadMore.Visibility = (_externalIsLive && _externalHasMore) ? Visibility.Visible : Visibility.Collapsed;
+                TxtStatus.Text = _externalTotal > extShown.Count
+                    ? $"Showing {extShown.Count:N0} of {_externalTotal:N0} result(s)"
+                    : $"{extShown.Count:N0} result(s)";
+                return;
+            }
+            BtnLoadMore.Visibility = Visibility.Collapsed;
             var query = BrowseSearchQuery.Parse(TxtSearch.Text);
 
             var installed = _installedArchiveIds;
@@ -936,13 +1868,19 @@ namespace SSF2ModManager.Views
             var gbInstalled = _installedGbIds;
             foreach (var row in _gbRows)
                 row.Installed = gbInstalled.Contains(row.Mod.Id);
-
-            var shown = SortRows(EnumerateVisible(filter, query), SelectedSort(), SelectedSortAscending()).ToList();
+            foreach (var row in _crusadeRows)
+                row.Installed = _installedGbIds.Contains(row.Mod.Id) || _installedStageGbIds.Contains(row.Mod.Id);
+            foreach (var row in _roaStageRows)
+                row.Installed = row.RoaItem != null && _installedRoaStageIds.Contains(row.RoaItem.WorkshopId);
+            foreach (var row in _roaBuddyRows)
+                row.Installed = row.RoaItem != null && _installedRoaBuddyIds.Contains(row.RoaItem.WorkshopId);
 
             var launcher = Window.GetWindow(this) as LauncherWindow;
             var queuedKeys = launcher?.SnapshotOneClickBrowseKeys();
-            foreach (var row in _gbRows.Concat(_archiveRows))
+            foreach (var row in EnumerateCandidates())
                 row.Queued = queuedKeys != null && queuedKeys.Contains(row.BrowseKey);
+
+            var shown = SortRows(EnumerateVisible(filter, query), SelectedSort(), SelectedSortAscending()).ToList();
 
             LstMods.ItemsSource = shown;
             _shownCount = shown.Count;
@@ -966,7 +1904,7 @@ namespace SSF2ModManager.Views
         {
             var filter = SelectedFilter();
             // Installed is a local filter over already-loaded rows; still walk All feeds when loading.
-            if (filter is "all" or "other" or "installed")
+            if (filter is "all" or "installed")
                 return new[] { _gameFeed }.Concat(_feeds.Where(f => f.CategoryId > 0));
             var feed = FeedFor(filter);
             return new[] { feed != null && feed.CategoryId > 0 ? feed : _gameFeed };
@@ -977,6 +1915,12 @@ namespace SSF2ModManager.Views
             var text = CmbCategory.SelectedItem as string ?? "All";
             if (text.Equals("Installed", StringComparison.OrdinalIgnoreCase))
                 return "installed";
+            if (text.Equals("Crusade Stages", StringComparison.OrdinalIgnoreCase))
+                return "crusadeStages";
+            if (text.Equals("RoA Stages", StringComparison.OrdinalIgnoreCase))
+                return "roaStages";
+            if (text.Equals("RoA Buddies", StringComparison.OrdinalIgnoreCase))
+                return "roaBuddies";
             var feed = _feeds.FirstOrDefault(f => f.Label.Equals(text, StringComparison.OrdinalIgnoreCase));
             return feed?.Kind ?? "all";
         }
@@ -1056,22 +2000,29 @@ namespace SSF2ModManager.Views
 
             public GameBananaMod Mod { get; set; } = new();
             public ArchiveModEntry? Archive { get; set; }
+            public RoaWorkshopCatalogItem? RoaItem { get; set; }
             public string CategoryLabel { get; set; } = "";
             public string CategoryName { get; set; } = "";
             public string Kind { get; set; } = "";
 
-            public string Name => Archive != null
-                ? (string.IsNullOrWhiteSpace(Archive.Name) ? Archive.Id : Archive.Name)
-                : (string.IsNullOrWhiteSpace(Mod.Name) ? "Mod " + Mod.Id : Mod.Name);
+            public string Name => RoaItem != null
+                ? RoaItem.Title
+                : Archive != null
+                    ? (string.IsNullOrWhiteSpace(Archive.Name) ? Archive.Id : Archive.Name)
+                    : (string.IsNullOrWhiteSpace(Mod.Name) ? "Mod " + Mod.Id : Mod.Name);
 
-            public string AuthorName => Archive != null
-                ? (string.IsNullOrWhiteSpace(Archive.Creator) ? "Unknown" : Archive.Creator!)
-                : (string.IsNullOrWhiteSpace(Mod.Submitter?.Name) ? "Unknown" : Mod.Submitter!.Name);
+            public string AuthorName => RoaItem != null
+                ? (string.IsNullOrWhiteSpace(RoaItem.Author) ? "Workshop Creator" : RoaItem.Author)
+                : Archive != null
+                    ? (string.IsNullOrWhiteSpace(Archive.Creator) ? "Unknown" : Archive.Creator!)
+                    : (string.IsNullOrWhiteSpace(Mod.Submitter?.Name) ? "Unknown" : Mod.Submitter!.Name);
 
             public string BylineRest
             {
                 get
                 {
+                    if (RoaItem != null)
+                        return RoaItem.IsSubscribed ? " · subscribed locally" : " · Steam Workshop";
                     if (Archive != null)
                     {
                         return string.IsNullOrWhiteSpace(Archive.Host) ? "" : " · " + Archive.Host;
@@ -1080,13 +2031,17 @@ namespace SSF2ModManager.Views
                 }
             }
 
-            public string PageUrl => Archive != null
-                ? (Archive.YoutubeUrl ?? "")
-                : (Mod.ProfileUrl ?? "");
+            public string PageUrl => RoaItem != null
+                ? $"https://steamcommunity.com/sharedfiles/filedetails/?id={RoaItem.WorkshopId}"
+                : Archive != null
+                    ? (Archive.YoutubeUrl ?? "")
+                    : (Mod.ProfileUrl ?? "");
 
-            public string BrowseKey => Archive != null
-                ? "a:" + Archive.Id
-                : "gb:" + Mod.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            public string BrowseKey => RoaItem != null
+                ? "roa:" + RoaItem.WorkshopId
+                : Archive != null
+                    ? "a:" + Archive.Id
+                    : "gb:" + Mod.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
             private bool _installed;
             public bool Installed
@@ -1123,7 +2078,7 @@ namespace SSF2ModManager.Views
 
             public Visibility InstalledVisibility => Installed ? Visibility.Visible : Visibility.Collapsed;
             public Visibility DownloadVisibility => !Installed && !Queued ? Visibility.Visible : Visibility.Collapsed;
-            public Visibility QueueVisibility => !Installed && !Queued ? Visibility.Visible : Visibility.Collapsed;
+            public Visibility QueueVisibility => RoaItem == null && !Installed && !Queued ? Visibility.Visible : Visibility.Collapsed;
             public Visibility DequeueVisibility => !Installed && Queued ? Visibility.Visible : Visibility.Collapsed;
             public Visibility UninstallVisibility => Installed ? Visibility.Visible : Visibility.Collapsed;
             public Visibility ShareVisibility =>
@@ -1142,15 +2097,8 @@ namespace SSF2ModManager.Views
                 {
                     if (Archive != null) return false;
                 }
-                if (filter == "other")
+                if (filter != "installed")
                 {
-                    if (Kind != "other")
-                        return false;
-                }
-                else if (filter != "installed")
-                {
-                    if (Kind == "other" && filter != "all")
-                        return false;
                     var packOk = Kind == "pack" && filter is "all" or "character" or "stage" or "pack";
                     if (!(filter == "all" || Kind == filter || packOk))
                         return false;
@@ -1178,6 +2126,11 @@ namespace SSF2ModManager.Views
                 if (_hasSortDay)
                     return _cachedSortDay;
                 _hasSortDay = true;
+                if (RoaItem != null)
+                {
+                    _cachedSortDay = RoaItem.TimeUpdated <= 0 ? null : DateTimeOffset.FromUnixTimeSeconds(RoaItem.TimeUpdated).LocalDateTime.Date;
+                    return _cachedSortDay;
+                }
                 if (Archive != null)
                 {
                     _cachedSortDay = BrowseSearchQuery.TryParseDay(Archive.Uploaded, out var day) ? day : null;
@@ -1192,6 +2145,8 @@ namespace SSF2ModManager.Views
             {
                 get
                 {
+                    if (RoaItem != null)
+                        return string.IsNullOrWhiteSpace(RoaItem.PreviewUrl) ? null : RoaItem.PreviewUrl;
                     if (Archive != null)
                     {
                         var yt = Archive.PreviewUrl;
@@ -1230,6 +2185,13 @@ namespace SSF2ModManager.Views
             {
                 get
                 {
+                    if (RoaItem != null)
+                    {
+                        var rParts = new List<string> { RoaItem.Subscriptions.ToString("N0") + " subscribers" };
+                        if (RoaItem.TimeUpdated > 0)
+                            rParts.Add("updated " + DateTimeOffset.FromUnixTimeSeconds(RoaItem.TimeUpdated).LocalDateTime.ToString("MMM d, yyyy"));
+                        return string.Join(" · ", rParts);
+                    }
                     if (Archive != null)
                     {
                         var parts = new List<string> { "YouTube Archive" };
@@ -1256,6 +2218,12 @@ namespace SSF2ModManager.Views
                 {
                     if (_cachedSnippet != null)
                         return _cachedSnippet;
+                    if (RoaItem != null)
+                    {
+                        var rText = BrowseModFilter.PlainText(RoaItem.Description);
+                        _cachedSnippet = rText.Length > 220 ? rText[..220] + "…" : rText;
+                        return _cachedSnippet;
+                    }
                     if (Archive != null)
                     {
                         var text = Archive.Summary ?? "";
@@ -1274,6 +2242,12 @@ namespace SSF2ModManager.Views
                 {
                     if (_cachedFileSummary != null)
                         return _cachedFileSummary;
+                    if (RoaItem != null)
+                    {
+                        var mb = RoaItem.FileSizeBytes > 0 ? $"{RoaItem.FileSizeBytes / (1024.0 * 1024.0):0.##} MB" : "";
+                        _cachedFileSummary = $"Workshop ID {RoaItem.WorkshopId}" + (string.IsNullOrEmpty(mb) ? "" : " · " + mb);
+                        return _cachedFileSummary;
+                    }
                     if (Archive != null)
                     {
                         _cachedFileSummary = string.IsNullOrWhiteSpace(Archive.DownloadUrl) ? "" : Archive.Host + " · " + Archive.DownloadUrl;

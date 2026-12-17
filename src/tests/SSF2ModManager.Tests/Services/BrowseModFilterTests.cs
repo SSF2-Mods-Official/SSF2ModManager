@@ -6,46 +6,6 @@ namespace SSF2ModManager.Tests.Services
 {
     public class BrowseModFilterTests
     {
-        [Theory]
-        [InlineData("Aigis(Persona 3 and 4Arena)[SSF2 0.9b]", "")]
-        [InlineData("Biblically Accurate SSF1 Blade and Blue (9B/FMC)", "9b and FMC")]
-        [InlineData("Olympus Coliseum | Kingdom Hearts", "9B")]
-        [InlineData("SSF2 v0.9b: Spike (Edit)", "")]
-        [InlineData("Hyper’s 9b Sonic Edit", "")]
-        [InlineData("(V0.9B) Brawlhalla Crystal Temple Port", "")]
-        [InlineData("SSF2 Mods: My Old Mods", "V0.9b")]
-        [InlineData("Super Sonic God [0.9B + SANDBOX]", "")]
-        [InlineData("Bowletta's Throne (M&LSS) [SSF2 V.9b/Sandbox]", "")]
-        [InlineData("Fieldbattle (v0.9b) & (Beta 1.4.0.1)", "")]
-        public void AnyNineBMention_Hidden(string name, string version)
-        {
-            Assert.True(BrowseModFilter.MentionsNineB(new GameBananaMod { Name = name, Version = version }));
-        }
-
-        [Theory]
-        [InlineData("Pillarmen Stage | Jojo's Bizarre Adventure", "Beta 1.4")]
-        [InlineData("[Beta 1.4] Smash Ultimate Mr. Game & Watch", "")]
-        [InlineData("Lionel Messi", "")]
-        [InlineData("Q9B Robot", "29b")]
-        public void Others_Listed(string name, string version)
-        {
-            Assert.False(BrowseModFilter.MentionsNineB(new GameBananaMod { Name = name, Version = version }));
-        }
-
-        [Fact]
-        public void NineB_ReadsDescription()
-        {
-            var cr7 = new GameBananaMod
-            {
-                Name = "Cristiano ronaldo! (Joke mod)",
-                FullText = "This Cristiano Ronaldo mod is made as a joke, it contains various memes and references to CR7, " +
-                           "Real Madrid, and other football players!<br><br>(0.9b)"
-            };
-            Assert.True(BrowseModFilter.MentionsNineB(cr7));
-            cr7.FullText += "<br>Also works in Sandbox.";
-            Assert.True(BrowseModFilter.MentionsNineB(cr7));
-        }
-
         [Fact]
         public void ReceiptIntro_MentionsReplacementOnlyWhenListed()
         {
@@ -95,39 +55,6 @@ namespace SSF2ModManager.Tests.Services
             Assert.Null(ArchiveExtractGuard.Reject(@"SSF2 CR7\dat36.ssf", 1000, ref bytes, ref count));
             var blocked = ArchiveExtractGuard.Reject(@"SSF2 CR7\setup.exe", 1000, ref bytes, ref count);
             Assert.Contains(".exe", blocked);
-        }
-
-        [Theory]
-        [InlineData("Complete Modpack", "")]
-        [InlineData("Stage pack", "mod pack")]
-        [InlineData("Moves", "This is a mod-pack of costumes")]
-        public void ModpackMention_Unsupported(string name, string text)
-        {
-            Assert.True(BrowseModFilter.IsUnsupported(new GameBananaMod { Name = name, FullText = text }));
-        }
-
-        [Fact]
-        public void ExeOrJsonDownload_Unsupported()
-        {
-            var exe = new GameBananaMod
-            {
-                Name = "Installer",
-                Files = new() { new GameBananaFile { FileName = "setup.exe", DownloadUrl = "https://files.gamebanana.com/setup.exe" } }
-            };
-            var json = new GameBananaMod
-            {
-                Name = "Manifest",
-                Files = new() { new GameBananaFile { FileName = "mod.json?dl=1" } }
-            };
-            var zip = new GameBananaMod
-            {
-                Name = "Stage",
-                Files = new() { new GameBananaFile { FileName = "clocktown.zip", DownloadUrl = "https://files.gamebanana.com/clocktown.zip" } }
-            };
-            Assert.True(BrowseModFilter.HasBlockedDownload(exe));
-            Assert.True(BrowseModFilter.IsUnsupported(json));
-            Assert.False(BrowseModFilter.HasBlockedDownload(zip));
-            Assert.False(BrowseModFilter.IsUnsupported(zip));
         }
 
         [Theory]

@@ -1,10 +1,14 @@
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using SharpCompress.Archives;
 using SharpCompress.Common;
+using SSF2ModManager.Services.CharacterPorting;
+using SSF2ModManager.Services.StagePorting;
 
 namespace SSF2ModManager.Services
 {
@@ -16,7 +20,9 @@ namespace SSF2ModManager.Services
         Song,
         Alt,
         /// <summary>Costume source (misc SWF / costume.as) attached to a character id — not a new fighter.</summary>
-        Costume
+        Costume,
+        Buddy,
+        AudioPack
     }
 
     public sealed class OneClickItem
@@ -52,6 +58,16 @@ namespace SSF2ModManager.Services
         public string? SidecarDirectory { get; set; }
         /// <summary>Make Mods name-list game id when it differs from <see cref="Id"/>.</summary>
         public string? LinkageOverride { get; set; }
+        /// <summary>Set when porting an external stage (Crusade / Rivals of Aether) instead of cloning a native SWF.</summary>
+        public ExternalStageSourceKind? ExternalStageKind { get; init; }
+        public string? ExternalStageRoot { get; init; }
+        public ExternalCharacterSourceKind? ExternalCharacterKind { get; init; }
+        public string? ExternalCharacterRoot { get; init; }
+        public string? RoaWorkshopId { get; init; }
+        public bool UseRoaAetherVariant { get; set; }
+        /// <summary>True when this item is an audio-only extra music pack (e.g. from a Crusade stage GameBanana page).</summary>
+        public bool IsStageMusicPack { get; init; }
+        public string? StageMusicStageHint { get; init; }
 
         public string Label
         {
@@ -59,6 +75,10 @@ namespace SSF2ModManager.Services
             {
                 if (Kind == OneClickKind.Alt)
                     return $"Alt of {Id}: {Path.GetFileName(RelativePath)} ({Files.Count} file(s))";
+                if (Kind == OneClickKind.Buddy)
+                    return $"Buddy: {DisplayName ?? Id}";
+                if (Kind == OneClickKind.AudioPack)
+                    return $"Audio Pack: {DisplayName ?? Id}";
                 if (Kind == OneClickKind.Song)
                 {
                     var song = !string.IsNullOrWhiteSpace(DisplayName) ? DisplayName!.Trim()
@@ -153,19 +173,144 @@ namespace SSF2ModManager.Services
             await using var file = File.Create(path);
             var buffer = new byte[256 * 1024];
             long received = 0;
-            long nextReport = 1024 * 1024;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            long lastReportMs = -1000;
+            long lastReportBytes = 0;
             int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            while (true)
             {
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                readCts.CancelAfter(TimeSpan.FromSeconds(30));
+                try
+                {
+                    read = await source.ReadAsync(buffer, readCts.Token);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw new TimeoutException("Download stalled (no data received for 30 seconds).");
+                }
+                if (read <= 0)
+                    break;
                 await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                 received += read;
-                if (progress != null && received >= nextReport)
+                if (progress != null && (sw.ElapsedMilliseconds - lastReportMs >= 120 || received - lastReportBytes >= 64 * 1024))
                 {
                     progress.Report(new DownloadProgress { Received = received, Total = total });
-                    nextReport += 1024 * 1024;
+                    lastReportMs = sw.ElapsedMilliseconds;
+                    lastReportBytes = received;
                 }
             }
             progress?.Report(new DownloadProgress { Received = received, Total = total });
+        }
+
+        private static async Task<bool> TryParallelRangeDownloadAsync(
+            HttpClient client,
+            Uri finalUri,
+            string path,
+            long total,
+            int chunkCount,
+            Uri? referrer,
+            IProgress<DownloadProgress>? progress,
+            CancellationToken cancellationToken)
+        {
+            var chunkSize = (total + chunkCount - 1) / chunkCount;
+            long received = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            long lastReportMs = -1000;
+            var reportLock = new object();
+
+            using var handle = File.OpenHandle(
+                path,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                FileOptions.Asynchronous,
+                preallocationSize: total);
+
+            var tasks = new List<Task>(chunkCount);
+            for (var i = 0; i < chunkCount; i++)
+            {
+                var start = i * chunkSize;
+                if (start >= total)
+                    break;
+                var end = Math.Min(total - 1, (i + 1) * chunkSize - 1);
+                tasks.Add(Task.Run(async () =>
+                {
+                    var offset = start;
+                    const int maxAttempts = 3;
+                    for (var attempt = 1; attempt <= maxAttempts; attempt++)
+                    {
+                        if (offset > end)
+                            return;
+                        try
+                        {
+                            using var req = new HttpRequestMessage(HttpMethod.Get, finalUri);
+                            req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(offset, end);
+                            if (referrer != null)
+                                req.Headers.Referrer = referrer;
+
+                            using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                            connectCts.CancelAfter(TimeSpan.FromSeconds(15));
+                            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, connectCts.Token).ConfigureAwait(false);
+                            if (resp.StatusCode != System.Net.HttpStatusCode.PartialContent)
+                                throw new InvalidOperationException("Range not honored: " + resp.StatusCode);
+
+                            await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                            var buffer = new byte[256 * 1024];
+                            while (offset <= end)
+                            {
+                                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                                readCts.CancelAfter(TimeSpan.FromSeconds(15));
+                                var read = await stream.ReadAsync(buffer, readCts.Token).ConfigureAwait(false);
+                                if (read <= 0)
+                                    break;
+                                var toWrite = (int)Math.Min(read, end - offset + 1);
+                                await RandomAccess.WriteAsync(handle, buffer.AsMemory(0, toWrite), offset, cancellationToken).ConfigureAwait(false);
+                                offset += toWrite;
+                                var now = Interlocked.Add(ref received, toWrite);
+                                if (progress != null)
+                                {
+                                    var elapsed = sw.ElapsedMilliseconds;
+                                    if (elapsed - Volatile.Read(ref lastReportMs) >= 120)
+                                    {
+                                        lock (reportLock)
+                                        {
+                                            if (elapsed - lastReportMs >= 120)
+                                            {
+                                                progress.Report(new DownloadProgress { Received = now, Total = total });
+                                                lastReportMs = elapsed;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (offset > end)
+                                return;
+                            if (attempt == maxAttempts)
+                                throw new IOException($"Incomplete range chunk ({offset - 1}/{end}).");
+                        }
+                        catch (Exception) when (!cancellationToken.IsCancellationRequested && attempt < maxAttempts)
+                        {
+                            await Task.Delay(350 * attempt, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                }, cancellationToken));
+            }
+
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+            progress?.Report(new DownloadProgress { Received = received, Total = total });
+            return received == total;
+        }
+
+        private static readonly Uri GameBananaReferrer = new("https://gamebanana.com/");
+
+        private static HttpRequestMessage CreateGameBananaDownloadRequest(HttpMethod method, string url)
+        {
+            var req = new HttpRequestMessage(method, url);
+            req.Headers.Referrer = GameBananaReferrer;
+            req.Headers.Accept.ParseAdd("*/*");
+            return req;
         }
 
         public static async Task<string> DownloadAsync(
@@ -178,29 +323,126 @@ namespace SSF2ModManager.Services
             try
             {
                 HttpClient? ownedClient = null;
-                HttpResponseMessage response;
-                if (GameBananaUrlHelper.TryExtractFileId(DirectDownloadUrl(archiveUrl), out _))
+                HttpResponseMessage? response = null;
+                long total = -1;
+                var acceptRanges = false;
+                Uri? finalUri = null;
+                var isDirectGb = GameBananaUrlHelper.TryExtractFileId(DirectDownloadUrl(archiveUrl), out _);
+                if (isDirectGb)
                 {
                     var url = DirectDownloadUrl(archiveUrl);
-                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    cts.CancelAfter(TimeSpan.FromMinutes(10));
-                    response = await SharedHttp.Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-                    response.EnsureSuccessStatusCode();
+                    // Probe with HEAD first so we get finalUri + Content-Length + Accept-Ranges
+                    // without opening and discarding a full 200 OK body stream on throttled filecache nodes.
+                    try
+                    {
+                        using var headCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                        headCts.CancelAfter(TimeSpan.FromSeconds(15));
+                        using var headReq = CreateGameBananaDownloadRequest(HttpMethod.Head, url);
+                        using var headResp = await SharedHttp.DownloadClient.SendAsync(headReq, HttpCompletionOption.ResponseHeadersRead, headCts.Token);
+                        if (headResp.IsSuccessStatusCode)
+                        {
+                            total = headResp.Content.Headers.ContentLength ?? -1;
+                            acceptRanges = headResp.Headers.AcceptRanges.Contains("bytes", StringComparer.OrdinalIgnoreCase);
+                            finalUri = headResp.RequestMessage?.RequestUri;
+                        }
+                    }
+                    catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        DebugLogger.Log("[oneclick] head probe skip: " + ex.Message);
+                    }
+
+                    if (total < 512L * 1024 || !acceptRanges || finalUri == null)
+                    {
+                        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                        cts.CancelAfter(TimeSpan.FromMinutes(10));
+                        using var getReq = CreateGameBananaDownloadRequest(HttpMethod.Get, finalUri?.AbsoluteUri ?? url);
+                        response = await SharedHttp.DownloadClient.SendAsync(getReq, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                        response.EnsureSuccessStatusCode();
+                        total = response.Content.Headers.ContentLength ?? total;
+                        acceptRanges = response.Headers.AcceptRanges.Contains("bytes", StringComparer.OrdinalIgnoreCase);
+                        finalUri = response.RequestMessage?.RequestUri ?? finalUri;
+                    }
                 }
                 else
                 {
                     // MediaFire / Drive need one cookie jar for resolve + download.
                     (ownedClient, response) = await HostUrlResolver.OpenDownloadAsync(archiveUrl, cancellationToken);
+                    total = response.Content.Headers.ContentLength ?? -1;
+                    acceptRanges = response.Headers.AcceptRanges.Contains("bytes", StringComparer.OrdinalIgnoreCase);
+                    finalUri = response.RequestMessage?.RequestUri;
                 }
 
-                using (ownedClient)
-                using (response)
+                DebugLogger.Log($"[oneclick] download total={total} ranges={acceptRanges} host={finalUri?.Host}");
+                progress?.Report(new DownloadProgress { Received = 0, Total = total });
+
+                var parallelDone = false;
+                if (isDirectGb && total >= 512L * 1024 && acceptRanges && finalUri != null)
                 {
-                    var total = response.Content.Headers.ContentLength ?? -1;
-                    DebugLogger.Log($"[oneclick] download total={total}");
-                    progress?.Report(new DownloadProgress { Received = 0, Total = total });
-                    await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                    await SaveDownloadAsync(stream, partial, progress, total, cancellationToken);
+                    response?.Dispose();
+                    response = null;
+                    var chunks = total >= 4L * 1024 * 1024 ? 6
+                        : total >= 1536L * 1024 ? 4
+                        : 2;
+                    try
+                    {
+                        using var rangeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                        rangeCts.CancelAfter(TimeSpan.FromMinutes(10));
+                        parallelDone = await TryParallelRangeDownloadAsync(
+                            SharedHttp.DownloadClient, finalUri, partial, total, chunks, GameBananaReferrer, progress, rangeCts.Token);
+                    }
+                    catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        DebugLogger.Log("[oneclick] parallel range fallback: " + ex.Message);
+                        try { if (File.Exists(partial)) File.Delete(partial); } catch { }
+                        using var fallbackReq = CreateGameBananaDownloadRequest(HttpMethod.Get, finalUri.AbsoluteUri);
+                        response = await SharedHttp.DownloadClient.SendAsync(fallbackReq, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                        response.EnsureSuccessStatusCode();
+                    }
+                }
+
+                if (!parallelDone)
+                {
+                    for (var attempt = 0; attempt < 2; attempt++)
+                    {
+                        if (response == null)
+                        {
+                            if (HostUrlResolver.HostName(archiveUrl) is "mediafire" or "gdrive" or "dropbox" or "archiveorg")
+                            {
+                                (ownedClient, response) = await HostUrlResolver.OpenDownloadAsync(archiveUrl, cancellationToken);
+                                total = response.Content.Headers.ContentLength ?? total;
+                            }
+                            else
+                            {
+                                using var getReq = CreateGameBananaDownloadRequest(HttpMethod.Get, finalUri?.AbsoluteUri ?? DirectDownloadUrl(archiveUrl));
+                                response = await SharedHttp.DownloadClient.SendAsync(getReq, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                                response.EnsureSuccessStatusCode();
+                            }
+                        }
+
+                        var curClient = ownedClient;
+                        var curResp = response;
+                        ownedClient = null;
+                        response = null;
+                        try
+                        {
+                            using (curClient)
+                            using (curResp)
+                            {
+                                await using var stream = await curResp.Content.ReadAsStreamAsync(cancellationToken);
+                                await SaveDownloadAsync(stream, partial, progress, total, cancellationToken);
+                            }
+                            break;
+                        }
+                        catch (Exception ex) when (attempt == 0 && ex is TimeoutException or IOException && !cancellationToken.IsCancellationRequested)
+                        {
+                            DebugLogger.Log("[oneclick] download stalled/interrupted, retrying once: " + ex.Message);
+                            try { if (File.Exists(partial)) File.Delete(partial); } catch { }
+                        }
+                    }
+                }
+                else
+                {
+                    ownedClient?.Dispose();
                 }
             }
             catch
@@ -265,6 +507,16 @@ namespace SSF2ModManager.Services
                         name = Path.ChangeExtension(name, ".swf");
                     File.Copy(archivePath, Path.Combine(temp, name), overwrite: true);
                     DebugLogger.Log("[oneclick] classify bare-swf name=" + name);
+                }
+                else if (CrusadeBinUnpacker.CanUnpack(archivePath))
+                {
+                    var stageDir = Path.Combine(temp, "stage");
+                    Directory.CreateDirectory(stageDir);
+                    var name = Path.GetFileName(archivePath);
+                    if (string.IsNullOrWhiteSpace(name) || name.Equals("download.bin", StringComparison.OrdinalIgnoreCase))
+                        name = "crusade_stage.bin";
+                    File.Copy(archivePath, Path.Combine(stageDir, name), overwrite: true);
+                    DebugLogger.Log("[oneclick] classify bare-crusade-bin name=" + name);
                 }
                 else
                 {
@@ -371,14 +623,269 @@ namespace SSF2ModManager.Services
                 DebugLogger.Log($"[oneclick] kind={item.Kind.ToString().ToLowerInvariant()} id={item.Id} selected={(item.Selected ? 1 : 0)}");
             }
 
+            PruneCompanionReplacerArtifacts(receipt);
             AttachCostumeSidecars(receipt);
             PreferOwnSlot(receipt.Items);
             PreferCompanionSongs(receipt.Items);
+
+            if (receipt.Items.Count == 0)
+            {
+                foreach (var extStage in CrusadeStageParser.DetectStages(extractedRoot)
+                             .Concat(RoaStageParser.DetectStages(extractedRoot)))
+                {
+                    receipt.Items.Add(new OneClickItem
+                    {
+                        Kind = OneClickKind.Stage,
+                        ExternalStageKind = extStage.Kind,
+                        ExternalStageRoot = extStage.RootPath,
+                        RelativePath = Path.GetRelativePath(extractedRoot, extStage.RootPath),
+                        FullPath = extStage.RootPath,
+                        Id = extStage.SourceId,
+                        OriginalName = extStage.DisplayName,
+                        DisplayName = extStage.DisplayName,
+                        HasExplicitName = extStage.HasExplicitName,
+                        PreviewPath = extStage.PreviewPath,
+                        Selected = true,
+                        Note = extStage.Kind == ExternalStageSourceKind.Crusade
+                            ? "Ported from Super Smash Bros. Crusade (Hazards OFF)"
+                            : "Ported from Rivals of Aether (No Hazards)"
+                    });
+                    DebugLogger.Log($"[oneclick] kind={extStage.Kind} id={extStage.SourceId} name={extStage.DisplayName}");
+                }
+            }
+
+            if (receipt.Items.Count == 0 && Directory.Exists(extractedRoot))
+            {
+                foreach (var cfgPath in Directory.GetFiles(extractedRoot, "config.ini", SearchOption.AllDirectories))
+                {
+                    var modDir = Path.GetDirectoryName(cfgPath);
+                    if (string.IsNullOrWhiteSpace(modDir))
+                        continue;
+                    var buddy = SSF2ModManager.Services.BuddyPorting.RoaBuddyScanner.TryReadBasicBuddy(modDir);
+                    if (buddy == null)
+                        continue;
+                    receipt.Items.Add(new OneClickItem
+                    {
+                        Kind = OneClickKind.Buddy,
+                        RelativePath = Path.GetRelativePath(extractedRoot, modDir),
+                        FullPath = modDir,
+                        Id = buddy.SuggestedId,
+                        OriginalName = buddy.Name,
+                        DisplayName = buddy.Name,
+                        HasExplicitName = true,
+                        PreviewPath = buddy.PreviewPath,
+                        Selected = true,
+                        Note = "Rivals of Aether Buddy"
+                    });
+                    DebugLogger.Log($"[oneclick] kind=buddy id={buddy.SuggestedId} name={buddy.Name}");
+                }
+            }
+
+            if (receipt.Items.Count == 0 && Directory.Exists(extractedRoot))
+            {
+                var standaloneTracks = CrusadeStageParser.FindStandaloneMusicTracks(extractedRoot, out var stageHint);
+                if (standaloneTracks.Count > 0)
+                {
+                    var packId = !string.IsNullOrWhiteSpace(stageHint) ? stageHint : "stage_music_pack";
+                    var trackWord = standaloneTracks.Count == 1 ? "track" : "tracks";
+                    receipt.Items.Add(new OneClickItem
+                    {
+                        Kind = OneClickKind.Song,
+                        IsStageMusicPack = true,
+                        StageMusicStageHint = stageHint,
+                        RelativePath = ".",
+                        FullPath = extractedRoot,
+                        Id = packId,
+                        DisplayName = $"{standaloneTracks.Count} Stage Music {trackWord}",
+                        Selected = true,
+                        Note = !string.IsNullOrWhiteSpace(stageHint)
+                            ? $"Extra stage music pack for {stageHint}"
+                            : "Extra stage music pack (attaches to stage from this GameBanana page)"
+                    });
+                    DebugLogger.Log($"[oneclick] kind=stage-music-pack tracks={standaloneTracks.Count} hint={stageHint ?? "-"}");
+                }
+            }
             return receipt;
         }
 
+        private static readonly HashSet<string> EngineNonPlayableIds = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "items", "enemies", "assist", "pokeball", "audio", "misc2", "mappings", "results",
+            "classic_mode", "allstar_mode", "event_mode", "targettest", "hrc", "multiman",
+            "crystal", "sandbag_mode"
+        };
+
+        private static bool IsEngineNonPlayableId(string? id)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+                return false;
+            var t = id.Trim();
+            return EngineNonPlayableIds.Contains(t)
+                || t.StartsWith("menu_", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsDifferentCharacterName(string? id, string? displayName)
+        {
+            if (string.IsNullOrWhiteSpace(displayName))
+                return false;
+            var clean = displayName.Trim();
+            if (string.IsNullOrWhiteSpace(id))
+                return true;
+            return !clean.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string? SwfContentHash(string path)
+        {
+            try
+            {
+                var swf = SwfPackage.ToSwf(File.ReadAllBytes(path));
+                return Convert.ToHexString(SHA256.HashData(swf));
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static bool HasCostumeSidecarInDir(string? dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                return false;
+            try
+            {
+                foreach (var path in Directory.GetFiles(dir))
+                {
+                    var name = Path.GetFileName(path);
+                    if (name.Equals("costume.as", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("costumes.as", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("Misc.as", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("costumes.json", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("costume.json", StringComparison.OrdinalIgnoreCase)
+                        || IsRegisteredMiscFile(path))
+                        return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
         /// <summary>
-        /// Pairs nearby <c>costume.as</c> / <c>costumes.json</c> / bare <c>misc.swf</c> with a character in the same folder.
+        /// Drops companion vanilla DATs bundled inside Beta character replacer archives
+        /// (e.g., <c>restarea</c> All-Star stage, Kirby copy-hat DATs alongside another fighter,
+        /// and duplicate/uncompressed copies of the same fighter).
+        /// </summary>
+        public static void PruneCompanionReplacerArtifacts(OneClickReceipt receipt)
+        {
+            if (receipt == null || receipt.Items.Count == 0)
+                return;
+
+            var hasChar = receipt.Items.Any(i => i.Kind == OneClickKind.Character);
+            if (hasChar)
+            {
+                var removedStages = receipt.Items.RemoveAll(i =>
+                    i.Kind == OneClickKind.Stage
+                    && string.Equals(i.Id, "restarea", StringComparison.OrdinalIgnoreCase));
+                receipt.LeftOutOtherVersions += removedStages;
+            }
+
+            // Drop bundled Kirby copy-hat DATs (DAT*.ssf with vanilla name) when the same directory
+            // contains another fighter. Standalone Kirby mods stay intact.
+            var charsByDir = receipt.Items
+                .Where(i => i.Kind == OneClickKind.Character && !string.IsNullOrWhiteSpace(i.Id))
+                .GroupBy(i => Path.GetDirectoryName(i.FullPath) ?? "", StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var toRemove = new HashSet<OneClickItem>();
+            foreach (var dirGroup in charsByDir)
+            {
+                var hasNonKirby = dirGroup.Any(c => !string.Equals(c.Id, "kirby", StringComparison.OrdinalIgnoreCase));
+                if (!hasNonKirby)
+                    continue;
+                foreach (var c in dirGroup)
+                {
+                    if (!string.Equals(c.Id, "kirby", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var fileName = Path.GetFileName(c.FullPath);
+                    if (Regex.IsMatch(fileName, @"^DAT\d+\.ssf$", RegexOptions.IgnoreCase)
+                        && !IsDifferentCharacterName("kirby", c.OriginalName))
+                    {
+                        toRemove.Add(c);
+                    }
+                }
+            }
+
+            // Deduplicate identical or uncompressed-copy characters sharing the same Id.
+            var charsById = receipt.Items
+                .Where(i => i.Kind == OneClickKind.Character && !toRemove.Contains(i) && !string.IsNullOrWhiteSpace(i.Id))
+                .GroupBy(i => i.Id!.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() > 1)
+                .ToList();
+            foreach (var idGroup in charsById)
+            {
+                var list = idGroup.ToList();
+                var hashes = list.ToDictionary(i => i, i => SwfContentHash(i.FullPath));
+                var sidecarDirs = list.ToDictionary(i => i, i => HasCostumeSidecarInDir(Path.GetDirectoryName(i.FullPath)));
+
+                int Score(OneClickItem item)
+                {
+                    var score = 0;
+                    if (sidecarDirs[item]) score += 4;
+                    var fileName = Path.GetFileName(item.FullPath);
+                    if (!fileName.Contains("uncompressed", StringComparison.OrdinalIgnoreCase)) score += 2;
+                    if (Regex.IsMatch(fileName, @"^DAT\d+\.ssf$", RegexOptions.IgnoreCase)) score += 1;
+                    return score;
+                }
+
+                var best = list.OrderByDescending(Score).First();
+                var bestHash = hashes[best];
+                var bestUncompressed = Path.GetFileName(best.FullPath).Contains("uncompressed", StringComparison.OrdinalIgnoreCase);
+
+                foreach (var other in list)
+                {
+                    if (ReferenceEquals(other, best))
+                        continue;
+                    var sameBytes = bestHash != null && hashes[other] == bestHash;
+                    var otherUncompressed = Path.GetFileName(other.FullPath).Contains("uncompressed", StringComparison.OrdinalIgnoreCase);
+                    if (sameBytes || (!bestUncompressed && otherUncompressed))
+                        toRemove.Add(other);
+                }
+            }
+
+            if (toRemove.Count > 0)
+            {
+                var removed = receipt.Items.RemoveAll(toRemove.Contains);
+                receipt.LeftOutOtherVersions += removed;
+            }
+        }
+
+        /// <summary>
+        /// True when <paramref name="path"/> is a `.swf`/`.ssf` whose ABC calls
+        /// <c>register("id", "misc")</c> (regardless of filename such as <c>DAT67.ssf</c> or <c>misc.swf</c>).
+        /// </summary>
+        public static bool IsRegisteredMiscFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return false;
+            var ext = Path.GetExtension(path);
+            if (!ext.Equals(".swf", StringComparison.OrdinalIgnoreCase)
+                && !ext.Equals(".ssf", StringComparison.OrdinalIgnoreCase))
+                return false;
+            try
+            {
+                var swf = SwfPackage.ToSwf(File.ReadAllBytes(path));
+                foreach (var (key, value) in SwfPackage.RegisterCalls(swf))
+                {
+                    if (string.Equals(key, "id", StringComparison.Ordinal)
+                        && string.Equals((value ?? "").Trim(), "misc", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            catch { /* unreadable or non-SWF */ }
+            return false;
+        }
+
+        /// <summary>
+        /// Pairs nearby <c>costume.as</c> / <c>costumes.json</c> / registered <c>misc</c> SWFs/SSFs
+        /// (including version-specific <c>DAT*.ssf</c> files) with characters in the archive.
         /// </summary>
         public static void AttachCostumeSidecars(OneClickReceipt receipt)
         {
@@ -393,38 +900,87 @@ namespace SSF2ModManager.Services
             if (characters.Count == 0)
                 return;
 
+            var miscCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            bool CheckMisc(string p)
+            {
+                if (miscCache.TryGetValue(p, out var cached))
+                    return cached;
+                var hit = IsRegisteredMiscFile(p);
+                miscCache[p] = hit;
+                return hit;
+            }
+
+            var pairedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var dirsScanned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var miscFilesInArchive = new List<string>();
+            foreach (var p in Directory.GetFiles(receipt.ExtractedRoot, "*", SearchOption.AllDirectories))
+            {
+                if (listed.Contains(p))
+                    continue;
+                if (CheckMisc(p))
+                    miscFilesInArchive.Add(p);
+            }
+
             foreach (var character in characters)
             {
                 var dir = Path.GetDirectoryName(character.FullPath);
-                if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
-                    continue;
-                foreach (var path in Directory.GetFiles(dir))
+                var pairedMiscForChar = false;
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
                 {
-                    if (listed.Contains(path))
-                        continue;
-                    var name = Path.GetFileName(path);
-                    var isCostumeAs = name.Equals("costume.as", StringComparison.OrdinalIgnoreCase)
-                        || name.Equals("costumes.as", StringComparison.OrdinalIgnoreCase)
-                        || name.Equals("Misc.as", StringComparison.OrdinalIgnoreCase);
-                    var isCostumeJson = name.Equals("costumes.json", StringComparison.OrdinalIgnoreCase)
-                        || name.Equals("costume.json", StringComparison.OrdinalIgnoreCase);
-                    var isMiscSwf = (name.Equals("misc.swf", StringComparison.OrdinalIgnoreCase)
-                            || name.Equals("misc.ssf", StringComparison.OrdinalIgnoreCase))
-                        && ClassifyFile(path, Path.GetRelativePath(receipt.ExtractedRoot, path)) == null;
-                    if (!isCostumeAs && !isCostumeJson && !isMiscSwf)
-                        continue;
-                    var rel = Path.GetRelativePath(receipt.ExtractedRoot, path);
-                    receipt.Items.Add(new OneClickItem
+                    foreach (var path in Directory.GetFiles(dir))
                     {
-                        Kind = OneClickKind.Costume,
-                        RelativePath = rel,
-                        FullPath = path,
-                        Id = character.Id,
-                        Selected = true,
-                        Note = "Costumes for " + character.Id
-                    });
-                    listed.Add(path);
-                    DebugLogger.Log($"[oneclick] kind=costume id={character.Id} via=sidecar selected=1");
+                        if (listed.Contains(path))
+                            continue;
+                        var name = Path.GetFileName(path);
+                        var isCostumeAs = name.Equals("costume.as", StringComparison.OrdinalIgnoreCase)
+                            || name.Equals("costumes.as", StringComparison.OrdinalIgnoreCase)
+                            || name.Equals("Misc.as", StringComparison.OrdinalIgnoreCase);
+                        var isCostumeJson = name.Equals("costumes.json", StringComparison.OrdinalIgnoreCase)
+                            || name.Equals("costume.json", StringComparison.OrdinalIgnoreCase);
+                        var isMiscSwf = CheckMisc(path);
+                        if (!isCostumeAs && !isCostumeJson && !isMiscSwf)
+                            continue;
+                        var pairKey = character.Id + "|" + path;
+                        if (!pairedKeys.Add(pairKey))
+                            continue;
+                        var rel = Path.GetRelativePath(receipt.ExtractedRoot, path);
+                        receipt.Items.Add(new OneClickItem
+                        {
+                            Kind = OneClickKind.Costume,
+                            RelativePath = rel,
+                            FullPath = path,
+                            Id = character.Id,
+                            Selected = true,
+                            Note = "Costumes for " + character.Id
+                        });
+                        if (!isMiscSwf)
+                            listed.Add(path);
+                        else
+                            pairedMiscForChar = true;
+                        DebugLogger.Log($"[oneclick] kind=costume id={character.Id} via={(isMiscSwf ? "misc-swf" : "sidecar")} file={rel} selected=1");
+                    }
+                }
+
+                // If the character is in a different folder than the archive's registered misc SWF/SSF
+                // (e.g. uncompressed .ssf in root + DATxx.ssf in a subfolder), pair the archive's misc file too.
+                if (!pairedMiscForChar && miscFilesInArchive.Count > 0)
+                {
+                    var miscPath = miscFilesInArchive[0];
+                    var pairKey = character.Id + "|" + miscPath;
+                    if (pairedKeys.Add(pairKey))
+                    {
+                        var rel = Path.GetRelativePath(receipt.ExtractedRoot, miscPath);
+                        receipt.Items.Add(new OneClickItem
+                        {
+                            Kind = OneClickKind.Costume,
+                            RelativePath = rel,
+                            FullPath = miscPath,
+                            Id = character.Id,
+                            Selected = true,
+                            Note = "Costumes for " + character.Id
+                        });
+                        DebugLogger.Log($"[oneclick] kind=costume id={character.Id} via=misc-archive file={rel} selected=1");
+                    }
                 }
             }
         }
@@ -713,9 +1269,12 @@ namespace SSF2ModManager.Services
                     Id = folder,
                     RelativePath = folder,
                     InstalledId = folder,
-                    DisplayName = folder,
+                    DisplayName = !string.IsNullOrWhiteSpace(prev?.DisplayName) ? prev!.DisplayName : folder,
                     OriginalName = prev?.OriginalName,
                     HasExplicitName = prev?.HasExplicitName,
+                    ExternalStageKind = prev?.ExternalStageKind,
+                    ExternalStageRoot = prev?.ExternalStageRoot,
+                    RoaWorkshopId = prev?.RoaWorkshopId,
                     Selected = true
                 });
             }
@@ -817,10 +1376,45 @@ namespace SSF2ModManager.Services
                     if (!string.IsNullOrWhiteSpace(item.DisplayName))
                     {
                         var info = ExpansionInfo.Load(folder);
+                        var oldId = info["id"]?.ToString()?.Trim();
+                        var portedFrom = info["portedFrom"]?.ToString()?.Trim() ?? "";
                         info["name"] = item.DisplayName;
                         ExpansionInfo.Save(folder, info);
                         CharacterFolderNormalize.AlignFromDisplayName(folder, out folder);
                         item.InstalledId = Path.GetFileName(folder);
+
+                        var newInfo = ExpansionInfo.Load(folder);
+                        var newId = newInfo["id"]?.ToString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(oldId) && !string.IsNullOrWhiteSpace(newId)
+                            && !string.Equals(oldId, newId, StringComparison.Ordinal))
+                        {
+                            var swf = Directory.GetFiles(folder, "*.swf").FirstOrDefault();
+                            if (!string.IsNullOrEmpty(swf))
+                            {
+                                if (portedFrom.StartsWith("RivalsOfAether", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    ExternalStageCompiler.RenameSwfStringsInFile(swf, new Dictionary<string, string>(StringComparer.Ordinal)
+                                    {
+                                        [oldId!] = newId!,
+                                        [oldId + "_Ext"] = newId + "_Ext",
+                                        [oldId + "_Proj"] = newId + "_Proj"
+                                    });
+                                }
+                                else
+                                {
+                                    SwfLinkageNormalizer.NormalizeCharacterSwf(swf, newId!, out _);
+                                }
+                            }
+                            newInfo["selectFromHead"] = "id=" + newId + (portedFrom.StartsWith("RivalsOfAether", StringComparison.OrdinalIgnoreCase) ? " pa=192x192" : "");
+                            ExpansionInfo.Save(folder, newInfo);
+                            QueueCssPendingCharacter(shellRoot, mappings, newId!, oldId);
+                        }
+                        var assetsDir = Path.Combine(folder, "assets");
+                        if (File.Exists(Path.Combine(assetsDir, CssSelectChipPng.SelectSrcFileName)))
+                        {
+                            try { CssSelectChipPng.WriteSelectChip(assetsDir, item.DisplayName); } catch { }
+                        }
+                        try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
                     }
                     ApplyCharacterClassicMode(shellRoot, folder, item);
                 }
@@ -898,16 +1492,22 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Groups game files by folder. A folder holding a character whose registered id the build already has is one alt;
-        /// every character file in that folder is part of it. Other files in the folder (a mod's own <c>misc</c>) are not
-        /// swapped, because the game loads them once for every menu. Vanilla and Announcer folders are left out.
+        /// Groups game files by folder. A folder holding a character whose registered id the build already has is an alt
+        /// ONLY when it looks like a true alt (same character display name or explicit alt/voice/skin folder) — NOT a
+        /// standalone new character built over a vanilla slot (e.g. X over Mega Man).
+        /// Vanilla and Announcer folders are left out.
         /// </summary>
         public static AltPlan PlanAlts(
             IEnumerable<(string RelativePath, string? RegisterId, bool IsCharacter)> files,
+            ISet<string> takenCharacterIds) =>
+            PlanAlts(files.Select(f => (f.RelativePath, f.RegisterId, (string?)null, f.IsCharacter)), takenCharacterIds);
+
+        public static AltPlan PlanAlts(
+            IEnumerable<(string RelativePath, string? RegisterId, string? DisplayName, bool IsCharacter)> files,
             ISet<string> takenCharacterIds)
         {
             var plan = new AltPlan();
-            var rest = new List<(string RelativePath, string? RegisterId, bool IsCharacter)>();
+            var rest = new List<(string RelativePath, string? RegisterId, string? DisplayName, bool IsCharacter)>();
             foreach (var f in files)
             {
                 var parts = f.RelativePath.Replace('\\', '/').Split('/');
@@ -926,20 +1526,96 @@ namespace SSF2ModManager.Services
                 }
                 rest.Add(f);
             }
+
+            static string CompactAlphaNum(string? s)
+            {
+                if (string.IsNullOrWhiteSpace(s)) return "";
+                var sb = new System.Text.StringBuilder(s.Length);
+                foreach (var c in s)
+                    if (char.IsLetterOrDigit(c))
+                        sb.Append(char.ToLowerInvariant(c));
+                return sb.ToString();
+            }
+
+            static bool IsExplicitAltPath(string relPath)
+            {
+                var parts = relPath.Replace('\\', '/').Split('/');
+                foreach (var p in parts.Take(parts.Length - 1))
+                {
+                    var low = p.ToLowerInvariant();
+                    if (low.Contains("voice") || low.Contains("alt") || low.Contains("skin")
+                        || low.Contains("costume") || low.Contains("recolor"))
+                        return true;
+                }
+                return false;
+            }
+
+            static bool IsDifferentCharacterName(string? registerId, string? displayName)
+            {
+                if (string.IsNullOrWhiteSpace(registerId) || string.IsNullOrWhiteSpace(displayName))
+                    return false;
+                var idKey = CompactAlphaNum(registerId);
+                // Strip parenthetical variant suffix like "Mega Man (Classic)" -> "Mega Man"
+                var baseDisplay = displayName.Trim();
+                var paren = baseDisplay.IndexOf('(');
+                if (paren > 0)
+                    baseDisplay = baseDisplay[..paren].Trim();
+                var nameKey = CompactAlphaNum(baseDisplay);
+                if (idKey.Length == 0 || nameKey.Length == 0)
+                    return false;
+                return !string.Equals(idKey, nameKey, StringComparison.Ordinal);
+            }
+
             var usedLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var group in rest.GroupBy(f => Path.GetDirectoryName(f.RelativePath.Replace('/', Path.DirectorySeparatorChar)) ?? "",
                          StringComparer.OrdinalIgnoreCase))
             {
-                var owner = group.FirstOrDefault(f => f.IsCharacter && f.RegisterId != null && takenCharacterIds.Contains(f.RegisterId));
-                var voiced = group.Any(f => AlternateVoicesPlus.ParentId(f.RelativePath) != null);
-                if (owner.RegisterId == null && !voiced)
+                var hasStandaloneNewChar = group.Any(f =>
+                    f.IsCharacter
+                    && AlternateVoicesPlus.ParentId(f.RelativePath) == null
+                    && !IsExplicitAltPath(f.RelativePath)
+                    && IsDifferentCharacterName(f.RegisterId, f.DisplayName));
+
+                var members = new List<(string RelativePath, string? RegisterId, string? DisplayName, bool IsCharacter)>();
+                foreach (var f in group)
+                {
+                    if (!f.IsCharacter)
+                        continue;
+                    var voiceParent = AlternateVoicesPlus.ParentId(f.RelativePath);
+                    if (voiceParent != null)
+                    {
+                        members.Add(f);
+                        continue;
+                    }
+                    if (string.IsNullOrWhiteSpace(f.RegisterId) || !takenCharacterIds.Contains(f.RegisterId))
+                        continue;
+
+                    // Require an explicit alt/voice/skin/costume/recolor path signal before converting
+                    // a character file into an Alt. Most Beta character mods (like X over Mega Man) keep
+                    // the vanilla register("id") and register("name") inside the SWF and should install
+                    // as standalone characters unless explicitly packaged as an alt/skin/voice.
+                    if (!IsExplicitAltPath(f.RelativePath))
+                        continue;
+
+                    if (IsDifferentCharacterName(f.RegisterId, f.DisplayName))
+                        continue;
+
+                    // If this folder holds a standalone new character, don't turn bundled Kirby copy-hat DATs into Kirby alts.
+                    if (hasStandaloneNewChar && f.RegisterId.Equals("kirby", StringComparison.OrdinalIgnoreCase))
+                    {
+                        plan.Claimed.Add(f.RelativePath);
+                        continue;
+                    }
+
+                    members.Add(f);
+                }
+
+                if (members.Count == 0)
                     continue;
-                var members = group.Where(f =>
-                    AlternateVoicesPlus.ParentId(f.RelativePath) != null
-                    || (f.IsCharacter && !string.IsNullOrWhiteSpace(f.RegisterId))).ToList();
+
                 foreach (var member in members)
                 {
-                    var parent = AlternateVoicesPlus.ParentId(member.RelativePath) ?? owner.RegisterId;
+                    var parent = AlternateVoicesPlus.ParentId(member.RelativePath) ?? member.RegisterId;
                     if (string.IsNullOrWhiteSpace(parent))
                         continue;
                     var voiceFolder = Path.GetFileName(group.Key);
@@ -951,9 +1627,8 @@ namespace SSF2ModManager.Services
                     if (!usedLabels.Add(parent + "|" + label))
                         label = label + " " + Path.GetFileNameWithoutExtension(member.RelativePath);
                     plan.Alts.Add((Path.Combine(group.Key, label), parent, new List<(string, string)> { (parent, member.RelativePath) }));
+                    plan.Claimed.Add(member.RelativePath);
                 }
-                foreach (var f in group)
-                    plan.Claimed.Add(f.RelativePath);
             }
             return plan;
         }
@@ -989,7 +1664,7 @@ namespace SSF2ModManager.Services
                 return;
             if (receipt.Items.Count > 0 && receipt.Items.All(i => i.Kind == OneClickKind.Alt))
                 return;
-            var scanned = new List<(string RelativePath, string? RegisterId, bool IsCharacter)>();
+            var scanned = new List<(string RelativePath, string? RegisterId, string? DisplayName, bool IsCharacter)>();
             foreach (var path in Directory.GetFiles(receipt.ExtractedRoot, "*.*", SearchOption.AllDirectories)
                          .Where(p => p.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".swf", StringComparison.OrdinalIgnoreCase)))
             {
@@ -997,22 +1672,31 @@ namespace SSF2ModManager.Services
                 var known = AlternateVoicesPlus.ParentId(rel);
                 if (known != null)
                 {
-                    scanned.Add((rel, known, true));
+                    scanned.Add((rel, known, null, true));
                     continue;
                 }
                 string? id = null;
+                string? displayName = null;
                 var character = false;
                 try
                 {
                     var swf = SwfPackage.ToSwf(File.ReadAllBytes(path));
-                    id = SwfPackage.RegisterCalls(swf).FirstOrDefault(r => r.Key == "id").Value;
+                    var regs = SwfPackage.RegisterCalls(swf);
+                    id = regs.FirstOrDefault(r => r.Key == "id").Value;
+                    displayName = regs.FirstOrDefault(r => r.Key == "name").Value;
                     character = SwfPackage.IsCharacter(swf);
+                    if (character && string.IsNullOrWhiteSpace(displayName))
+                    {
+                        var (_, identName) = CharacterCloneService.ReadImportIdentity(swf);
+                        if (!string.IsNullOrWhiteSpace(identName))
+                            displayName = identName;
+                    }
                 }
                 catch (Exception ex)
                 {
                     DebugLogger.Log($"[oneclick] alts read skip {Path.GetFileName(path)} {ex.Message}");
                 }
-                scanned.Add((rel, id, character));
+                scanned.Add((rel, id, displayName, character));
             }
             var plan = PlanAlts(scanned, takenCharacterIds);
             if (plan.Claimed.Count == 0)
@@ -1043,11 +1727,31 @@ namespace SSF2ModManager.Services
         /// </summary>
         private static OneClickReceipt? TryAlternateVoicesPlus(string archivePath)
         {
-            if (!File.Exists(archivePath)
-                || !Path.GetExtension(archivePath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            if (!File.Exists(archivePath))
                 return null;
+
+            var ext = Path.GetExtension(archivePath);
+            if (ext.Equals(".vpp", StringComparison.OrdinalIgnoreCase))
+            {
+                using var fs = File.OpenRead(archivePath);
+                return BuildAlternateVoicesPlusReceiptFromVpp(fs);
+            }
+
+            if (!ext.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+                return null;
+
             using (var zip = ZipFile.OpenRead(archivePath))
             {
+                var vppEntry = zip.Entries.FirstOrDefault(e =>
+                    Path.GetFileName(e.FullName.Replace('\\', '/')).Equals("voices.vpp", StringComparison.OrdinalIgnoreCase)
+                    && !e.FullName.EndsWith("/")
+                    && !e.FullName.EndsWith("\\"));
+                if (vppEntry != null)
+                {
+                    using var vppStream = vppEntry.Open();
+                    return BuildAlternateVoicesPlusReceiptFromVpp(vppStream);
+                }
+
                 var names = zip.Entries.Select(e => e.FullName.Replace('\\', '/')).ToList();
                 var catalogEntry = zip.Entries.FirstOrDefault(e =>
                     e.FullName.Replace('\\', '/').EndsWith("voicesplus.json", StringComparison.OrdinalIgnoreCase)
@@ -1066,6 +1770,7 @@ namespace SSF2ModManager.Services
                     return null;
 
                 var planned = new List<(ZipArchiveEntry Entry, string Parent, string Label)>();
+                var plannedAudio = new Dictionary<(string Category, string PackName), (bool Dedicated, List<(ZipArchiveEntry Entry, string FileName)> Files)>();
                 if (useCatalog)
                 {
                     foreach (var row in catalog!)
@@ -1085,19 +1790,40 @@ namespace SSF2ModManager.Services
                         if (!n.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase)
                             && !n.EndsWith(".swf", StringComparison.OrdinalIgnoreCase))
                             continue;
-                        var parent = AlternateVoicesPlus.ParentId(n);
-                        if (string.IsNullOrWhiteSpace(parent))
+                        var audioTargets = AlternateVoicesPlus.AudioPackTargets(n);
+                        if (audioTargets.Count > 0)
+                        {
+                            var dedicated = audioTargets.Count == 1;
+                            var fileName = Path.GetFileName(n);
+                            foreach (var target in audioTargets)
+                            {
+                                var key = (target.Category, target.PackName);
+                                if (!plannedAudio.TryGetValue(key, out var existing))
+                                {
+                                    plannedAudio[key] = (dedicated, new List<(ZipArchiveEntry, string)> { (entry, fileName) });
+                                }
+                                else if (dedicated && !existing.Dedicated)
+                                {
+                                    // Prefer dedicated SFX (Pack) folder over combined Announcer + SFX (Pack).
+                                    plannedAudio[key] = (true, new List<(ZipArchiveEntry, string)> { (entry, fileName) });
+                                }
+                                else if (dedicated == existing.Dedicated)
+                                {
+                                    existing.Files.Add((entry, fileName));
+                                }
+                            }
                             continue;
-                        var voiceFolder = Path.GetFileName(Path.GetDirectoryName(n.Replace('/', Path.DirectorySeparatorChar)) ?? "");
+                        }
+                        var voiceFolder = AlternateVoicesPlus.VoiceFolderName(n);
                         var label = AlternateVoicesPlus.VoiceLabel(voiceFolder);
                         if (string.IsNullOrWhiteSpace(label))
                             label = string.IsNullOrWhiteSpace(voiceFolder)
                                 ? Path.GetFileNameWithoutExtension(n)
                                 : voiceFolder;
-                        planned.Add((entry, parent, label));
+                        planned.Add((entry, "", label));
                     }
                 }
-                if (planned.Count == 0)
+                if (planned.Count == 0 && plannedAudio.Count == 0)
                     return null;
 
                 var temp = ManagerTemp.NewJob("oneclick");
@@ -1108,15 +1834,25 @@ namespace SSF2ModManager.Services
                     DeleteExtractOnCleanup = true
                 };
                 var usedLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var (entry, parent, rawLabel) in planned)
+                foreach (var (entry, knownParent, rawLabel) in planned)
                 {
                     var rel = entry.FullName.Replace('\\', '/');
-                    var label = rawLabel;
-                    if (!usedLabels.Add(parent + "|" + label))
-                        label = label + " " + Path.GetFileNameWithoutExtension(rel);
                     var dest = Path.Combine(temp, rel.Replace('/', Path.DirectorySeparatorChar));
                     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                     entry.ExtractToFile(dest, overwrite: true);
+
+                    var parent = !string.IsNullOrWhiteSpace(knownParent)
+                        ? knownParent
+                        : AlternateVoicesPlus.ResolveParentId(File.ReadAllBytes(dest), rel);
+                    if (string.IsNullOrWhiteSpace(parent))
+                    {
+                        try { File.Delete(dest); } catch { }
+                        continue;
+                    }
+
+                    var label = rawLabel;
+                    if (!usedLabels.Add(parent + "|" + label))
+                        label = label + " " + Path.GetFileNameWithoutExtension(rel);
                     receipt.Items.Add(new OneClickItem
                     {
                         Kind = OneClickKind.Alt,
@@ -1129,9 +1865,173 @@ namespace SSF2ModManager.Services
                         Files = new List<(string ResourceId, string Path)> { (parent, dest) }
                     });
                 }
-                DebugLogger.Log($"[oneclick] avp fast alts={receipt.Items.Count} via={(useCatalog ? "voicesplus" : "known-list")}");
+                foreach (var (key, group) in plannedAudio)
+                {
+                    var files = new List<(string ResourceId, string Path)>();
+                    var firstRel = "";
+                    foreach (var (entry, fileName) in group.Files)
+                    {
+                        var rel = entry.FullName.Replace('\\', '/');
+                        if (string.IsNullOrEmpty(firstRel))
+                            firstRel = rel;
+                        var dest = Path.Combine(temp, rel.Replace('/', Path.DirectorySeparatorChar));
+                        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                        entry.ExtractToFile(dest, overwrite: true);
+                        files.Add((fileName, dest));
+                    }
+                    var prettyCat = key.Category == "announcer" ? "Announcer" : "SFX";
+                    receipt.Items.Add(new OneClickItem
+                    {
+                        Kind = OneClickKind.AudioPack,
+                        Id = $"{key.Category}/{key.PackName}",
+                        RelativePath = firstRel,
+                        FullPath = files[0].Path,
+                        Selected = true,
+                        OriginalName = key.PackName,
+                        DisplayName = $"{prettyCat} ({key.PackName})",
+                        Files = files
+                    });
+                }
+                DebugLogger.Log($"[oneclick] avp fast items={receipt.Items.Count} (audio={plannedAudio.Count}) via={(useCatalog ? "voicesplus" : "dynamic")}");
                 return receipt.Items.Count > 0 ? receipt : null;
             }
+        }
+
+        private static OneClickReceipt? BuildAlternateVoicesPlusReceiptFromVpp(Stream vppStream)
+        {
+            var archive = VoicesPlusVppArchive.Read(vppStream);
+            if (archive.Entries.Length == 0)
+                return null;
+
+            var planned = new List<(VoicesPlusVppArchive.VppEntry Entry, string Label)>();
+            var plannedAudio = new Dictionary<(string Category, string PackName), (bool Dedicated, List<(VoicesPlusVppArchive.VppEntry Entry, string FileName)> Files)>();
+
+            foreach (var entry in archive.Entries)
+            {
+                var n = (entry.RelativePath ?? "").Replace('\\', '/').TrimStart('/');
+                if (!n.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase)
+                    && !n.EndsWith(".swf", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var audioTargets = AlternateVoicesPlus.AudioPackTargets(n);
+                if (audioTargets.Count > 0)
+                {
+                    var dedicated = audioTargets.Count == 1;
+                    var fileName = Path.GetFileName(n);
+                    foreach (var target in audioTargets)
+                    {
+                        var key = (target.Category, target.PackName);
+                        if (!plannedAudio.TryGetValue(key, out var existing))
+                        {
+                            plannedAudio[key] = (dedicated, new List<(VoicesPlusVppArchive.VppEntry, string)> { (entry, fileName) });
+                        }
+                        else if (dedicated && !existing.Dedicated)
+                        {
+                            plannedAudio[key] = (true, new List<(VoicesPlusVppArchive.VppEntry, string)> { (entry, fileName) });
+                        }
+                        else if (dedicated == existing.Dedicated)
+                        {
+                            existing.Files.Add((entry, fileName));
+                        }
+                    }
+                    continue;
+                }
+
+                var voiceFolder = AlternateVoicesPlus.VoiceFolderName(n);
+                var label = AlternateVoicesPlus.VoiceLabel(voiceFolder);
+                if (string.IsNullOrWhiteSpace(label))
+                    label = string.IsNullOrWhiteSpace(voiceFolder)
+                        ? Path.GetFileNameWithoutExtension(n)
+                        : voiceFolder;
+                planned.Add((entry, label));
+            }
+
+            if (planned.Count == 0 && plannedAudio.Count == 0)
+                return null;
+
+            var temp = ManagerTemp.NewJob("oneclick");
+            var fullTemp = Path.GetFullPath(temp);
+            Directory.CreateDirectory(fullTemp);
+
+            var fighterResults = new (string Rel, string Dest, string Parent, string Label)?[planned.Count];
+            Parallel.For(0, planned.Count, i =>
+            {
+                var (entry, rawLabel) = planned[i];
+                var rel = (entry.RelativePath ?? "").Replace('\\', '/').TrimStart('/');
+                var dest = Path.GetFullPath(Path.Combine(fullTemp, rel.Replace('/', Path.DirectorySeparatorChar)));
+                if (!dest.StartsWith(fullTemp, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Invalid path in VPP1 archive: " + entry.RelativePath);
+
+                var bytes = VoicesPlusVppArchive.MaterializeEntry(entry, archive.TagPool);
+                var parent = AlternateVoicesPlus.ResolveParentId(bytes, rel);
+                if (string.IsNullOrWhiteSpace(parent))
+                    return;
+
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.WriteAllBytes(dest, bytes);
+                fighterResults[i] = (rel, dest, parent, rawLabel);
+            });
+
+            var receipt = new OneClickReceipt
+            {
+                ExtractedRoot = fullTemp,
+                DeleteExtractOnCleanup = true
+            };
+
+            var usedLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in fighterResults)
+            {
+                if (item == null)
+                    continue;
+                var (rel, dest, parent, label) = item.Value;
+                if (!usedLabels.Add(parent + "|" + label))
+                    label = label + " " + Path.GetFileNameWithoutExtension(rel);
+                receipt.Items.Add(new OneClickItem
+                {
+                    Kind = OneClickKind.Alt,
+                    Id = parent,
+                    RelativePath = rel,
+                    FullPath = dest,
+                    Selected = true,
+                    OriginalName = label,
+                    DisplayName = label,
+                    Files = new List<(string ResourceId, string Path)> { (parent, dest) }
+                });
+            }
+
+            foreach (var (key, group) in plannedAudio)
+            {
+                var files = new List<(string ResourceId, string Path)>();
+                var firstRel = "";
+                foreach (var (entry, fileName) in group.Files)
+                {
+                    var rel = (entry.RelativePath ?? "").Replace('\\', '/').TrimStart('/');
+                    if (string.IsNullOrEmpty(firstRel))
+                        firstRel = rel;
+                    var dest = Path.GetFullPath(Path.Combine(fullTemp, rel.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!dest.StartsWith(fullTemp, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Invalid path in VPP1 archive: " + entry.RelativePath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    var bytes = VoicesPlusVppArchive.MaterializeEntry(entry, archive.TagPool);
+                    File.WriteAllBytes(dest, bytes);
+                    files.Add((fileName, dest));
+                }
+                var prettyCat = key.Category == "announcer" ? "Announcer" : "SFX";
+                receipt.Items.Add(new OneClickItem
+                {
+                    Kind = OneClickKind.AudioPack,
+                    Id = $"{key.Category}/{key.PackName}",
+                    RelativePath = firstRel,
+                    FullPath = files[0].Path,
+                    Selected = true,
+                    OriginalName = key.PackName,
+                    DisplayName = $"{prettyCat} ({key.PackName})",
+                    Files = files
+                });
+            }
+
+            DebugLogger.Log($"[oneclick] avp fast items={receipt.Items.Count} (audio={plannedAudio.Count}) via=vpp");
+            return receipt.Items.Count > 0 ? receipt : null;
         }
 
         /// <summary>The error shown before download when GameBanana's file list has no SSF2 game files.</summary>
@@ -1246,38 +2146,135 @@ namespace SSF2ModManager.Services
             var result = new InPlaceUpdateResult();
             if (string.IsNullOrWhiteSpace(shellRoot) || receipt == null)
                 return result;
-            var keptKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            static string NormalizeMatchKey(string s)
+            {
+                var sb = new System.Text.StringBuilder(s.Length);
+                foreach (var c in s)
+                {
+                    if (char.IsLetterOrDigit(c))
+                        sb.Append(char.ToLowerInvariant(c));
+                }
+                return sb.ToString();
+            }
+
+            // Build list of existing kept items and their info.json linkage ids.
+            var existingKept = new List<(OneClickKind Kind, string Id, string LinkageId)>();
             foreach (var (kind, id) in kept)
             {
-                if (!string.IsNullOrWhiteSpace(id))
-                    keptKeys.Add(kind + ":" + id);
+                if (string.IsNullOrWhiteSpace(id))
+                    continue;
+                if (!GameBananaInstalls.ItemExists(shellRoot, kind.ToString(), id))
+                    continue;
+                var linkage = "";
+                if (kind == OneClickKind.Character)
+                {
+                    var folder = ExpansionInfo.FindFolderById(
+                        ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), id);
+                    if (folder != null)
+                        linkage = ExpansionInfo.Load(folder)["id"]?.ToString()?.Trim() ?? "";
+                }
+                else if (kind == OneClickKind.Stage)
+                {
+                    var folder = ExpansionInfo.FindFolderById(
+                        ShellWorkspaceService.StageExpansionsDirectory(shellRoot), id);
+                    if (folder != null)
+                        linkage = ExpansionInfo.Load(folder)["id"]?.ToString()?.Trim() ?? "";
+                }
+                existingKept.Add((kind, id, linkage));
             }
+
+            // Match incoming receipt items to kept items:
+            // 1) exact id or info.json linkage id, 2) normalized id, 3) 1-to-1 same-kind fallback
+            // (handles DATxx.ssf over-vanilla mods and renamed files in GameBanana updates).
+            var matchedPairs = new List<(OneClickItem Item, (OneClickKind Kind, string Id, string LinkageId) Target)>();
+            var usedKept = new HashSet<int>();
+            var unmatchedItems = new List<OneClickItem>();
+
+            foreach (var item in receipt.Items)
+            {
+                var rawId = (item.InstalledId ?? item.Id ?? "").Trim();
+                var rawNorm = NormalizeMatchKey(rawId);
+                var hitIdx = -1;
+
+                // Pass 1: exact match on kept id or kept info.json linkage id
+                for (var i = 0; i < existingKept.Count; i++)
+                {
+                    if (usedKept.Contains(i) || existingKept[i].Kind != item.Kind)
+                        continue;
+                    if (string.Equals(existingKept[i].Id, rawId, StringComparison.OrdinalIgnoreCase)
+                        || (!string.IsNullOrWhiteSpace(existingKept[i].LinkageId)
+                            && string.Equals(existingKept[i].LinkageId, rawId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        hitIdx = i;
+                        break;
+                    }
+                }
+
+                // Pass 2: normalized match (e.g. "ssf2_spider_man" vs "ssf2 spider-man")
+                if (hitIdx < 0 && rawNorm.Length > 0)
+                {
+                    for (var i = 0; i < existingKept.Count; i++)
+                    {
+                        if (usedKept.Contains(i) || existingKept[i].Kind != item.Kind)
+                            continue;
+                        if (string.Equals(NormalizeMatchKey(existingKept[i].Id), rawNorm, StringComparison.Ordinal)
+                            || (!string.IsNullOrWhiteSpace(existingKept[i].LinkageId)
+                                && string.Equals(NormalizeMatchKey(existingKept[i].LinkageId), rawNorm, StringComparison.Ordinal)))
+                        {
+                            hitIdx = i;
+                            break;
+                        }
+                    }
+                }
+
+                if (hitIdx >= 0)
+                {
+                    usedKept.Add(hitIdx);
+                    matchedPairs.Add((item, existingKept[hitIdx]));
+                }
+                else
+                {
+                    unmatchedItems.Add(item);
+                }
+            }
+
+            // Pass 3: 1-to-1 same-kind fallback (e.g. DAT36.ssf classified as "captainfalcon"
+            // updating a single kept Character "ssf2 spider-man" from the same GameBanana mod).
+            foreach (var kindGroup in unmatchedItems.GroupBy(i => i.Kind))
+            {
+                var incomingOfKind = kindGroup.ToList();
+                var remainingKeptIdx = Enumerable.Range(0, existingKept.Count)
+                    .Where(i => !usedKept.Contains(i) && existingKept[i].Kind == kindGroup.Key)
+                    .ToList();
+                if (incomingOfKind.Count == 1 && remainingKeptIdx.Count == 1)
+                {
+                    var idx = remainingKeptIdx[0];
+                    usedKept.Add(idx);
+                    matchedPairs.Add((incomingOfKind[0], existingKept[idx]));
+                    DebugLogger.Log(
+                        $"[gbinstalls] inplace fallback-match mod={modId} kind={kindGroup.Key} incoming={incomingOfKind[0].Id} target={existingKept[idx].Id}");
+                }
+                else
+                {
+                    result.Skipped += incomingOfKind.Count;
+                }
+            }
+
             var chars = 0;
             var stages = 0;
             var songs = 0;
-            foreach (var item in receipt.Items)
+            CharacterCloneService? cloneService = null;
+            JpexsCliService? jpexsService = null;
+
+            foreach (var (item, target) in matchedPairs)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var id = (item.InstalledId ?? item.Id ?? "").Trim();
-                if (id.Length == 0)
-                {
-                    result.Skipped++;
-                    continue;
-                }
-                var key = item.Kind + ":" + id;
-                // Also match by item.Id alone against kept ids.
-                var keptHit = keptKeys.Contains(key)
-                    || kept.Any(k => string.Equals(k.Id, id, StringComparison.OrdinalIgnoreCase)
-                        && (k.Kind == item.Kind || k.Kind.ToString() == item.Kind.ToString()));
-                if (!keptHit || !GameBananaInstalls.ItemExists(shellRoot, item.Kind.ToString(), id))
-                {
-                    result.Skipped++;
-                    continue;
-                }
-                var dest = LiveSwfPath(shellRoot, item.Kind, id);
+                var targetId = target.Id;
+                var dest = LiveSwfPath(shellRoot, target.Kind, targetId);
                 var source = item.Kind == OneClickKind.Alt
                     ? item.Files.FirstOrDefault(f =>
-                        string.Equals(f.ResourceId, id, StringComparison.OrdinalIgnoreCase)).Path
+                        string.Equals(f.ResourceId, targetId, StringComparison.OrdinalIgnoreCase)).Path
                         ?? item.Files.FirstOrDefault().Path
                     : item.FullPath;
                 if (string.IsNullOrWhiteSpace(dest) || string.IsNullOrWhiteSpace(source) || !File.Exists(source))
@@ -1285,23 +2282,88 @@ namespace SSF2ModManager.Services
                     result.Skipped++;
                     continue;
                 }
-                progress?.Report("Updating " + item.Kind + " " + id + "…");
+
+                progress?.Report("Updating " + target.Kind + " " + targetId + "…");
                 var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(source, cancellationToken));
-                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                await File.WriteAllBytesAsync(dest, bytes, cancellationToken);
-                try { SwfBitmapSmoothing.DisableInFile(dest); } catch { /* optional */ }
-                result.Updated.Add((item.Kind, id));
-                if (item.Kind == OneClickKind.Character) chars++;
-                else if (item.Kind == OneClickKind.Stage) stages++;
-                else if (item.Kind == OneClickKind.Song) songs++;
+
+                if (target.Kind == OneClickKind.Character)
+                {
+                    SwfApiScan.EnsureClean(bytes, Path.GetFileName(source));
+                    var targetFolder = ExpansionInfo.FindFolderById(
+                        ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), targetId);
+                    var infoObj = targetFolder != null ? ExpansionInfo.Load(targetFolder) : new JObject();
+                    var targetLinkage = !string.IsNullOrWhiteSpace(target.LinkageId)
+                        ? target.LinkageId
+                        : infoObj["id"]?.ToString()?.Trim() ?? "";
+                    var displayName = infoObj["name"]?.ToString()?.Trim();
+                    var (sourceLinkage, _) = CharacterCloneService.ReadImportIdentity(bytes);
+
+                    if (!string.IsNullOrWhiteSpace(targetLinkage)
+                        && CharacterCloneService.IsPlainLinkage(sourceLinkage)
+                        && !targetLinkage.Equals(sourceLinkage, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var work = Path.Combine(Path.GetTempPath(), "ssf2mm-char-update-" + Guid.NewGuid().ToString("N"));
+                        Directory.CreateDirectory(work);
+                        try
+                        {
+                            var prepared = Path.Combine(work, "prepared.swf");
+                            await File.WriteAllBytesAsync(prepared, bytes, cancellationToken);
+                            cloneService ??= new CharacterCloneService();
+                            progress?.Report($"Renaming linkage {sourceLinkage} → {targetLinkage}…");
+                            var cloned = await cloneService.CloneAsync(new CharacterCloneRequest
+                            {
+                                SourcePath = prepared,
+                                OldName = sourceLinkage!,
+                                NewName = targetLinkage,
+                                OutputDirectory = work,
+                                DisplayName = string.IsNullOrWhiteSpace(displayName) ? targetId : displayName
+                            }, progress, cancellationToken);
+                            bytes = await File.ReadAllBytesAsync(cloned.OutputSwfPath, cancellationToken);
+                        }
+                        finally
+                        {
+                            try { Directory.Delete(work, true); } catch { }
+                        }
+                    }
+
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    await File.WriteAllBytesAsync(dest, bytes, cancellationToken);
+                    try { SwfBitmapSmoothing.DisableInFile(dest); } catch { /* optional */ }
+                    try
+                    {
+                        jpexsService ??= new JpexsCliService();
+                        await SwfNineBApiStub.ApplyInFileAsync(jpexsService, dest, cancellationToken, progress);
+                    }
+                    catch { /* optional */ }
+                    try
+                    {
+                        await SwfNineBSsf2Event.ApplyInFileAsync(dest, cancellationToken: cancellationToken);
+                    }
+                    catch { /* optional */ }
+                }
+                else
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    await File.WriteAllBytesAsync(dest, bytes, cancellationToken);
+                    try { SwfBitmapSmoothing.DisableInFile(dest); } catch { /* optional */ }
+                }
+
+                result.Updated.Add((target.Kind, targetId));
+                if (target.Kind == OneClickKind.Character) chars++;
+                else if (target.Kind == OneClickKind.Stage) stages++;
+                else if (target.Kind == OneClickKind.Song) songs++;
             }
-            // Rewrite record: same kept items under the new fileId.
-            var byKind = kept
-                .Where(k => GameBananaInstalls.ItemExists(shellRoot, k.Kind.ToString(), k.Id))
-                .Select(k => (k.Kind, k.Id))
-                .ToList();
-            GameBananaInstalls.RecordKept(shellRoot, modId, modName,
-                new[] { (newFileId, (IReadOnlyList<(OneClickKind, string)>)byKind) });
+
+            // Only advance fileId in gamebanana-installs.json when at least one item was actually updated.
+            if (result.Updated.Count > 0)
+            {
+                var byKind = kept
+                    .Where(k => GameBananaInstalls.ItemExists(shellRoot, k.Kind.ToString(), k.Id))
+                    .Select(k => (k.Kind, k.Id))
+                    .ToList();
+                GameBananaInstalls.RecordKept(shellRoot, modId, modName,
+                    new[] { (newFileId, (IReadOnlyList<(OneClickKind, string)>)byKind) });
+            }
             DebugLogger.Log(
                 $"[gbinstalls] inplace mod={modId} chars={chars} stages={stages} songs={songs} new=0 skip={result.Skipped}");
             return result;
@@ -1430,11 +2492,84 @@ namespace SSF2ModManager.Services
                 return installed;
             }
 
-            var songs = selected.Where(i => i.Kind == OneClickKind.Song).ToList();
+            var stageMusicPacks = selected.Where(i => i.Kind == OneClickKind.Song && i.IsStageMusicPack).ToList();
+            var songs = selected.Where(i => i.Kind == OneClickKind.Song && !i.IsStageMusicPack).ToList();
             var stages = selected.Where(i => i.Kind == OneClickKind.Stage).ToList();
             var characters = selected.Where(i => i.Kind == OneClickKind.Character).ToList();
             var alts = selected.Where(i => i.Kind == OneClickKind.Alt).ToList();
             var costumes = selected.Where(i => i.Kind == OneClickKind.Costume).ToList();
+            var buddies = selected.Where(i => i.Kind == OneClickKind.Buddy).ToList();
+            var audioPacks = selected.Where(i => i.Kind == OneClickKind.AudioPack).ToList();
+
+            foreach (var audioPack in audioPacks)
+            {
+                var idParts = (audioPack.Id ?? "").Split('/', 2);
+                var category = idParts.Length == 2 && idParts[0].Equals("sfx", StringComparison.OrdinalIgnoreCase)
+                    ? "sfx"
+                    : "announcer";
+                var packName = idParts.Length == 2 && !string.IsNullOrWhiteSpace(idParts[1])
+                    ? idParts[1].Trim()
+                    : (audioPack.OriginalName ?? "Custom");
+                var safeName = string.Concat(packName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+                if (string.IsNullOrWhiteSpace(safeName))
+                    safeName = "Custom";
+                var folder = Path.Combine(ShellWorkspaceService.ExpansionsRoot(shellRoot), category, safeName);
+                Directory.CreateDirectory(folder);
+                progress?.Report($"Installing {category} pack {packName}…");
+                var srcFiles = audioPack.Files.Count > 0
+                    ? audioPack.Files.Select(f => f.Path)
+                    : (string.IsNullOrWhiteSpace(audioPack.FullPath) ? Enumerable.Empty<string>() : new[] { audioPack.FullPath });
+                foreach (var src in srcFiles)
+                {
+                    if (string.IsNullOrWhiteSpace(src) || !File.Exists(src))
+                        continue;
+                    var ext = Path.GetExtension(src);
+                    if (ext.Equals(".ssf", StringComparison.OrdinalIgnoreCase) || ext.Equals(".swf", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var destSwf = Path.Combine(folder, Path.GetFileNameWithoutExtension(src) + ".swf");
+                        try
+                        {
+                            var swfBytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(src, cancellationToken).ConfigureAwait(false));
+                            await File.WriteAllBytesAsync(destSwf, swfBytes, cancellationToken).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            File.Copy(src, Path.Combine(folder, Path.GetFileName(src)), overwrite: true);
+                        }
+                    }
+                    else
+                    {
+                        File.Copy(src, Path.Combine(folder, Path.GetFileName(src)), overwrite: true);
+                    }
+                }
+                var info = ExpansionInfo.Load(folder);
+                info["name"] = packName;
+                info["category"] = category;
+                if (gameBananaModId > 0)
+                    info["gamebanana"] = gameBananaModId;
+                ExpansionInfo.Save(folder, info);
+                var installedRel = $"{category}/{safeName}";
+                audioPack.InstalledId = installedRel;
+                installed.Add((OneClickKind.AudioPack, installedRel));
+                DebugLogger.Log($"[oneclick] audiopack category={category} name={safeName} files={audioPack.Files.Count}");
+            }
+
+            foreach (var buddyItem in buddies)
+            {
+                progress?.Report($"Installing buddy {buddyItem.DisplayName ?? buddyItem.Id}…");
+                var info = new SSF2ModManager.Services.BuddyPorting.RoaWorkshopBuddyInfo
+                {
+                    WorkshopId = buddyItem.Id ?? "buddy",
+                    FolderPath = buddyItem.FullPath,
+                    Name = buddyItem.DisplayName ?? buddyItem.Id ?? "Buddy",
+                    PreviewPath = buddyItem.PreviewPath
+                };
+                var buddyId = await SSF2ModManager.Services.BuddyPorting.RoaBuddyImporter
+                    .ImportAsync(shellRoot, info, cancellationToken)
+                    .ConfigureAwait(false);
+                buddyItem.InstalledId = buddyId;
+                installed.Add((OneClickKind.Buddy, buddyId));
+            }
 
             foreach (var alt in alts)
             {
@@ -1477,6 +2612,8 @@ namespace SSF2ModManager.Services
             {
             foreach (var item in stages.Concat(characters))
             {
+                if (item.ExternalStageKind != null || item.ExternalCharacterKind != null)
+                    continue;
                 var pairs = new List<(string From, string To)>();
                 if (item.Kind == OneClickKind.Stage && map.Count > 0)
                 {
@@ -1520,8 +2657,41 @@ namespace SSF2ModManager.Services
 
             var stageImport = new ShellStageCloneService();
             var named = 0;
+            var externalStages = stages.Where(s => s.ExternalStageKind != null).ToList();
+            if (externalStages.Count > 0)
+            {
+                await ExternalStageCompiler.PrewarmTemplateAsync(shellRoot, cancellationToken);
+                var extGate = new object();
+                using var extSem = new SemaphoreSlim(3, 3);
+                var extTasks = externalStages.Select(async stage =>
+                {
+                    await extSem.WaitAsync(cancellationToken);
+                    try
+                    {
+                        var portRes = await InstallExternalStageAsync(
+                            shellRoot, stage, mappings, stamp, progress, cancellationToken, extGate);
+                        lock (extGate)
+                        {
+                            foreach (var songId in portRes.MusicTrackIds)
+                                installed.Add((OneClickKind.Song, songId));
+                            if (portRes.NamedInMappings)
+                                named++;
+                            stage.InstalledId = portRes.FolderName;
+                            installed.Add((OneClickKind.Stage, portRes.FolderName));
+                        }
+                    }
+                    finally
+                    {
+                        extSem.Release();
+                    }
+                });
+                await Task.WhenAll(extTasks);
+            }
+
             foreach (var stage in stages)
             {
+                if (stage.ExternalStageKind != null)
+                    continue;
                 progress?.Report("Importing stage " + (stage.Id ?? stage.RelativePath) + "…");
                 var path = rewritten.TryGetValue(stage, out var swapped) ? swapped : stage.FullPath;
                 var dest = await stageImport.ImportIntoShellAsync(
@@ -1557,6 +2727,14 @@ namespace SSF2ModManager.Services
             var characterImport = new ShellCharacterCloneService();
             foreach (var character in characters)
             {
+                if (character.ExternalCharacterKind != null)
+                {
+                    var charFolderName = await InstallExternalCharacterAsync(
+                        shellRoot, character, mappings, stamp, progress, cancellationToken);
+                    character.InstalledId = charFolderName;
+                    installed.Add((OneClickKind.Character, charFolderName));
+                    continue;
+                }
                 progress?.Report("Importing character " + (character.Id ?? character.RelativePath) + "…");
                 var installName = CharacterInstallName(character, modName);
                 if (IsHashFileLabel(character.DisplayName) || IsHashFileLabel(installName))
@@ -1582,6 +2760,9 @@ namespace SSF2ModManager.Services
                         DebugLogger.Log($"[oneclick] sidecars id={character.Id} n={copied}");
                 }
                 ApplyCharacterClassicMode(shellRoot, charFolder, character);
+                var charLinkage = ExpansionInfo.Load(charFolder)["id"]?.ToString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(charLinkage))
+                    QueueCssPendingCharacter(shellRoot, mappings, charLinkage!);
                 character.InstalledId = Path.GetFileName(charFolder);
                 installed.Add((OneClickKind.Character, character.InstalledId));
             }
@@ -1589,15 +2770,31 @@ namespace SSF2ModManager.Services
             foreach (var costume in costumes)
             {
                 progress?.Report("Attaching costumes for " + (costume.Id ?? costume.RelativePath) + "…");
-                var pack = FindCharacterPack(shellRoot, costume.Id, installed);
+                string? pack = null;
+                // If this costume's source character (e.g. "megaman") was cloned/renamed in this batch
+                // (e.g. InstalledId = "X"), target the newly installed folder while still reading
+                // costume.Id ("megaman") from Misc.as.
+                var matchedChar = characters.FirstOrDefault(c =>
+                    !string.IsNullOrWhiteSpace(c.Id)
+                    && c.Id.Equals(costume.Id, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(c.InstalledId));
+                if (matchedChar != null)
+                {
+                    var candidate = Path.Combine(
+                        ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot),
+                        matchedChar.InstalledId!);
+                    if (Directory.Exists(candidate))
+                        pack = candidate;
+                }
+                pack ??= FindCharacterPack(shellRoot, costume.Id, installed);
                 if (pack == null)
                 {
                     DebugLogger.Log($"[oneclick] costume skip id={costume.Id} reason=no-pack");
                     continue;
                 }
                 await PlaceCostumeAsync(pack, costume.FullPath, costume.Id!, progress, cancellationToken);
-                costume.InstalledId = costume.Id;
-                installed.Add((OneClickKind.Costume, costume.Id!));
+                costume.InstalledId = matchedChar?.InstalledId ?? costume.Id;
+                installed.Add((OneClickKind.Costume, costume.InstalledId!));
             }
 
             }
@@ -1608,12 +2805,366 @@ namespace SSF2ModManager.Services
                     try { Directory.Delete(Path.GetDirectoryName(copy)!, true); } catch { }
                 }
             }
+            foreach (var pack in stageMusicPacks)
+            {
+                var tracks = CrusadeStageParser.FindStandaloneMusicTracks(pack.FullPath, out var hint);
+                if (tracks.Count == 0)
+                    continue;
+                var targetStageId = GameBananaInstalls.TryFindStageIdForMod(shellRoot, gameBananaModId);
+                if (string.IsNullOrWhiteSpace(targetStageId))
+                    targetStageId = TryFindInstalledStageIdByHint(shellRoot, pack.StageMusicStageHint ?? hint);
+                if (string.IsNullOrWhiteSpace(targetStageId))
+                    targetStageId = !string.IsNullOrWhiteSpace(pack.StageMusicStageHint ?? hint)
+                        ? (pack.StageMusicStageHint ?? hint)!
+                        : "uploaded";
+
+                progress?.Report($"Adding {tracks.Count} music track(s) to stage {targetStageId}…");
+                var importedIds = await StageAudioImporter.ImportTracksAsync(
+                    shellRoot, targetStageId, tracks, progress, cancellationToken).ConfigureAwait(false);
+                if (importedIds.Count > 0)
+                    pack.InstalledId = importedIds[0];
+                foreach (var tid in importedIds)
+                    installed.Add((OneClickKind.Song, tid));
+                DebugLogger.Log($"[oneclick] stage-music-pack mod={gameBananaModId} stage={targetStageId} imported={importedIds.Count}");
+            }
+
             GameBananaInstalls.Record(shellRoot, gameBananaModId, gameBananaFileId, modName, installed);
             ArchiveInstalls.Record(shellRoot, archiveId ?? "", modName, installed);
+            if (characters.Count > 0)
+            {
+                try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
+            }
             DebugLogger.Log(
                 $"[oneclick] installed stages={stages.Count} characters={characters.Count} songs={songs.Count} " +
                 $"alts={alts.Count} costumes={costumes.Count}");
             return installed;
+        }
+
+        private static string? TryFindInstalledStageIdByHint(string shellRoot, string? hint)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(hint))
+                return null;
+            var stagesDir = Path.Combine(shellRoot, "expansions", "stages");
+            if (!Directory.Exists(stagesDir))
+                return null;
+            var cleanHint = MenuSlotService.SanitizeId(hint);
+            foreach (var dir in Directory.GetDirectories(stagesDir))
+            {
+                var folderName = Path.GetFileName(dir);
+                var infoPath = Path.Combine(dir, "info.json");
+                string? infoId = null;
+                if (File.Exists(infoPath))
+                {
+                    try
+                    {
+                        infoId = JObject.Parse(File.ReadAllText(infoPath))["id"]?.ToString()?.Trim();
+                    }
+                    catch { /* ignore */ }
+                }
+                if (string.Equals(folderName, hint, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(MenuSlotService.SanitizeId(folderName), cleanHint, StringComparison.OrdinalIgnoreCase)
+                    || (!string.IsNullOrWhiteSpace(infoId) && (
+                        string.Equals(infoId, hint, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(MenuSlotService.SanitizeId(infoId), cleanHint, StringComparison.OrdinalIgnoreCase))))
+                {
+                    return !string.IsNullOrWhiteSpace(infoId) ? infoId : folderName;
+                }
+            }
+            return null;
+        }
+
+        private static async Task<string> InstallExternalCharacterAsync(
+            string shellRoot,
+            OneClickItem character,
+            JObject? mappings,
+            ExpansionInfo.Stamp? stamp,
+            IProgress<string>? progress,
+            CancellationToken cancellationToken)
+        {
+            var sourceRoot = character.ExternalCharacterRoot ?? character.FullPath;
+            var rawDisplay = !string.IsNullOrWhiteSpace(character.DisplayName)
+                ? character.DisplayName!.Trim()
+                : !string.IsNullOrWhiteSpace(character.OriginalName)
+                    ? character.OriginalName!.Trim()
+                    : (character.Id ?? "Ported Fighter");
+
+            var work = ManagerTemp.NewJob("port-char-parse");
+            try
+            {
+                progress?.Report($"Parsing {rawDisplay}…");
+                var spec = character.ExternalCharacterKind == ExternalCharacterSourceKind.RivalsOfAetherVanilla
+                    || sourceRoot.StartsWith("vanilla:", StringComparison.OrdinalIgnoreCase)
+                    ? RoaVanillaCharacterExtractor.ExtractCharacter(sourceRoot, work, rawDisplay)
+                    : RoaCharacterParser.Parse(sourceRoot, work, rawDisplay);
+
+                var folderName = CharacterCloneService.SanitizeExpansionFolderName(spec.DisplayName);
+                var charsRoot = ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot);
+                var existing = FindExistingRoaCharFolder(charsRoot, character.RoaWorkshopId);
+                if (!string.IsNullOrWhiteSpace(existing))
+                {
+                    folderName = existing!;
+                }
+                else if (CharacterFolderNormalize.IsVanillaRosterId(ShellCharacterCloneService.ExpansionGameId(folderName)))
+                {
+                    folderName = CharacterCloneService.SanitizeExpansionFolderName(spec.DisplayName + " (RoA)");
+                }
+
+                var linkageId = ShellCharacterCloneService.ExpansionGameId(folderName);
+                var destDir = await ExternalCharacterCompiler.CompileIntoExpansionAsync(
+                    shellRoot, spec, folderName, linkageId, progress, cancellationToken).ConfigureAwait(false);
+
+                if (stamp != null)
+                {
+                    var charStamp = CloneStamp(stamp, name: spec.DisplayName, displayName: spec.DisplayName);
+                    StampInfo(destDir, charStamp);
+                }
+
+                // Queue character for automatic CSS placement on next CSS load
+                QueueCssPendingCharacter(shellRoot, mappings, linkageId);
+                return folderName;
+            }
+            finally
+            {
+                try { Directory.Delete(work, true); } catch { }
+            }
+        }
+
+        private static string? FindExistingRoaCharFolder(string charsRoot, string? roaWorkshopId)
+        {
+            if (string.IsNullOrWhiteSpace(roaWorkshopId) || !Directory.Exists(charsRoot))
+                return null;
+            foreach (var dir in Directory.GetDirectories(charsRoot))
+            {
+                var infoPath = Path.Combine(dir, "info.json");
+                if (!File.Exists(infoPath)) continue;
+                try
+                {
+                    var obj = JObject.Parse(File.ReadAllText(infoPath));
+                    if (string.Equals(obj["roaWorkshopId"]?.ToString(), roaWorkshopId, StringComparison.OrdinalIgnoreCase))
+                        return Path.GetFileName(dir);
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        public static void QueueCssPendingCharacter(
+            string shellRoot, JObject? mappings, string linkageId, string? oldIdToReplace = null)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(linkageId))
+                return;
+            try
+            {
+                var pendingPath = Path.Combine(ShellWorkspaceService.StateDirectory(shellRoot), "css-pending.json");
+                Directory.CreateDirectory(Path.GetDirectoryName(pendingPath)!);
+                var doc = File.Exists(pendingPath) ? JObject.Parse(File.ReadAllText(pendingPath)) : new JObject();
+                var addArr = doc["add"] as JArray ?? new JArray();
+                if (!addArr.Any(x => string.Equals(x?.ToString(), linkageId, StringComparison.Ordinal)))
+                    addArr.Add(linkageId);
+                doc["add"] = addArr;
+
+                if (!string.IsNullOrWhiteSpace(oldIdToReplace) && !string.Equals(oldIdToReplace, linkageId, StringComparison.Ordinal))
+                {
+                    var renObj = doc["rename"] as JObject ?? new JObject();
+                    renObj[oldIdToReplace!] = linkageId;
+                    doc["rename"] = renObj;
+                }
+                File.WriteAllText(pendingPath, doc.ToString(Newtonsoft.Json.Formatting.Indented));
+            }
+            catch { }
+
+            try
+            {
+                if (mappings?["character_select_screen"]?["rows"] is JArray mRows && mRows.Count > 0)
+                {
+                    var all = mRows.OfType<JArray>().SelectMany(r => r.Select(v => v?.ToString() ?? "")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    if (!all.Contains(linkageId) && mRows[^1] is JArray lastRow)
+                        lastRow.Add(linkageId);
+                }
+            }
+            catch { }
+        }
+
+        private static async Task<(string FolderName, bool NamedInMappings, List<string> MusicTrackIds)> InstallExternalStageAsync(
+            string shellRoot,
+            OneClickItem stage,
+            JObject? mappings,
+            ExpansionInfo.Stamp? stamp,
+            IProgress<string>? progress,
+            CancellationToken cancellationToken,
+            object? syncGate = null)
+        {
+            var sourceRoot = stage.ExternalStageRoot ?? stage.FullPath;
+            var rawDisplay = !string.IsNullOrWhiteSpace(stage.DisplayName)
+                ? stage.DisplayName!.Trim()
+                : !string.IsNullOrWhiteSpace(stage.OriginalName)
+                    ? stage.OriginalName!.Trim()
+                    : (stage.Id ?? "Ported Stage");
+
+            var work = ManagerTemp.NewJob("port-stage-parse");
+            try
+            {
+                progress?.Report($"Parsing {rawDisplay}…");
+                var spec = stage.ExternalStageKind switch
+                {
+                    ExternalStageSourceKind.Crusade => CrusadeStageParser.Parse(sourceRoot, work, rawDisplay),
+                    ExternalStageSourceKind.RivalsOfAether when sourceRoot.StartsWith("vanilla:", StringComparison.OrdinalIgnoreCase)
+                        => RoaVanillaStageExtractor.ExtractStage(sourceRoot, work, rawDisplay),
+                    ExternalStageSourceKind.RivalsOfAether => RoaStageParser.Parse(sourceRoot, work, rawDisplay, stage.UseRoaAetherVariant),
+                    _ => throw new NotSupportedException($"Unsupported external stage kind: {stage.ExternalStageKind}")
+                };
+
+                var stagesRoot = ShellWorkspaceService.StageExpansionsDirectory(shellRoot);
+                string? linkageId = null;
+                string? folderName = null;
+                string dest;
+                var gate = syncGate ?? new object();
+                lock (gate)
+                {
+                    if (!string.IsNullOrWhiteSpace(stage.RoaWorkshopId) && Directory.Exists(stagesRoot))
+                    {
+                        foreach (var existingDir in Directory.GetDirectories(stagesRoot))
+                        {
+                            var infoPath = Path.Combine(existingDir, "info.json");
+                            if (!File.Exists(infoPath))
+                                continue;
+                            try
+                            {
+                                var existingInfo = JObject.Parse(File.ReadAllText(infoPath));
+                                if (string.Equals(existingInfo["roaWorkshopId"]?.ToString(), stage.RoaWorkshopId, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    var existingId = existingInfo["id"]?.ToString()?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(existingId) && CharacterCloneService.IsPlainLinkage(existingId))
+                                    {
+                                        linkageId = existingId;
+                                        folderName = Path.GetFileName(existingDir);
+                                        break;
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+
+                    if (linkageId != null && folderName != null)
+                    {
+                        dest = Path.Combine(stagesRoot, folderName);
+                    }
+                    else
+                    {
+                        var taken = ShellStageCloneService.TakenStageIds(shellRoot, mappings ?? new JObject());
+                        (linkageId, folderName) = ShellStageCloneService.ResolveImportPlacement(
+                            spec.DisplayName, spec.SourceId, taken);
+                        dest = Path.Combine(stagesRoot, folderName);
+                        while (Directory.Exists(dest))
+                        {
+                            taken.Add(linkageId);
+                            (linkageId, folderName) = ShellStageCloneService.ResolveImportPlacement(
+                                spec.DisplayName, spec.SourceId, taken);
+                            dest = Path.Combine(stagesRoot, folderName);
+                        }
+                    }
+                    Directory.CreateDirectory(dest);
+                }
+
+                var musicIds = await StageAudioImporter.ImportTracksAsync(
+                    shellRoot, linkageId, spec.MusicTracks, progress, cancellationToken).ConfigureAwait(false);
+
+                var swfDest = Path.Combine(dest, folderName + ".swf");
+                await ExternalStageCompiler.CompileAsync(
+                    shellRoot, spec, linkageId, musicIds, swfDest, progress, cancellationToken).ConfigureAwait(false);
+
+                var previewDest = Path.Combine(dest, "stagepreview.png");
+                var previewSrc = !string.IsNullOrWhiteSpace(stage.PreviewPath) && File.Exists(stage.PreviewPath)
+                    ? stage.PreviewPath
+                    : spec.PreviewImagePath;
+                if (stage.ExternalStageKind == ExternalStageSourceKind.RivalsOfAether
+                    && (spec.WorldSprites.Any(ws => ws.RoaLayerIndex == 7)
+                        || string.IsNullOrWhiteSpace(previewSrc)
+                        || !File.Exists(previewSrc)))
+                {
+                    StageImageProcessor.RenderStagePreviewPng(spec, previewDest);
+                }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(previewSrc) && File.Exists(previewSrc))
+                    {
+                        try
+                        {
+                            using var bmp = new System.Drawing.Bitmap(previewSrc);
+                            bmp.Save(previewDest, System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                        catch
+                        {
+                            File.Copy(previewSrc, previewDest, overwrite: true);
+                        }
+                    }
+                    else
+                    {
+                        StageImageProcessor.RenderStagePreviewPng(spec, previewDest);
+                    }
+                }
+
+                var info = new JObject
+                {
+                    ["name"] = spec.DisplayName,
+                    ["id"] = linkageId,
+                    ["type"] = "Stage",
+                    ["enabled"] = true,
+                    ["portedFrom"] = stage.ExternalStageKind.ToString()
+                };
+                if (!string.IsNullOrWhiteSpace(spec.Author))
+                    info["creator"] = spec.Author;
+                if (!string.IsNullOrWhiteSpace(stage.RoaWorkshopId))
+                    info["roaWorkshopId"] = stage.RoaWorkshopId;
+
+                var portSourceId = !string.IsNullOrWhiteSpace(stage.RoaWorkshopId)
+                    ? stage.RoaWorkshopId
+                    : stamp?.GameBananaModId > 0
+                        ? stamp.GameBananaModId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        : spec.SourceId;
+                var portSourceUrl = !string.IsNullOrWhiteSpace(stage.RoaWorkshopId)
+                    ? PortedContentService.SteamWorkshopUrl(stage.RoaWorkshopId)
+                    : stamp?.GameBananaModId > 0
+                        ? $"https://gamebanana.com/mods/{stamp.GameBananaModId}"
+                        : stamp?.DownloadUrl;
+                var portAuthor = !string.IsNullOrWhiteSpace(spec.Author) ? spec.Author : stamp?.Creator;
+                PortedContentService.StampStagePort(
+                    info,
+                    stage.ExternalStageKind.Value,
+                    portSourceId,
+                    portSourceUrl,
+                    portAuthor,
+                    spec.DisplayName);
+
+                await File.WriteAllTextAsync(
+                    Path.Combine(dest, "info.json"),
+                    info.ToString(Newtonsoft.Json.Formatting.Indented),
+                    cancellationToken).ConfigureAwait(false);
+
+                if (stamp != null)
+                {
+                    var stageStamp = CloneStamp(stamp, name: spec.DisplayName, displayName: spec.DisplayName);
+                    StampInfo(dest, stageStamp);
+                }
+
+                var namedInMappings = false;
+                if (mappings != null)
+                {
+                    lock (gate)
+                    {
+                        NameStage(mappings, folderName, linkageId, spec.DisplayName, swfDest);
+                    }
+                    namedInMappings = true;
+                }
+                ApplyStageClassicUniverse(shellRoot, dest, linkageId, stage);
+                DebugLogger.Log($"[oneclick] ported stage kind={stage.ExternalStageKind} id={linkageId} folder={folderName} music={musicIds.Count}");
+                return (folderName, namedInMappings, musicIds);
+            }
+            finally
+            {
+                try { Directory.Delete(work, true); } catch { }
+            }
         }
 
         private static string? FindCharacterPack(
@@ -1690,17 +3241,26 @@ namespace SSF2ModManager.Services
                 return;
             }
 
-            // misc.swf / misc.ssf — export Misc.as and pull the character block.
+            // Registered misc SWF/SSF (e.g. misc.swf, DAT67.ssf) — export Misc.as and pull the character block.
             var work = ManagerTemp.NewJob("costume");
             try
             {
                 var jpexs = new JpexsCliService();
                 var swf = SwfPackage.EnsurePlainSwf(sourcePath, work);
-                await jpexs.ExportAsync("", swf, work, "script", cancellationToken);
-                var miscAs = Directory.GetFiles(work, "Misc.as", SearchOption.AllDirectories).FirstOrDefault()
-                    ?? Directory.GetFiles(work, "*.as", SearchOption.AllDirectories)
-                        .FirstOrDefault(f => Path.GetFileName(f).Contains("costume", StringComparison.OrdinalIgnoreCase)
-                            || Path.GetFileName(f).Equals("Misc.as", StringComparison.OrdinalIgnoreCase));
+                try
+                {
+                    await jpexs.ExportScriptClassAsync("", swf, work, "Misc", cancellationToken);
+                }
+                catch { /* fall back to full script export if document class isn't named Misc */ }
+                var miscAs = Directory.GetFiles(work, "Misc.as", SearchOption.AllDirectories).FirstOrDefault();
+                if (miscAs == null)
+                {
+                    await jpexs.ExportAsync("", swf, work, "script", cancellationToken);
+                    miscAs = Directory.GetFiles(work, "Misc.as", SearchOption.AllDirectories).FirstOrDefault()
+                        ?? Directory.GetFiles(work, "*.as", SearchOption.AllDirectories)
+                            .FirstOrDefault(f => Path.GetFileName(f).Contains("costume", StringComparison.OrdinalIgnoreCase)
+                                || Path.GetFileName(f).Equals("Misc.as", StringComparison.OrdinalIgnoreCase));
+                }
                 if (miscAs == null)
                 {
                     DebugLogger.Log($"[oneclick] costume skip id={characterId} reason=no-misc-as");
@@ -2083,7 +3643,11 @@ namespace SSF2ModManager.Services
             {
                 if (document != null && !SwfPackage.IsBetaDocument(document) && !SwfPackage.IsTimelineDocument(document))
                     return null;
+                if (registers.Any(r => r.Key == "mode"))
+                    return null;
                 var id = registers.FirstOrDefault(r => r.Key == "id").Value;
+                if (IsEngineNonPlayableId(id))
+                    return null;
                 // Beta: register("stage") / register("music") / register("characters") / register("misc") + register("id").
                 var kind = registers.Any(r => r.Key == "stage") ? OneClickKind.Stage
                     : registers.Any(r => r.Key == "music") ? OneClickKind.Song
@@ -2498,15 +4062,37 @@ namespace SSF2ModManager.Services
         {
             if (paths.Count == 0)
                 return true;
+            return RawListHasStageOrCharFiles(paths) || paths.Any(p =>
+            {
+                var ext = Path.GetExtension(p);
+                return ext.Equals(".ogg", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".wav", StringComparison.OrdinalIgnoreCase)
+                    || ext.Equals(".flac", StringComparison.OrdinalIgnoreCase);
+            });
+        }
+
+        /// <summary>
+        /// True when GameBanana's file list contains stage, character, or pack archive files
+        /// (excluding audio-only extra music packs).
+        /// </summary>
+        public static bool RawListHasStageOrCharFiles(IReadOnlyList<string> paths)
+        {
+            if (paths.Count == 0)
+                return true;
             return paths.Any(p =>
             {
                 var ext = Path.GetExtension(p);
+                var file = Path.GetFileName(p);
                 return ext.Equals(".ssf", StringComparison.OrdinalIgnoreCase)
                     || ext.Equals(".swf", StringComparison.OrdinalIgnoreCase)
                     || ext.Equals(".zip", StringComparison.OrdinalIgnoreCase)
                     || ext.Equals(".rar", StringComparison.OrdinalIgnoreCase)
                     || ext.Equals(".7z", StringComparison.OrdinalIgnoreCase)
-                    || Path.GetFileName(p).Equals("ssf2mm-pack.json", StringComparison.OrdinalIgnoreCase);
+                    || ext.Equals(".bin", StringComparison.OrdinalIgnoreCase)
+                    || file.Equals("ssf2mm-pack.json", StringComparison.OrdinalIgnoreCase)
+                    || file.Equals("scr_init.txt", StringComparison.OrdinalIgnoreCase)
+                    || file.Equals("config.ini", StringComparison.OrdinalIgnoreCase);
             });
         }
 

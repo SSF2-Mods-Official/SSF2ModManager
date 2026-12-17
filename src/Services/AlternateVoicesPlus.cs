@@ -6,13 +6,27 @@ using Newtonsoft.Json.Linq;
 namespace SSF2ModManager.Services
 {
     /// <summary>
-    /// Alternate Voices Plus is many copies of the same <c>DATnnn.ssf</c>.
-    /// Each copy is its own alt of that fighter. Shadow and Tails both use DAT64
-    /// and stay separate. Announcer and SFX banks are not fighter alts.
+    /// Alternate Voices Plus is many copies of fighter SWFs plus optional Announcer/SFX banks.
+    /// Character parent IDs are resolved dynamically from the SWF (<c>register("id")</c> / timeline root)
+    /// or folder/file names so new characters and DAT updates work without a hardcoded table.
     /// </summary>
     public static class AlternateVoicesPlus
     {
         public const int GameBananaModId = 641874;
+        public const string CompactVersionUrl = "https://drive.google.com/file/d/1hCp4cLyOXuJmwpUXWRr56gqSgGpNnLiv/view?usp=sharing";
+
+        public readonly record struct AudioPackTarget(string Category, string PackName);
+
+        private static readonly HashSet<string> GenericSubfolders = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "character", "characters", "data", "sound", "sounds", "swf", "ssf"
+        };
+
+        private static readonly HashSet<string> NonFighterRegisterIds = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "misc", "misc2", "audio", "classic_mode", "allstar_mode", "event_mode",
+            "items", "enemies", "assist", "pokeball", "mappings", "results"
+        };
 
         /// <summary>
         /// True when an expansion character folder belongs to Alternate Voices Plus
@@ -36,50 +50,6 @@ namespace SSF2ModManager.Services
             catch { }
             return false;
         }
-        private static readonly Dictionary<int, string> DatParent = new()
-        {
-            [0] = "luffy",
-            [7] = "wario",
-            [35] = "sonic",
-            [59] = "lucario",
-            [64] = "tails",
-            [69] = "bomberman",
-            [87] = "rayman",
-            [91] = "ness",
-            [96] = "captainfalcon",
-            [106] = "marth",
-            [110] = "krystal",
-            [112] = "ryu",
-            [114] = "donkeykong",
-            [117] = "kirby",
-            [118] = "luigi",
-            [124] = "jigglypuff",
-            [140] = "kingdedede",
-            [144] = "ichigo",
-            [162] = "metaknight",
-            [170] = "luigi",
-            [198] = "falco",
-            [199] = "pit",
-            [222] = "bowser",
-            [230] = "ganondorf",
-            [239] = "lloyd",
-            [263] = "sora",
-            [267] = "peach",
-            [269] = "megaman",
-            [278] = "goku",
-            [316] = "zerosuitsamus",
-            [322] = "naruto",
-            [323] = "samus",
-            [325] = "fox",
-            [333] = "simon",
-            [357] = "mario",
-            [359] = "blackmage",
-            [362] = "pikachu",
-            [368] = "yoshi",
-            [370] = "link",
-            [374] = "pacman",
-            [240] = "zelda"
-        };
 
         /// <summary>
         /// Rows from a <c>voicesplus.json</c> in the zip. Null when the file is missing or not a list.
@@ -119,49 +89,180 @@ namespace SSF2ModManager.Services
             return m.Success ? m.Groups[1].Value.Trim() : null;
         }
 
-        /// <summary>Parent character id for one voice file, or null when it is not a fighter alt.</summary>
-        public static string? ParentId(string relativePath)
+        private static readonly HashSet<string> CategoryFolders = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "modded", "vanilla", "dlc"
+        };
+
+        /// <summary>
+        /// Meaningful parent folder name for a voice file, walking up past generic subfolders
+        /// such as <c>character/</c> or <c>data/</c>.
+        /// </summary>
+        public static string VoiceFolderName(string? relativePath)
+        {
+            var parts = (relativePath ?? "").Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            for (var i = parts.Length - 2; i >= 0; i--)
+            {
+                if (!GenericSubfolders.Contains(parts[i]))
+                    return parts[i];
+            }
+            return parts.Length >= 2 ? parts[^2] : "";
+        }
+
+        /// <summary>
+        /// Announcer / SFX pack targets for an entry inside a Voices Plus archive, or empty when
+        /// the entry is a fighter voice file.
+        /// </summary>
+        public static IReadOnlyList<AudioPackTarget> AudioPackTargets(string relativePath)
+        {
+            var parts = (relativePath ?? "").Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0)
+                return Array.Empty<AudioPackTarget>();
+            var file = parts[^1];
+            if (!file.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase)
+                && !file.EndsWith(".swf", StringComparison.OrdinalIgnoreCase))
+                return Array.Empty<AudioPackTarget>();
+            if (!parts.Any(p => p.Contains("Voices", StringComparison.OrdinalIgnoreCase)))
+                return Array.Empty<AudioPackTarget>();
+
+            // Find the most specific folder naming Announcer or SFX (skipping generic subfolders).
+            string? packFolder = null;
+            for (var i = parts.Length - 2; i >= 0; i--)
+            {
+                var seg = parts[i];
+                if (seg.Contains("Announcer", StringComparison.OrdinalIgnoreCase)
+                    || seg.StartsWith("SFX", StringComparison.OrdinalIgnoreCase))
+                {
+                    packFolder = seg;
+                    break;
+                }
+            }
+
+            if (packFolder == null)
+            {
+                if (file.Equals("DAT43.ssf", StringComparison.OrdinalIgnoreCase)
+                    || file.Equals("DAT141.ssf", StringComparison.OrdinalIgnoreCase)
+                    || file.Equals("DAT43.swf", StringComparison.OrdinalIgnoreCase)
+                    || file.Equals("DAT141.swf", StringComparison.OrdinalIgnoreCase))
+                {
+                    packFolder = VoiceFolderName(relativePath);
+                }
+                else
+                {
+                    return Array.Empty<AudioPackTarget>();
+                }
+            }
+
+            var hasAnnouncer = packFolder.Contains("Announcer", StringComparison.OrdinalIgnoreCase);
+            var hasSfx = Regex.IsMatch(packFolder, @"\bSFX\b", RegexOptions.IgnoreCase);
+            if (!hasAnnouncer && !hasSfx)
+                return Array.Empty<AudioPackTarget>();
+
+            var packName = VoiceLabel(packFolder);
+            if (string.IsNullOrWhiteSpace(packName))
+                packName = packFolder;
+
+            var list = new List<AudioPackTarget>(2);
+            if (hasAnnouncer)
+                list.Add(new AudioPackTarget("announcer", packName));
+            if (hasSfx)
+                list.Add(new AudioPackTarget("sfx", packName));
+            return list;
+        }
+
+        /// <summary>
+        /// Resolves the parent character ID from the SWF itself (<c>register("id")</c> / timeline root),
+        /// falling back to <see cref="ParentId(string)"/> when the bytes are a stub or lack metadata.
+        /// </summary>
+        public static string? ResolveParentId(byte[]? rawOrSwf, string relativePath)
+        {
+            if (AudioPackTargets(relativePath).Count > 0)
+                return null;
+            var parts = (relativePath ?? "").Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (!parts.Any(p => p.Contains("Voices", StringComparison.OrdinalIgnoreCase)))
+                return null;
+            var file = parts.Length == 0 ? "" : parts[^1];
+            if (file.Equals("DAT43.ssf", StringComparison.OrdinalIgnoreCase)
+                || file.Equals("DAT141.ssf", StringComparison.OrdinalIgnoreCase)
+                || file.Equals("DAT43.swf", StringComparison.OrdinalIgnoreCase)
+                || file.Equals("DAT141.swf", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            if (rawOrSwf != null && rawOrSwf.Length >= 8)
+            {
+                try
+                {
+                    var swf = SwfPackage.ToSwf(rawOrSwf);
+                    var regId = SwfPackage.RegisterCalls(swf)
+                        .FirstOrDefault(r => r.Key == "id").Value?.Trim();
+                    if (!string.IsNullOrWhiteSpace(regId) && !NonFighterRegisterIds.Contains(regId))
+                        return regId.ToLowerInvariant();
+                    var fla = SwfPackage.TimelineFlaRoot(SwfPackage.DocumentClass(swf))?.Trim();
+                    if (!string.IsNullOrWhiteSpace(fla) && !NonFighterRegisterIds.Contains(fla))
+                        return fla.ToLowerInvariant();
+                }
+                catch
+                {
+                    // Fall back to path-based inference (e.g. non-SWF test stubs).
+                }
+            }
+
+            return ParentId(relativePath);
+        }
+
+        /// <summary>Parent character id inferred from one voice file path, or null when it is not a fighter alt.</summary>
+        public static string? ParentId(string? relativePath)
         {
             var norm = (relativePath ?? "").Replace('\\', '/');
-            var parts = norm.Split('/');
-            var file = parts.Length == 0 ? "" : parts[^1];
-            if (parts.Any(p => p.Contains("Announcer", StringComparison.OrdinalIgnoreCase)))
+            var parts = norm.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0)
+                return null;
+            var file = parts[^1];
+            if (AudioPackTargets(norm).Count > 0)
                 return null;
             if (file.Equals("DAT43.ssf", StringComparison.OrdinalIgnoreCase)
                 || file.Equals("DAT141.ssf", StringComparison.OrdinalIgnoreCase)
                 || file.Equals("DAT43.swf", StringComparison.OrdinalIgnoreCase)
                 || file.Equals("DAT141.swf", StringComparison.OrdinalIgnoreCase))
                 return null;
-            if (parts.Any(p => p.StartsWith("SFX", StringComparison.OrdinalIgnoreCase)))
-                return null;
             if (!parts.Any(p => p.Contains("Voices", StringComparison.OrdinalIgnoreCase)))
                 return null;
 
-            if (parts.Any(p => p.Contains("Knuckles", StringComparison.OrdinalIgnoreCase))
-                || file.Equals("knuckles.ssf", StringComparison.OrdinalIgnoreCase)
-                || file.Equals("knuckles.swf", StringComparison.OrdinalIgnoreCase))
-                return "knuckles";
-            if (parts.Any(p => p.Contains("Shadow", StringComparison.OrdinalIgnoreCase)))
-                return "shadow";
-            if (parts.Any(p => p.Contains("Tails", StringComparison.OrdinalIgnoreCase)))
-                return "tails";
+            // Named SWFs (e.g. silverth.ssf, knuckles.ssf, shadow.ssf, DAT269-megaman.swf).
+            var datPrefixed = Regex.Match(file, @"^DAT\d+[-_]([A-Za-z0-9_]+)\.(?:ssf|swf)$", RegexOptions.IgnoreCase);
+            if (datPrefixed.Success)
+                return datPrefixed.Groups[1].Value.ToLowerInvariant();
 
-            var dat = DatNumber(file);
-            if (dat == null)
-                return null;
-            if (parts.Any(p => p.Contains("Waluigi", StringComparison.OrdinalIgnoreCase)) && dat == 170)
-                return "waluigi";
-            if (DatParent.TryGetValue(dat.Value, out var id))
-                return id;
-            return null;
-        }
+            var isPlainDat = Regex.IsMatch(file, @"^DAT\d+\.(?:ssf|swf)$", RegexOptions.IgnoreCase);
+            if (!isPlainDat)
+            {
+                var stem = Path.GetFileNameWithoutExtension(file).Trim();
+                return string.IsNullOrWhiteSpace(stem) ? null : stem.ToLowerInvariant();
+            }
 
-        private static int? DatNumber(string file)
-        {
-            var m = Regex.Match(file, @"^DAT(\d+)\.(?:ssf|swf)$", RegexOptions.IgnoreCase);
-            if (!m.Success)
+            // Bare DATnnn.ssf/.swf: derive fighter id from the character folder right under "*Voices*"
+            // (skipping intermediate category folders like Modded / Vanilla / DLC).
+            var voicesIdx = -1;
+            for (var i = 0; i < parts.Length - 1; i++)
+            {
+                if (parts[i].Contains("Voices", StringComparison.OrdinalIgnoreCase))
+                    voicesIdx = i;
+            }
+            if (voicesIdx < 0)
                 return null;
-            return int.Parse(m.Groups[1].Value);
+            var charIdx = voicesIdx + 1;
+            while (charIdx < parts.Length - 1 && CategoryFolders.Contains(parts[charIdx]))
+                charIdx++;
+            if (charIdx >= parts.Length - 1)
+                return null;
+
+            var charSeg = parts[charIdx];
+            var baseName = Regex.Replace(charSeg, @"\s*\([^)]*\)\s*", " ").Trim();
+            var andIdx = baseName.IndexOf(" and ", StringComparison.OrdinalIgnoreCase);
+            if (andIdx > 0)
+                baseName = baseName[..andIdx].Trim();
+            var normalized = Regex.Replace(baseName, @"[^A-Za-z0-9]", "").ToLowerInvariant();
+            return string.IsNullOrWhiteSpace(normalized) ? null : normalized;
         }
     }
 }

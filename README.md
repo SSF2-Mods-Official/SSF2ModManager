@@ -7,7 +7,7 @@ A Windows launcher and mod manager for **Super Smash Flash 2**. It builds **SSF2
 ## Features
 
 - Guided setup: builds SSF2 Shell from your SSF2 Beta 1.4.0.1 and keeps it up to date
-- Download Mods: browse and install SSF2 mods from GameBanana (mods that mention 0.9b are hidden unless you ask)
+- Download Mods: browse and install SSF2 mods from GameBanana
 - 1-Click installs from GameBanana (`ssf2mm:` links)
 - Manage Mods: turn SSF2 Shell mods on or off and change their settings
 - Make Mods: events, costumes, music, boot intros, stages and characters, plus packaging and file tools
@@ -33,7 +33,7 @@ The setup window opens on first launch. Run it again any time from **Settings â†
 ## Using it
 
 1. **Play** starts SSF2 Shell. **Configure** sets what it opens into.
-2. **Download Mods**: pick a mod and click **Download**. Tick **Show 9B mods** to include mods made for 0.9b, which likely won't work.
+2. **Download Mods**: pick a mod and click **Download**.
 3. **Manage Mods**: turn mods on or off. Changes apply the next time the game starts.
 4. **Make Mods**: create or import your own content.
 5. To use a different SSF2 Shell folder, click **Change** next to the folder.

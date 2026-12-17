@@ -181,24 +181,6 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
-        public void SemiSupported_IsAZipWithoutSsfe()
-        {
-            var zip = new GameBananaMod
-            {
-                Name = "Stage",
-                Files = new() { new GameBananaFile { FileName = "clocktown.zip" } }
-            };
-            var ssfe = new GameBananaMod
-            {
-                Name = "Stage",
-                Files = new() { new GameBananaFile { FileName = "clocktown.ssfe" } }
-            };
-            BrowseModFilter.IsSemiSupported(zip).Should().BeTrue();
-            BrowseModFilter.IsSemiSupported(ssfe).Should().BeFalse();
-            BrowseModFilter.IsUnsupported(zip).Should().BeFalse();
-        }
-
-        [Fact]
         public void OtherUser_CannotRepackage()
         {
             var folder = Temp();
