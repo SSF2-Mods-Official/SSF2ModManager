@@ -63,6 +63,11 @@ namespace SSF2ModManager.Services
             if (!Directory.Exists(expansions))
                 return list;
 
+            var voicesPlusCount = 0;
+            var voicesPlusEnabled = false;
+            string? voicesPlusCreator = null;
+            var voicesPlusHasFullCredits = false;
+
             foreach (var sectionDir in Directory.GetDirectories(expansions))
             {
                 var section = Path.GetFileName(sectionDir);
@@ -86,9 +91,45 @@ namespace SSF2ModManager.Services
                     }
 
                     var entry = ReadPack(shellRoot, packDir, section, folder);
-                    if (entry != null)
-                        list.Add(entry);
+                    if (entry == null)
+                        continue;
+
+                    if (AlternateVoicesPlus.IsVoicesPlusFolder(packDir))
+                    {
+                        voicesPlusCount++;
+                        if (entry.Enabled)
+                            voicesPlusEnabled = true;
+                        if (entry.HasFullGbCredits && !voicesPlusHasFullCredits)
+                        {
+                            voicesPlusCreator = entry.Creator;
+                            voicesPlusHasFullCredits = true;
+                        }
+                        else if (voicesPlusCreator == null
+                            && !string.IsNullOrWhiteSpace(entry.Creator)
+                            && !entry.Creator.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+                        {
+                            voicesPlusCreator = entry.Creator;
+                        }
+                        continue;
+                    }
+
+                    list.Add(entry);
                 }
+            }
+
+            if (voicesPlusCount > 0)
+            {
+                list.Add(new CreditEntry
+                {
+                    RelativePath = voicesPlusCount == 1 ? "1 pack" : $"{voicesPlusCount} packs",
+                    Name = "Alternate Voices Plus",
+                    Creator = voicesPlusCreator ?? "Unknown",
+                    Type = "voices",
+                    Section = "mods",
+                    Enabled = voicesPlusEnabled,
+                    GameBananaModId = AlternateVoicesPlus.GameBananaModId,
+                    HasFullGbCredits = voicesPlusHasFullCredits
+                });
             }
 
             var builtin = Path.Combine(shellRoot, "data", "ssf2mm");
@@ -137,12 +178,19 @@ namespace SSF2ModManager.Services
                 mod?["name"]?.ToString(),
                 folder) ?? folder;
 
+            var gbCredits = info?["gbCredits"]?.ToString()?.Trim();
+            var hasFullGbCredits = !string.IsNullOrWhiteSpace(gbCredits);
             var creator = FirstNonEmpty(
+                gbCredits,
                 info?["creator"]?.ToString(),
                 info?["author"]?.ToString(),
                 mod?["author"]?.ToString(),
                 mod?["creator"]?.ToString(),
                 "Unknown");
+
+            var gbModId = 0;
+            if (info?["gamebanana"] != null && int.TryParse(info["gamebanana"]?.ToString(), out var parsedGb) && parsedGb > 0)
+                gbModId = parsedGb;
 
             var type = FirstNonEmpty(
                 info?["type"]?.ToString(),
@@ -164,8 +212,61 @@ namespace SSF2ModManager.Services
                 Creator = (creator ?? "Unknown").Trim(),
                 Type = type.Trim(),
                 Section = section,
-                Enabled = enabled
+                Enabled = enabled,
+                GameBananaModId = gbModId,
+                HasFullGbCredits = hasFullGbCredits
             };
+        }
+
+        /// <summary>
+        /// Saves fetched GameBanana multi-credits onto matching installed pack folders.
+        /// For Alternate Voices Plus (many subfolders), saves onto the first matching folder to avoid 100+ writes.
+        /// </summary>
+        public static bool SaveGameBananaCredits(string shellRoot, int modId, string creditsLine)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot) || modId <= 0 || string.IsNullOrWhiteSpace(creditsLine))
+                return false;
+
+            var expansions = Path.Combine(shellRoot, "expansions");
+            if (!Directory.Exists(expansions))
+                return false;
+
+            var updated = false;
+            var trimmed = creditsLine.Trim();
+            foreach (var sectionDir in Directory.GetDirectories(expansions))
+            {
+                var section = Path.GetFileName(sectionDir);
+                if (SkipSections.Contains(section))
+                    continue;
+                foreach (var packDir in Directory.GetDirectories(sectionDir))
+                {
+                    var folder = Path.GetFileName(packDir);
+                    if (SkipFolders.Contains(folder))
+                        continue;
+                    var infoPath = Path.Combine(packDir, "info.json");
+                    if (!File.Exists(infoPath))
+                        continue;
+                    try
+                    {
+                        var info = ExpansionInfo.Load(packDir);
+                        if ((int?)info["gamebanana"] != modId)
+                            continue;
+                        if (string.Equals(info["gbCredits"]?.ToString()?.Trim(), trimmed, StringComparison.Ordinal))
+                        {
+                            if (modId == AlternateVoicesPlus.GameBananaModId)
+                                return updated;
+                            continue;
+                        }
+                        info["gbCredits"] = trimmed;
+                        ExpansionInfo.Save(packDir, info);
+                        updated = true;
+                        if (modId == AlternateVoicesPlus.GameBananaModId)
+                            return true;
+                    }
+                    catch { }
+                }
+            }
+            return updated;
         }
 
         private static string? FirstNonEmpty(params string?[] values)
@@ -322,5 +423,7 @@ namespace SSF2ModManager.Services
         public string Type { get; set; } = "";
         public string Section { get; set; } = "";
         public bool Enabled { get; set; } = true;
+        public int GameBananaModId { get; set; }
+        public bool HasFullGbCredits { get; set; }
     }
 }

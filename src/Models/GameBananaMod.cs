@@ -1,4 +1,5 @@
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 
 namespace SSF2ModManager.Models
@@ -51,6 +52,9 @@ namespace SSF2ModManager.Models
         [JsonProperty("_aFiles")]
         public List<GameBananaFile>? Files { get; set; }
 
+        [JsonProperty("_aAlternateFileSources")]
+        public List<GameBananaAlternateFileSource>? AlternateFileSources { get; set; }
+
         [JsonProperty("_sProfileUrl")]
         public string ProfileUrl { get; set; } = string.Empty;
 
@@ -60,8 +64,80 @@ namespace SSF2ModManager.Models
         [JsonProperty("_aRootCategory")]
         public GameBananaCategory? RootCategory { get; set; }
 
+        [JsonProperty("_aGame")]
+        public GameBananaGame? Game { get; set; }
+
         [JsonProperty("_sVersion")]
         public string Version { get; set; } = string.Empty;
+
+        [JsonProperty("_aCredits")]
+        public JToken? CreditsRaw { get; set; }
+
+        public string? FormatCreditsLine() => FormatCreditsLine(Submitter?.Name, CreditsRaw);
+
+        public static string? FormatCreditsLine(string? submitterName, JToken? creditsRaw)
+        {
+            var names = new List<string>();
+            var seen = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+
+            void AddName(string? raw)
+            {
+                var trimmed = raw?.Trim();
+                if (!string.IsNullOrWhiteSpace(trimmed) && seen.Add(trimmed))
+                    names.Add(trimmed);
+            }
+
+            AddName(submitterName);
+
+            if (creditsRaw is JObject obj)
+            {
+                foreach (var prop in obj.Properties())
+                {
+                    if (prop.Value is not JArray groupArr)
+                        continue;
+                    foreach (var row in groupArr)
+                    {
+                        if (row is JArray tuple && tuple.Count > 0)
+                            AddName(tuple[0]?.ToString());
+                        else if (row is JObject authorObj)
+                            AddName(authorObj["_sName"]?.ToString());
+                    }
+                }
+            }
+            else if (creditsRaw is JArray groups)
+            {
+                foreach (var g in groups)
+                {
+                    if (g is not JObject groupObj || groupObj["_aAuthors"] is not JArray authors)
+                        continue;
+                    foreach (var a in authors)
+                    {
+                        if (a is JObject authorObj)
+                            AddName(authorObj["_sName"]?.ToString());
+                    }
+                }
+            }
+
+            return names.Count > 0 ? string.Join(", ", names) : null;
+        }
+    }
+
+    public class GameBananaAlternateFileSource
+    {
+        [JsonProperty("url")]
+        public string Url { get; set; } = string.Empty;
+
+        [JsonProperty("description")]
+        public string Description { get; set; } = string.Empty;
+    }
+
+    public class GameBananaGame
+    {
+        [JsonProperty("_idRow")]
+        public int Id { get; set; }
+
+        [JsonProperty("_sName")]
+        public string Name { get; set; } = string.Empty;
     }
 
     public class GameBananaSubmitter

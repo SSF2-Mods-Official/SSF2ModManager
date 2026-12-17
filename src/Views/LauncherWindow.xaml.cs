@@ -263,6 +263,18 @@ namespace SSF2ModManager.Views
         {
             if (_busy)
                 return;
+            // Tester builds update the manager, Next2Flash and SSF2 Shell together through
+            // Check for Updates.exe (git). Updating in place would download public builds over the
+            // tester files and break the next git pull.
+            if (AppPaths.IsTesterBuild)
+            {
+                DebugLogger.Log("[update] tester build; in-app updates off");
+                if (reportCurrent)
+                    MessageBox.Show(this,
+                        "This test build updates through Check for Updates.exe in its folder.\n\nClose SSF2 Mod Manager, then double-click Check for Updates.exe.",
+                        "Updates", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             var lines = new List<string>();
             var manager = false;
             var n2f = false;
@@ -744,7 +756,7 @@ namespace SSF2ModManager.Views
 
         private void SetInstallFolder(string path, bool save = true)
         {
-            _installFolderPath = path;
+            _installFolderPath = AppPaths.FullPath(path);
             if (save)
                 _settings.SetLauncherInstallFolder(path);
             ApplyLauncherBanner();
@@ -1083,7 +1095,7 @@ namespace SSF2ModManager.Views
         private string InstallRoot =>
             string.IsNullOrWhiteSpace(_installFolderPath)
                 ? AppDomain.CurrentDomain.BaseDirectory
-                : _installFolderPath.Trim();
+                : AppPaths.FullPath(_installFolderPath);
 
         private string? ResolveShellRoot()
         {
@@ -1107,6 +1119,11 @@ namespace SSF2ModManager.Views
         /// any alts (starting unchecked). Returns true if full checkbox keep mode should be forced so the
         /// user can check whichever alts they want; if the user answers No, removes all alts right away.
         /// </summary>
+        private const int VoicesPlusGameBananaModId = 641874;
+
+        private static bool IsVoicesPlusMod(int gameBananaModId) =>
+            gameBananaModId == VoicesPlusGameBananaModId;
+
         private bool PromptAndPrepareAlts(string shell, List<OneClickItem> allItems, IEnumerable<OneClickReceipt> receipts, string title)
         {
             var alts = allItems.Where(i => i.Kind == OneClickKind.Alt && !string.IsNullOrWhiteSpace(i.InstalledId)).ToList();
@@ -1230,7 +1247,31 @@ namespace SSF2ModManager.Views
             public string? ArchiveId { get; init; }
             /// <summary>Browse card key: <c>gb:&lt;modId&gt;</c> or <c>a:&lt;archiveId&gt;</c>.</summary>
             public string? BrowseKey { get; init; }
+            public string? ThumbUrl { get; init; }
+            public string? AuthorName { get; init; }
+            public string? CategoryLabel { get; init; }
             public string DisplayName => string.IsNullOrWhiteSpace(ModName) ? "Mod" : ModName!;
+            public string MetaLine
+            {
+                get
+                {
+                    var parts = new List<string>();
+                    if (!string.IsNullOrWhiteSpace(AuthorName)) parts.Add(AuthorName!);
+                    if (!string.IsNullOrWhiteSpace(CategoryLabel)) parts.Add(CategoryLabel!);
+                    parts.Add(SourceLabel);
+                    return string.Join(" · ", parts);
+                }
+            }
+            public System.Windows.Media.Imaging.BitmapImage? PreviewImage
+            {
+                get
+                {
+                    if (string.IsNullOrWhiteSpace(ThumbUrl))
+                        return null;
+                    try { return BitmapImageCache.GetUri(ThumbUrl, 96); }
+                    catch { return null; }
+                }
+            }
             public string SourceLabel =>
                 !string.IsNullOrWhiteSpace(ArchiveId) ? "YouTube Archive" : "GameBanana";
         }
@@ -1244,7 +1285,14 @@ namespace SSF2ModManager.Views
         public event Action? OneClickQueueChanged;
 
         /// <summary>Add only — does not start download. Returns false if already queued.</summary>
-        public bool EnqueueOneClick(string url, string? modName = null, string? archiveId = null, string? browseKey = null)
+        public bool EnqueueOneClick(
+            string url,
+            string? modName = null,
+            string? archiveId = null,
+            string? browseKey = null,
+            string? thumbUrl = null,
+            string? authorName = null,
+            string? categoryLabel = null)
         {
             var key = QueueKey(url, archiveId);
             if (_oneClickQueue.Any(i => QueueKey(i.Url, i.ArchiveId) == key))
@@ -1258,7 +1306,10 @@ namespace SSF2ModManager.Views
                 Url = url,
                 ModName = modName,
                 ArchiveId = archiveId,
-                BrowseKey = browseKey
+                BrowseKey = browseKey,
+                ThumbUrl = thumbUrl,
+                AuthorName = authorName,
+                CategoryLabel = categoryLabel
             });
             DebugLogger.Log($"[oneclick] queue add name={modName ?? "?"} pending={_oneClickQueue.Count}");
             SetStatus("Queue", $"{_oneClickQueue.Count} waiting — open View queue to start");
@@ -1450,20 +1501,8 @@ namespace SSF2ModManager.Views
                     return;
                 }
 
-                var reviewAlts = PromptAndPrepareAlts(shell, softAll, packages.Select(p => p.Receipt), "Download queue");
-                var chooseKeep = _settings.GetChooseWhatModsToKeep() || reviewAlts;
-                var keptSnapshot = packages
-                    .Select(p => (Job: p, Kept: p.Receipt.Items.ToList()))
-                    .ToList();
-                List<OneClickReceiveWindow.PackageJob> dialogPackages;
-                if (chooseKeep)
-                    dialogPackages = packages;
-                else
-                {
-                    foreach (var job in packages)
-                        OneClickReceive.FilterKeepNeedsNaming(shell, job.Receipt, job.Receipt.Items.ToList());
-                    dialogPackages = packages.Where(p => p.Receipt.Items.Count > 0).ToList();
-                }
+                var autoKeepPackages = packages.Where(p => IsVoicesPlusMod(p.GameBananaModId)).ToList();
+                var promptPackages = packages.Where(p => !IsVoicesPlusMod(p.GameBananaModId)).ToList();
 
                 OneClickReceiveWindow.PackageChoice KeptChoice(
                     OneClickReceiveWindow.PackageJob job, IReadOnlyList<OneClickItem> items) =>
@@ -1477,13 +1516,47 @@ namespace SSF2ModManager.Views
                         }).ToList()
                     };
 
+                if (autoKeepPackages.Count > 0)
+                {
+                    DebugLogger.Log($"[oneclick] keep auto-voices-plus packages={autoKeepPackages.Count}");
+                    CommitKeptGameBananaRecords(
+                        shell, autoKeepPackages.Select(p => KeptChoice(p, p.Receipt.Items.ToList())).ToList());
+                    foreach (var p in autoKeepPackages)
+                        p.Receipt.Cleanup();
+                }
+
+                if (promptPackages.Count == 0)
+                {
+                    SetStatus("Queue", "Import finished");
+                    (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
+                    return;
+                }
+
+                var promptSoftAll = promptPackages
+                    .SelectMany(p => p.Receipt.Items.Where(i => i.Selected))
+                    .ToList();
+                var reviewAlts = PromptAndPrepareAlts(shell, promptSoftAll, promptPackages.Select(p => p.Receipt), "Download queue");
+                var chooseKeep = _settings.GetChooseWhatModsToKeep() || reviewAlts;
+                var keptSnapshot = promptPackages
+                    .Select(p => (Job: p, Kept: p.Receipt.Items.ToList()))
+                    .ToList();
+                List<OneClickReceiveWindow.PackageJob> dialogPackages;
+                if (chooseKeep)
+                    dialogPackages = promptPackages;
+                else
+                {
+                    foreach (var job in promptPackages)
+                        OneClickReceive.FilterKeepNeedsNaming(shell, job.Receipt, job.Receipt.Items.ToList());
+                    dialogPackages = promptPackages.Where(p => p.Receipt.Items.Count > 0).ToList();
+                }
+
                 if (dialogPackages.Count == 0)
                 {
                     DebugLogger.Log("[oneclick] keep skip-dialog n=0");
                     CommitKeptGameBananaRecords(
                         shell, keptSnapshot.Select(s => KeptChoice(s.Job, s.Kept)).ToList());
                     SetStatus("Queue", "Import finished");
-                    foreach (var p in packages)
+                    foreach (var p in promptPackages)
                         p.Receipt.Cleanup();
                     (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                     return;
@@ -1497,21 +1570,22 @@ namespace SSF2ModManager.Views
                     if (chooseKeep)
                     {
                         LockForWork(true, "Undoing import…");
-                        OneClickReceive.RemoveInstalled(shell, softAll);
-                        foreach (var p in packages)
+                        OneClickReceive.RemoveInstalled(shell, promptSoftAll);
+                        foreach (var p in promptPackages)
                         {
                             if (p.GameBananaModId > 0)
                                 GameBananaInstalls.Clear(shell, p.GameBananaModId);
                         }
                         LockForWork(false, "");
-                        foreach (var p in packages)
+                        foreach (var p in promptPackages)
                             p.Receipt.Cleanup();
                         SetStatus("Queue", "Canceled — import undone.");
+                        (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
                         return;
                     }
                     CommitKeptGameBananaRecords(
                         shell, keptSnapshot.Select(s => KeptChoice(s.Job, s.Kept)).ToList());
-                    foreach (var p in packages)
+                    foreach (var p in promptPackages)
                         p.Receipt.Cleanup();
                     SetStatus("Queue", "Import finished — names left as-is.");
                     (PageContent.Content as DownloadModsPage)?.RefreshInstalled();
@@ -1571,6 +1645,28 @@ namespace SSF2ModManager.Views
             }
         }
 
+        private static async System.Threading.Tasks.Task<string> DownloadWithAlternateMirrorAsync(
+            SSF2ModManager.Models.GameBananaMod? details,
+            string primaryUrl,
+            IProgress<OneClickReceive.DownloadProgress> progress,
+            System.Threading.CancellationToken ct)
+        {
+            var altUrl = HostUrlResolver.PickFastAlternateSource(details, primaryUrl);
+            if (!string.IsNullOrWhiteSpace(altUrl))
+            {
+                DebugLogger.Log($"[oneclick] using alternate source host={HostUrlResolver.HostName(altUrl)} url={altUrl}");
+                try
+                {
+                    return await OneClickReceive.DownloadAsync(altUrl, progress, ct);
+                }
+                catch (Exception altEx) when (!ct.IsCancellationRequested)
+                {
+                    DebugLogger.Log("[oneclick] alternate source failed, falling back to GameBanana: " + altEx.Message);
+                }
+            }
+            return await OneClickReceive.DownloadAsync(primaryUrl, progress, ct);
+        }
+
         private async System.Threading.Tasks.Task<(OneClickReceiveWindow.PackageJob Job, string? DownloadPath)?> PrepareOneClickPackageAsync(
             string url,
             string? modName,
@@ -1594,7 +1690,7 @@ namespace SSF2ModManager.Views
                         if (!OneClickReceive.RawListHasGameFiles(list))
                             throw new InvalidOperationException(OneClickReceive.NothingInFileListMessage(list, modName));
                     }
-                    catch (Exception ex) when (ex is not OperationCanceledException and not InvalidOperationException)
+                    catch (Exception ex) when (!ct.IsCancellationRequested && ex is not InvalidOperationException)
                     {
                         DebugLogger.Log("[oneclick] rawlist skip " + ex.Message);
                     }
@@ -1621,7 +1717,7 @@ namespace SSF2ModManager.Views
                 else
                     BusyProgress.IsIndeterminate = true;
             });
-            var download = await OneClickReceive.DownloadAsync(req.ArchiveUrl, downloadProgress, ct);
+            var download = await DownloadWithAlternateMirrorAsync(details, req.ArchiveUrl, downloadProgress, ct);
             if (download.EndsWith(".ssfe", StringComparison.OrdinalIgnoreCase) && !SsfeSeal.Accept(download))
                 throw new InvalidOperationException("The .ssfe package did not check out.");
 
@@ -1673,7 +1769,7 @@ namespace SSF2ModManager.Views
                     string.IsNullOrWhiteSpace(entry?.DownloadUrl) ? archiveUrl : entry!.DownloadUrl.Trim(),
                     string.IsNullOrWhiteSpace(entry?.YoutubeId) ? archiveId.Trim() : entry!.YoutubeId.Trim());
             }
-            var creator = details?.Submitter?.Name;
+            var creator = details?.FormatCreditsLine() ?? details?.Submitter?.Name;
             var description = BrowseModFilter.PlainText(details?.FullText);
             if (string.IsNullOrWhiteSpace(description))
                 description = details?.Description;
@@ -1755,7 +1851,11 @@ namespace SSF2ModManager.Views
             try
             {
                 Activate();
-                LockForWork(true, isArchive ? "Preparing download…" : "Checking the download on GameBanana…");
+                _downloadCancel?.Dispose();
+                _downloadCancel = new System.Threading.CancellationTokenSource();
+                var cancelCt = _downloadCancel.Token;
+                LockForWork(true, isArchive ? "Preparing download…" : "Checking the download on GameBanana…",
+                    onCancel: () => _downloadCancel?.Cancel());
                 if (req.ModId is int cachedId && cachedId > 0
                     && BrowseModsCache.TryGetDetailsById(cachedId, out var cachedDetails))
                     details = cachedDetails;
@@ -1766,7 +1866,9 @@ namespace SSF2ModManager.Views
                     {
                         try
                         {
+                            cancelCt.ThrowIfCancellationRequested();
                             var list = await api.GetRawFileListAsync(fileId);
+                            cancelCt.ThrowIfCancellationRequested();
                             var game = list.Count(p => OneClickReceive.RawListHasGameFiles(new[] { p }));
                             DebugLogger.Log($"[oneclick] rawlist file={fileId} files={list.Count} game={game}");
                             if (!OneClickReceive.RawListHasGameFiles(list))
@@ -1778,21 +1880,31 @@ namespace SSF2ModManager.Views
                                 return;
                             }
                         }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        catch (OperationCanceledException) { throw; }
+                        catch (Exception ex)
                         {
                             DebugLogger.Log("[oneclick] rawlist skip " + ex.Message);
                         }
                     }
-                    if (details == null && req.ModId is int modId && modId > 0)
-                    {
-                        try { details = await api.GetModDetailsAsync(modId); }
-                        catch (Exception ex) { DebugLogger.Log("[oneclick] details skip " + ex.Message); }
-                    }
                 }
+                if ((details == null || details.AlternateFileSources == null) && req.ModId is int modId && modId > 0)
+                {
+                    try
+                    {
+                        cancelCt.ThrowIfCancellationRequested();
+                        using var api = new GameBananaApiClient();
+                        var fresh = await api.GetModDetailsAsync(modId);
+                        if (fresh != null)
+                            details = fresh;
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex) { DebugLogger.Log("[oneclick] details skip " + ex.Message); }
+                }
+                cancelCt.ThrowIfCancellationRequested();
                 if (string.IsNullOrWhiteSpace(modName))
                     modName = details?.Name;
 
-                LockForWork(true, "Downloading…");
+                LockForWork(true, "Downloading…", onCancel: () => _downloadCancel?.Cancel(), initialFraction: 0);
                 BusyProgress.IsIndeterminate = false;
                 BusyProgress.Value = 0;
                 var downloadProgress = new Progress<OneClickReceive.DownloadProgress>(p =>
@@ -1810,12 +1922,9 @@ namespace SSF2ModManager.Views
                         BusyProgress.IsIndeterminate = true;
                     }
                 });
-                _downloadCancel = new System.Threading.CancellationTokenSource();
-                BtnBusyCancel.IsEnabled = true;
-                BtnBusyCancel.Visibility = Visibility.Visible;
                 try
                 {
-                    download = await OneClickReceive.DownloadAsync(req.ArchiveUrl, downloadProgress, _downloadCancel.Token);
+                    download = await DownloadWithAlternateMirrorAsync(details, req.ArchiveUrl, downloadProgress, cancelCt);
                 }
                 finally
                 {
@@ -1887,11 +1996,14 @@ namespace SSF2ModManager.Views
                     DownloadUrl = meta.DownloadUrl,
                     YoutubeId = meta.YoutubeId
                 };
-                var reviewAlts = PromptAndPrepareAlts(shell, keepItems, new[] { receipt }, modName ?? "1-Click Install");
+                var skipReview = IsVoicesPlusMod(keepJob.GameBananaModId) || keepItems.Count == 0;
+                var reviewAlts = !skipReview && PromptAndPrepareAlts(shell, keepItems, new[] { receipt }, modName ?? "1-Click Install");
                 var chooseKeep = true;
-                if (keepItems.Count == 0)
+                if (skipReview)
                 {
-                    DebugLogger.Log("[oneclick] keep skip-dialog n=0");
+                    DebugLogger.Log(IsVoicesPlusMod(keepJob.GameBananaModId)
+                        ? $"[oneclick] keep skip-dialog voices-plus n={keepItems.Count}"
+                        : "[oneclick] keep skip-dialog n=0");
                     foreach (var i in keepItems) i.Selected = true;
                     CommitKeptGameBananaRecords(shell, new[]
                     {
@@ -2537,6 +2649,22 @@ namespace SSF2ModManager.Views
                     MessageBox.Show("Could not find SSF2 Shell. Open Settings and set the SSF2 Shell folder.",
                         "Play", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
+                }
+                var mismatched = PortedContentService.DisableMismatchedPorts(shell);
+                var manifestRefs = PortedContentService.ReadPortedManifest(shell)
+                    .Where(m => m.IsMismatched)
+                    .ToList();
+                var combined = mismatched.Count > 0 ? mismatched : manifestRefs;
+                if (combined.Count > 0)
+                {
+                    var dlg = new SSF2ModManager.Dialogs.PortedContentPromptDialog(
+                        shell,
+                        combined,
+                        fromManifestOrPack: mismatched.Count == 0)
+                    {
+                        Owner = this
+                    };
+                    dlg.ShowDialog();
                 }
                 ShellDirectLaunchService.StartGame(shell);
                 SetStatus("Playing", "Launched SSF2.");

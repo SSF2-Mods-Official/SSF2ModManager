@@ -1,17 +1,27 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using SSF2ModManager.Services;
 
 namespace SSF2ModManager.Views
 {
     public partial class CreditsPage : System.Windows.Controls.UserControl
     {
+        private static readonly HashSet<int> _attemptedGbIds = new();
+        private bool _unloaded;
+
         public CreditsPage(string? shell)
         {
             InitializeComponent();
             TxtGeneral.Text = CreditsService.GeneralCreditsText();
-            Loaded += (_, _) => Refresh(shell);
+            Loaded += (_, _) =>
+            {
+                _unloaded = false;
+                Refresh(shell);
+            };
+            Unloaded += (_, _) => _unloaded = true;
         }
 
         private void Refresh(string? shell)
@@ -23,6 +33,22 @@ namespace SSF2ModManager.Views
                 return;
             }
 
+            var entries = Render(shell);
+            var missingGbIds = new List<int>();
+            lock (_attemptedGbIds)
+            {
+                foreach (var e in entries)
+                {
+                    if (e.GameBananaModId > 0 && !e.HasFullGbCredits && _attemptedGbIds.Add(e.GameBananaModId))
+                        missingGbIds.Add(e.GameBananaModId);
+                }
+            }
+            if (missingGbIds.Count > 0)
+                _ = BackfillGameBananaCreditsAsync(shell, missingGbIds);
+        }
+
+        private List<CreditEntry> Render(string shell)
+        {
             CreditsService.Update(shell);
             var entries = CreditsService.Scan(shell)
                 .Where(e => e.Enabled)
@@ -42,6 +68,25 @@ namespace SSF2ModManager.Views
                     .Append(e.RelativePath).AppendLine(")");
             }
             TxtMods.Text = sb.ToString().TrimEnd();
+            return entries;
+        }
+
+        private async Task BackfillGameBananaCreditsAsync(string shell, List<int> modIds)
+        {
+            var api = new GameBananaApiClient();
+            var anyUpdated = false;
+            foreach (var modId in modIds)
+            {
+                try
+                {
+                    var line = await api.GetModCreditsLineAsync(modId).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(line) && CreditsService.SaveGameBananaCredits(shell, modId, line))
+                        anyUpdated = true;
+                }
+                catch { }
+            }
+            if (anyUpdated && !_unloaded)
+                _ = Dispatcher.BeginInvoke(() => { if (!_unloaded) Render(shell); });
         }
     }
 }

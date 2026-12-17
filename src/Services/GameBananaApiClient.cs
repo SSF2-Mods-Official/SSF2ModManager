@@ -17,6 +17,9 @@ namespace SSF2ModManager.Services
 
         // SSF2 GameBanana Game ID
         private const int SSF2_GAME_ID = 5789;
+        // Super Smash Bros. Crusade GameBanana Game ID & Stages Category
+        public const int SSBC_GAME_ID = 6137;
+        public const int SSBC_STAGES_CATEGORY_ID = 6711;
         private const string API_BASE = "https://gamebanana.com/apiv11";
 
         public GameBananaApiClient()
@@ -82,6 +85,27 @@ namespace SSF2ModManager.Services
             return ParseRecordPage(response, requireModModel: false);
         }
 
+        /// <summary>Search Smash Bros. Crusade (Game 6137) Stages (Category 6711) on GameBanana.</summary>
+        public async Task<(List<GameBananaMod> Mods, bool HasMore, int TotalCount)> SearchCrusadeStagesAsync(
+            string query = "", int page = 1, int perPage = 30, CancellationToken cancellationToken = default)
+        {
+            string url;
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                url = $"{API_BASE}/Util/Search/Results" +
+                      $"?_sSearchString={HttpUtility.UrlEncode(query.Trim())}" +
+                      $"&_nPage={page}&_nPerpage={perPage}" +
+                      $"&_idGameRow={SSBC_GAME_ID}" +
+                      $"&_sModelName=Mod";
+            }
+            else
+            {
+                url = $"{API_BASE}/Mod/Index?_nPage={page}&_nPerpage={perPage}&_aFilters%5BGeneric_Category%5D={SSBC_STAGES_CATEGORY_ID}";
+            }
+            var response = await _httpClient.GetStringAsync(url, cancellationToken);
+            return ParseRecordPage(response, requireModModel: false);
+        }
+
         /// <summary>Every SSF2 mod, 50 a page. Records carry preview, submitter, likes and views but no description.</summary>
         public async Task<(List<GameBananaMod> Mods, bool HasMore, int TotalCount)> BrowseIndexAsync(int page, int perPage = 50)
         {
@@ -93,9 +117,18 @@ namespace SSF2ModManager.Services
         /// <summary>Description (<c>_sText</c>), download count and files for one mod.</summary>
         public async Task<GameBananaMod?> GetModDetailsAsync(int modId)
         {
-            var url = $"{API_BASE}/Mod/{modId}?_csvProperties=_sName,_sText,_nDownloadCount,_aFiles,_aPreviewMedia,_aEmbeddedMedia,_aSubmitter,_sProfileUrl";
+            var url = $"{API_BASE}/Mod/{modId}?_csvProperties=_sName,_sText,_nDownloadCount,_aFiles,_aAlternateFileSources,_aPreviewMedia,_aEmbeddedMedia,_aSubmitter,_aCredits,_sProfileUrl,_aGame";
             var response = await _httpClient.GetStringAsync(url);
-            return JsonConvert.DeserializeObject<GameBananaMod>(response);
+            try
+            {
+                return JsonConvert.DeserializeObject<GameBananaMod>(response);
+            }
+            catch
+            {
+                var minUrl = $"{API_BASE}/Mod/{modId}?_csvProperties=_sName,_aSubmitter,_sProfileUrl";
+                var minResp = await _httpClient.GetStringAsync(minUrl);
+                return JsonConvert.DeserializeObject<GameBananaMod>(minResp);
+            }
         }
 
         /// <summary>The paths inside a GameBanana file, from <c>apiv13/File/&lt;id&gt;/RawFileList</c> (plain text, one per line).</summary>
@@ -177,6 +210,14 @@ namespace SSF2ModManager.Services
             return JsonConvert.DeserializeObject<GameBananaMod>(response);
         }
 
+        public async Task<string?> GetModCreditsLineAsync(int modId)
+        {
+            var url = $"{API_BASE}/Mod/{modId}?_csvProperties=_aSubmitter,_aCredits";
+            var response = await _httpClient.GetStringAsync(url);
+            var mod = JsonConvert.DeserializeObject<GameBananaMod>(response);
+            return mod?.FormatCreditsLine();
+        }
+
         /// <summary>
         /// Fetch only the _sText (description HTML) for a mod. Lightweight single-property fetch.
         /// </summary>
@@ -204,7 +245,9 @@ namespace SSF2ModManager.Services
         /// </summary>
         public async Task<byte[]> DownloadFileAsync(string downloadUrl, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
-            using var response = await _httpClient.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using var req = new HttpRequestMessage(HttpMethod.Get, downloadUrl);
+            req.Headers.Referrer = new Uri("https://gamebanana.com/");
+            using var response = await SharedHttp.DownloadClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             response.EnsureSuccessStatusCode();
 
             var totalBytes = response.Content.Headers.ContentLength ?? -1;
