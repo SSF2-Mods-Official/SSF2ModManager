@@ -35,6 +35,147 @@ namespace SSF2ModManager.Services
         public static readonly string RulesId = Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|", Refused)))).ToLowerInvariant();
 
+        /// <summary>
+        /// Optional UI prompt invoked when a SWF fails the security audit.
+        /// Return true to allow this exact file (recorded by SHA-256) and proceed.
+        /// Null in headless/test runs, which always refuse.
+        /// </summary>
+        public static Func<string, IReadOnlyList<string>, bool>? ConfirmProceedOverride { get; set; }
+
+        /// <summary>Optional path override for unit tests.</summary>
+        public static string? AllowlistPathOverride { get; set; }
+
+        private static readonly object AllowlistLock = new();
+        private static HashSet<string>? _allowlistCache;
+        private static string? _allowlistCachePath;
+
+        private static string AllowlistPath() =>
+            string.IsNullOrWhiteSpace(AllowlistPathOverride)
+                ? Path.Combine(AppPaths.AppDataDir, "security-audit-allowlist.json")
+                : AllowlistPathOverride!;
+
+        public static void ResetAllowlistCache()
+        {
+            lock (AllowlistLock)
+            {
+                _allowlistCache = null;
+                _allowlistCachePath = null;
+            }
+        }
+
+        private static HashSet<string> LoadAllowlistLocked()
+        {
+            var path = AllowlistPath();
+            if (_allowlistCache != null && string.Equals(_allowlistCachePath, path, StringComparison.OrdinalIgnoreCase))
+                return _allowlistCache;
+
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (File.Exists(path))
+                {
+                    var arr = Newtonsoft.Json.Linq.JArray.Parse(File.ReadAllText(path));
+                    foreach (var tok in arr)
+                    {
+                        var h = tok?.ToString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(h))
+                            set.Add(h);
+                    }
+                }
+            }
+            catch { }
+
+            _allowlistCache = set;
+            _allowlistCachePath = path;
+            return set;
+        }
+
+        private static void SaveAllowlistLocked(HashSet<string> set)
+        {
+            try
+            {
+                var path = AllowlistPath();
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrWhiteSpace(dir))
+                    Directory.CreateDirectory(dir);
+                var arr = new Newtonsoft.Json.Linq.JArray(set.OrderBy(h => h, StringComparer.OrdinalIgnoreCase));
+                File.WriteAllText(path, arr.ToString(Newtonsoft.Json.Formatting.Indented));
+            }
+            catch { }
+        }
+
+        private static IReadOnlyList<string> ComputeHashes(byte[] bytes)
+        {
+            var hashes = new List<string>(2);
+            var rawHash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+            hashes.Add(rawHash);
+            try
+            {
+                var unwrapped = SwfPackage.ToSwf(bytes);
+                var unwrappedHash = Convert.ToHexString(SHA256.HashData(unwrapped)).ToLowerInvariant();
+                if (!string.Equals(unwrappedHash, rawHash, StringComparison.OrdinalIgnoreCase))
+                    hashes.Add(unwrappedHash);
+            }
+            catch { }
+            return hashes;
+        }
+
+        public static bool IsUserAllowed(byte[] bytes)
+        {
+            var hashes = ComputeHashes(bytes);
+            lock (AllowlistLock)
+            {
+                var set = LoadAllowlistLocked();
+                return hashes.Any(h => set.Contains(h));
+            }
+        }
+
+        public static bool IsUserAllowedFile(string path, string? precomputedFileSha256 = null)
+        {
+            if (!string.IsNullOrWhiteSpace(precomputedFileSha256))
+            {
+                lock (AllowlistLock)
+                {
+                    if (LoadAllowlistLocked().Contains(precomputedFileSha256.Trim()))
+                        return true;
+                }
+            }
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return false;
+            try
+            {
+                return IsUserAllowed(File.ReadAllBytes(path));
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static void AllowBytes(byte[] bytes, string? label = null)
+        {
+            var hashes = ComputeHashes(bytes);
+            lock (AllowlistLock)
+            {
+                var set = LoadAllowlistLocked();
+                var added = false;
+                foreach (var h in hashes)
+                {
+                    if (set.Add(h))
+                        added = true;
+                }
+                if (added)
+                    SaveAllowlistLocked(set);
+            }
+        }
+
+        public static void AllowFile(string path, string? label = null)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return;
+            AllowBytes(File.ReadAllBytes(path), label ?? Path.GetFileName(path));
+        }
+
         public static IReadOnlyList<string> RefusedIn(string path) =>
             RefusedIn(File.ReadAllBytes(path));
 
@@ -46,23 +187,19 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Throws when <paramref name="path"/> contains a refused API.
+        /// Throws when <paramref name="path"/> contains a refused API (unless user-allowed).
         /// Used on download/import before an expansion folder is written.
         /// </summary>
         public static void EnsureClean(string path, string? label = null)
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 throw new FileNotFoundException("SWF was not found for the security audit.", path);
-            var hits = RefusedIn(path);
-            if (hits.Count == 0)
-                return;
             var who = string.IsNullOrWhiteSpace(label) ? Path.GetFileName(path) : label.Trim();
-            throw new InvalidDataException(
-                "Security audit refused " + who + ": " + string.Join(", ", hits));
+            EnsureClean(File.ReadAllBytes(path), who);
         }
 
         /// <summary>
-        /// Throws when <paramref name="bytes"/> contain a refused API.
+        /// Throws when <paramref name="bytes"/> contain a refused API (unless user-allowed).
         /// </summary>
         public static void EnsureClean(byte[] bytes, string? label = null)
         {
@@ -70,6 +207,14 @@ namespace SSF2ModManager.Services
             if (hits.Count == 0)
                 return;
             var who = string.IsNullOrWhiteSpace(label) ? "SWF" : label.Trim();
+            if (IsUserAllowed(bytes))
+                return;
+            if (ConfirmProceedOverride != null && ConfirmProceedOverride(who, hits))
+            {
+                AllowBytes(bytes, who);
+                DebugLogger.Log($"[security] user allowed: {who} ({string.Join(", ", hits)})");
+                return;
+            }
             throw new InvalidDataException(
                 "Security audit refused " + who + ": " + string.Join(", ", hits));
         }

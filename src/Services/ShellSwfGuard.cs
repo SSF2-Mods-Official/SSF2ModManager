@@ -24,7 +24,34 @@ namespace SSF2ModManager.Services
 
         public static void Ensure(string installRoot, IProgress<string>? progress = null)
         {
-            EnsureReport(BuildTrust.Check(installRoot, progress));
+            var report = BuildTrust.Check(installRoot, progress);
+            if (report.BooterOk && report.DoNotRun.Count > 0 && SwfApiScan.ConfirmProceedOverride != null)
+            {
+                if (SwfApiScan.ConfirmProceedOverride("Expansion security audit", report.DoNotRun))
+                {
+                    var expansionsRoot = Path.Combine(installRoot, "expansions");
+                    if (Directory.Exists(expansionsRoot))
+                    {
+                        var audited = BuildTrust.EnumerateAuditedSwfs(expansionsRoot).ToList();
+                        foreach (var entry in report.DoNotRun)
+                        {
+                            foreach (var file in audited)
+                            {
+                                var rel = Path.GetRelativePath(installRoot, file).Replace('\\', '/');
+                                if (entry.StartsWith(rel + " ", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(entry, rel, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    SwfApiScan.AllowFile(file, rel);
+                                    DebugLogger.Log($"[security] user allowed at launch: {rel}");
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    report = BuildTrust.Check(installRoot, progress);
+                }
+            }
+            EnsureReport(report);
         }
 
         public static void EnsureReport(BuildTrust.Report report)

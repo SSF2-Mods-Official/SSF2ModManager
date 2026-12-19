@@ -70,6 +70,24 @@ public partial class App : System.Windows.Application
                 Shutdown();
                 return;
             }
+
+            SwfApiScan.ConfirmProceedOverride = (targetLabel, hits) =>
+            {
+                var app = Current;
+                if (app == null)
+                    return false;
+                return app.Dispatcher.Invoke(() =>
+                {
+                    var dlg = new Dialogs.SecurityAuditPromptDialog(targetLabel, hits);
+                    var owner = app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive && w.IsVisible)
+                                ?? (_launcher is { IsVisible: true } ? _launcher : null);
+                    if (owner != null)
+                        dlg.Owner = owner;
+                    else
+                        dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                    return dlg.ShowDialog() == true && dlg.ProceedAnyway;
+                });
+            };
         }
         if (cli.Verbose || cli.Diagnostics || cli.TraceApi)
             DevFileLog.SetEnabled(true);
@@ -218,7 +236,7 @@ public partial class App : System.Windows.Application
             try
             {
                 if (!cli.UnregisterProtocol)
-                    ProtocolService.Register();
+                    ProtocolService.Register(force: cli.RegisterProtocol);
             }
             catch { }
         }, System.Windows.Threading.DispatcherPriority.Background);

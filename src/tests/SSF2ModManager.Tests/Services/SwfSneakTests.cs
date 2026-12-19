@@ -204,6 +204,58 @@ namespace SSF2ModManager.Tests.Services
             }
         }
 
+        [Fact]
+        public void EnsureClean_ProceedAnyway_ApprovesExactHashOnly()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "sneak-allow-" + Guid.NewGuid().ToString("N"));
+            var allowPath = Path.Combine(root, "allowlist.json");
+            Directory.CreateDirectory(root);
+            var flagged = Fws("new URLLoader()");
+            var modified = Fws("new URLLoader() ");
+            var prevOverride = SwfApiScan.ConfirmProceedOverride;
+            var prevAllowPath = SwfApiScan.AllowlistPathOverride;
+            try
+            {
+                SwfApiScan.AllowlistPathOverride = allowPath;
+                SwfApiScan.ResetAllowlistCache();
+
+                SwfApiScan.ConfirmProceedOverride = null;
+                var throwNull = () => SwfApiScan.EnsureClean(flagged, "test.swf");
+                throwNull.Should().Throw<InvalidDataException>();
+
+                SwfApiScan.ConfirmProceedOverride = (_, _) => false;
+                var throwDecline = () => SwfApiScan.EnsureClean(flagged, "test.swf");
+                throwDecline.Should().Throw<InvalidDataException>();
+
+                var prompts = 0;
+                SwfApiScan.ConfirmProceedOverride = (_, _) =>
+                {
+                    prompts++;
+                    return true;
+                };
+                SwfApiScan.EnsureClean(flagged, "test.swf");
+                prompts.Should().Be(1);
+                SwfApiScan.IsUserAllowed(flagged).Should().BeTrue();
+
+                // Subsequent checks succeed without prompting again, even with null override
+                SwfApiScan.ConfirmProceedOverride = null;
+                SwfApiScan.ResetAllowlistCache();
+                SwfApiScan.EnsureClean(flagged, "test.swf");
+
+                // Modifying 1 byte invalidates approval
+                SwfApiScan.IsUserAllowed(modified).Should().BeFalse();
+                var throwModified = () => SwfApiScan.EnsureClean(modified, "test.swf");
+                throwModified.Should().Throw<InvalidDataException>();
+            }
+            finally
+            {
+                SwfApiScan.ConfirmProceedOverride = prevOverride;
+                SwfApiScan.AllowlistPathOverride = prevAllowPath;
+                SwfApiScan.ResetAllowlistCache();
+                Directory.Delete(root, true);
+            }
+        }
+
         private static byte[] Fws(string body)
         {
             var text = "FWS" + body;

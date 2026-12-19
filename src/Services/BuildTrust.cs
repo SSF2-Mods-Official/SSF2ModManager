@@ -38,11 +38,14 @@ namespace SSF2ModManager.Services
 
             var swfPath = Path.Combine(installRoot, "SSF2.swf");
             var booterExists = File.Exists(swfPath);
-            var booterHash = booterExists ? HashFile(swfPath) : "";
+            // Dev machines and tester builds accept any booter (tester shells ship dev builds).
+            // Expansion SWFs are still security-scanned below.
+            var anyBooter = dev || AppPaths.IsTesterBuild;
+            var booterHash = booterExists && !anyBooter ? HashFile(swfPath) : "";
             var report = new Report
             {
                 Dev = dev,
-                BooterOk = booterExists && (dev || string.Equals(booterHash, ShellSwfGuard.BooterSha256, StringComparison.OrdinalIgnoreCase))
+                BooterOk = booterExists && (anyBooter || string.Equals(booterHash, ShellSwfGuard.BooterSha256, StringComparison.OrdinalIgnoreCase))
             };
             if (!report.BooterOk)
                 report.HashCaution.Add("SSF2.swf");
@@ -51,7 +54,7 @@ namespace SSF2ModManager.Services
             if (!dev)
                 CompareList(installRoot, lists.Shell, report);
             ScanExpansions(installRoot, report, progress);
-            DebugLogger.Log($"[shell] trust booter={(report.BooterOk ? 1 : 0)} caution={report.HashCaution.Count} block={report.DoNotRun.Count} dev={(dev ? 1 : 0)}");
+            DebugLogger.Log($"[shell] trust booter={(report.BooterOk ? 1 : 0)} caution={report.HashCaution.Count} block={report.DoNotRun.Count} dev={(dev ? 1 : 0)} tester={(AppPaths.IsTesterBuild ? 1 : 0)}");
             return report;
         }
 
@@ -194,7 +197,7 @@ namespace SSF2ModManager.Services
             var done = 0;
             var blocked = new System.Collections.Concurrent.ConcurrentBag<string>();
             var accepted = new System.Collections.Concurrent.ConcurrentBag<(string, string, string, long, long, string?)>();
-            // Hash and scan in parallel; the stored hash is still always re-verified.
+            // Hash and scan in parallel. A file whose size and write time match its accepted entry is not re-hashed.
             System.Threading.Tasks.Parallel.ForEach(
                 files,
                 new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(4, Environment.ProcessorCount)) },
@@ -212,15 +215,32 @@ namespace SSF2ModManager.Services
                         progress.Report($"Checking expansion SWFs {n}/{total}: {Path.GetFileName(file)}");
                     var length = new FileInfo(file).Length;
                     var unix = BuildTrustStore.UnixSeconds(file);
-                    var hash = BuildTrustStore.Sha256(file);
+                    // Already accepted and untouched since (same size and write time, same rules):
+                    // skip the sha256. Re-hashing every expansion on each install / soft extract
+                    // read gigabytes for big libraries. Same rule CompareList uses for shell files.
                     if (BuildTrustStore.TryGet(root, rel, out var cached)
+                        && cached.Length == length
+                        && Math.Abs(cached.UnixSeconds - unix) <= 2
+                        && string.Equals(cached.Rules, SwfApiScan.RulesId, StringComparison.Ordinal))
+                        return;
+                    var hash = BuildTrustStore.Sha256(file);
+                    if (cached.Sha256 is { Length: > 0 }
                         && cached.Length == length
                         && string.Equals(cached.Sha256, hash, StringComparison.OrdinalIgnoreCase)
                         && string.Equals(cached.Rules, SwfApiScan.RulesId, StringComparison.Ordinal))
+                    {
+                        // Same bytes, new write time (copied or restored): refresh the stamp.
+                        accepted.Add((root, rel, hash, length, unix, SwfApiScan.RulesId));
                         return;
+                    }
                     var hits = SwfApiScan.RefusedIn(file);
                     if (hits.Count > 0)
                     {
+                        if (SwfApiScan.IsUserAllowedFile(file, hash))
+                        {
+                            accepted.Add((root, rel, hash, length, unix, SwfApiScan.RulesId));
+                            return;
+                        }
                         blocked.Add(rel + " " + string.Join(",", hits));
                         return;
                     }
