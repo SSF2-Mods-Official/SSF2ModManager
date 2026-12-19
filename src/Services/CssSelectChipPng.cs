@@ -45,49 +45,17 @@ namespace SSF2ModManager.Services
                     "Donor select chrome missing (data/ssf2mm/templates/select.png).", basePath ?? DonorSelectRelative);
 
             using var donor = new Bitmap(basePath);
-            // Nearest-neighbor upscale chrome to stock 74×62 (keeps plate color; avoids CSS stretch mush).
-            using var chrome = new Bitmap(ChipWidth, ChipHeight, PixelFormat.Format32bppArgb);
-            using (var cg = Graphics.FromImage(chrome))
-            {
-                cg.Clear(Color.Transparent);
-                cg.SmoothingMode = SmoothingMode.None;
-                cg.InterpolationMode = InterpolationMode.NearestNeighbor;
-                cg.PixelOffsetMode = PixelOffsetMode.Half;
-                cg.DrawImage(donor, new Rectangle(0, 0, ChipWidth, ChipHeight),
-                    new Rectangle(0, 0, donor.Width, donor.Height), GraphicsUnit.Pixel);
-            }
-
-            var barH = (int)Math.Round(DetectNameBarHeight(donor) * (ChipHeight / (double)donor.Height));
-            barH = Math.Clamp(barH, 12, ChipHeight / 2);
-
-            using var chip = new Bitmap(ChipWidth, ChipHeight, PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(chip))
-            {
-                g.Clear(Color.Transparent);
-                g.SmoothingMode = SmoothingMode.None;
-                g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                g.DrawImageUnscaled(chrome, 0, 0);
-
-                // PA into plate only.
-                var plateRect = new Rectangle(2, barH + 1, ChipWidth - 4, ChipHeight - barH - 3);
-                if (File.Exists(srcPath))
-                {
-                    using var src = Image.FromFile(srcPath);
-                    DrawContain(g, src, plateRect);
-                }
-
-                // Restore name bar chrome over any PA bleed, then text.
-                using (var barSrc = chrome.Clone(new Rectangle(0, 0, ChipWidth, barH), PixelFormat.Format32bppArgb))
-                    g.DrawImageUnscaled(barSrc, 0, 0);
-
-                DrawNameCrisp(chip, label, new Rectangle(2, 1, ChipWidth - 4, barH - 2));
-            }
+            using var bust = File.Exists(srcPath) ? new Bitmap(srcPath) : null;
+            var packDir = Directory.GetParent(assetsDir)?.FullName;
+            var transform = !string.IsNullOrWhiteSpace(packDir)
+                ? CssIconEditorService.LoadSavedTransform(packDir)
+                : null;
+            using var chip = CssIconEditorService.RenderChip(donor, bust, label, transform);
 
             var outPath = Path.Combine(assetsDir, SelectFileName);
             chip.Save(outPath, ImageFormat.Png);
             progress?.Report(
-                "Assets: select chip PNG " + ChipWidth + "×" + ChipHeight
+                "Assets: select chip PNG " + chip.Width + "×" + chip.Height
                 + " (donor→stock) label=\"" + label + "\".");
             return label;
         }
@@ -129,6 +97,17 @@ namespace SSF2ModManager.Services
         {
             try
             {
+                // Walk up from expansions/character/<name>/assets -> <shellRoot>
+                var packDir = Directory.GetParent(assetsDir)?.FullName;
+                var charRootDir = packDir != null ? Directory.GetParent(packDir)?.FullName : null;
+                var expDir = charRootDir != null ? Directory.GetParent(charRootDir)?.FullName : null;
+                var shellRootDir = expDir != null ? Directory.GetParent(expDir)?.FullName : null;
+                if (shellRootDir != null)
+                {
+                    var fromShell = Path.Combine(shellRootDir, DonorSelectRelative.Replace('/', Path.DirectorySeparatorChar));
+                    if (File.Exists(fromShell)) return fromShell;
+                }
+
                 var build = ShellWorkspaceService.FindBuildFolder();
                 if (!string.IsNullOrWhiteSpace(build))
                 {

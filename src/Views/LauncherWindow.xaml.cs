@@ -1158,7 +1158,7 @@ namespace SSF2ModManager.Views
         /// Returns kept items, empty list when nothing kept, or null when canceled / failed / nothing selected.
         /// </summary>
         public async System.Threading.Tasks.Task<IReadOnlyList<OneClickItem>?> SoftInstallAndKeepAsync(
-            OneClickReceipt receipt, string title)
+            OneClickReceipt receipt, string title, string? modName = null)
         {
             var shell = ResolveShellRoot();
             if (string.IsNullOrWhiteSpace(shell) || !Directory.Exists(shell))
@@ -1170,7 +1170,7 @@ namespace SSF2ModManager.Views
 
             try
             {
-                OneClickReceive.FillDefaultDisplayNames(receipt, title);
+                OneClickReceive.FillDefaultDisplayNames(receipt, modName);
                 var softItems = receipt.Items.Where(i => i.Selected).ToList();
                 if (softItems.Count == 0)
                 {
@@ -1184,7 +1184,7 @@ namespace SSF2ModManager.Views
                 var extractProgress = SoftExtractBusyProgress(shell);
                 DebugLogger.Log($"[oneclick] soft-keep title={title} items={softItems.Count}");
                 var placed = await OneClickReceive.InstallAsync(
-                    shell, receipt, softItems, progress, modName: title);
+                    shell, receipt, softItems, progress, modName: modName);
                 await SoftExtractService.RunAsync(shell, placed, extractProgress);
                 var keepItems = OneClickReceive.ExpandKeepItemsFromPlaced(shell, receipt, placed);
                 OneClickReceive.RefreshKeepPresentation(shell, keepItems);
