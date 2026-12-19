@@ -286,6 +286,39 @@ namespace SSF2ModManager.Tests.Services
             }
         }
 
+        [Fact]
+        public void PlaceDownloaded_SkipsArchivesAndExecutables()
+        {
+            var parent = Path.Combine(Path.GetTempPath(), "ssf2mm-norm-skip-" + Guid.NewGuid().ToString("N"));
+            var archive = Path.Combine(parent, "archive");
+            var installed = Path.Combine(parent, "installed");
+            Directory.CreateDirectory(Path.Combine(archive, "assets"));
+            Directory.CreateDirectory(installed);
+            try
+            {
+                File.WriteAllText(Path.Combine(archive, "costumes.json"), "{}");
+                File.WriteAllBytes(Path.Combine(archive, "huge.zip"), new byte[] { 0x50, 0x4B, 0x03, 0x04 });
+                File.WriteAllBytes(Path.Combine(archive, "tool.exe"), new byte[] { 0x4D, 0x5A });
+                File.WriteAllBytes(Path.Combine(archive, "assets", "nested.rar"), new byte[] { 0x52, 0x61, 0x72 });
+                File.WriteAllBytes(Path.Combine(archive, "assets", "select.png"), new byte[] { 0x89, 0x50, 0x4E, 0x47 });
+                File.WriteAllText(Path.Combine(installed, "info.json"),
+                    "{\"name\":\"Skip\",\"id\":\"skipId\",\"enabled\":true}");
+                File.WriteAllBytes(Path.Combine(installed, "skipId.swf"), new byte[] { 0x46, 0x57, 0x53, 9 });
+
+                var folder = CharacterFolderNormalize.PlaceDownloaded(installed, archive);
+
+                Assert.True(File.Exists(Path.Combine(folder, "costumes.json")));
+                Assert.True(File.Exists(Path.Combine(folder, "assets", "select.png")));
+                Assert.False(File.Exists(Path.Combine(folder, "huge.zip")));
+                Assert.False(File.Exists(Path.Combine(folder, "tool.exe")));
+                Assert.False(File.Exists(Path.Combine(folder, "assets", "nested.rar")));
+            }
+            finally
+            {
+                try { Directory.Delete(parent, true); } catch { }
+            }
+        }
+
         private static void CopyTree(string source, string dest)
         {
             foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))

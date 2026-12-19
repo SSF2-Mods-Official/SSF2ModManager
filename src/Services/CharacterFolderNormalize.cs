@@ -208,9 +208,42 @@ namespace SSF2ModManager.Services
             return Directory.GetFiles(assets, "*", SearchOption.AllDirectories).Length;
         }
 
+        private static readonly HashSet<string> SkippedAssetExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".zip", ".rar", ".7z", ".tar", ".gz",
+            ".exe", ".msi", ".dll", ".bat", ".ps1", ".cmd",
+            ".fla", ".xfl",
+            ".mp4", ".mkv", ".avi", ".mov",
+            ".iso", ".bin", ".cia", ".3ds", ".nds"
+        };
+
+        private static readonly HashSet<string> RootSidecarFileNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "costumes.json", "costume.json", "costume.as", "costumes.as", "Misc.as",
+            "settings.json", "info.json", "credits.txt", "announcer.mp3",
+            "stock.png", "pa.png", "select.png", "select_src.png", "icon.png",
+            "README.txt", "README.md"
+        };
+
+        private static bool IsTempExtractDirectory(string fullPath)
+        {
+            var normalized = fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            var sysTemp = Path.GetFullPath(Path.GetTempPath())
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (normalized.StartsWith(sysTemp, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var appTemp = Path.GetFullPath(Path.Combine(AppPaths.AppDataDir, "temp"))
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            return normalized.StartsWith(appTemp, StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>
-        /// Copies every archive file into the character folder. The primary SWF is already
-        /// stored under the display name, so a root fighter SWF is not copied again.
+        /// Copies archive assets into the character folder while skipping archives/binaries
+        /// and avoiding recursive dumps when importing a loose SWF from a user folder (e.g. Downloads).
         /// </summary>
         private static void CopyModAssets(string? modDirectory, string characterFolder)
         {
@@ -220,10 +253,40 @@ namespace SSF2ModManager.Services
             var destRoot = Path.GetFullPath(characterFolder);
             if (string.Equals(root, destRoot, StringComparison.OrdinalIgnoreCase))
                 return;
+
+            if (!IsTempExtractDirectory(root))
+            {
+                foreach (var file in Directory.GetFiles(root, "*", SearchOption.TopDirectoryOnly))
+                {
+                    var name = Path.GetFileName(file);
+                    if (!RootSidecarFileNames.Contains(name))
+                        continue;
+                    if (SkippedAssetExtensions.Contains(Path.GetExtension(file)) || IsInstallLitter(name))
+                        continue;
+                    File.Copy(file, Path.Combine(destRoot, name), overwrite: true);
+                }
+                var assetsSub = Path.Combine(root, "assets");
+                if (Directory.Exists(assetsSub))
+                {
+                    foreach (var file in Directory.GetFiles(assetsSub, "*", SearchOption.AllDirectories))
+                    {
+                        var rel = Path.GetRelativePath(root, file);
+                        if (SkippedAssetExtensions.Contains(Path.GetExtension(file)) || IsInstallLitter(rel))
+                            continue;
+                        var target = Path.Combine(destRoot, rel);
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        File.Copy(file, target, overwrite: true);
+                    }
+                }
+                return;
+            }
+
             foreach (var file in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
             {
                 var rel = Path.GetRelativePath(root, file);
-                if (IsInstallLitter(rel) || IsPrimarySwf(rel))
+                if (SkippedAssetExtensions.Contains(Path.GetExtension(file))
+                    || IsInstallLitter(rel)
+                    || IsPrimarySwf(rel))
                     continue;
                 var target = Path.Combine(destRoot, rel);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -297,6 +360,8 @@ namespace SSF2ModManager.Services
                 {
                     wantId = fromSwf!;
                     via = "swf";
+                    if (!wantId.Equals(fromName, StringComparison.OrdinalIgnoreCase))
+                        wantFolder = ShellCharacterCloneService.ImportFolderName(display, wantId);
                 }
                 else
                 {
@@ -374,6 +439,16 @@ namespace SSF2ModManager.Services
                 var sameFolderIgnoreCase = curFolder.Equals(wantFolder, StringComparison.OrdinalIgnoreCase);
                 if (Directory.Exists(destFolder) && !sameFolderIgnoreCase)
                 {
+                    var destInfo = LoadInfo(destFolder);
+                    var destId = destInfo["id"]?.ToString()?.Trim() ?? "";
+                    var destSwf = FindPrimarySwfOnDisk(destFolder);
+                    var sameCharacter = string.IsNullOrEmpty(destSwf)
+                        || (!string.IsNullOrEmpty(destId) && destId.Equals(wantId, StringComparison.OrdinalIgnoreCase));
+                    if (!sameCharacter)
+                    {
+                        DebugLogger.Log($"[charfolder] rename skip conflict from={curFolder} to={wantFolder} id={wantId} destId={destId}");
+                        return dirty;
+                    }
                     foreach (var file in Directory.GetFiles(characterFolder, "*", SearchOption.AllDirectories))
                     {
                         var rel = Path.GetRelativePath(characterFolder, file);
@@ -856,6 +931,18 @@ namespace SSF2ModManager.Services
             try
             {
                 var bytes = SwfPackage.ToSwf(File.ReadAllBytes(swf));
+                // Prefer the real ABC register("id", ...) call so short ids (e.g. "X", "X2") and
+                // cloned ids aren't overridden by leftover donor *_fla roots in ReadImportIdentity.
+                foreach (var (key, value) in SwfPackage.RegisterCalls(bytes))
+                {
+                    if (!string.Equals(key, "id", StringComparison.Ordinal))
+                        continue;
+                    var regId = (value ?? "").Trim();
+                    if (!string.IsNullOrWhiteSpace(regId)
+                        && CharacterCloneService.IsPlainLinkage(regId)
+                        && !GenericSwfStems.Contains(regId))
+                        return regId;
+                }
                 var (linkage, _) = CharacterCloneService.ReadImportIdentity(bytes);
                 if (string.IsNullOrWhiteSpace(linkage)
                     || !CharacterCloneService.IsPlainLinkage(linkage)
