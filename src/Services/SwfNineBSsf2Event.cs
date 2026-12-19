@@ -42,9 +42,8 @@ namespace SSF2ModManager.Services
                         // fall through to raw scan
                     }
                 }
-                var text = Encoding.Latin1.GetString(bytes);
-                return text.Contains("ssf2api.core", StringComparison.Ordinal)
-                    && text.Contains("SSF2Event", StringComparison.Ordinal);
+                return bytes.AsSpan().IndexOf("ssf2api.core"u8) >= 0
+                    && bytes.AsSpan().IndexOf("SSF2Event"u8) >= 0;
             }
             catch
             {
@@ -82,7 +81,7 @@ namespace SSF2ModManager.Services
             if (!MayNeed(swfPath))
                 return false;
 
-            var (_, ver, body) = ReadSwf(swfPath);
+            var (sig0, ver, body) = ReadSwf(swfPath);
             var abcTags = ExtractAbcTags(ReadSwf(stubSwfPath).Item3);
             if (abcTags.Count == 0)
                 return false;
@@ -92,7 +91,7 @@ namespace SSF2ModManager.Services
                 return false;
 
             var dir = Path.GetDirectoryName(swfPath)!;
-            if (Encoding.Latin1.GetString(body).Contains("StubMain", StringComparison.Ordinal))
+            if (body.AsSpan().IndexOf("StubMain"u8) >= 0)
             {
                 DeleteMergeFiles(dir);
                 return true;
@@ -107,7 +106,10 @@ namespace SSF2ModManager.Services
                 at += tag.Length;
             }
             Buffer.BlockCopy(body, endAt, merged, at, body.Length - endAt);
-            WriteCws(swfPath, ver, merged);
+            if (sig0 == (byte)'C')
+                WriteCws(swfPath, ver, merged);
+            else
+                WriteFws(swfPath, ver, merged);
             DeleteMergeFiles(dir);
             return true;
         }
@@ -292,10 +294,25 @@ namespace SSF2ModManager.Services
             }
         }
 
+        private static void WriteFws(string path, byte ver, byte[] body)
+        {
+            using var fs = File.Create(path);
+            fs.WriteByte((byte)'F');
+            fs.WriteByte((byte)'W');
+            fs.WriteByte((byte)'S');
+            fs.WriteByte(ver);
+            var total = 8 + body.Length;
+            fs.WriteByte((byte)total);
+            fs.WriteByte((byte)(total >> 8));
+            fs.WriteByte((byte)(total >> 16));
+            fs.WriteByte((byte)(total >> 24));
+            fs.Write(body, 0, body.Length);
+        }
+
         private static void WriteCws(string path, byte ver, byte[] body)
         {
             using var comp = new MemoryStream();
-            using (var z = new ZLibStream(comp, CompressionLevel.Optimal, leaveOpen: true))
+            using (var z = new ZLibStream(comp, CompressionLevel.Fastest, leaveOpen: true))
                 z.Write(body, 0, body.Length);
             var compressed = comp.ToArray();
             using var fs = File.Create(path);

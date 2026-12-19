@@ -103,7 +103,7 @@ namespace SSF2ModManager.Services
         private static byte[] ToCws(byte[] fws, byte version)
         {
             using var body = new MemoryStream();
-            using (var zlib = new ZLibStream(body, CompressionLevel.Optimal, leaveOpen: true))
+            using (var zlib = new ZLibStream(body, CompressionLevel.Fastest, leaveOpen: true))
                 zlib.Write(fws, 8, fws.Length - 8);
             var compressed = body.ToArray();
             var cws = new byte[8 + compressed.Length];

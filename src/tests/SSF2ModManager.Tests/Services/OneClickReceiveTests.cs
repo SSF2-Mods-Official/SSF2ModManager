@@ -99,6 +99,28 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void Classify_Prefers_BetaFmc_Over_Fmc_And_Root_Dat()
+        {
+            var dir = Temp();
+            try
+            {
+                Write(dir, "DAT67.ssf", Swf("naruto_fla.MainTimeline", "getChar1"));
+                Write(dir, Path.Combine("FMC Version", "gojo.ssf"), Swf("gojo_fla.MainTimeline", "getChar1"));
+                Write(dir, Path.Combine("Beta FMC Version", "gojo.ssf"), Swf("gojo_fla.MainTimeline", "getChar1"));
+                var receipt = OneClickReceive.ClassifyDirectory(dir);
+                receipt.LeftOutOtherVersions.Should().Be(2);
+                receipt.Items.Should().ContainSingle();
+                receipt.Items[0].Kind.Should().Be(OneClickKind.Character);
+                receipt.Items[0].RelativePath.Should().Contain("Beta FMC Version");
+                receipt.Items[0].Selected.Should().BeTrue();
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Fact]
         public void Classify_Stage_Keeps_Its_Songs()
         {
             var dir = Temp();

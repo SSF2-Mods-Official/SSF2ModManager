@@ -379,13 +379,13 @@ namespace SSF2ModManager.Services
                 throw new FileNotFoundException("Stage file was not found.", sourceSwf);
 
             progress?.Report("Security audit…");
-            SwfApiScan.EnsureClean(sourceSwf, Path.GetFileName(sourceSwf));
+            var rawBytes = await File.ReadAllBytesAsync(sourceSwf, cancellationToken);
+            SwfApiScan.EnsureClean(rawBytes, Path.GetFileName(sourceSwf));
 
             progress?.Report("Reading stage…");
-            var swfBytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(sourceSwf, cancellationToken));
+            var swfBytes = SwfPackage.ToSwf(rawBytes);
             if (SwfPackage.IsCharacter(swfBytes))
                 throw new InvalidDataException("That file is a character. Use Import a character.");
-            SwfApiScan.EnsureClean(swfBytes, Path.GetFileName(sourceSwf));
             var (sourceLinkage, shown) = ReadStageImportIdentity(swfBytes);
             if (!CharacterCloneService.IsPlainLinkage(sourceLinkage) || string.IsNullOrWhiteSpace(shown))
                 throw new InvalidDataException("Could not read a stage id from that file.");

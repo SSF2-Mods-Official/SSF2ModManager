@@ -594,12 +594,12 @@ namespace SSF2ModManager.Services
                 .Select(path => (Path: path, Rel: Path.GetRelativePath(extractedRoot, path)))
                 .ToList();
 
-            var hasSandbox = files.Any(f => Segments(f.Rel).Any(IsSandboxSegment));
+            var hasSandbox = files.Any(f => Segments(f.Rel).Any(IsPreferredVersionSegment));
             var kept = new List<(string Path, string Rel)>();
             foreach (var file in files)
             {
                 var nine = Segments(file.Rel).Any(IsNineBSegment);
-                var sandbox = Segments(file.Rel).Any(IsSandboxSegment);
+                var sandbox = Segments(file.Rel).Any(IsPreferredVersionSegment);
                 if (hasSandbox && !sandbox)
                 {
                     if (nine)
@@ -4096,16 +4096,64 @@ namespace SSF2ModManager.Services
             });
         }
 
+        private static bool IsZipArchive(string archivePath)
+        {
+            if (archivePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                return true;
+            try
+            {
+                Span<byte> head = stackalloc byte[4];
+                using var fs = File.OpenRead(archivePath);
+                if (fs.Read(head) < 4)
+                    return false;
+                return head[0] == (byte)'P' && head[1] == (byte)'K'
+                    && head[2] == 0x03 && head[3] == 0x04;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private static void ExtractArchiveInto(string archivePath, string destRoot)
         {
+            var fullDestRoot = Path.GetFullPath(destRoot);
+            if (IsZipArchive(archivePath))
+            {
+                try
+                {
+                    using var zip = ZipFile.OpenRead(archivePath);
+                    foreach (var entry in zip.Entries)
+                    {
+                        if (string.IsNullOrEmpty(entry.Name))
+                            continue;
+                        var key = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+                        if (string.IsNullOrWhiteSpace(key))
+                            continue;
+                        var dest = Path.GetFullPath(Path.Combine(fullDestRoot, key));
+                        if (!dest.StartsWith(fullDestRoot, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var dir = Path.GetDirectoryName(dest);
+                        if (dir != null)
+                            Directory.CreateDirectory(dir);
+                        entry.ExtractToFile(dest, overwrite: true);
+                    }
+                    return;
+                }
+                catch
+                {
+                    // Fall back to SharpCompress for non-standard zips.
+                }
+            }
+
             using var archive = ArchiveFactory.OpenArchive(archivePath);
             foreach (var entry in archive.Entries.Where(e => !e.IsDirectory))
             {
                 var key = entry.Key?.Replace('/', Path.DirectorySeparatorChar) ?? "";
                 if (string.IsNullOrWhiteSpace(key))
                     continue;
-                var dest = Path.GetFullPath(Path.Combine(destRoot, key));
-                if (!dest.StartsWith(Path.GetFullPath(destRoot), StringComparison.OrdinalIgnoreCase))
+                var dest = Path.GetFullPath(Path.Combine(fullDestRoot, key));
+                if (!dest.StartsWith(fullDestRoot, StringComparison.OrdinalIgnoreCase))
                     continue;
                 var dir = Path.GetDirectoryName(dest);
                 if (dir != null)
@@ -4243,6 +4291,13 @@ namespace SSF2ModManager.Services
 
         private static bool IsSandboxSegment(string segment) =>
             segment.Contains("sandbox", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsBetaFmcSegment(string segment) =>
+            segment.Contains("beta", StringComparison.OrdinalIgnoreCase)
+            && segment.Contains("fmc", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsPreferredVersionSegment(string segment) =>
+            IsSandboxSegment(segment) || IsBetaFmcSegment(segment);
 
         /// <summary>
         /// Guid the game validates against mappings PassKey.

@@ -837,13 +837,13 @@ namespace SSF2ModManager.Services
                 throw new FileNotFoundException("Character file was not found.", sourceSwf);
 
             progress?.Report("Security audit…");
-            SwfApiScan.EnsureClean(sourceSwf, Path.GetFileName(sourceSwf));
+            var rawBytes = await File.ReadAllBytesAsync(sourceSwf, cancellationToken);
+            SwfApiScan.EnsureClean(rawBytes, Path.GetFileName(sourceSwf));
 
             progress?.Report("Reading character…");
-            var swfBytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(sourceSwf, cancellationToken));
+            var swfBytes = SwfPackage.ToSwf(rawBytes);
             if (SwfPackage.IsStage(swfBytes))
                 throw new InvalidDataException("That file is a stage. Use Import a stage.");
-            SwfApiScan.EnsureClean(swfBytes, Path.GetFileName(sourceSwf));
             var (fileLinkage, fileDisplay) = CharacterCloneService.ReadImportIdentity(swfBytes);
             if (!CharacterCloneService.IsPlainLinkage(fileLinkage) || string.IsNullOrWhiteSpace(fileDisplay))
                 throw new InvalidDataException("Could not read a character linkage from that file.");
@@ -914,11 +914,11 @@ namespace SSF2ModManager.Services
             Directory.CreateDirectory(work);
             try
             {
-                var prepared = Path.Combine(work, "prepared.swf");
-                await File.WriteAllBytesAsync(prepared, swfBytes, cancellationToken);
-                var produced = prepared;
+                string produced;
                 if (!assigned.Equals(sourceLinkage, StringComparison.OrdinalIgnoreCase))
                 {
+                    var prepared = Path.Combine(work, "prepared.swf");
+                    await File.WriteAllBytesAsync(prepared, swfBytes, cancellationToken);
                     progress?.Report($"Renaming linkage {sourceLinkage} → {assigned}…");
                     var clone = await _clone.CloneAsync(new CharacterCloneRequest
                     {
@@ -933,6 +933,16 @@ namespace SSF2ModManager.Services
                 }
                 else
                 {
+                    if (rawBytes.Length >= 3 && rawBytes[0] == (byte)'F' && rawBytes[1] == (byte)'W' && rawBytes[2] == (byte)'S')
+                    {
+                        produced = sourceSwf;
+                    }
+                    else
+                    {
+                        var prepared = Path.Combine(work, "prepared.swf");
+                        await File.WriteAllBytesAsync(prepared, swfBytes, cancellationToken);
+                        produced = prepared;
+                    }
                     progress?.Report("Copying character…");
                 }
                 var newId = assigned;

@@ -31,6 +31,9 @@ namespace SSF2ModManager.Services
             "fromCharCode"
         ];
 
+        private static readonly byte[][] RefusedAscii =
+            Refused.Select(Encoding.ASCII.GetBytes).ToArray();
+
         /// <summary>Changes when the refused names change, so an old pass is scanned again.</summary>
         public static readonly string RulesId = Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|", Refused)))).ToLowerInvariant();
@@ -238,7 +241,37 @@ namespace SSF2ModManager.Services
                     found.Add("unreadable");
                 return;
             }
-            Note(plain, found);
+            if (TryCollectScannableRegions(plain, out var regions))
+            {
+                foreach (var (offset, length) in regions)
+                    NoteSpan(plain.AsSpan(offset, length), found);
+                if (depth >= 2)
+                    return;
+                foreach (var (offset, length) in regions)
+                {
+                    var regionEnd = offset + length;
+                    for (var i = offset; i + 8 <= regionEnd; i++)
+                    {
+                        if (!IsSwfMark(plain, i))
+                            continue;
+                        if (plain[i + 3] is < 1 or > 60)
+                            continue;
+                        var nested = new byte[regionEnd - i];
+                        Buffer.BlockCopy(plain, i, nested, 0, nested.Length);
+                        var nestedHits = new List<string>();
+                        // Nested false CWS marks must not poison the outer file with "unreadable".
+                        Scan(nested, nestedHits, depth + 1, requireReadable: false);
+                        var refused = nestedHits.Where(h => h != "unreadable").ToList();
+                        if (refused.Count == 0)
+                            continue;
+                        found.AddRange(refused);
+                        return;
+                    }
+                }
+                return;
+            }
+
+            NoteSpan(plain.AsSpan(), found);
             if (depth >= 2)
                 return;
             for (var i = 8; i + 3 < plain.Length; i++)
@@ -258,6 +291,65 @@ namespace SSF2ModManager.Services
             }
         }
 
+        private static bool TryCollectScannableRegions(byte[] plain, out List<(int Offset, int Length)> regions)
+        {
+            regions = new List<(int Offset, int Length)>();
+            if (plain.Length < 21 || plain[0] != (byte)'F' || plain[1] != (byte)'W' || plain[2] != (byte)'S')
+                return false;
+
+            var pos = 8;
+            var nbits = plain[pos] >> 3;
+            var rectBytes = (5 + nbits * 4 + 7) / 8;
+            pos += rectBytes + 4;
+            if (pos <= 8 || pos >= plain.Length)
+                return false;
+
+            var sawEnd = false;
+            var tagCount = 0;
+            while (pos + 2 <= plain.Length)
+            {
+                var code = plain[pos] | (plain[pos + 1] << 8);
+                var type = code >> 6;
+                var len = code & 0x3F;
+                var hdr = 2;
+                if (len == 0x3F)
+                {
+                    if (pos + 6 > plain.Length)
+                        return false;
+                    len = plain[pos + 2]
+                        | (plain[pos + 3] << 8)
+                        | (plain[pos + 4] << 16)
+                        | (plain[pos + 5] << 24);
+                    hdr = 6;
+                }
+                if (len < 0 || pos + hdr + len > plain.Length)
+                    return false;
+
+                tagCount++;
+                var dataStart = pos + hdr;
+                pos = dataStart + len;
+
+                if (type == 0)
+                {
+                    sawEnd = true;
+                    break;
+                }
+
+                // Skip pure media/geometry tags that cannot contain ActionScript or embedded SWFs.
+                if (type is 6 or 8 or 20 or 21 or 35 or 36 or 90   // Bitmaps
+                    or 14 or 18 or 19 or 45 or 60 or 61           // Audio/Video
+                    or 2 or 10 or 22 or 32 or 46 or 48 or 75 or 83 or 84) // Shapes/Fonts/Morphs
+                {
+                    continue;
+                }
+
+                if (len > 0)
+                    regions.Add((dataStart, len));
+            }
+
+            return sawEnd || tagCount >= 2;
+        }
+
         private static bool TryUnwrap(byte[] bytes, out byte[] plain)
         {
             try
@@ -271,15 +363,14 @@ namespace SSF2ModManager.Services
             }
         }
 
-        private static void Note(byte[] plain, List<string> found)
+        private static void NoteSpan(ReadOnlySpan<byte> span, List<string> found)
         {
-            var text = Encoding.UTF8.GetString(plain);
-            foreach (var name in Refused)
+            for (var k = 0; k < Refused.Length; k++)
             {
-                if (text.Contains(name, StringComparison.Ordinal))
-                    found.Add(name);
+                if (span.IndexOf(RefusedAscii[k]) >= 0)
+                    found.Add(Refused[k]);
             }
-            var runs = Runs(plain);
+            var runs = Runs(span);
             for (var i = 0; i < runs.Count; i++)
             {
                 for (var j = i + 1; j < runs.Count && runs[j].Start - runs[i].End <= 8; j++)
@@ -366,7 +457,7 @@ namespace SSF2ModManager.Services
             public string Text { get; }
         }
 
-        private static List<Run> Runs(byte[] bytes)
+        private static List<Run> Runs(ReadOnlySpan<byte> bytes)
         {
             var runs = new List<Run>();
             var i = 0;
@@ -381,7 +472,7 @@ namespace SSF2ModManager.Services
                 while (i < bytes.Length && bytes[i] >= 32 && bytes[i] <= 126)
                     i++;
                 if (i - start >= 2 && i - start <= 80)
-                    runs.Add(new Run(start, i, Encoding.ASCII.GetString(bytes, start, i - start)));
+                    runs.Add(new Run(start, i, Encoding.ASCII.GetString(bytes.Slice(start, i - start))));
             }
             return runs;
         }
