@@ -680,6 +680,238 @@ namespace SSF2ModManager.Services
             return (linkage, shown);
         }
 
+        /// <summary>
+        /// Reads <c>linkage_id</c> / <c>linkage_id2</c> / <c>linkage_id_special</c> from DoABC
+        /// <c>pushstring</c> key/value pairs and returns the first value that exists in both this
+        /// SWF's bare <c>SymbolClass</c> entries and <paramref name="takenSymbolNames"/>.
+        /// </summary>
+        public static string? FindCollidingPrimaryLinkage(
+            byte[] swfBytes,
+            IReadOnlySet<string> takenSymbolNames)
+        {
+            if (swfBytes == null || swfBytes.Length < 12 || takenSymbolNames == null || takenSymbolNames.Count == 0)
+                return null;
+
+            byte[] plain;
+            try
+            {
+                plain = swfBytes.Length >= 3 && swfBytes[0] == (byte)'F' && swfBytes[1] == (byte)'W' && swfBytes[2] == (byte)'S'
+                    ? swfBytes
+                    : SwfPackage.ToSwf(swfBytes);
+            }
+            catch
+            {
+                return null;
+            }
+            if (plain.Length < 21 || plain[0] != (byte)'F' || plain[1] != (byte)'W' || plain[2] != (byte)'S')
+                return null;
+
+            var bareSymbols = new HashSet<string>(
+                SwfPackage.SymbolClassNames(plain).Where(n => n.IndexOf('.') < 0),
+                StringComparer.Ordinal);
+            if (bareSymbols.Count == 0)
+                return null;
+
+            static int ReadU30(byte[] data, ref int pos, int end)
+            {
+                var result = 0;
+                var shift = 0;
+                for (var k = 0; k < 5; k++)
+                {
+                    if (pos >= end)
+                        return -1;
+                    var b = data[pos++];
+                    result |= (b & 0x7F) << shift;
+                    if ((b & 0x80) == 0)
+                        return result;
+                    shift += 7;
+                }
+                return -1;
+            }
+
+            static byte[] EncodePushString(int index)
+            {
+                var buf = new List<byte>(6) { 0x2C };
+                var v = (uint)index;
+                do
+                {
+                    var b = (byte)(v & 0x7F);
+                    v >>= 7;
+                    if (v != 0)
+                        b |= 0x80;
+                    buf.Add(b);
+                } while (v != 0);
+                return buf.ToArray();
+            }
+
+            var keyNames = new[] { "linkage_id", "linkage_id2", "linkage_id_special" };
+            var sawAbc = false;
+
+            var pos = 8;
+            var nbits = plain[pos] >> 3;
+            var rectBytes = (5 + nbits * 4 + 7) / 8;
+            pos += rectBytes + 4;
+            while (pos + 2 <= plain.Length)
+            {
+                var code = plain[pos] | (plain[pos + 1] << 8);
+                var type = code >> 6;
+                var len = code & 0x3F;
+                var hdr = 2;
+                if (len == 0x3F)
+                {
+                    if (pos + 6 > plain.Length)
+                        break;
+                    len = plain[pos + 2]
+                        | (plain[pos + 3] << 8)
+                        | (plain[pos + 4] << 16)
+                        | (plain[pos + 5] << 24);
+                    hdr = 6;
+                }
+                var dataStart = pos + hdr;
+                var dataEnd = dataStart + len;
+                if (len < 0 || dataEnd > plain.Length)
+                    break;
+                pos = dataEnd;
+                if (type == 0)
+                    break;
+                if (type is not (72 or 82))
+                    continue;
+
+                sawAbc = true;
+                var p = dataStart;
+                if (type == 82)
+                {
+                    p += 4; // flags
+                    while (p < dataEnd && plain[p] != 0)
+                        p++;
+                    if (p < dataEnd)
+                        p++; // null terminator
+                }
+                if (p + 4 > dataEnd)
+                    continue;
+                p += 4; // minor + major version
+
+                // Skip int pool
+                var intCount = ReadU30(plain, ref p, dataEnd);
+                if (intCount < 0)
+                    continue;
+                for (var n = 1; n < intCount; n++)
+                {
+                    if (ReadU30(plain, ref p, dataEnd) < 0) { p = dataEnd; break; }
+                }
+                // Skip uint pool
+                var uintCount = ReadU30(plain, ref p, dataEnd);
+                if (uintCount < 0)
+                    continue;
+                for (var n = 1; n < uintCount; n++)
+                {
+                    if (ReadU30(plain, ref p, dataEnd) < 0) { p = dataEnd; break; }
+                }
+                // Skip double pool
+                var doubleCount = ReadU30(plain, ref p, dataEnd);
+                if (doubleCount < 0)
+                    continue;
+                if (doubleCount > 1)
+                {
+                    var dBytes = (doubleCount - 1) * 8;
+                    if (p + dBytes > dataEnd)
+                        continue;
+                    p += dBytes;
+                }
+                // Read string pool
+                var strCount = ReadU30(plain, ref p, dataEnd);
+                if (strCount <= 1)
+                    continue;
+                var strings = new List<string>(strCount) { "" };
+                var keyIndices = new int[keyNames.Length];
+                var ok = true;
+                for (var n = 1; n < strCount; n++)
+                {
+                    var sLen = ReadU30(plain, ref p, dataEnd);
+                    if (sLen < 0 || p + sLen > dataEnd)
+                    {
+                        ok = false;
+                        break;
+                    }
+                    var s = sLen == 0 ? "" : Encoding.UTF8.GetString(plain, p, sLen);
+                    p += sLen;
+                    strings.Add(s);
+                    for (var k = 0; k < keyNames.Length; k++)
+                    {
+                        if (keyIndices[k] == 0 && string.Equals(s, keyNames[k], StringComparison.Ordinal))
+                            keyIndices[k] = n;
+                    }
+                }
+                if (!ok)
+                    continue;
+
+                // Scan bytecode region for pushstring(keyIdx) followed by pushstring(valIdx).
+                for (var k = 0; k < keyNames.Length; k++)
+                {
+                    if (keyIndices[k] <= 0)
+                        continue;
+                    var pat = EncodePushString(keyIndices[k]);
+                    var searchFrom = p;
+                    while (searchFrom + pat.Length + 2 <= dataEnd)
+                    {
+                        var hit = plain.AsSpan(searchFrom, dataEnd - searchFrom).IndexOf(pat);
+                        if (hit < 0)
+                            break;
+                        var afterKey = searchFrom + hit + pat.Length;
+                        if (afterKey + 2 <= dataEnd && plain[afterKey] == 0x2C)
+                        {
+                            var vp = afterKey + 1;
+                            var valIdx = ReadU30(plain, ref vp, dataEnd);
+                            if (valIdx > 0 && valIdx < strings.Count)
+                            {
+                                var candidate = strings[valIdx];
+                                if (IsPlainLinkage(candidate)
+                                    && bareSymbols.Contains(candidate)
+                                    && takenSymbolNames.Contains(candidate))
+                                {
+                                    return candidate;
+                                }
+                            }
+                        }
+                        searchFrom = afterKey;
+                    }
+                }
+            }
+
+            if (sawAbc)
+                return null;
+
+            // Fallback for synthetic SWFs without DoABC tags.
+            var runs = new List<string>();
+            var ri = 0;
+            while (ri < plain.Length)
+            {
+                if (plain[ri] >= 32 && plain[ri] < 127)
+                {
+                    var start = ri;
+                    while (ri < plain.Length && plain[ri] >= 32 && plain[ri] < 127)
+                        ri++;
+                    if (ri - start >= 3 && ri - start <= 80)
+                        runs.Add(Encoding.ASCII.GetString(plain, start, ri - start));
+                }
+                else
+                {
+                    ri++;
+                }
+            }
+            for (var n = 0; n + 1 < runs.Count; n++)
+            {
+                if (runs[n] != "linkage_id" && runs[n] != "linkage_id2" && runs[n] != "linkage_id_special")
+                    continue;
+                var next = runs[n + 1];
+                if (ExpansionArtIdentityResolver.IsIdentityOrStatsKey(next))
+                    continue;
+                if (IsPlainLinkage(next) && bareSymbols.Contains(next) && takenSymbolNames.Contains(next))
+                    return next;
+            }
+            return null;
+        }
+
         private static string CompactId(string value) =>
             Regex.Replace(value ?? "", @"[^A-Za-z0-9]", "");
 
@@ -1218,15 +1450,14 @@ namespace SSF2ModManager.Services
                     !IsBodyClassAlias(leaf, primaryOld, identity))
                     continue;
                 if (seenFrom.Contains(leaf)) continue;
-                if (IsCoveredByIdentityPairs(leaf, identityPairs) &&
-                    !IsBodyClassAlias(leaf, primaryOld, identity))
-                    continue;
 
                 string to;
                 if (IsBodyClassAlias(leaf, primaryOld, identity))
                     to = MapIdentityRootToNewName(leaf, primaryOld, newName, identity);
                 else if (TryRewriteIdPrefix(leaf, primaryOld, newName, out var prefixed))
                     to = prefixed;
+                else if (TryRewriteIdToken(leaf, primaryOld, newName, out var tokenized))
+                    to = tokenized;
                 else if (takenNames != null && takenNames.Contains(leaf))
                     to = ApplyCloneSuffix(leaf, primaryOld, newName);
                 else
@@ -1261,6 +1492,44 @@ namespace SSF2ModManager.Services
                 return false;
 
             rewritten = ToPascal(newName) + leaf[pascalOld.Length..];
+            return !rewritten.Equals(leaf, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Replaces an underscore-delimited fighter id token inside a bare SymbolClass
+        /// export (e.g. brawl_falco_swing_H → brawl_falco2_swing_H).
+        /// </summary>
+        public static bool TryRewriteIdToken(string leaf, string primaryOld, string newName, out string rewritten)
+        {
+            rewritten = leaf;
+            if (string.IsNullOrEmpty(leaf) || string.IsNullOrEmpty(primaryOld) || string.IsNullOrEmpty(newName))
+                return false;
+
+            var parts = leaf.Split('_');
+            if (parts.Length < 2)
+                return false;
+
+            var changed = false;
+            var pascalOld = ToPascal(primaryOld);
+            var pascalNew = ToPascal(newName);
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (parts[i].Equals(primaryOld, StringComparison.Ordinal))
+                {
+                    parts[i] = newName;
+                    changed = true;
+                }
+                else if (!pascalOld.Equals(primaryOld, StringComparison.Ordinal)
+                    && parts[i].Equals(pascalOld, StringComparison.Ordinal))
+                {
+                    parts[i] = pascalNew;
+                    changed = true;
+                }
+            }
+            if (!changed)
+                return false;
+
+            rewritten = string.Join("_", parts);
             return !rewritten.Equals(leaf, StringComparison.Ordinal);
         }
 

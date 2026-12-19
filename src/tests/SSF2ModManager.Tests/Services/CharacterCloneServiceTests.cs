@@ -419,6 +419,86 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void FindCollidingPrimaryLinkage_DetectsDoAbcCollisionAndIgnoresUntaken()
+        {
+            static byte[] BuildTag(int type, byte[] data)
+            {
+                using var ms = new MemoryStream();
+                if (data.Length < 63)
+                {
+                    var code = (ushort)((type << 6) | data.Length);
+                    ms.WriteByte((byte)(code & 0xFF));
+                    ms.WriteByte((byte)(code >> 8));
+                }
+                else
+                {
+                    var code = (ushort)((type << 6) | 0x3F);
+                    ms.WriteByte((byte)(code & 0xFF));
+                    ms.WriteByte((byte)(code >> 8));
+                    ms.Write(BitConverter.GetBytes(data.Length));
+                }
+                ms.Write(data);
+                return ms.ToArray();
+            }
+
+            static byte[] BuildAbcStringTag(string[] strings, byte[] code)
+            {
+                using var ms = new MemoryStream();
+                ms.Write(new byte[] { 0, 0, 0, 0, 0 }); // flags + empty name
+                ms.Write(new byte[] { 0x10, 0x00, 0x2E, 0x00 }); // ABC 46.16
+                ms.WriteByte(0); // ints
+                ms.WriteByte(0); // uints
+                ms.WriteByte(0); // doubles
+                ms.WriteByte((byte)(strings.Length + 1)); // string count
+                foreach (var s in strings)
+                {
+                    var utf8 = Encoding.UTF8.GetBytes(s);
+                    ms.WriteByte((byte)utf8.Length);
+                    ms.Write(utf8);
+                }
+                ms.Write(code);
+                return BuildTag(82, ms.ToArray());
+            }
+
+            static byte[] BuildSymbolClassTag(params (ushort Id, string Name)[] entries)
+            {
+                using var ms = new MemoryStream();
+                ms.Write(BitConverter.GetBytes((ushort)entries.Length));
+                foreach (var (id, name) in entries)
+                {
+                    ms.Write(BitConverter.GetBytes(id));
+                    ms.Write(Encoding.UTF8.GetBytes(name));
+                    ms.WriteByte(0);
+                }
+                return BuildTag(76, ms.ToArray());
+            }
+
+            // Clustered pool: linkage_id is followed by linkage_id2, NOT sonicremastered.
+            var abcTag = BuildAbcStringTag(
+                new[] { "linkage_id", "linkage_id2", "sonicremastered" },
+                new byte[] { 0x2C, 0x01, 0x2C, 0x03 });
+            var symTag = BuildSymbolClassTag((1, "sonicremastered"), (0, "MainTimeline"));
+
+            using var swfMs = new MemoryStream();
+            swfMs.Write(new byte[] { (byte)'F', (byte)'W', (byte)'S', 11, 0, 0, 0, 0 });
+            swfMs.Write(new byte[] { 0x78, 0x00, 0x05, 0x5F, 0x00, 0x00, 0x0F, 0xA0, 0x00 }); // 1-byte padded rect
+            swfMs.Write(new byte[] { 0x00, 0x1E, 0x01, 0x00 }); // 30fps, 1 frame
+            swfMs.Write(abcTag);
+            swfMs.Write(symTag);
+            swfMs.Write(new byte[] { 0x00, 0x00 }); // End tag
+            var swf = swfMs.ToArray();
+            BitConverter.GetBytes(swf.Length).CopyTo(swf, 4);
+
+            var taken = new HashSet<string>(StringComparer.Ordinal) { "sonicremastered" };
+            CharacterCloneService.FindCollidingPrimaryLinkage(swf, taken)
+                .Should().Be("sonicremastered");
+
+            var free = new HashSet<string>(StringComparer.Ordinal) { "mario" };
+            CharacterCloneService.FindCollidingPrimaryLinkage(swf, free)
+                .Should().BeNull();
+        }
+
+        [Fact]
         public void ApplyExpansionIdInXml_ShouldReplaceRegisterAndPoolItem()
         {
             var xml = "register(\"id\", \"mario_clone\");\n<item>id</item>\n<item>mario_clone</item>";
@@ -1428,6 +1508,33 @@ namespace SSF2ModManager.Tests.Services
             output.Should().Contain("TestingFields_bg");
             output.Should().NotContain("stage_battlefield");
             output.Should().NotContain("battlefield_bg");
+        }
+
+        [Fact]
+        public void MergeBareSymbolClassSweep_RewritesMidTokenSoundExports()
+        {
+            const string xml = "<swf><tags><item type=\"SymbolClassTag\"><names><item>brawl_falco_swing_H</item><item>falco_hurt</item></names></item></tags></swf>";
+            var pairs = new List<(string From, string To)>();
+            CharacterCloneService.MergeBareSymbolClassSweep(xml, "falco", "falco2", pairs);
+
+            pairs.Should().Contain(("brawl_falco_swing_H", "brawl_falco2_swing_H"));
+            pairs.Should().Contain(("falco_hurt", "falco2_hurt"));
+        }
+
+        [Fact]
+        public void BuildCloneReplacementPlan_ExplicitlyIncludesBareBowserVoiceAndSfxExports()
+        {
+            const string xml = "<swf><tags><item type=\"SymbolClassTag\"><names><item>bowser_hurt</item><item>bowser_jump_vc</item><item>sfx_bowser_idle2</item></names></item></tags></swf>";
+            var plan = CharacterCloneService.BuildCloneReplacementPlan(
+                "bowser",
+                "Booser",
+                new CharacterCloneService.CharacterIdentityNames(),
+                new[] { "bowser" },
+                xml);
+
+            plan.Should().Contain(("bowser_hurt", "Booser_hurt"));
+            plan.Should().Contain(("bowser_jump_vc", "Booser_jump_vc"));
+            plan.Should().Contain(("sfx_bowser_idle2", "sfx_Booser_idle2"));
         }
     }
 }

@@ -915,19 +915,26 @@ namespace SSF2ModManager.Services
             try
             {
                 string produced;
-                if (!assigned.Equals(sourceLinkage, StringComparison.OrdinalIgnoreCase))
+                var takenSymbols = await Task.Run(() => CollectTakenSymbolNames(installRoot), cancellationToken);
+                var collidingLinkage = CharacterCloneService.FindCollidingPrimaryLinkage(swfBytes, takenSymbols);
+                var renameById = !assigned.Equals(sourceLinkage, StringComparison.OrdinalIgnoreCase);
+                var needsRename = renameById || !string.IsNullOrWhiteSpace(collidingLinkage);
+                if (needsRename)
                 {
+                    var renameFrom = renameById ? sourceLinkage : collidingLinkage!;
+                    if (!renameById)
+                        DebugLogger.Log($"[import] linkage-collision from={renameFrom} to={assigned}");
                     var prepared = Path.Combine(work, "prepared.swf");
                     await File.WriteAllBytesAsync(prepared, swfBytes, cancellationToken);
-                    progress?.Report($"Renaming linkage {sourceLinkage} → {assigned}…");
+                    progress?.Report($"Renaming linkage {renameFrom} → {assigned}…");
                     var clone = await _clone.CloneAsync(new CharacterCloneRequest
                     {
                         SourcePath = prepared,
-                        OldName = sourceLinkage,
+                        OldName = renameFrom,
                         NewName = assigned,
                         OutputDirectory = work,
                         DisplayName = shown,
-                        TakenNames = CollectTakenSymbolNames(installRoot)
+                        TakenNames = takenSymbols
                     }, progress, cancellationToken);
                     produced = clone.OutputSwfPath;
                 }
@@ -1020,8 +1027,10 @@ namespace SSF2ModManager.Services
                     result.Notes.Add("Updated embedded SSF2API stub for 0.9b (listeners/timers).");
                 if (siteLockStripped)
                     result.Notes.Add("Removed site-lock overlay from initAPI.");
-                if (!assigned.Equals(sourceLinkage, StringComparison.OrdinalIgnoreCase))
+                if (renameById)
                     result.Notes.Add($"Linkage {sourceLinkage} was renamed to {assigned}. Display name stays \"{shown}\".");
+                else if (!string.IsNullOrWhiteSpace(collidingLinkage))
+                    result.Notes.Add($"Colliding linkage {collidingLinkage} was renamed to {assigned}. Display name stays \"{shown}\".");
                 if (useOld)
                     result.Notes.Add($"Keeping {assetSource}'s stock, costumes, and Classic / All-Star art.");
 
