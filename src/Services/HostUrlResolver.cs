@@ -47,6 +47,60 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
+        /// Picks a fast, directly downloadable mirror from GameBanana's <c>_aAlternateFileSources</c>
+        /// (e.g. MediaFire, Google Drive, Dropbox, Archive.org, or direct archive link) when safe to use.
+        /// Returns null for multi-file mods (unless only one file exists) or unsupported/folder links.
+        /// </summary>
+        public static string? PickFastAlternateSource(SSF2ModManager.Models.GameBananaMod? mod, string? requestedArchiveUrl)
+        {
+            if (mod?.AlternateFileSources == null || mod.AlternateFileSources.Count == 0)
+                return null;
+            // Only swap in an alternate mirror when the request is a GameBanana /dl/ link
+            // and the mod doesn't have multiple distinct files (so we don't grab the wrong file).
+            if (!string.IsNullOrWhiteSpace(requestedArchiveUrl)
+                && !GameBananaUrlHelper.TryExtractFileId(OneClickReceive.DirectDownloadUrl(requestedArchiveUrl), out _))
+                return null;
+            if (mod.Files != null && mod.Files.Count > 1)
+                return null;
+
+            foreach (var src in mod.AlternateFileSources)
+            {
+                var raw = src?.Url?.Trim();
+                if (string.IsNullOrWhiteSpace(raw)
+                    || (!raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                        && !raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                if (IsSupportedFastMirrorUrl(raw))
+                    return raw;
+            }
+            return null;
+        }
+
+        private static bool IsSupportedFastMirrorUrl(string url)
+        {
+            var low = url.ToLowerInvariant();
+            if (low.Contains("mega.nz") || low.Contains("mega.co.nz")
+                || low.Contains("discord.com") || low.Contains("discord.gg")
+                || low.Contains("youtube.com") || low.Contains("youtu.be")
+                || low.Contains("patreon.com") || low.Contains("ko-fi.com")
+                || low.Contains("gamebanana.com"))
+                return false;
+
+            var host = HostName(url);
+            if (host == "mediafire")
+                return !low.Contains("/folder/");
+            if (host == "gdrive")
+                return ExtractDriveId(url) != null && !low.Contains("/folders/");
+            if (host == "dropbox")
+                return !low.Contains("/sh/") && !low.Contains("/scl/fo/");
+            if (host == "archiveorg")
+                return low.Contains("/download/");
+            // Direct archive link (e.g., GitHub release or direct CDN zip/rar/7z/ssfe)
+            return low.EndsWith(".zip") || low.EndsWith(".rar") || low.EndsWith(".7z")
+                || low.EndsWith(".ssfe") || low.Contains("/releases/download/");
+        }
+
+        /// <summary>
         /// YouTube description links wrap the real file URL in <c>?q=</c>.
         /// </summary>
         public static string? UnwrapRedirectTarget(string? url)
@@ -232,7 +286,9 @@ namespace SSF2ModManager.Services
                             ? "Google Drive returned a web page instead of the file (not public, or confirm failed)."
                             : host == "mediafire"
                                 ? "MediaFire returned a web page instead of the file (passworded, removed, or blocked)."
-                                : "Download host returned a web page instead of the file.");
+                                : host == "dropbox"
+                                    ? "Dropbox returned a web page instead of the file (the link may have been deleted, expired, or disabled by Dropbox)."
+                                    : "Download host returned a web page instead of the file.");
                 }
                 return (http, response);
             }
@@ -291,9 +347,10 @@ namespace SSF2ModManager.Services
             using var response = await http.GetAsync(url, ct);
             response.EnsureSuccessStatusCode();
             var final = response.RequestMessage?.RequestUri?.ToString() ?? url;
-            if (final.Contains("download", StringComparison.OrdinalIgnoreCase)
-                && final.Contains("mediafire.com", StringComparison.OrdinalIgnoreCase)
-                && !final.Contains("/file/", StringComparison.OrdinalIgnoreCase))
+            if (!IsHtml(response)
+                && Uri.TryCreate(final, UriKind.Absolute, out var finalUri)
+                && finalUri.Host.StartsWith("download", StringComparison.OrdinalIgnoreCase)
+                && finalUri.Host.EndsWith("mediafire.com", StringComparison.OrdinalIgnoreCase))
                 return final;
 
             var html = await response.Content.ReadAsStringAsync(ct);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json.Linq;
 
@@ -9,6 +10,16 @@ namespace SSF2ModManager.Services
     /// </summary>
     public static class StageSongStore
     {
+        private static readonly object FileGate = new();
+
+        public sealed record BatchSongEntry(
+            string TrackId,
+            string Title,
+            string Mp3SourcePath,
+            int LoopMs,
+            string? SourceStamp,
+            bool AlreadyInDest = false);
+
         public static string TrackId(string stageId) => "bgm_v09b_" + stageId;
 
         /// <summary>
@@ -28,16 +39,153 @@ namespace SSF2ModManager.Services
             var file = Path.Combine(dir, id + ".mp3");
             File.WriteAllBytes(file, mp3);
             var shown = string.IsNullOrWhiteSpace(title) ? stageId : title.Trim();
-            MergeSongCache(shellRoot, stageId, id, shown, file);
-            MergePlaylist(shellRoot, stageId, id);
+            lock (FileGate)
+            {
+                MergeSongCache(shellRoot, stageId, id, shown, file);
+                MergePlaylist(shellRoot, stageId, id);
+            }
             return true;
+        }
+
+        public static string SanitizeTrackId(string stageId, string trackId)
+        {
+            var safeId = MenuSlotService.SanitizeId(trackId);
+            if (string.IsNullOrWhiteSpace(safeId))
+                safeId = TrackId(stageId);
+            if (!safeId.StartsWith("bgm_", StringComparison.OrdinalIgnoreCase))
+                safeId = "bgm_" + safeId;
+            return safeId;
+        }
+
+        public static string? TryGetCachedTrackStamp(string shellRoot, string stageId, string trackId, out string? mp3DestPath)
+        {
+            mp3DestPath = null;
+            if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(stageId) || string.IsNullOrWhiteSpace(trackId))
+                return null;
+            var safeId = SanitizeTrackId(stageId, trackId);
+            var file = Path.Combine(shellRoot, "expansions", "songs", "Uploaded Songs", safeId + ".mp3");
+            if (!File.Exists(file) || new FileInfo(file).Length <= 128)
+                return null;
+            mp3DestPath = file;
+            lock (FileGate)
+            {
+                var path = Path.Combine(shellRoot, "expansions", "user", "songcache.json");
+                var doc = Read(path);
+                return (doc["tracks"] as JObject)?[safeId]?["sourceStamp"]?.ToString();
+            }
+        }
+
+        public static List<string> WriteMp3FilesBatch(string shellRoot, string stageId, IReadOnlyList<BatchSongEntry> entries)
+        {
+            var installedIds = new List<string>();
+            if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(stageId) || entries == null || entries.Count == 0)
+                return installedIds;
+
+            var dir = Path.Combine(shellRoot, "expansions", "songs", "Uploaded Songs");
+            Directory.CreateDirectory(dir);
+
+            var resolved = new List<(string SafeId, string Title, string DestFile, int LoopMs, string? SourceStamp)>(entries.Count);
+            foreach (var e in entries)
+            {
+                if (string.IsNullOrWhiteSpace(e.TrackId) || string.IsNullOrWhiteSpace(e.Mp3SourcePath))
+                    continue;
+                var safeId = SanitizeTrackId(stageId, e.TrackId);
+                var dest = Path.Combine(dir, safeId + ".mp3");
+                if (!e.AlreadyInDest)
+                {
+                    if (!File.Exists(e.Mp3SourcePath))
+                        continue;
+                    try
+                    {
+                        File.Copy(e.Mp3SourcePath, dest, overwrite: true);
+                    }
+                    catch (IOException) when (File.Exists(dest) && new FileInfo(dest).Length > 128)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[stage_audio] keep locked existing dest={dest}");
+                    }
+                }
+                else if (!File.Exists(dest))
+                {
+                    continue;
+                }
+                var shown = string.IsNullOrWhiteSpace(e.Title) ? safeId : e.Title.Trim();
+                resolved.Add((safeId, shown, dest, Math.Max(0, e.LoopMs), e.SourceStamp));
+                installedIds.Add(safeId);
+            }
+
+            if (resolved.Count == 0)
+                return installedIds;
+
+            lock (FileGate)
+            {
+                var cachePath = Path.Combine(shellRoot, "expansions", "user", "songcache.json");
+                var cacheDoc = Read(cachePath);
+                if (cacheDoc["tracks"] is not JObject tracks)
+                {
+                    tracks = new JObject();
+                    cacheDoc["tracks"] = tracks;
+                }
+                var stageArr = new JArray();
+                foreach (var r in resolved)
+                {
+                    var trackEntry = new JObject
+                    {
+                        ["title"] = r.Title,
+                        ["artist"] = "",
+                        ["linkage"] = r.SafeId,
+                        ["durationMs"] = 0,
+                        ["hydrated"] = true,
+                        ["file"] = r.DestFile,
+                        ["loopMs"] = r.LoopMs,
+                        ["sourceStamp"] = r.SourceStamp ?? "",
+                        ["renamed"] = true,
+                        ["stage"] = stageId,
+                        ["swf"] = ""
+                    };
+                    tracks[r.SafeId] = trackEntry;
+                    tracks["bgm_upload_" + r.SafeId] = new JObject(trackEntry)
+                    {
+                        ["linkage"] = "bgm_upload_" + r.SafeId
+                    };
+                    stageArr.Add(r.SafeId);
+                }
+                var cacheStages = cacheDoc["stages"] as JObject ?? new JObject();
+                cacheDoc["stages"] = cacheStages;
+                cacheStages[stageId] = stageArr;
+                if (cacheDoc["other"] == null)
+                    cacheDoc["other"] = new JArray();
+                Write(cachePath, cacheDoc);
+
+                var plPath = Path.Combine(shellRoot, "expansions", "user", "playlists.json");
+                var plDoc = Read(plPath);
+                if (plDoc["version"] == null)
+                    plDoc["version"] = 1;
+                if (plDoc["stages"] is not JObject plStages)
+                {
+                    plStages = new JObject();
+                    plDoc["stages"] = plStages;
+                }
+                if (plDoc["custom"] == null)
+                    plDoc["custom"] = new JObject();
+                var bag = plStages[stageId] as JObject ?? new JObject();
+                var plArr = new JArray();
+                foreach (var r in resolved)
+                    plArr.Add(r.SafeId);
+                bag["songs"] = plArr;
+                if (bag["freq"] == null)
+                    bag["freq"] = new JObject();
+                plStages[stageId] = bag;
+                Write(plPath, plDoc);
+            }
+
+            return installedIds;
         }
 
         /// <summary>
         /// Copies an MP3 into Uploaded Songs and appends it to that stage's playlist.
         /// </summary>
         public static string? WriteMp3File(
-            string shellRoot, string stageId, string trackId, string title, string mp3Path)
+            string shellRoot, string stageId, string trackId, string title, string mp3Path, int loopMs = 0)
         {
             if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(stageId)
                 || string.IsNullOrWhiteSpace(trackId) || string.IsNullOrWhiteSpace(mp3Path)
@@ -45,20 +193,19 @@ namespace SSF2ModManager.Services
                 return null;
             var dir = Path.Combine(shellRoot, "expansions", "songs", "Uploaded Songs");
             Directory.CreateDirectory(dir);
-            var safeId = MenuSlotService.SanitizeId(trackId);
-            if (string.IsNullOrWhiteSpace(safeId))
-                safeId = TrackId(stageId);
-            if (!safeId.StartsWith("bgm_", StringComparison.OrdinalIgnoreCase))
-                safeId = "bgm_" + safeId;
+            var safeId = SanitizeTrackId(stageId, trackId);
             var file = Path.Combine(dir, safeId + ".mp3");
             File.Copy(mp3Path, file, overwrite: true);
             var shown = string.IsNullOrWhiteSpace(title) ? safeId : title.Trim();
-            MergeSongCache(shellRoot, stageId, safeId, shown, file);
-            MergePlaylist(shellRoot, stageId, safeId);
+            lock (FileGate)
+            {
+                MergeSongCache(shellRoot, stageId, safeId, shown, file, loopMs);
+                MergePlaylist(shellRoot, stageId, safeId);
+            }
             return safeId;
         }
 
-        private static void MergeSongCache(string shellRoot, string stageId, string trackId, string title, string file)
+        private static void MergeSongCache(string shellRoot, string stageId, string trackId, string title, string file, int loopMs = 0)
         {
             var path = Path.Combine(shellRoot, "expansions", "user", "songcache.json");
             var doc = Read(path);
@@ -75,7 +222,7 @@ namespace SSF2ModManager.Services
                 ["durationMs"] = 0,
                 ["hydrated"] = true,
                 ["file"] = file,
-                ["loopMs"] = 0,
+                ["loopMs"] = Math.Max(0, loopMs),
                 ["renamed"] = false,
                 ["stage"] = stageId,
                 ["swf"] = ""

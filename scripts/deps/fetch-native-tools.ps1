@@ -25,7 +25,7 @@ function Expand-ZipSafe([string]$zipPath, [string]$dest) {
 }
 
 if (-not (Test-FfmpegBundle)) {
-    Write-Host "Fetching ffmpeg essentials (Windows x64)…"
+    Write-Host "Fetching ffmpeg essentials (Windows x64)..."
     $ffmpegZip = Join-Path $cache "ffmpeg-essentials.zip"
     $url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
     Invoke-WebRequest -Uri $url -OutFile $ffmpegZip -UseBasicParsing
@@ -51,7 +51,7 @@ foreach ($extra in @("ffprobe.exe", "ffplay.exe")) {
 }
 
 if (-not (Test-JreBundle)) {
-    Write-Host "Fetching Eclipse Temurin JRE 17 (Windows x64)…"
+    Write-Host "Fetching Eclipse Temurin JRE 17 (Windows x64)..."
     $jreZip = Join-Path $cache "temurin-jre-17.zip"
     $jreUrl = "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jre/hotspot/normal/eclipse?project=jdk"
     Invoke-WebRequest -Uri $jreUrl -OutFile $jreZip -UseBasicParsing

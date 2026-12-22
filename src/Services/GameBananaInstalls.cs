@@ -163,6 +163,44 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
+        /// Returns the stage linkage id (from info.json "id", falling back to folder name)
+        /// of a surviving Stage installed from the given GameBanana mod id, or null if none.
+        /// </summary>
+        public static string? TryFindStageIdForMod(string? shellRoot, int modId)
+        {
+            if (modId <= 0 || string.IsNullOrWhiteSpace(shellRoot))
+                return null;
+            foreach (var entry in List(shellRoot, requireExisting: true))
+            {
+                if (entry.ModId != modId)
+                    continue;
+                foreach (var slice in entry.Files)
+                {
+                    foreach (var item in slice.Items)
+                    {
+                        if (item.Kind != OneClickKind.Stage || string.IsNullOrWhiteSpace(item.Id))
+                            continue;
+                        var folder = Path.Combine(shellRoot, "expansions", "stages", item.Id);
+                        var infoPath = Path.Combine(folder, "info.json");
+                        if (File.Exists(infoPath))
+                        {
+                            try
+                            {
+                                var obj = JObject.Parse(File.ReadAllText(infoPath));
+                                var linkId = obj["id"]?.ToString()?.Trim();
+                                if (!string.IsNullOrWhiteSpace(linkId))
+                                    return linkId;
+                            }
+                            catch { /* fall back to folder name */ }
+                        }
+                        return item.Id;
+                    }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
         /// GameBanana mod id that recorded this expansion item id (character / stage folder name).
         /// </summary>
         public static int? TryFindModIdForItem(string? shellRoot, string? kind, string? itemId)

@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using SSF2ModManager.Services.StagePorting;
 
 namespace SSF2ModManager.Services
 {
@@ -16,6 +17,7 @@ namespace SSF2ModManager.Services
     {
         public const string AltKindFull = "full";
         public const string AltKindVoice = "voice";
+        public const string AltKindEcho = "echo";
 
         /// <summary>Legacy root; new installs do not write here.</summary>
         public static string AltsRoot(string shellRoot) =>
@@ -142,17 +144,19 @@ namespace SSF2ModManager.Services
             bool altDefault = false)
         {
             var info = ExpansionInfo.Load(folder);
+            var kind = string.Equals(altKind, AltKindEcho, StringComparison.OrdinalIgnoreCase)
+                ? AltKindEcho
+                : AltKindFull;
+            var isEcho = kind == AltKindEcho;
             info["alts"] = parentId;
-            // Whole SWF. Voice-only and sounds mode are not installed.
-            info["altKind"] = AltKindFull;
-            info["shareCostumes"] = true;
-            info["sharePa"] = true;
-            _ = altKind;
+            info["altKind"] = kind;
+            info["shareCostumes"] = !isEcho;
+            info["sharePa"] = !isEcho;
             if (!string.IsNullOrWhiteSpace(name))
                 info["name"] = name.Trim();
-            var scope = costume.HasValue ? "costume" : "all";
+            var scope = !isEcho && costume.HasValue ? "costume" : "all";
             info["scope"] = scope;
-            if (costume.HasValue)
+            if (!isEcho && costume.HasValue)
                 info["costume"] = costume.Value;
             else
                 info.Remove("costume");
@@ -164,8 +168,18 @@ namespace SSF2ModManager.Services
                 info.Remove("default");
             if (info["enabled"] == null)
                 info["enabled"] = true;
-            // Do not register as a roster fighter — omit / clear id so RealExpansionsMod skips via alts.
-            info.Remove("id");
+            if (isEcho)
+            {
+                // Echo characters are registered fighters (own PA/stock/costumes/stats), hidden from CSS grid.
+                var existingId = info["id"]?.ToString()?.Trim();
+                if (string.IsNullOrWhiteSpace(existingId))
+                    info["id"] = Path.GetFileName(folder);
+            }
+            else
+            {
+                // Do not register as a roster fighter — omit / clear id so RealExpansionsMod skips via alts.
+                info.Remove("id");
+            }
             ExpansionInfo.Save(folder, info);
             ExpansionInfo.FillMissing(folder, new ExpansionInfo.Stamp
             {
@@ -175,19 +189,89 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Manage Mods hook: mark an existing character folder as an alt of <paramref name="parentId"/>.
-        /// Does not open UI. Jump cycles the whole SWF. Costumes and PA stay on the parent.
+        /// Manage Mods hook: mark an existing character folder as an alt or echo of <paramref name="parentId"/>.
+        /// <c>full</c> swaps the parent's SWF and shares PA/costumes. <c>echo</c> keeps its own id/PA/costumes.
         /// </summary>
-        public static void MarkAsAlt(string shellRoot, string characterFolder, string parentId)
+        public static void MarkAsAlt(string shellRoot, string characterFolder, string parentId, string altKind = AltKindFull)
         {
             if (string.IsNullOrWhiteSpace(parentId))
-                throw new ArgumentException("An alt needs the character it sits under.", nameof(parentId));
+                throw new ArgumentException("An echo needs the character it sits under.", nameof(parentId));
             if (!Directory.Exists(characterFolder))
                 throw new DirectoryNotFoundException(characterFolder);
+            var trimmedParent = parentId.Trim();
+            var charRoot = Path.Combine(shellRoot, "expansions", "character");
+            if (Directory.Exists(charRoot))
+            {
+                foreach (var dir in Directory.GetDirectories(charRoot))
+                {
+                    var pInfo = ExpansionInfo.Load(dir);
+                    var pid = (string?)pInfo["id"] ?? Path.GetFileName(dir);
+                    if (string.Equals(pid, trimmedParent, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(Path.GetFileName(dir), trimmedParent, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var parentAltOf = (string?)pInfo["alts"];
+                        if (!string.IsNullOrWhiteSpace(parentAltOf))
+                            throw new InvalidOperationException("Cannot make an echo of another echo.");
+                    }
+                }
+            }
             var info = ExpansionInfo.Load(characterFolder);
+            var effectiveKind = altKind;
+            if (string.Equals(effectiveKind, AltKindFull, StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var swfFiles = Directory.GetFiles(characterFolder)
+                        .Where(f => !Path.GetFileName(f).StartsWith(".orig_", StringComparison.OrdinalIgnoreCase)
+                            && (f.EndsWith(".swf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase)))
+                        .OrderByDescending(f => f.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                    var primary = swfFiles.FirstOrDefault();
+                    if (!string.IsNullOrWhiteSpace(primary) && File.Exists(primary))
+                    {
+                        var hasParentSymbol = HasSymbol(primary, trimmedParent);
+                        if (!hasParentSymbol && primary.EndsWith(".swf", StringComparison.OrdinalIgnoreCase))
+                        {
+                            try
+                            {
+                                var curId = info["id"]?.ToString()?.Trim();
+                                if (!string.IsNullOrWhiteSpace(curId) && HasSymbol(primary, curId!))
+                                {
+                                    ExternalStageCompiler.RenameSwfStringsInFile(
+                                        primary,
+                                        new Dictionary<string, string>(StringComparer.Ordinal) { [curId!] = trimmedParent });
+                                }
+                                SwfLinkageNormalizer.NormalizeCharacterSwf(primary, trimmedParent, out _);
+                                hasParentSymbol = HasSymbol(primary, trimmedParent);
+                            }
+                            catch { }
+                        }
+                        if (!hasParentSymbol)
+                        {
+                            DebugLogger.Log($"[alts] fallback to echo character={trimmedParent} folder={RelativeToExpansions(shellRoot, characterFolder)} reason=missing-symbol");
+                            effectiveKind = AltKindEcho;
+                        }
+                    }
+                }
+                catch { }
+            }
             var name = (string?)info["name"];
-            WriteAltInfo(characterFolder, parentId.Trim(), name, (int?)info["gamebanana"] ?? 0, null, AltKindFull, altDefault: false);
-            DebugLogger.Log($"[alts] mark character={parentId} folder={RelativeToExpansions(shellRoot, characterFolder)}");
+            WriteAltInfo(characterFolder, trimmedParent, name, (int?)info["gamebanana"] ?? 0, null, effectiveKind, altDefault: false);
+            DebugLogger.Log($"[alts] mark character={trimmedParent} altKind={effectiveKind} folder={RelativeToExpansions(shellRoot, characterFolder)}");
+        }
+
+        private static bool HasSymbol(string swfOrSsfPath, string symbolName)
+        {
+            try
+            {
+                var bytes = SwfPackage.ToSwf(File.ReadAllBytes(swfOrSsfPath));
+                var map = SwfPackage.SymbolClassMap(bytes);
+                return map.Keys.Any(k => k.Equals(symbolName, StringComparison.OrdinalIgnoreCase));
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -199,14 +283,66 @@ namespace SSF2ModManager.Services
             if (!Directory.Exists(characterFolder))
                 throw new DirectoryNotFoundException(characterFolder);
             var info = ExpansionInfo.Load(characterFolder);
+            var prevParent = (info["alts"]?.ToString() ?? info["sourceCharacter"]?.ToString() ?? "").Trim();
             info.Remove("alts");
             info.Remove("altKind");
             info.Remove("shareCostumes");
             info.Remove("sharePa");
+            var folderName = Path.GetFileName(characterFolder);
             var id = info["id"]?.ToString()?.Trim();
-            if (string.IsNullOrWhiteSpace(id))
-                info["id"] = Path.GetFileName(characterFolder);
+            var targetId = !string.IsNullOrWhiteSpace(id) && !CharacterFolderNormalize.IsVanillaRosterId(id)
+                ? id!
+                : ShellCharacterCloneService.ExpansionGameId(folderName);
+            if (string.IsNullOrWhiteSpace(targetId))
+                targetId = folderName;
+            info["id"] = targetId;
+
+            try
+            {
+                var swfFiles = Directory.GetFiles(characterFolder)
+                    .Where(f => !Path.GetFileName(f).StartsWith(".orig_", StringComparison.OrdinalIgnoreCase)
+                        && (f.EndsWith(".swf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase)))
+                    .OrderByDescending(f => f.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var primary = swfFiles.FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(primary) && File.Exists(primary) && !HasSymbol(primary, targetId))
+                {
+                    var swfPath = primary;
+                    if (primary.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var plain = SwfPackage.ToSwf(File.ReadAllBytes(primary));
+                        swfPath = Path.Combine(characterFolder, targetId + ".swf");
+                        File.WriteAllBytes(swfPath, plain);
+                        try { File.Delete(primary); } catch { }
+                    }
+                    if (!string.IsNullOrWhiteSpace(prevParent) && HasSymbol(swfPath, prevParent))
+                    {
+                        ExternalStageCompiler.RenameSwfStringsInFile(
+                            swfPath,
+                            new Dictionary<string, string>(StringComparer.Ordinal) { [prevParent] = targetId });
+                    }
+                    SwfLinkageNormalizer.NormalizeCharacterSwf(swfPath, targetId, out _);
+                    var sfh = info["selectFromHead"]?.ToString();
+                    if (!string.IsNullOrWhiteSpace(sfh)
+                        && sfh.StartsWith("id=", StringComparison.OrdinalIgnoreCase)
+                        && !sfh.StartsWith("id=" + targetId + " ", StringComparison.OrdinalIgnoreCase)
+                        && !sfh.Equals("id=" + targetId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var restIdx = sfh.IndexOf(' ');
+                        info["selectFromHead"] = restIdx >= 0
+                            ? "id=" + targetId + sfh[restIdx..]
+                            : "id=" + targetId;
+                    }
+                    DebugLogger.Log($"[alts] clear normalized folder={RelativeToExpansions(shellRoot, characterFolder)} targetId={targetId}");
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log($"[alts] clear normalize failed folder={RelativeToExpansions(shellRoot, characterFolder)}: {ex.Message}");
+            }
+
             ExpansionInfo.Save(characterFolder, info);
+            try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
             DebugLogger.Log($"[alts] clear folder={RelativeToExpansions(shellRoot, characterFolder)}");
         }
 
@@ -364,7 +500,10 @@ namespace SSF2ModManager.Services
                 int? costume = info["costume"]?.Type == JTokenType.Integer ? (int)info["costume"]! : null;
                 if (string.Equals(scope, "costume", StringComparison.OrdinalIgnoreCase) && costume == null)
                     costume = -1;
-                var kind = AltKindFull;
+                var rawKind = ((string?)info["altKind"] ?? AltKindFull).Trim();
+                var kind = string.Equals(rawKind, AltKindEcho, StringComparison.OrdinalIgnoreCase)
+                    ? AltKindEcho
+                    : AltKindFull;
                 list.Add(new AltEntry
                 {
                     CharacterId = parent,

@@ -72,9 +72,7 @@ namespace SSF2ModManager.Services
             _apiClient = apiClient;
             _database = new ModDatabase();
 
-            _appDataDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "SSF2ModManager");
+            _appDataDir = AppPaths.AppDataDir;
             Directory.CreateDirectory(_appDataDir);
 
             _databasePath = Path.Combine(_appDataDir, "mods.json");

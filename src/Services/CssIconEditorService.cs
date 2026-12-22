@@ -95,6 +95,7 @@ namespace SSF2ModManager.Services
 
         private static readonly string[] BustCandidates =
         {
+            "select_chip_src.png",
             "select_src.png",
             "charselect.png",
             "cssp.png"

@@ -4,22 +4,35 @@
     <DockPanel Margin="12">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <DockPanel>
-                <ComboBox x:Name="CmbCategory" Width="110" Margin="0,0,8,0"
+                <ComboBox x:Name="CmbCategory" Width="135" Margin="0,0,8,0"
                           Style="{StaticResource DarkComboBox}" SelectionChanged="Filter_Changed"
-                          ToolTip="All / Installed / Characters / Stages / …"/>
+                          ToolTip="All / Installed / Characters / Stages / Crusade Stages / RoA Stages / RoA Buddies"/>
                 <ComboBox x:Name="CmbSort" Width="130" Margin="0,0,8,0"
                           Style="{StaticResource DarkComboBox}" SelectionChanged="Filter_Changed"
                           ToolTip="Sort by"/>
-                <Button x:Name="BtnViewQueue" DockPanel.Dock="Right" Content="View queue"
-                        Style="{StaticResource ModernButton}" Padding="12,4" Margin="8,0,0,0"
-                        Click="BtnViewQueue_Click"/>
                 <TextBox x:Name="TxtSearch" Style="{StaticResource ModernTextBox}"
-                         ToolTip="Search: text, from:A,B, after:, before:, date range; paste GameBanana / YouTube / Drive / MediaFire / archive.org link"
+                         ToolTip="Search: text, from:A,B, after:, before:, date range; paste GameBanana (SSF2 or Crusade stage), YouTube, Drive, MediaFire, or archive.org link"
                          TextChanged="Search_TextChanged"/>
             </DockPanel>
-            <TextBlock x:Name="TxtStatus" Margin="0,8,0,0"
-                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+            <DockPanel Margin="0,8,0,0">
+                <Button x:Name="BtnViewQueue" DockPanel.Dock="Right" Content="View queue"
+                        Style="{StaticResource ModernButton}" Padding="10,4" Margin="6,0,0,0"
+                        Click="BtnViewQueue_Click"/>
+                <Button x:Name="BtnImportRoaBuddy" DockPanel.Dock="Right" Content="Import RoA buddies"
+                        Style="{StaticResource ModernButton}" Padding="10,4" Margin="6,0,0,0"
+                        ToolTip="Browse and import Rivals of Aether Workshop buddies downloaded on this PC"
+                        Click="BtnImportRoaBuddy_Click"/>
+                <Button x:Name="BtnImportRoaStage" DockPanel.Dock="Right" Content="Import RoA stages"
+                        Style="{StaticResource ModernButton}" Padding="10,4" Margin="6,0,0,0"
+                        ToolTip="Browse and import Rivals of Aether Workshop and vanilla stages downloaded on this PC"
+                        Click="BtnImportRoaStage_Click"/>
+                <TextBlock x:Name="TxtStatus" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+            </DockPanel>
         </StackPanel>
+        <Button x:Name="BtnLoadMore" DockPanel.Dock="Bottom" Content="Load more"
+                Style="{StaticResource ModernButton}" Padding="16,6" Margin="0,8,0,0"
+                HorizontalAlignment="Center" Visibility="Collapsed" Click="BtnLoadMore_Click"/>
         <Grid>
             <ListBox x:Name="LstMods" BorderThickness="0" Background="Transparent"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -40,7 +53,7 @@
                                     Click="BtnDownload_Click" Tag="{Binding}" Visibility="{Binding DownloadVisibility}"/>
                             <Button Content="Queue" Style="{StaticResource ModernButton}" Padding="12,4" Margin="0,6,0,0"
                                     Click="BtnQueue_Click" Tag="{Binding}" Visibility="{Binding QueueVisibility}"/>
-                            <Button Content="Remove from queue" Style="{StaticResource ModernButton}" Padding="12,4" Margin="0,6,0,0"
+                            <Button Content="Un-queue" Style="{StaticResource ModernButton}" Padding="12,4" Margin="0,6,0,0"
                                     Click="BtnDequeue_Click" Tag="{Binding}" Visibility="{Binding DequeueVisibility}"/>
                             <Button Content="Uninstall" Style="{StaticResource ModernButton}" Padding="12,4" Margin="0,6,0,0"
                                     Click="BtnUninstall_Click" Tag="{Binding}" Visibility="{Binding UninstallVisibility}"/>

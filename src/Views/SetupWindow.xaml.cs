@@ -181,6 +181,12 @@ namespace SSF2ModManager.Views
 
         private async void BtnN2fFolder_Click(object sender, RoutedEventArgs e)
         {
+            if (AppPaths.IsTesterBuild)
+            {
+                MessageBox.Show("This test build always uses the Next2Flash folder that came with it.",
+                    "Next2Flash", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             using var dlg = new Forms.FolderBrowserDialog
             {
                 Description = "Pick the Next2Flash folder.",

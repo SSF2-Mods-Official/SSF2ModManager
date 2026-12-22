@@ -666,7 +666,11 @@ namespace SSF2ModManager.Services
                 if (RemoveIdFromRows(past, id) > 0) changedPast = true;
             }
             if (changedCss) SetCssRows(doc, css);
-            if (changedNormal) SetSssNormalRows(doc, normal);
+            if (changedNormal)
+            {
+                SetSssNormalRows(doc, normal);
+                FitSelectLayout(doc, isCss: false, normal);
+            }
             if (changedPast) SetSssPastRows(doc, past);
         }
 

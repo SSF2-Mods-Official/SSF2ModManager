@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -41,6 +42,9 @@ namespace SSF2ModManager.Services
         public Dictionary<string, string> StageSlots { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public List<string> Packs { get; set; } = new();
         public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+        [JsonExtensionData]
+        public IDictionary<string, JToken>? ExtraData { get; set; }
     }
 
     public sealed class ContentPackPlaylists
@@ -56,6 +60,7 @@ namespace SSF2ModManager.Services
     {
         public const string RootFolderName = "ssf2mm";
         public const string IndexFileName = "index.json";
+        public const string ManifestFileName = "mods-manifest.json";
         public const string PlaylistsFileName = "playlists.json";
         public const string PacksFolderName = "packs";
         public const string PackJsonFileName = "pack.json";
@@ -115,6 +120,60 @@ namespace SSF2ModManager.Services
             return moved;
         }
 
+        private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+        /// <summary>
+        /// Restores the built-in <c>Mods</c> list in <c>data/ssf2mm/index.json</c> from
+        /// <c>mods-manifest.json</c> if missing or empty.
+        /// </summary>
+        public static void EnsureBuiltInModsInIndex(string installRoot)
+        {
+            if (string.IsNullOrWhiteSpace(installRoot))
+                return;
+            var indexPath = IndexPath(installRoot);
+            JObject obj;
+            if (File.Exists(indexPath))
+            {
+                try { obj = JObject.Parse(File.ReadAllText(indexPath)); }
+                catch { obj = new JObject(); }
+            }
+            else
+            {
+                obj = new JObject();
+            }
+
+            if (obj["Mods"] is JArray existingMods && existingMods.Count > 0)
+                return;
+
+            var manifestMods = ReadManifestMods(installRoot);
+            if (manifestMods == null || manifestMods.Count == 0)
+                return;
+
+            Directory.CreateDirectory(RootDir(installRoot));
+            obj["Mods"] = manifestMods.DeepClone();
+            File.WriteAllText(indexPath, obj.ToString(Formatting.Indented), Utf8NoBom);
+            DebugLogger.Log("[index] restored Mods from mods-manifest.json");
+        }
+
+        private static JArray? ReadManifestMods(string installRoot)
+        {
+            var manifestPath = Path.Combine(RootDir(installRoot), ManifestFileName);
+            if (!File.Exists(manifestPath))
+                return null;
+            try
+            {
+                var token = JToken.Parse(File.ReadAllText(manifestPath));
+                if (token is JArray arr && arr.Count > 0)
+                    return arr;
+                if (token is JObject obj && obj["Mods"] is JArray nested && nested.Count > 0)
+                    return nested;
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
         public static ContentPackIndex LoadIndex(string installRoot)
         {
             EnsureRoot(installRoot);
@@ -122,9 +181,16 @@ namespace SSF2ModManager.Services
             if (!File.Exists(path))
             {
                 var fresh = new ContentPackIndex();
+                var manifestMods = ReadManifestMods(installRoot);
+                if (manifestMods != null && manifestMods.Count > 0)
+                {
+                    fresh.ExtraData ??= new Dictionary<string, JToken>();
+                    fresh.ExtraData["Mods"] = manifestMods.DeepClone();
+                }
                 SaveIndex(installRoot, fresh);
                 return fresh;
             }
+            EnsureBuiltInModsInIndex(installRoot);
             try
             {
                 var idx = JsonConvert.DeserializeObject<ContentPackIndex>(File.ReadAllText(path))
@@ -144,9 +210,38 @@ namespace SSF2ModManager.Services
         {
             EnsureRoot(installRoot);
             index.UpdatedAt = DateTimeOffset.UtcNow;
-            File.WriteAllText(
-                IndexPath(installRoot),
-                JsonConvert.SerializeObject(index, Formatting.Indented));
+            var next = JObject.FromObject(index);
+            var path = IndexPath(installRoot);
+
+            if (File.Exists(path))
+            {
+                try
+                {
+                    var existing = JObject.Parse(File.ReadAllText(path));
+                    foreach (var prop in existing.Properties())
+                    {
+                        if (!next.ContainsKey(prop.Name))
+                            next[prop.Name] = prop.Value.DeepClone();
+                    }
+                    if ((next["Mods"] is not JArray nextMods || nextMods.Count == 0)
+                        && existing["Mods"] is JArray existingMods && existingMods.Count > 0)
+                    {
+                        next["Mods"] = existingMods.DeepClone();
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            if (next["Mods"] is not JArray modsNow || modsNow.Count == 0)
+            {
+                var manifestMods = ReadManifestMods(installRoot);
+                if (manifestMods != null && manifestMods.Count > 0)
+                    next["Mods"] = manifestMods.DeepClone();
+            }
+
+            File.WriteAllText(path, next.ToString(Formatting.Indented), Utf8NoBom);
         }
 
         public static ContentPackPlaylists LoadPlaylists(string installRoot)

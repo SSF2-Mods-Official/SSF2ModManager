@@ -44,6 +44,50 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void TesterBuild_accepts_any_booter()
+        {
+            var root = Path.Combine(_dir, "tester-shell");
+            Directory.CreateDirectory(root);
+            File.WriteAllBytes(Path.Combine(root, "SSF2.swf"), new byte[] { 1, 2, 3, 4 });
+            try
+            {
+                AppPaths.TesterBuildOverride = true;
+                BuildTrust.Check(root).BooterOk.Should().BeTrue();
+            }
+            finally
+            {
+                AppPaths.TesterBuildOverride = null;
+            }
+        }
+
+        [Fact]
+        public void Expansion_scan_does_not_rehash_an_unchanged_accepted_swf()
+        {
+            var root = Path.Combine(_dir, "scan-shell");
+            var swf = Path.Combine(root, "expansions", "character", "Foo", "Foo.swf");
+            Directory.CreateDirectory(Path.GetDirectoryName(swf)!);
+            File.WriteAllBytes(swf, System.Text.Encoding.ASCII.GetBytes("FWS....clean-a...."));
+            const string rel = "expansions/character/Foo/Foo.swf";
+
+            BuildTrust.Check(root);
+            BuildTrustStore.TryGet(root, rel, out var first).Should().BeTrue();
+
+            // Same size and write time, different bytes: the cached entry is trusted, no re-hash.
+            var stamp = File.GetLastWriteTimeUtc(swf);
+            File.WriteAllBytes(swf, System.Text.Encoding.ASCII.GetBytes("FWS....clean-b...."));
+            File.SetLastWriteTimeUtc(swf, stamp);
+            BuildTrust.Check(root);
+            BuildTrustStore.TryGet(root, rel, out var second).Should().BeTrue();
+            second.Sha256.Should().Be(first.Sha256);
+
+            // A newer write time forces a re-hash.
+            File.SetLastWriteTimeUtc(swf, stamp.AddMinutes(5));
+            BuildTrust.Check(root);
+            BuildTrustStore.TryGet(root, rel, out var third).Should().BeTrue();
+            third.Sha256.Should().NotBe(first.Sha256);
+        }
+
+        [Fact]
         public void Store_cache_notices_an_external_edit()
         {
             var root = Path.Combine(_dir, "build");

@@ -40,11 +40,11 @@ namespace SSF2ModManager.Tests.Services
                 var outPath = Path.Combine(packAssets, CssSelectChipPng.SelectFileName);
                 using (var chip = new Bitmap(outPath))
                 {
-                    chip.Width.Should().Be(74);
-                    chip.Height.Should().Be(62);
+                    chip.Width.Should().Be(CssIconEditorService.ChipSize);
+                    chip.Height.Should().Be(CssIconEditorService.ChipSize);
                     // Plate blue somewhere in body (PA may cover corners).
                     var blueHits = 0;
-                    for (var y = 20; y < chip.Height; y++)
+                    for (var y = 104; y < chip.Height; y++)
                     for (var x = 0; x < chip.Width; x++)
                     {
                         var c = chip.GetPixel(x, y);

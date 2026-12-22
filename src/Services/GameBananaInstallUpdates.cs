@@ -46,17 +46,46 @@ namespace SSF2ModManager.Services
                 {
                     ct.ThrowIfCancellationRequested();
                     var files = await api.GetModFilesAsync(entry.ModId, ct).ConfigureAwait(false);
-                    var latest = files?.OrderByDescending(f => f.DateAdded).FirstOrDefault();
-                    if (latest == null)
+                    var orderedFiles = files?.OrderByDescending(f => f.DateAdded).ToList();
+                    if (orderedFiles == null || orderedFiles.Count == 0)
                         return;
                     var recorded = entry.Files.Select(f => f.FileId).Where(id => id > 0).ToHashSet();
                     if (recorded.Count == 0 && entry.FileId > 0)
                         recorded.Add(entry.FileId);
-                    if (recorded.Count == 0 || recorded.Contains(latest.Id))
+                    if (recorded.Count == 0)
                         return;
                     var kept = entry.Files.SelectMany(f => f.Items)
                         .Select(i => (i.Kind, i.Id))
                         .ToList();
+                    var expectsStageOrChar = kept.Any(k => k.Kind is OneClickKind.Stage or OneClickKind.Character);
+
+                    GameBananaFile? latest = null;
+                    foreach (var cand in orderedFiles)
+                    {
+                        if (recorded.Contains(cand.Id))
+                            return; // newest eligible file is already installed
+                        if (expectsStageOrChar)
+                        {
+                            try
+                            {
+                                var rawList = await api.GetRawFileListAsync(cand.Id, ct).ConfigureAwait(false);
+                                if (rawList.Count > 0 && !OneClickReceive.RawListHasStageOrCharFiles(rawList))
+                                    continue; // optional audio-only music pack, not a stage/character update
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                throw;
+                            }
+                            catch
+                            {
+                                // if raw list fetch fails, fall back to filename heuristic
+                            }
+                        }
+                        latest = cand;
+                        break;
+                    }
+                    if (latest == null)
+                        return;
                     hits.Add(new GameBananaInstallUpdate
                     {
                         ModId = entry.ModId,

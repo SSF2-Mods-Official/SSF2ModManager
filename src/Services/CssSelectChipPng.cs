@@ -20,9 +20,19 @@ namespace SSF2ModManager.Services
         public const int ChipHeight = 62;
         public const int NameBarHeight = 18; // ~13/44 of 62
         public const string SelectSrcFileName = "select_src.png";
+        public const string SelectChipSrcFileName = "select_chip_src.png";
         public const string SelectFileName = "select.png";
         public const string NameFileName = "name.txt";
         public const string DonorSelectRelative = "data/ssf2mm/templates/select.png";
+
+        /// <summary>Returns the base-costume-recolored portrait (<c>select_chip_src.png</c>) if present, else <c>select_src.png</c>.</summary>
+        public static string ResolvePortraitSourcePath(string assetsDir)
+        {
+            var recolored = Path.Combine(assetsDir, SelectChipSrcFileName);
+            if (File.Exists(recolored))
+                return recolored;
+            return Path.Combine(assetsDir, SelectSrcFileName);
+        }
 
         public static string WriteSelectChip(string assetsDir, string? displayName = null, IProgress<string>? progress = null)
         {
@@ -31,12 +41,14 @@ namespace SSF2ModManager.Services
             Directory.CreateDirectory(assetsDir);
 
             var label = ResolveLabel(assetsDir, displayName);
-            var srcPath = Path.Combine(assetsDir, SelectSrcFileName);
+            var srcPath = ResolvePortraitSourcePath(assetsDir);
             if (!File.Exists(srcPath))
             {
+                var rawSrc = Path.Combine(assetsDir, SelectSrcFileName);
                 var legacy = Path.Combine(assetsDir, SelectFileName);
-                if (File.Exists(legacy) && !LooksLikeFinalChip(legacy))
-                    File.Copy(legacy, srcPath, overwrite: false);
+                if (!File.Exists(rawSrc) && File.Exists(legacy) && !LooksLikeFinalChip(legacy))
+                    File.Copy(legacy, rawSrc, overwrite: false);
+                srcPath = rawSrc;
             }
 
             var basePath = ResolveDonorSelectBase(assetsDir);

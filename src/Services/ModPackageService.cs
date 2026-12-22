@@ -62,6 +62,8 @@ namespace SSF2ModManager.Services
                         continue;
                     if (IsDownloaded(folder))
                         continue;
+                    if (PortedContentService.IsPortedFolder(folder))
+                        continue;
                     if (!CanPackage(folder, root.Type))
                         continue;
                     list.Add(Read(folder, root.Section, root.Type));
@@ -95,18 +97,23 @@ namespace SSF2ModManager.Services
             File.WriteAllText(path, obj.ToString(Newtonsoft.Json.Formatting.Indented));
         }
 
-        public static void PackageZip(IReadOnlyList<PackageModEntry> entries, string zipPath)
+        public static void PackageZip(
+            IReadOnlyList<PackageModEntry> entries,
+            string zipPath,
+            IReadOnlyList<PortedItemRef>? externalReferences = null)
         {
-            if (entries.Count == 0)
-                throw new InvalidOperationException("Pick at least one mod to package.");
+            var packable = entries.Where(e => !PortedContentService.IsPortedFolder(e.FolderPath)).ToList();
+            var hasRefs = externalReferences != null && externalReferences.Count > 0;
+            if (packable.Count == 0 && !hasRefs)
+                throw new InvalidOperationException("Pick at least one mod or ported reference to package.");
             if (File.Exists(zipPath))
                 File.Delete(zipPath);
 
-            var multiple = entries.Count > 1;
+            var multiple = packable.Count > 1;
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var manifest = new JArray();
             using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);
-            foreach (var entry in entries)
+            foreach (var entry in packable)
             {
                 var folder = UniqueFolder(Path.GetFileName(entry.FolderPath), used);
                 manifest.Add(new JObject
@@ -138,9 +145,48 @@ namespace SSF2ModManager.Services
                 ["format"] = "ssf2mm-pack",
                 ["mods"] = manifest
             };
+            if (hasRefs)
+                manifestJson["externalItems"] = PortedContentService.SerializeReferences(externalReferences!);
             var entryManifest = zip.CreateEntry("ssf2mm-pack.json");
             using var writer = new StreamWriter(entryManifest.Open());
             writer.Write(manifestJson.ToString(Newtonsoft.Json.Formatting.Indented));
+        }
+
+        public static List<PortedItemRef> ReadExternalReferencesFromArchive(string archivePath)
+        {
+            var results = new List<PortedItemRef>();
+            if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
+                return results;
+            try
+            {
+                using var zip = ZipFile.OpenRead(archivePath);
+                var entry = zip.Entries.FirstOrDefault(e =>
+                    e.FullName.Equals("ssf2mm-pack.json", StringComparison.OrdinalIgnoreCase)
+                    || e.FullName.Equals(PortedContentService.PortedManifestFileName, StringComparison.OrdinalIgnoreCase));
+                if (entry == null)
+                    return results;
+                using var reader = new StreamReader(entry.Open());
+                var doc = JObject.Parse(reader.ReadToEnd());
+                var arr = doc["externalItems"] as JArray ?? doc["items"] as JArray;
+                if (arr == null)
+                    return results;
+                foreach (var tok in arr.OfType<JObject>())
+                {
+                    results.Add(new PortedItemRef
+                    {
+                        Kind = tok["kind"]?.ToString()?.Trim() ?? "stage",
+                        Source = tok["source"]?.ToString()?.Trim() ?? "",
+                        SourceId = tok["sourceId"]?.ToString()?.Trim() ?? "",
+                        SourceUrl = tok["sourceUrl"]?.ToString()?.Trim() ?? "",
+                        Name = tok["name"]?.ToString()?.Trim() ?? "",
+                        Author = tok["author"]?.ToString()?.Trim() ?? "",
+                        FolderName = tok["folderName"]?.ToString()?.Trim() ?? "",
+                        IsMismatched = true
+                    });
+                }
+            }
+            catch { }
+            return results;
         }
 
         /// <summary>
@@ -250,6 +296,11 @@ namespace SSF2ModManager.Services
                 var dest = Path.GetFullPath(Path.Combine(parent, folder));
                 if (!dest.StartsWith(Path.GetFullPath(parent), StringComparison.OrdinalIgnoreCase))
                     continue;
+                if (PortedContentService.IsPortedFolder(pack.Source))
+                {
+                    DebugLogger.Log($"[ported] skipped bundled ported pack during import: {pack.Source}");
+                    continue;
+                }
                 if (Directory.Exists(dest))
                     Directory.Delete(dest, true);
                 CopyPack(pack.Source, dest);

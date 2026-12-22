@@ -41,6 +41,12 @@ namespace SSF2ModManager.Views
             public OneClickReceipt Receipt = null!;
             public PackageJob Job = null!;
             public TextBox? Name;
+            public TextBlock? NameLabel;
+            public ComboBox? AltMode;
+            public ComboBox? AltParent;
+            public DockPanel? AltParentLine;
+            public FrameworkElement? PortraitSection;
+            public StackPanel? ClassicSection;
             public ComboBox? Universe;
             public TextBox? UniverseName;
             public ListBox? Partners;
@@ -53,6 +59,7 @@ namespace SSF2ModManager.Views
         private readonly string _shellRoot;
         private readonly bool _keepMode;
         private readonly bool _namingMode;
+        private bool _syncingCheckAll;
 
         /// <summary>True when soft-install already ran; dialog decides what to keep.</summary>
         public bool KeepMode => _keepMode;
@@ -108,6 +115,11 @@ namespace SSF2ModManager.Views
                 AddReceiptRows(job, text);
             }
             BtnImport.IsEnabled = _rows.Count > 0;
+            if (!_namingMode && _rows.Count > 1)
+            {
+                CheckAllBox.Visibility = Visibility.Visible;
+                SyncCheckAllBox();
+            }
         }
 
         private void AddReceiptRows(PackageJob job, System.Windows.Media.Brush text)
@@ -117,6 +129,7 @@ namespace SSF2ModManager.Views
             var previews = receipt.IsPack ? new List<string>() : OneClickReceive.PreviewCandidates(receipt);
             var universes = ClassicUniverses.ListForPicker(_shellRoot);
             var partners = ClassicUniverses.ListPartnerCandidates(_shellRoot);
+            var parentChoices = CharacterAltIdentity.ListParentChoices(_shellRoot);
 
             foreach (var item in receipt.Items)
             {
@@ -140,6 +153,8 @@ namespace SSF2ModManager.Views
                         row.Box.Checked += (_, _) => SyncCompanionSongs(receipt, selected: true);
                     if (item.Kind == OneClickKind.Stage)
                         row.Box.Unchecked += (_, _) => SyncCompanionSongs(receipt, selected: false);
+                    row.Box.Checked += (_, _) => SyncCheckAllBox();
+                    row.Box.Unchecked += (_, _) => SyncCheckAllBox();
                 }
                 if (_namingMode)
                 {
@@ -156,10 +171,12 @@ namespace SSF2ModManager.Views
                 if (item.Kind is OneClickKind.Stage or OneClickKind.Character or OneClickKind.Alt)
                 {
                     var line = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
-                    line.Children.Add(new TextBlock
+                    row.NameLabel = new TextBlock
                     {
-                        Text = "Name in game:", Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Center
-                    });
+                        Text = item.Kind == OneClickKind.Alt ? "Alt label:" : "Name in game:",
+                        Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Center
+                    };
+                    line.Children.Add(row.NameLabel);
                     var nameText = !string.IsNullOrWhiteSpace(item.DisplayName)
                         ? item.DisplayName
                         : OneClickReceive.DefaultDisplayName(receipt, item, modName);
@@ -197,6 +214,88 @@ namespace SSF2ModManager.Views
                     row.Name = new TextBox { Text = nameText, MinWidth = 240 };
                     line.Children.Add(row.Name);
                     panel.Children.Add(line);
+
+                    if (item.Kind is OneClickKind.Character or OneClickKind.Alt && parentChoices.Count > 0)
+                    {
+                        var suggested = CharacterAltIdentity.FindSuggestedParent(_shellRoot, item, nameText);
+                        var modeLine = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
+                        modeLine.Children.Add(new TextBlock
+                        {
+                            Text = "Install as:", Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Center
+                        });
+                        var modeCombo = new ComboBox { MinWidth = 240, IsEditable = false };
+                        modeCombo.Items.Add(new ComboBoxItem { Content = "Standalone Character", Tag = "" });
+                        modeCombo.Items.Add(new ComboBoxItem { Content = "Tweaked / Voice Alt (shares PA)", Tag = CharacterAltsService.AltKindFull });
+                        modeCombo.Items.Add(new ComboBoxItem { Content = "Character Alt / Echo (own PA)", Tag = CharacterAltsService.AltKindEcho });
+                        row.AltMode = modeCombo;
+                        modeLine.Children.Add(modeCombo);
+                        panel.Children.Add(modeLine);
+
+                        var parentLine = new DockPanel { Margin = new Thickness(24, 4, 0, 0), Visibility = Visibility.Collapsed };
+                        parentLine.Children.Add(new TextBlock
+                        {
+                            Text = "Under:", Width = 110, Foreground = text, VerticalAlignment = VerticalAlignment.Center
+                        });
+                        var parentCombo = new ComboBox { MinWidth = 240, IsEditable = false };
+                        var selfIds = item.Kind == OneClickKind.Alt
+                            ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                            : CharacterAltIdentity.CollectSelfIds(_shellRoot, item);
+                        int preselectIdx = 0;
+                        int idxCounter = 0;
+                        foreach (var pc in parentChoices)
+                        {
+                            if (selfIds.Contains(pc.Id))
+                                continue;
+                            parentCombo.Items.Add(new ComboBoxItem { Content = pc.DisplayName, Tag = pc.Id });
+                            if (!string.IsNullOrWhiteSpace(suggested.ParentId)
+                                && pc.Id.Equals(suggested.ParentId, StringComparison.OrdinalIgnoreCase))
+                            {
+                                preselectIdx = idxCounter;
+                            }
+                            idxCounter++;
+                        }
+                        if (parentCombo.Items.Count > 0)
+                            parentCombo.SelectedIndex = preselectIdx;
+                        row.AltParent = parentCombo;
+                        row.AltParentLine = parentLine;
+                        parentLine.Children.Add(parentCombo);
+                        panel.Children.Add(parentLine);
+
+                        // Pre-select suggested alt mode when matched (or existing Alt).
+                        if (item.Kind == OneClickKind.Alt
+                            || (!string.IsNullOrWhiteSpace(suggested.ParentId)
+                                && suggested.SuggestedAltKind == CharacterAltsService.AltKindFull))
+                        {
+                            modeCombo.SelectedIndex = 1;
+                            parentLine.Visibility = Visibility.Visible;
+                            if (row.NameLabel != null)
+                                row.NameLabel.Text = "Alt label:";
+                        }
+                        else if (!string.IsNullOrWhiteSpace(suggested.ParentId)
+                            && suggested.SuggestedAltKind == CharacterAltsService.AltKindEcho)
+                        {
+                            modeCombo.SelectedIndex = 2;
+                            parentLine.Visibility = Visibility.Visible;
+                        }
+                        else
+                        {
+                            modeCombo.SelectedIndex = 0;
+                        }
+
+                        modeCombo.SelectionChanged += (_, _) =>
+                        {
+                            var tag = (modeCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+                            var isAlt = tag.Length > 0;
+                            var isTweaked = tag == CharacterAltsService.AltKindFull;
+                            parentLine.Visibility = isAlt ? Visibility.Visible : Visibility.Collapsed;
+                            if (row.NameLabel != null)
+                                row.NameLabel.Text = isTweaked ? "Alt label:" : "Name in game:";
+                            if (row.PortraitSection != null)
+                                row.PortraitSection.Visibility = isTweaked ? Visibility.Collapsed : Visibility.Visible;
+                            if (row.ClassicSection != null)
+                                row.ClassicSection.Visibility = isTweaked ? Visibility.Collapsed : Visibility.Visible;
+                        };
+                    }
                     if (!_keepMode && !string.IsNullOrWhiteSpace(item.OriginalName))
                     {
                         panel.Children.Add(new TextBlock
@@ -212,10 +311,10 @@ namespace SSF2ModManager.Views
                 }
 
                 // Soft-install Keep: real select.png / stagepreview.png. Legacy: listing shots only.
-                if (_keepMode && item.Kind is OneClickKind.Character or OneClickKind.Stage or OneClickKind.Alt)
+                if (_keepMode && item.Kind is OneClickKind.Character or OneClickKind.Stage)
                 {
                     var shot = Load(item.PreviewPath);
-                    var chip = item.Kind is OneClickKind.Character or OneClickKind.Alt;
+                    var chip = item.Kind == OneClickKind.Character;
                     if (shot != null || chip)
                     {
                         var line = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
@@ -292,10 +391,18 @@ namespace SSF2ModManager.Views
                             Opacity = 0.9
                         });
                         panel.Children.Add(line);
+                        row.PortraitSection = line;
+                        if (row.AltMode != null && ((row.AltMode.SelectedItem as ComboBoxItem)?.Tag as string) == CharacterAltsService.AltKindFull)
+                            line.Visibility = Visibility.Collapsed;
                     }
                 }
 
-                AddClassicPickers(row, panel, text, universes, partners);
+                var classicHost = new StackPanel();
+                row.ClassicSection = classicHost;
+                AddClassicPickers(row, classicHost, text, universes, partners);
+                if (row.AltMode != null && ((row.AltMode.SelectedItem as ComboBoxItem)?.Tag as string) == CharacterAltsService.AltKindFull)
+                    classicHost.Visibility = Visibility.Collapsed;
+                panel.Children.Add(classicHost);
 
                 ListHost.Children.Add(panel);
                 _rows.Add(row);
@@ -407,6 +514,20 @@ namespace SSF2ModManager.Views
                 row.Item.Selected = row.Box.IsChecked == true;
                 if (row.Name != null && (!string.IsNullOrWhiteSpace(row.Name.Text) || row.Item.Kind == OneClickKind.Alt))
                     row.Item.DisplayName = OneClickReceive.DecodeDisplayLabel(row.Name.Text);
+                if (row.AltMode != null)
+                {
+                    var modeTag = (row.AltMode.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+                    if (modeTag.Length > 0 && row.AltParent?.SelectedItem is ComboBoxItem pItem && pItem.Tag is string pid && pid.Length > 0)
+                    {
+                        row.Item.AltKind = modeTag;
+                        row.Item.AltParentId = pid;
+                    }
+                    else
+                    {
+                        row.Item.AltKind = null;
+                        row.Item.AltParentId = null;
+                    }
+                }
                 row.Item.PreviewPath = null;
 
                 if (row.ShowUniverse && row.Universe != null)
@@ -456,6 +577,38 @@ namespace SSF2ModManager.Views
                 return;
             foreach (var row in _rows.Where(r => r.Receipt == receipt && r.Item.Kind == OneClickKind.Song))
                 row.Box.IsChecked = false;
+        }
+
+        private void CheckAllBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_syncingCheckAll)
+                return;
+            _syncingCheckAll = true;
+            try
+            {
+                var check = CheckAllBox.IsChecked == true;
+                foreach (var row in _rows)
+                    row.Box.IsChecked = check;
+            }
+            finally
+            {
+                _syncingCheckAll = false;
+            }
+        }
+
+        private void SyncCheckAllBox()
+        {
+            if (_syncingCheckAll || CheckAllBox.Visibility != Visibility.Visible)
+                return;
+            _syncingCheckAll = true;
+            try
+            {
+                CheckAllBox.IsChecked = _rows.Count > 0 && _rows.All(r => r.Box.IsChecked == true);
+            }
+            finally
+            {
+                _syncingCheckAll = false;
+            }
         }
 
         private void BtnImport_Click(object sender, RoutedEventArgs e)

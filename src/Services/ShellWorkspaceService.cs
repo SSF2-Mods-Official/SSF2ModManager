@@ -183,7 +183,10 @@ namespace SSF2ModManager.Services
         /// </summary>
         public static string? FindGameExecutableAtRoot(string? installRoot)
         {
-            if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
+            if (string.IsNullOrWhiteSpace(installRoot))
+                return null;
+            installRoot = AppPaths.FullPath(installRoot);
+            if (!Directory.Exists(installRoot))
                 return null;
             foreach (var name in GameExeNames)
             {
@@ -197,7 +200,10 @@ namespace SSF2ModManager.Services
         public static string? FindGameExecutable(string? installRoot = null)
         {
             var root = string.IsNullOrWhiteSpace(installRoot) ? FindBuildFolder() : installRoot;
-            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+            if (string.IsNullOrWhiteSpace(root))
+                return null;
+            root = AppPaths.FullPath(root);
+            if (!Directory.Exists(root))
                 return null;
 
             foreach (var name in GameExeNames)

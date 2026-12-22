@@ -140,7 +140,11 @@ namespace SSF2ModManager.Services
             var id = info.Value<string>("id");
             if (string.IsNullOrWhiteSpace(id))
                 id = Path.GetFileNameWithoutExtension(donor);
-            var swfPath = Path.Combine(stageFolder, id + ".swf");
+            var donorDir = Path.GetDirectoryName(Path.GetFullPath(donor));
+            var rootDir = Path.GetFullPath(stageFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var swfPath = string.Equals(donorDir?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), rootDir, StringComparison.OrdinalIgnoreCase)
+                ? donor
+                : Path.Combine(stageFolder, id + ".swf");
 
             var log = new StringBuilder();
             var work = Path.Combine(Path.GetTempPath(), "ssf2mm-fray-stage-" + Guid.NewGuid().ToString("N"));
@@ -199,7 +203,7 @@ namespace SSF2ModManager.Services
                     "-source-path+=" + sourceRoot,
                     "-source-path+=" + scripts,
                 };
-                foreach (var symbol in LinkSymbols(scripts, kept))
+                foreach (var symbol in LinkSymbols(scripts, Array.Empty<string>()))
                     compileArgs.Add("-includes=" + symbol);
                 compileArgs.Add("-output");
                 compileArgs.Add(swfPath);
@@ -236,7 +240,32 @@ namespace SSF2ModManager.Services
             return names;
         }
 
-        /// <summary>Delete donor scripts that belong to the template, plus embed containers such as Main_pack.</summary>
+        private static readonly HashSet<string> Ssf2HelperClasses = new(StringComparer.Ordinal)
+        {
+            "CState", "EState", "IState", "PState", "TState",
+            "ControlBits", "FrameTimer", "ItemSettings", "GameTimer",
+            "AttackBox", "HitBox", "HurtBox", "CollisionBox", "MathUtils",
+        };
+
+        /// <summary>
+        /// True for SSF2 API / state helper classes that should be pulled from a donor stage SWF.
+        /// Excludes Flash timeline classes (<c>*_fla.*</c>) and donor-specific stage hazard clips.
+        /// </summary>
+        public static bool IsSsf2ApiClass(string? qualifiedName)
+        {
+            if (string.IsNullOrWhiteSpace(qualifiedName))
+                return false;
+            if (qualifiedName.IndexOf("_fla.", StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
+            if (qualifiedName.StartsWith("fl.", StringComparison.Ordinal))
+                return true;
+            var dot = qualifiedName.LastIndexOf('.');
+            var simple = dot >= 0 ? qualifiedName[(dot + 1)..] : qualifiedName;
+            return simple.StartsWith("SSF2", StringComparison.Ordinal)
+                || Ssf2HelperClasses.Contains(simple);
+        }
+
+        /// <summary>Delete donor scripts that belong to the template, embed containers, or donor-specific stage clips.</summary>
         public static void DropTemplateAndEmbedClasses(string pulledRoot, ISet<string> templateClasses)
         {
             if (!Directory.Exists(pulledRoot))
@@ -253,7 +282,8 @@ namespace SSF2ModManager.Services
                 if (string.IsNullOrEmpty(name)
                     || templateClasses.Contains(name!)
                     || name!.EndsWith("_pack", StringComparison.Ordinal)
-                    || IsPlayerOrFramework(source))
+                    || IsPlayerOrFramework(source)
+                    || !IsSsf2ApiClass(QualifiedName(source)))
                 {
                     File.Delete(file);
                 }

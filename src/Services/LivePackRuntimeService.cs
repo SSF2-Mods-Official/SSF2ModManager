@@ -599,10 +599,7 @@ namespace SSF2ModManager.Services
         {
             var key = $"{Path.GetFullPath(miscPath).ToLowerInvariant()}|{length}|{ticks}";
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16];
-            var root = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "SSF2ModManager",
-                "cache");
+            var root = Path.Combine(AppPaths.AppDataDir, "cache");
             return Path.Combine(root, $"misc-as-{hash}.txt");
         }
 

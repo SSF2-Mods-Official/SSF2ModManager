@@ -94,7 +94,9 @@ namespace SSF2ModManager.Services
             var needClose = IsGameRunningCheck();
             var exe = FindPlayExe(installRoot);
 
+            try { ContentPackService.EnsureBuiltInModsInIndex(installRoot); } catch { }
             try { CreditsService.Update(installRoot); } catch { }
+            try { PortedContentService.DisableMismatchedPorts(installRoot); } catch { }
             try
             {
                 var dropped = MappingsEditService.DropMissingFiles(installRoot);
@@ -235,6 +237,8 @@ namespace SSF2ModManager.Services
                       ?? throw new FileNotFoundException(
                           "Could not find an .exe in the SSF2 Shell folder.",
                           installRoot);
+            try { ContentPackService.EnsureBuiltInModsInIndex(installRoot); } catch { }
+            EnsureAirErrorReportingConfig();
             DebugLogger.Log("[launch] exe=" + Path.GetFileName(exe) + " via=direct");
             RaiseGameStarting();
             StartProcess(new ProcessStartInfo(exe)
@@ -242,6 +246,74 @@ namespace SSF2ModManager.Services
                 UseShellExecute = true,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? installRoot
             });
+        }
+
+        /// <summary>
+        /// Ensures %USERPROFILE%\mm.cfg enables AIR runtime error reporting and removes any
+        /// stale TraceOutputFileName pointing at a non-existent directory so flashlog.txt works.
+        /// </summary>
+        internal static void EnsureAirErrorReportingConfig()
+        {
+            try
+            {
+                var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (string.IsNullOrWhiteSpace(profile))
+                    return;
+                var mmPath = Path.Combine(profile, "mm.cfg");
+                var lines = File.Exists(mmPath)
+                    ? File.ReadAllLines(mmPath).ToList()
+                    : new List<string>();
+                var changed = !File.Exists(mmPath);
+                var hasErr = false;
+                var hasTrace = false;
+                for (var i = lines.Count - 1; i >= 0; i--)
+                {
+                    var trimmed = lines[i].Trim();
+                    if (trimmed.StartsWith("ErrorReportingEnable=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasErr = true;
+                        if (!trimmed.Equals("ErrorReportingEnable=1", StringComparison.OrdinalIgnoreCase))
+                        {
+                            lines[i] = "ErrorReportingEnable=1";
+                            changed = true;
+                        }
+                    }
+                    else if (trimmed.StartsWith("TraceOutputFileEnable=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasTrace = true;
+                        if (!trimmed.Equals("TraceOutputFileEnable=1", StringComparison.OrdinalIgnoreCase))
+                        {
+                            lines[i] = "TraceOutputFileEnable=1";
+                            changed = true;
+                        }
+                    }
+                    else if (trimmed.StartsWith("TraceOutputFileName=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var target = trimmed["TraceOutputFileName=".Length..].Trim().Trim('"');
+                        var parent = string.IsNullOrWhiteSpace(target) ? null : Path.GetDirectoryName(target);
+                        if (string.IsNullOrWhiteSpace(parent) || !Directory.Exists(parent))
+                        {
+                            lines.RemoveAt(i);
+                            changed = true;
+                        }
+                    }
+                }
+                if (!hasErr)
+                {
+                    lines.Add("ErrorReportingEnable=1");
+                    changed = true;
+                }
+                if (!hasTrace)
+                {
+                    lines.Add("TraceOutputFileEnable=1");
+                    changed = true;
+                }
+                if (changed)
+                    File.WriteAllLines(mmPath, lines, new System.Text.UTF8Encoding(false));
+            }
+            catch
+            {
+            }
         }
 
         private static string FindPlayExe(string installRoot)

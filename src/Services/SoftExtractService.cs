@@ -128,6 +128,10 @@ namespace SSF2ModManager.Services
             stages = stages.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             stageFolders = stageFolders.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+            // Remember all newly installed character ids so post-extract passes only touch them
+            // instead of walking every folder in expansions/character on every install.
+            var installedChars = characters.ToList();
+
             // FMC misc stamp (and Builder portraits) already wrote PNGs — do not re-capture in SSF2.
             var beforeChars = characters.Count;
             var beforeStages = stages.Count;
@@ -195,41 +199,47 @@ namespace SSF2ModManager.Services
                 }
             }
 
-            // Soft extract miss (unknown ModHost id): stamp select from charselect so Play skips rebake.
-            // Also runs when the bake job was empty/skipped so folders with only charselect get select.png.
-            var fallback = StampFallbackSelectFromCharselect(installRoot, folderOrIds: null);
-            if (fallback > 0)
-                DebugLogger.Log($"[soft_extract] fallback select n={fallback}");
+            // Only run character post-passes & roster rebuild when characters were actually installed.
+            if (installedChars.Count > 0)
+            {
+                // Soft extract miss (unknown ModHost id): stamp select from charselect so Play skips rebake.
+                var fallback = StampFallbackSelectFromCharselect(installRoot, folderOrIds: installedChars);
+                if (fallback > 0)
+                    DebugLogger.Log($"[soft_extract] fallback select n={fallback}");
 
-            // FMC / prior stamp skips Flash bake — still write AdjustColor costumes.json so Play
-            // does not queue select_from_head via=hue for every pack without costumes.
-            DebugLogger.Log("[soft_extract] phase=hue start");
-            var hue = WriteAdjustColorCostumesMissing(installRoot, folderOrIds: null);
-            DebugLogger.Log($"[soft_extract] phase=hue done n={hue}");
-            if (hue > 0)
-                DebugLogger.Log($"[soft_extract] hue costumes n={hue}");
+                // FMC / prior stamp skips Flash bake — still write AdjustColor costumes.json so Play
+                // does not queue select_from_head via=hue for newly added packs without costumes.
+                DebugLogger.Log("[soft_extract] phase=hue start");
+                var hue = WriteAdjustColorCostumesMissing(installRoot, folderOrIds: installedChars);
+                DebugLogger.Log($"[soft_extract] phase=hue done n={hue}");
+                if (hue > 0)
+                    DebugLogger.Log($"[soft_extract] hue costumes n={hue}");
 
-            // Same for trophy.png — boot mass SWF load OOMs; charselect copy is enough for Stand.
-            DebugLogger.Log("[soft_extract] phase=trophy start");
-            var trophies = WriteTrophyFromCharselectMissing(installRoot, folderOrIds: null);
-            DebugLogger.Log($"[soft_extract] phase=trophy done n={trophies}");
-            if (trophies > 0)
-                DebugLogger.Log($"[soft_extract] trophy n={trophies}");
+                // Same for trophy.png — boot mass SWF load OOMs; charselect copy is enough for Stand.
+                DebugLogger.Log("[soft_extract] phase=trophy start");
+                var trophies = WriteTrophyFromCharselectMissing(installRoot, folderOrIds: installedChars);
+                DebugLogger.Log($"[soft_extract] phase=trophy done n={trophies}");
+                if (trophies > 0)
+                    DebugLogger.Log($"[soft_extract] trophy n={trophies}");
+            }
 
             if (launched)
                 await WaitForGameExitAsync(cancellationToken).ConfigureAwait(false);
             else
                 DebugLogger.Log("[soft_extract] idle pids=" + GameProcessCount() + " via=skip");
 
-            // Bake roster-index.json so Play/CSS skip the expansions/character folder walk.
-            try
+            // Bake roster-index.json only when characters changed (stage/song-only installs skip it).
+            if (installedChars.Count > 0)
             {
-                var idx = RosterScale.RosterIndexService.RebuildFromFolders(installRoot);
-                DebugLogger.Log($"[soft_extract] roster_index n={idx.Count}");
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.Log("[soft_extract] roster_index err " + ex.Message);
+                try
+                {
+                    var idx = RosterScale.RosterIndexService.RebuildFromFolders(installRoot);
+                    DebugLogger.Log($"[soft_extract] roster_index n={idx.Count}");
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log("[soft_extract] roster_index err " + ex.Message);
+                }
             }
 
             DebugLogger.Log("[soft_extract] done");
@@ -501,6 +511,18 @@ namespace SSF2ModManager.Services
             }
             if (!Directory.Exists(dir))
                 return true;
+            try
+            {
+                var info = JObject.Parse(File.ReadAllText(Path.Combine(dir, "info.json")));
+                var portedFrom = info["portedFrom"]?.ToString() ?? "";
+                if (portedFrom.StartsWith("RivalsOfAether", StringComparison.OrdinalIgnoreCase))
+                {
+                    var sel = Path.Combine(dir, "assets", "select.png");
+                    if (File.Exists(sel) && new FileInfo(sel).Length >= 500)
+                        return false;
+                }
+            }
+            catch { }
             var select = Path.Combine(dir, "assets", "select.png");
             // FMC `{id}_select` is often the full-body portrait. That is not the CSS chip.
             return !IsCssSelectChip(select);
@@ -514,7 +536,8 @@ namespace SSF2ModManager.Services
             if (string.IsNullOrWhiteSpace(pngPath) || !File.Exists(pngPath) || new FileInfo(pngPath).Length < 500)
                 return false;
             return TryPngSize(pngPath, out var w, out var h)
-                && w == CssSelectChipSize && h == CssSelectChipSize;
+                && ((w == CssSelectChipSize && h == CssSelectChipSize)
+                    || (w == CssSelectChipPng.ChipWidth && h == CssSelectChipPng.ChipHeight));
         }
 
         public static bool TryPngSize(string pngPath, out int width, out int height)
@@ -570,6 +593,18 @@ namespace SSF2ModManager.Services
                 return false;
             if (File.Exists(Path.Combine(dir, StagePreviewSkipFileName)))
                 return false;
+            try
+            {
+                var info = JObject.Parse(File.ReadAllText(Path.Combine(dir, "info.json")));
+                var portedFrom = info["portedFrom"]?.ToString() ?? "";
+                if (!string.IsNullOrWhiteSpace(portedFrom))
+                {
+                    var portedPreview = Path.Combine(dir, "stagepreview.png");
+                    if (File.Exists(portedPreview) && new FileInfo(portedPreview).Length >= 500)
+                        return false;
+                }
+            }
+            catch { }
             var preview = Path.Combine(dir, "stagepreview.png");
             return !File.Exists(preview) || new FileInfo(preview).Length < 1000;
         }
@@ -690,6 +725,7 @@ namespace SSF2ModManager.Services
             ClearProgress(installRoot);
             WriteJob(installRoot, characters.ToList(), stages.ToList());
             WriteQuietBoot(installRoot);
+            var pausedAirDebug = PauseAirDebugForExtract(installRoot);
             DebugLogger.Log($"[soft_extract] start chars={characters.Count} stages={stages.Count}");
             progress?.Report(
                 $"Preparing CSS art and stage previews ({characters.Count} chars, {stages.Count} stages)…");
@@ -709,6 +745,7 @@ namespace SSF2ModManager.Services
                 ClearJob(installRoot);
                 ClearQuietBoot(installRoot);
                 ClearProgress(installRoot);
+                if (pausedAirDebug) RestoreAirDebugAfterExtract(installRoot);
                 throw;
             }
             catch (Exception ex)
@@ -717,6 +754,7 @@ namespace SSF2ModManager.Services
                 ClearJob(installRoot);
                 ClearQuietBoot(installRoot);
                 ClearProgress(installRoot);
+                if (pausedAirDebug) RestoreAirDebugAfterExtract(installRoot);
                 progress?.Report("Could not start SSF2 for previews: " + ex.Message);
                 return;
             }
@@ -726,6 +764,7 @@ namespace SSF2ModManager.Services
                 ClearJob(installRoot);
                 ClearQuietBoot(installRoot);
                 ClearProgress(installRoot);
+                if (pausedAirDebug) RestoreAirDebugAfterExtract(installRoot);
                 progress?.Report("Could not start SSF2 for previews.");
                 return;
             }
@@ -856,7 +895,47 @@ namespace SSF2ModManager.Services
                 ClearDone(installRoot);
                 ClearProgress(installRoot);
                 ClearQuietBoot(installRoot);
+                if (pausedAirDebug)
+                    RestoreAirDebugAfterExtract(installRoot);
             }
+        }
+
+        private static bool PauseAirDebugForExtract(string installRoot)
+        {
+            try
+            {
+                var debugFile = Path.Combine(installRoot, "META-INF", "AIR", "DEBUG");
+                var backupFile = debugFile + ".softextract.bak";
+                if (!File.Exists(debugFile))
+                    return false;
+                if (File.Exists(backupFile))
+                    File.Delete(backupFile);
+                File.Move(debugFile, backupFile);
+                DebugLogger.Log("[soft_extract] air debug paused");
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void RestoreAirDebugAfterExtract(string installRoot)
+        {
+            try
+            {
+                var debugFile = Path.Combine(installRoot, "META-INF", "AIR", "DEBUG");
+                var backupFile = debugFile + ".softextract.bak";
+                if (File.Exists(backupFile))
+                {
+                    if (File.Exists(debugFile))
+                        File.Delete(backupFile);
+                    else
+                        File.Move(backupFile, debugFile);
+                    DebugLogger.Log("[soft_extract] air debug restored");
+                }
+            }
+            catch { }
         }
 
         /// <summary>Test seam. Production is <see cref="LaunchForReal"/>.</summary>

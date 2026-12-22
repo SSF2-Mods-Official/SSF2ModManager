@@ -203,6 +203,7 @@ namespace SSF2ModManager.Views
             var wantManager = !errorsOnly && ChkManager?.IsChecked == true;
             var wantGame = ChkGame?.IsChecked == true || errorsOnly;
             var gamePaths = wantGame ? GameLogPaths().ToList() : new List<string>();
+            var airLogPath = wantGame ? ResolveAirTraceLogPath() : null;
             var stampBefore = _lastStampKey;
 
             _reloading = true;
@@ -219,6 +220,8 @@ namespace SSF2ModManager.Views
                     {
                         foreach (var gp in gamePaths)
                             AppendFileStamp(keySb, gp);
+                        if (!string.IsNullOrEmpty(airLogPath))
+                            AppendFileStamp(keySb, airLogPath);
                     }
                     var newStamp = keySb.ToString();
                     if (string.Equals(newStamp, stampBefore, StringComparison.Ordinal))
@@ -238,6 +241,11 @@ namespace SSF2ModManager.Views
                                 continue;
                             any = true;
                             Append(sb, "SSF2", path, errorsOnly, latest);
+                        }
+                        if (!string.IsNullOrEmpty(airLogPath) && File.Exists(airLogPath))
+                        {
+                            any = true;
+                            Append(sb, "AIR", airLogPath, errorsOnly: true, latestRun: false);
                         }
                         if (!any)
                             sb.AppendLine(StampNow() + " [SSF2] No game log yet. Launch SSF2 from the manager to start one.");
@@ -396,6 +404,42 @@ namespace SSF2ModManager.Views
             yield return ShellWorkspaceService.GameLogPath(_installRoot);
             yield return Path.Combine(ShellWorkspaceService.StateDirectory(_installRoot), "air_trace.txt");
             yield return Path.Combine(_installRoot, GamePrepareService.DebugLogFileName);
+        }
+
+        private static string? ResolveAirTraceLogPath()
+        {
+            try
+            {
+                var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (!string.IsNullOrWhiteSpace(profile))
+                {
+                    var mmPath = Path.Combine(profile, "mm.cfg");
+                    if (File.Exists(mmPath))
+                    {
+                        foreach (var raw in File.ReadLines(mmPath))
+                        {
+                            var trimmed = raw.Trim();
+                            if (trimmed.StartsWith("TraceOutputFileName=", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var target = trimmed["TraceOutputFileName=".Length..].Trim().Trim('"');
+                                if (!string.IsNullOrWhiteSpace(target) && File.Exists(target))
+                                    return target;
+                            }
+                        }
+                    }
+                }
+                var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                if (!string.IsNullOrWhiteSpace(appData))
+                {
+                    var flashLog = Path.Combine(appData, "Macromedia", "Flash Player", "Logs", "flashlog.txt");
+                    if (File.Exists(flashLog))
+                        return flashLog;
+                }
+            }
+            catch
+            {
+            }
+            return null;
         }
 
         private static void Append(StringBuilder sb, string source, string path, bool errorsOnly = false, bool latestRun = false)

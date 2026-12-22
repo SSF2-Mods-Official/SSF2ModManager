@@ -30,6 +30,8 @@ namespace SSF2ModManager.Services
         public static int Run(string installRoot, bool launchGame)
         {
             installRoot = installRoot?.Trim() ?? "";
+            if (!string.IsNullOrWhiteSpace(installRoot))
+                installRoot = AppPaths.FullPath(installRoot);
             if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
             {
                 TryAllocConsole();
@@ -164,6 +166,8 @@ namespace SSF2ModManager.Services
         /// <summary>Spawns this app; child calls AllocConsole for its own debug CMD window.</summary>
         public static void StartDetached(string installRoot, bool launchGame = true)
         {
+            if (!string.IsNullOrWhiteSpace(installRoot))
+                installRoot = AppPaths.FullPath(installRoot);
             var exe = Environment.ProcessPath
                       ?? Process.GetCurrentProcess().MainModule?.FileName
                       ?? throw new InvalidOperationException("Could not resolve Mod Manager executable path.");
@@ -182,6 +186,9 @@ namespace SSF2ModManager.Services
 
         public static string? FindGameExecutable(string installRoot)
         {
+            if (string.IsNullOrWhiteSpace(installRoot))
+                return null;
+            installRoot = AppPaths.FullPath(installRoot);
             string[] names = { "Super Smash Flash 2 Beta.exe", "SSF2.exe", "Super Smash Flash 2.exe", "ssf2.exe" };
             foreach (var name in names)
             {

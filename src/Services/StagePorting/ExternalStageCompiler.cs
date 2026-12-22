@@ -1,0 +1,3473 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace SSF2ModManager.Services.StagePorting
+{
+    /// <summary>
+    /// Compiles a <see cref="PortedStageSpec"/> into a native SSF2 Beta expansion stage SWF.
+    /// Compiles a single universal stage template SWF once via Next2Flash <c>mxmlc</c> and stamps
+    /// each ported stage's binary assets + metadata in pure C# in milliseconds.
+    /// </summary>
+    public static partial class ExternalStageCompiler
+    {
+        private static readonly SemaphoreSlim SdkGate = new(1, 1);
+        private static readonly SemaphoreSlim TemplateGate = new(1, 1);
+        private static byte[]? _cachedTemplateFws;
+
+        private const string TemplatePlaceholderId = "__STAGE_TPL__";
+        private const int MaxCameraBgClasses = 8;
+        private static readonly byte[] PackMagic = Encoding.ASCII.GetBytes("SSF2STAGEPACK11\0");
+
+        public static async Task<string> EnsureDonorStageLibraryAsync(
+            string shellRoot,
+            string n2fRoot,
+            CancellationToken cancellationToken = default)
+        {
+            var cacheRoot = Path.Combine(ManagerTemp.Root, "stage-sdk-cache-v1");
+            var marker = Path.Combine(cacheRoot, ".sdk-ready");
+            if (File.Exists(marker) && Directory.EnumerateFiles(cacheRoot, "SSF2Stage.as", SearchOption.AllDirectories).Any())
+                return SourceRootFromPulled(cacheRoot);
+
+            await SdkGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (File.Exists(marker) && Directory.EnumerateFiles(cacheRoot, "SSF2Stage.as", SearchOption.AllDirectories).Any())
+                    return SourceRootFromPulled(cacheRoot);
+
+                var donor = FindSmallDonorStageSwf(shellRoot)
+                    ?? throw new FileNotFoundException("No stock stage SWF was found in SSF2 Shell to pull SSF2 stage SDK classes.");
+
+                if (Directory.Exists(cacheRoot))
+                    Directory.Delete(cacheRoot, true);
+                Directory.CreateDirectory(cacheRoot);
+
+                var tempDonor = Path.Combine(cacheRoot, "donor.swf");
+                var bytes = SwfPackage.ToSwf(await File.ReadAllBytesAsync(donor, cancellationToken).ConfigureAwait(false));
+                await File.WriteAllBytesAsync(tempDonor, bytes, cancellationToken).ConfigureAwait(false);
+
+                var (code, log) = await RunN2fAsync(n2fRoot, new[] { "decompile", tempDonor, "--all", "-d", cacheRoot }, cancellationToken).ConfigureAwait(false);
+                try { File.Delete(tempDonor); } catch { }
+
+                if (!Directory.EnumerateFiles(cacheRoot, "SSF2Stage.as", SearchOption.AllDirectories).Any())
+                    throw new InvalidOperationException($"Next2Flash decompile of donor stage failed (exit {code}):\n" + log);
+
+                PruneDonorClasses(cacheRoot);
+
+                if (!Directory.EnumerateFiles(cacheRoot, "SSF2Stage.as", SearchOption.AllDirectories).Any())
+                    throw new InvalidOperationException("Pulled donor library did not contain SSF2Stage.as.\n" + log);
+
+                await File.WriteAllTextAsync(marker, DateTime.UtcNow.ToString("O"), cancellationToken).ConfigureAwait(false);
+                return SourceRootFromPulled(cacheRoot);
+            }
+            finally
+            {
+                SdkGate.Release();
+            }
+        }
+
+        public static Task PrewarmTemplateAsync(string shellRoot, CancellationToken cancellationToken = default) =>
+            EnsureTemplateSwfBytesAsync(shellRoot, cancellationToken);
+
+        public static async Task<byte[]> EnsureTemplateSwfBytesAsync(
+            string shellRoot,
+            CancellationToken cancellationToken = default)
+        {
+            if (_cachedTemplateFws != null)
+                return _cachedTemplateFws;
+
+            // Keyed by this build's module id so AS3 runtime/VM template edits always invalidate the cached template
+            var buildKey = typeof(ExternalStageCompiler).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
+            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v22-{buildKey}.swf");
+            if (File.Exists(cachePath))
+            {
+                try
+                {
+                    var diskFws = SwfPackage.ToSwf(await File.ReadAllBytesAsync(cachePath, cancellationToken).ConfigureAwait(false));
+                    if (diskFws.Length > 100 && diskFws.AsSpan().IndexOf(PackMagic) >= 0)
+                    {
+                        _cachedTemplateFws = diskFws;
+                        return diskFws;
+                    }
+                }
+                catch { /* rebuild template */ }
+            }
+
+            await TemplateGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (_cachedTemplateFws != null)
+                    return _cachedTemplateFws;
+
+                if (File.Exists(cachePath))
+                {
+                    try
+                    {
+                        var diskFws = SwfPackage.ToSwf(await File.ReadAllBytesAsync(cachePath, cancellationToken).ConfigureAwait(false));
+                        if (diskFws.Length > 100 && diskFws.AsSpan().IndexOf(PackMagic) >= 0)
+                        {
+                            _cachedTemplateFws = diskFws;
+                            return diskFws;
+                        }
+                    }
+                    catch { /* rebuild template */ }
+                }
+
+                var n2fRoot = AppPaths.Next2FlashRoot;
+                if (string.IsNullOrWhiteSpace(n2fRoot) || !Directory.Exists(n2fRoot))
+                    throw new InvalidOperationException("Next2Flash was not found. Run setup in Settings to install Next2Flash.");
+
+                var airConfig = AirConfig(n2fRoot)
+                    ?? throw new FileNotFoundException("air-config.xml was not found under Next2Flash.");
+
+                var sdkSourceRoot = await EnsureDonorStageLibraryAsync(shellRoot, n2fRoot, cancellationToken).ConfigureAwait(false);
+                var work = ManagerTemp.NewJob("port-stage-tpl");
+                var scriptsDir = Path.Combine(work, "scripts");
+                var assetsDir = Path.Combine(scriptsDir, "assets");
+                Directory.CreateDirectory(scriptsDir);
+                Directory.CreateDirectory(assetsDir);
+
+                try
+                {
+                    // Seed pack.bin with magic header
+                    var seed = new byte[32];
+                    Buffer.BlockCopy(PackMagic, 0, seed, 0, PackMagic.Length);
+                    await File.WriteAllBytesAsync(Path.Combine(assetsDir, "pack.bin"), seed, cancellationToken).ConfigureAwait(false);
+
+                    await File.WriteAllTextAsync(Path.Combine(scriptsDir, "StagePackRuntime.as"), BuildTemplateRuntimeClass(), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+                    await File.WriteAllTextAsync(Path.Combine(scriptsDir, "StageCameraBgBase.as"), BuildTemplateCameraBgBaseClass(), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+                    await File.WriteAllTextAsync(Path.Combine(scriptsDir, "RoaGmlVm.as"), BuildTemplateRoaGmlVmClass(), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+
+                    var bgClasses = new List<string>(MaxCameraBgClasses);
+                    for (var i = 0; i < MaxCameraBgClasses; i++)
+                    {
+                        var cls = $"{TemplatePlaceholderId}_bg{i}";
+                        bgClasses.Add(cls);
+                        var subAs = $@"package
+{{
+   public dynamic class {cls} extends StageCameraBgBase
+   {{
+      public function {cls}()
+      {{
+         super({i});
+      }}
+   }}
+}}
+";
+                        await File.WriteAllTextAsync(Path.Combine(scriptsDir, cls + ".as"), subAs, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    var stageClipName = "stage_" + TemplatePlaceholderId;
+                    var scriptClassName = TemplatePlaceholderId + "_StageScript";
+                    await File.WriteAllTextAsync(Path.Combine(scriptsDir, stageClipName + ".as"), BuildTemplateStageClipClass(stageClipName), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+                    await File.WriteAllTextAsync(Path.Combine(scriptsDir, scriptClassName + ".as"), BuildTemplateStageScriptClass(scriptClassName), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+                    await File.WriteAllTextAsync(Path.Combine(scriptsDir, "Main.as"), BuildTemplateMainClass(stageClipName, scriptClassName, bgClasses), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+
+                    var compileArgs = new List<string>
+                    {
+                        "mxmlc",
+                        "--",
+                        "+flexlib=" + Path.GetDirectoryName(airConfig),
+                        "-strict=false",
+                        "-warnings=false",
+                        "-swf-version=40",
+                        "-load-config+=" + airConfig,
+                        "-source-path+=" + sdkSourceRoot,
+                        "-source-path+=" + scriptsDir,
+                        "-includes=StagePackRuntime",
+                        "-includes=StageCameraBgBase",
+                        "-includes=RoaGmlVm",
+                        "-includes=" + scriptClassName,
+                        "-includes=" + stageClipName
+                    };
+                    foreach (var bg in bgClasses)
+                        compileArgs.Add("-includes=" + bg);
+                    compileArgs.Add("-output");
+                    compileArgs.Add(cachePath);
+                    compileArgs.Add(Path.Combine(scriptsDir, "Main.as"));
+
+                    Directory.CreateDirectory(Path.GetDirectoryName(cachePath)!);
+                    var (code, log) = await RunN2fAsync(n2fRoot, compileArgs.ToArray(), cancellationToken).ConfigureAwait(false);
+                    if (code != 0 || !File.Exists(cachePath))
+                        throw new InvalidOperationException("Next2Flash template stage compile failed:\n" + log);
+
+                    var fws = SwfPackage.ToSwf(await File.ReadAllBytesAsync(cachePath, cancellationToken).ConfigureAwait(false));
+                    _cachedTemplateFws = fws;
+                    DebugLogger.Log($"[stage_port] compiled universal stage template bytes={fws.Length}");
+                    return fws;
+                }
+                finally
+                {
+                    try { Directory.Delete(work, true); } catch { }
+                }
+            }
+            finally
+            {
+                TemplateGate.Release();
+            }
+        }
+
+        public static async Task CompileAsync(
+            string shellRoot,
+            PortedStageSpec spec,
+            string linkageId,
+            IReadOnlyList<string> musicIds,
+            string outputSwfPath,
+            IProgress<string>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            progress?.Report($"Building {spec.DisplayName} SWF…");
+            var tplFws = await EnsureTemplateSwfBytesAsync(shellRoot, cancellationToken).ConfigureAwait(false);
+
+            var effectiveMusic = (musicIds != null && musicIds.Count > 0)
+                ? musicIds
+                : new[] { "bgm_menu" };
+
+            var packBytes = BuildStagePackBlob(spec, linkageId, effectiveMusic);
+            var stampedCws = StampTemplateSwf(tplFws, packBytes, linkageId);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(outputSwfPath)!);
+            await File.WriteAllBytesAsync(outputSwfPath, stampedCws, cancellationToken).ConfigureAwait(false);
+            DebugLogger.Log($"[stage_port] stamped id={linkageId} swf={outputSwfPath} size={stampedCws.Length}");
+        }
+
+        private static byte[] BuildStagePackBlob(
+            PortedStageSpec spec,
+            string linkageId,
+            IReadOnlyList<string> musicIds)
+        {
+            var imagePaths = new List<string>();
+            var imageIndexByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            int RegisterImage(string pngPath)
+            {
+                if (imageIndexByPath.TryGetValue(pngPath, out var existing))
+                    return existing;
+                var idx = imagePaths.Count;
+                imageIndexByPath[pngPath] = idx;
+                imagePaths.Add(pngPath);
+                return idx;
+            }
+
+            JArray RegisterStripIndices(string firstPng, IReadOnlyList<string> extraPngs)
+            {
+                var arr = new JArray { RegisterImage(firstPng) };
+                foreach (var ep in extraPngs)
+                    arr.Add(RegisterImage(ep));
+                return arr;
+            }
+
+            JArray BuildCameraLayersArray(IReadOnlyList<PortedCameraLayer> layers)
+            {
+                var arr = new JArray();
+                var count = Math.Min(MaxCameraBgClasses, layers.Count);
+                for (var i = 0; i < count; i++)
+                {
+                    var layer = layers[i];
+                    arr.Add(new JObject
+                    {
+                        ["strips"] = RegisterStripIndices(layer.PngPath, layer.ExtraStripPngPaths),
+                        ["total"] = Math.Max(1, layer.FrameCount),
+                        ["fw"] = Math.Max(1, layer.FrameWidth),
+                        ["fh"] = Math.Max(1, layer.FrameHeight),
+                        ["perChunk"] = Math.Max(1, layer.FramesPerChunk),
+                        ["ticks"] = Math.Max(1, layer.TicksPerFrame),
+                        ["autoScrollX"] = layer.AutoScrollX,
+                        ["autoScrollY"] = layer.AutoScrollY,
+                        ["scaleX"] = layer.ScaleX,
+                        ["scaleY"] = layer.ScaleY,
+                        ["width"] = layer.Width,
+                        ["height"] = layer.Height,
+                        ["offsetX"] = layer.OffsetX,
+                        ["offsetY"] = layer.OffsetY,
+                        ["hTile"] = layer.HorizontalTile || Math.Abs(layer.AutoScrollX) > 0.0001
+                    });
+                }
+                return arr;
+            }
+
+            var movieclips = new JArray { "stage_" + linkageId };
+            var camBackgrounds = new JArray();
+            var camLayers = BuildCameraLayersArray(spec.CameraLayers);
+            var camCount = Math.Min(MaxCameraBgClasses, spec.CameraLayers.Count);
+            for (var i = 0; i < camCount; i++)
+            {
+                var layer = spec.CameraLayers[i];
+                var bgCls = $"{linkageId}_bg{i}";
+                movieclips.Add(bgCls);
+
+                camBackgrounds.Add(new JObject
+                {
+                    ["linkage_id"] = bgCls,
+                    ["mode"] = (layer.XPanMultiplier > 0.001 || layer.YPanMultiplier > 0.001) ? "panMode" : "boundsMode",
+                    ["autoPanMultiplier"] = false,
+                    ["width_override"] = Math.Max(1.0, layer.Width),
+                    ["height_override"] = Math.Max(1.0, layer.Height),
+                    ["horizontalScroll"] = false,
+                    ["verticalScroll"] = false,
+                    ["xPanMultiplier"] = layer.XPanMultiplier,
+                    ["yPanMultiplier"] = layer.YPanMultiplier,
+                    ["foreground"] = layer.Foreground
+                });
+            }
+
+            JArray BuildWorldSpritesArray(IEnumerable<PortedWorldSprite> list)
+            {
+                var arr = new JArray();
+                foreach (var ws in list)
+                {
+                    arr.Add(new JObject
+                    {
+                        ["strips"] = RegisterStripIndices(ws.PngPath, ws.ExtraStripPngPaths),
+                        ["fg"] = ws.Foreground,
+                        ["x"] = ws.X,
+                        ["y"] = ws.Y,
+                        ["sx"] = ws.ScaleX,
+                        ["sy"] = ws.ScaleY,
+                        ["alpha"] = ws.Alpha,
+                        ["total"] = Math.Max(1, ws.FrameCount),
+                        ["fw"] = Math.Max(1, ws.FrameWidth),
+                        ["fh"] = Math.Max(1, ws.FrameHeight),
+                        ["perChunk"] = Math.Max(1, ws.FramesPerChunk),
+                        ["ticks"] = Math.Max(1, ws.TicksPerFrame),
+                        ["parX"] = ws.ParallaxX,
+                        ["parY"] = ws.ParallaxY,
+                        ["autoX"] = ws.AutoScrollX,
+                        ["autoY"] = ws.AutoScrollY,
+                        ["tileX"] = ws.TileX,
+                        ["tileY"] = ws.TileY,
+                        ["managedByGml"] = ws.ManagedByGml,
+                        ["layerIdx"] = ws.RoaLayerIndex,
+                        ["roaDepth"] = ws.DepthOrder,
+                        ["roaOffX"] = ws.RoaOffsetX,
+                        ["roaOffY"] = ws.RoaOffsetY
+                    });
+                }
+                return arr;
+            }
+
+            JObject? BuildMaskObj(PortedMaskImage? m) => m == null ? null : new JObject
+            {
+                ["img"] = RegisterImage(m.PngPath),
+                ["x"] = m.X,
+                ["y"] = m.Y,
+                ["sx"] = m.ScaleX,
+                ["sy"] = m.ScaleY
+            };
+
+            JArray BuildMaskArr(IEnumerable<PortedMaskImage> list)
+            {
+                var arr = new JArray();
+                foreach (var pm in list) arr.Add(BuildMaskObj(pm)!);
+                return arr;
+            }
+
+            JArray BuildLedgesArr(IEnumerable<PortedLedge> list)
+            {
+                var arr = new JArray();
+                foreach (var l in list)
+                {
+                    arr.Add(new JObject
+                    {
+                        ["type"] = l.IsRight ? "r_ledge" : "l_ledge",
+                        ["x"] = l.X,
+                        ["y"] = l.Y
+                    });
+                }
+                return arr;
+            }
+
+            JArray BuildSpawnsArr(IReadOnlyList<PortedSpawnPoint> list, bool isStart)
+            {
+                var arr = new JArray();
+                for (var i = 0; i < list.Count && i < 4; i++)
+                {
+                    var sp = list[i];
+                    var obj = new JObject
+                    {
+                        ["name"] = isStart ? $"p{i + 1}_start" : $"p{i + 1}_spawn",
+                        ["x"] = sp.X,
+                        ["y"] = sp.Y
+                    };
+                    if (isStart) obj["dir"] = sp.FaceLeft ? -1 : 1;
+                    arr.Add(obj);
+                }
+                return arr;
+            }
+
+            var worldSprites = BuildWorldSpritesArray(spec.WorldSprites);
+            var solidMaskObj = BuildMaskObj(spec.SolidTerrainMask);
+            var platMasks = BuildMaskArr(spec.SoftPlatformMasks);
+            var ledges = BuildLedgesArr(spec.Ledges);
+            var spawns = BuildSpawnsArr(spec.Spawns, isStart: true);
+            var respawns = BuildSpawnsArr(spec.Respawns, isStart: false);
+
+            JObject? aetherLayoutObj = null;
+            if (spec.AetherLayout != null)
+            {
+                var sameSolid = spec.SolidTerrainMask != null && spec.AetherLayout.SolidTerrainMask != null
+                    && Math.Abs(spec.SolidTerrainMask.X - spec.AetherLayout.SolidTerrainMask.X) < 0.5
+                    && Math.Abs(spec.SolidTerrainMask.Y - spec.AetherLayout.SolidTerrainMask.Y) < 0.5
+                    && File.Exists(spec.SolidTerrainMask.PngPath)
+                    && File.Exists(spec.AetherLayout.SolidTerrainMask.PngPath)
+                    && File.ReadAllBytes(spec.SolidTerrainMask.PngPath).AsSpan().SequenceEqual(File.ReadAllBytes(spec.AetherLayout.SolidTerrainMask.PngPath));
+                var sameLedges = spec.Ledges.Count == spec.AetherLayout.Ledges.Count
+                    && spec.Ledges.Zip(spec.AetherLayout.Ledges, (a, b) =>
+                        a.IsRight == b.IsRight && Math.Abs(a.X - b.X) < 0.5 && Math.Abs(a.Y - b.Y) < 0.5).All(x => x);
+
+                aetherLayoutObj = new JObject
+                {
+                    ["solidMask"] = BuildMaskObj(spec.AetherLayout.SolidTerrainMask),
+                    ["platMasks"] = BuildMaskArr(spec.AetherLayout.SoftPlatformMasks),
+                    ["ledges"] = BuildLedgesArr(spec.AetherLayout.Ledges),
+                    ["sameSolid"] = sameSolid,
+                    ["sameLedges"] = sameLedges,
+                    ["spawns"] = BuildSpawnsArr(spec.AetherLayout.Spawns, isStart: true),
+                    ["respawns"] = BuildSpawnsArr(spec.AetherLayout.Respawns, isStart: false),
+                    ["worldSprites"] = BuildWorldSpritesArray(spec.AetherLayout.WorldSprites),
+                    ["backdropRgb"] = spec.AetherLayout.BackdropColorRgb.HasValue ? (long)spec.AetherLayout.BackdropColorRgb.Value : -1
+                };
+            }
+
+            var roaSpritesObj = new JObject();
+            foreach (var rs in spec.RoaNamedSprites)
+            {
+                roaSpritesObj[rs.Name.ToLowerInvariant()] = new JObject
+                {
+                    ["name"] = rs.Name,
+                    ["strips"] = RegisterStripIndices(rs.PngPath, rs.ExtraStripPngPaths),
+                    ["total"] = Math.Max(1, rs.FrameCount),
+                    ["fw"] = Math.Max(1, rs.FrameWidth),
+                    ["fh"] = Math.Max(1, rs.FrameHeight),
+                    ["perChunk"] = Math.Max(1, rs.FramesPerChunk),
+                    ["ox"] = rs.OffsetX,
+                    ["oy"] = rs.OffsetY,
+                    ["texScale"] = Math.Max(1, rs.TexScale)
+                };
+            }
+
+            var dynPlatsArr = new JArray();
+            foreach (var dp in spec.RoaDynamicPlatforms)
+            {
+                dynPlatsArr.Add(new JObject
+                {
+                    ["key"] = dp.Key,
+                    ["solid"] = dp.IsSolid,
+                    ["w"] = dp.Width,
+                    ["h"] = dp.Height,
+                    ["ox"] = dp.OffsetX,
+                    ["oy"] = dp.OffsetY
+                });
+            }
+
+            var sfxNamesArr = new JArray();
+            foreach (var sfx in spec.StageSfx)
+                sfxNamesArr.Add(sfx.Name.ToLowerInvariant());
+
+            var musicArr = new JArray();
+            foreach (var mId in musicIds)
+                musicArr.Add(new JObject { ["id"] = mId });
+
+            static JObject RectObj(RectD r) => new()
+            {
+                ["x"] = r.X,
+                ["y"] = r.Y,
+                ["w"] = r.Width,
+                ["h"] = r.Height
+            };
+
+            var camW = spec.LockCameraZoom ? spec.FixedCameraWidth : 640.0;
+            var camH = spec.LockCameraZoom ? spec.FixedCameraHeight : 360.0;
+            var camYStart = spec.LockCameraZoom
+                ? Math.Clamp(spec.CameraCenterY, spec.CameraBounds.Y + camH * 0.5, spec.CameraBounds.Y + spec.CameraBounds.Height - camH * 0.5)
+                : 0.0;
+
+            var maxPeekDown = Math.Max(0.0, (spec.CameraBounds.Y + spec.CameraBounds.Height - camH * 0.5) - camYStart);
+            var camObj = new JObject
+            {
+                ["x_start"] = 0,
+                ["y_start"] = camYStart,
+                ["x_zoom"] = 0,
+                ["y_zoom"] = 0,
+                ["width"] = camW,
+                ["height"] = camH,
+                ["minZoomHeight"] = spec.MinZoomHeight,
+                ["lockZoom"] = spec.LockCameraZoom,
+                ["roaCamera"] = spec.LockCameraZoom,
+                ["roaHomeX"] = 0,
+                ["roaHomeY"] = camYStart,
+                ["roaDeadzoneX"] = Math.Max(260.0, camW * 0.44),
+                ["roaDeadzoneTop"] = Math.Max(195.0, camH * 0.50),
+                ["roaDeadzoneBot"] = Math.Max(125.0, camH * 0.38),
+                ["roaPeekX"] = Math.Max(90.0, (spec.CameraBounds.Width - camW) * 0.45),
+                ["roaPeekUp"] = 95.0,
+                ["roaPeekDown"] = Math.Min(95.0, maxPeekDown),
+                ["backgrounds"] = camBackgrounds
+            };
+
+            BuildWarningBoundsAndBeacons(spec, out var warningBoundsArr, out var beaconsArr);
+
+            JArray? visualVariantsArr = null;
+            if (spec.VisualVariants.Count > 1)
+            {
+                visualVariantsArr = new JArray();
+                foreach (var variant in spec.VisualVariants)
+                {
+                    visualVariantsArr.Add(new JObject
+                    {
+                        ["cameraLayers"] = BuildCameraLayersArray(variant.CameraLayers),
+                        ["worldSprites"] = BuildWorldSpritesArray(variant.WorldSprites)
+                    });
+                }
+            }
+
+            var root = new JObject
+            {
+                ["id"] = linkageId,
+                ["guid"] = Guid.NewGuid().ToString(),
+                ["movieclips"] = movieclips,
+                ["music"] = musicArr,
+                ["camera"] = camObj,
+                ["cameraLayers"] = camLayers,
+                ["visualVariants"] = visualVariantsArr,
+                ["backdropRgb"] = spec.BackdropColorRgb.HasValue ? (long)spec.BackdropColorRgb.Value : -1,
+                ["camBounds"] = RectObj(spec.CameraBounds),
+                ["smashBallBounds"] = RectObj(spec.SmashBallBounds ?? spec.CameraBounds),
+                ["deathBounds"] = RectObj(spec.DeathBounds),
+                ["solidMask"] = solidMaskObj,
+                ["platMasks"] = platMasks,
+                ["ledges"] = ledges,
+                ["spawns"] = spawns,
+                ["respawns"] = respawns,
+                ["warningBounds"] = warningBoundsArr,
+                ["beacons"] = beaconsArr,
+                ["worldSprites"] = worldSprites,
+                ["forceAether"] = spec.ForceAetherMode,
+                ["aetherLayout"] = aetherLayoutObj,
+                ["roaSprites"] = roaSpritesObj,
+                ["dynPlats"] = dynPlatsArr,
+                ["roaSfxNames"] = sfxNamesArr,
+                ["roaGml"] = spec.RoaGmlProgram
+            };
+
+            var jsonBytes = Encoding.UTF8.GetBytes(root.ToString(Formatting.None));
+            var markerBytes = Encoding.UTF8.GetBytes("stage_" + linkageId);
+
+            using var ms = new MemoryStream(65536);
+            ms.Write(PackMagic);
+            ms.WriteByte(0);
+            ms.Write(markerBytes);
+            ms.WriteByte(0);
+
+            Span<byte> u32 = stackalloc byte[4];
+            Span<byte> u16 = stackalloc byte[2];
+            BinaryPrimitives.WriteUInt32BigEndian(u32, (uint)jsonBytes.Length);
+            ms.Write(u32);
+            ms.Write(jsonBytes);
+
+            BinaryPrimitives.WriteUInt16BigEndian(u16, (ushort)imagePaths.Count);
+            ms.Write(u16);
+
+            foreach (var path in imagePaths)
+            {
+                using var bmp = new Bitmap(path);
+                var w = bmp.Width;
+                var h = bmp.Height;
+                BinaryPrimitives.WriteUInt16BigEndian(u16, (ushort)w);
+                ms.Write(u16);
+                BinaryPrimitives.WriteUInt16BigEndian(u16, (ushort)h);
+                ms.Write(u16);
+
+                var rect = new Rectangle(0, 0, w, h);
+                var data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                try
+                {
+                    var rowBuf = new byte[w * 4];
+                    var outBuf = new byte[w * 4];
+                    for (var y = 0; y < h; y++)
+                    {
+                        var srcPtr = IntPtr.Add(data.Scan0, y * data.Stride);
+                        System.Runtime.InteropServices.Marshal.Copy(srcPtr, rowBuf, 0, rowBuf.Length);
+                        // Windows Format32bppArgb bytes in memory are [B, G, R, A] -> Flash setPixels expects [A, R, G, B]
+                        for (var x = 0; x < w * 4; x += 4)
+                        {
+                            outBuf[x] = rowBuf[x + 3];
+                            outBuf[x + 1] = rowBuf[x + 2];
+                            outBuf[x + 2] = rowBuf[x + 1];
+                            outBuf[x + 3] = rowBuf[x];
+                        }
+                        ms.Write(outBuf);
+                    }
+                }
+                finally
+                {
+                    bmp.UnlockBits(data);
+                }
+            }
+
+            BinaryPrimitives.WriteUInt16BigEndian(u16, (ushort)spec.StageSfx.Count);
+            ms.Write(u16);
+            foreach (var sfx in spec.StageSfx)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(u32, (uint)sfx.Mp3Bytes.Length);
+                ms.Write(u32);
+                ms.Write(sfx.Mp3Bytes);
+            }
+
+            return ms.ToArray();
+        }
+
+        private static void BuildWarningBoundsAndBeacons(
+            PortedStageSpec spec,
+            out JArray warningBounds,
+            out JArray beacons)
+        {
+            var wbList = new JArray();
+            warningBounds = wbList;
+            beacons = new JArray();
+
+            double stageLeft = double.PositiveInfinity;
+            double stageRight = double.NegativeInfinity;
+            double floorY = double.NegativeInfinity;
+
+            if (spec.Ledges.Count >= 2)
+            {
+                stageLeft = spec.Ledges.Min(l => l.X);
+                stageRight = spec.Ledges.Max(l => l.X);
+                floorY = spec.Ledges.Max(l => l.Y);
+            }
+
+            if (spec.Spawns.Count > 0)
+            {
+                var minSpX = spec.Spawns.Min(s => s.X) - 65.0;
+                var maxSpX = spec.Spawns.Max(s => s.X) + 65.0;
+                if (!double.IsFinite(stageLeft)) stageLeft = minSpX;
+                else stageLeft = Math.Min(stageLeft, minSpX);
+                if (!double.IsFinite(stageRight)) stageRight = maxSpX;
+                else stageRight = Math.Max(stageRight, maxSpX);
+
+                var maxSpY = spec.Spawns.Max(s => s.Y) + 4.0;
+                if (!double.IsFinite(floorY) || Math.Abs(floorY - maxSpY) > 180.0)
+                    floorY = maxSpY;
+            }
+
+            if (!double.IsFinite(stageLeft) || !double.IsFinite(stageRight) || stageRight - stageLeft < 80.0)
+            {
+                stageLeft = -220.0;
+                stageRight = 220.0;
+            }
+            if (!double.IsFinite(floorY))
+                floorY = 80.0;
+
+            var stageMidX = (stageLeft + stageRight) * 0.5;
+            var db = spec.DeathBounds;
+            var dLeft = Math.Min(db.X - 600.0, stageLeft - 900.0);
+            var dRight = Math.Max((db.X + db.Width) + 600.0, stageRight + 900.0);
+            var dTop = Math.Min(db.Y - 600.0, floorY - 900.0);
+            var dBot = Math.Max((db.Y + db.Height) + 600.0, floorY + 900.0);
+
+            var lEdge = stageLeft - 14.0;
+            var rEdge = stageRight + 14.0;
+            var splitY = floorY + 12.0;
+            var underY = floorY + 56.0;
+
+            void AddBound(string type, double x0, double y0, double x1, double y1)
+            {
+                var w = Math.Max(32.0, x1 - x0);
+                var h = Math.Max(32.0, y1 - y0);
+                wbList.Add(new JObject
+                {
+                    ["type"] = type,
+                    ["x"] = x0,
+                    ["y"] = y0,
+                    ["w"] = w,
+                    ["h"] = h
+                });
+            }
+
+            AddBound("l_bound_upper", dLeft, dTop, lEdge, splitY);
+            AddBound("r_bound_upper", rEdge, dTop, dRight, splitY);
+            AddBound("l_bound_lower", dLeft, splitY, lEdge, dBot);
+            AddBound("r_bound_lower", rEdge, splitY, dRight, dBot);
+            AddBound("l_bound_lower", lEdge, underY, stageMidX, dBot);
+            AddBound("r_bound_lower", stageMidX, underY, rEdge, dBot);
+
+            var span = Math.Max(80.0, (stageRight - stageLeft) - 56.0);
+            for (var k = 0; k < 5; k++)
+            {
+                var bx = (stageLeft + 28.0) + span * (k / 4.0);
+                beacons.Add(new JObject { ["x"] = bx, ["y"] = floorY - 22.0 });
+            }
+
+            var platBeaconCount = 0;
+            foreach (var pm in spec.SoftPlatformMasks)
+            {
+                if (platBeaconCount >= 8) break;
+                double pw = 80.0;
+                try
+                {
+                    if (File.Exists(pm.PngPath))
+                    {
+                        using var pImg = Image.FromFile(pm.PngPath);
+                        pw = pImg.Width * pm.ScaleX;
+                    }
+                }
+                catch { }
+                beacons.Add(new JObject
+                {
+                    ["x"] = pm.X + pw * 0.5,
+                    ["y"] = pm.Y - 20.0
+                });
+                platBeaconCount++;
+            }
+        }
+
+        private static byte[] StampTemplateSwf(byte[] tplFws, byte[] packBytes, string linkageId)
+        {
+            var renames = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [TemplatePlaceholderId] = linkageId,
+                ["stage_" + TemplatePlaceholderId] = "stage_" + linkageId,
+                [TemplatePlaceholderId + "_StageScript"] = linkageId + "_StageScript",
+                ["StagePackRuntime"] = linkageId + "_PackRuntime",
+                ["StageCameraBgBase"] = linkageId + "_CamBgBase",
+                ["RoaGmlVm"] = linkageId + "_RoaGmlVm"
+            };
+            for (var i = 0; i < MaxCameraBgClasses; i++)
+                renames[$"{TemplatePlaceholderId}_bg{i}"] = $"{linkageId}_bg{i}";
+            return StampTemplateSwfWithRenames(tplFws, packBytes, PackMagic, renames);
+        }
+
+        internal static void RenameSwfStringsInFile(string swfPath, Dictionary<string, string> renames)
+        {
+            if (string.IsNullOrWhiteSpace(swfPath) || !File.Exists(swfPath) || renames.Count == 0)
+                return;
+            var fws = SwfPackage.ToSwf(File.ReadAllBytes(swfPath));
+            var cws = StampTemplateSwfWithRenames(fws, Array.Empty<byte>(), Array.Empty<byte>(), renames);
+            File.WriteAllBytes(swfPath, cws);
+        }
+
+        internal static byte[] StampTemplateSwfWithRenames(
+            byte[] tplFws,
+            byte[] packBytes,
+            byte[] packMagic,
+            Dictionary<string, string> renames)
+        {
+
+            var version = tplFws[3];
+            var nbits = tplFws[8] >> 3;
+            var totalBits = 5 + nbits * 4;
+            var rectLen = (totalBits + 7) / 8;
+            var rectBytes = new byte[rectLen];
+            Buffer.BlockCopy(tplFws, 8, rectBytes, 0, rectLen);
+            var p = 8 + rectLen;
+            var frameRate = (ushort)(tplFws[p] | (tplFws[p + 1] << 8));
+            var frameCount = (ushort)(tplFws[p + 2] | (tplFws[p + 3] << 8));
+            var pos = p + 4;
+
+            var outTags = new List<(int Type, byte[] Payload)>();
+            while (pos + 2 <= tplFws.Length)
+            {
+                var code = tplFws[pos] | (tplFws[pos + 1] << 8);
+                pos += 2;
+                var type = code >> 6;
+                var len = code & 0x3F;
+                if (len == 0x3F)
+                {
+                    len = tplFws[pos] | (tplFws[pos + 1] << 8) | (tplFws[pos + 2] << 16) | (tplFws[pos + 3] << 24);
+                    pos += 4;
+                }
+                if (type == 0) break;
+                var payload = new byte[len];
+                Buffer.BlockCopy(tplFws, pos, payload, 0, len);
+                pos += len;
+
+                if (type == 87 && packMagic.Length > 0 && payload.Length >= 6 + packMagic.Length
+                    && payload.AsSpan(6, packMagic.Length).SequenceEqual(packMagic))
+                {
+                    var next = new byte[6 + packBytes.Length];
+                    Buffer.BlockCopy(payload, 0, next, 0, 6);
+                    Buffer.BlockCopy(packBytes, 0, next, 6, packBytes.Length);
+                    outTags.Add((type, next));
+                }
+                else if (type == 76)
+                {
+                    outTags.Add((type, RewriteSymbolClass(payload, renames)));
+                }
+                else if (type == 82)
+                {
+                    outTags.Add((type, RewriteDoAbc(payload, hasHeader: true, renames)));
+                }
+                else if (type == 72)
+                {
+                    outTags.Add((type, RewriteDoAbc(payload, hasHeader: false, renames)));
+                }
+                else
+                {
+                    outTags.Add((type, payload));
+                }
+            }
+
+            using var fwsMs = new MemoryStream(packBytes.Length + 131072);
+            fwsMs.WriteByte((byte)'F');
+            fwsMs.WriteByte((byte)'W');
+            fwsMs.WriteByte((byte)'S');
+            fwsMs.WriteByte(version);
+            fwsMs.Write(new byte[4], 0, 4);
+            fwsMs.Write(rectBytes);
+            fwsMs.WriteByte((byte)(frameRate & 0xFF));
+            fwsMs.WriteByte((byte)(frameRate >> 8));
+            fwsMs.WriteByte((byte)(frameCount & 0xFF));
+            fwsMs.WriteByte((byte)(frameCount >> 8));
+
+            foreach (var (type, payload) in outTags)
+                WriteTag(fwsMs, type, payload);
+            WriteTag(fwsMs, 0, Array.Empty<byte>());
+
+            var fws = fwsMs.ToArray();
+            var fwsLen = fws.Length;
+            fws[4] = (byte)(fwsLen & 0xFF);
+            fws[5] = (byte)((fwsLen >> 8) & 0xFF);
+            fws[6] = (byte)((fwsLen >> 16) & 0xFF);
+            fws[7] = (byte)((fwsLen >> 24) & 0xFF);
+
+            using var cwsMs = new MemoryStream(fwsLen / 2);
+            cwsMs.WriteByte((byte)'C');
+            cwsMs.WriteByte((byte)'W');
+            cwsMs.WriteByte((byte)'S');
+            cwsMs.WriteByte(version);
+            cwsMs.Write(fws, 4, 4);
+            using (var zlib = new ZLibStream(cwsMs, CompressionLevel.Fastest, leaveOpen: true))
+                zlib.Write(fws, 8, fws.Length - 8);
+            return cwsMs.ToArray();
+        }
+
+        private static byte[] RewriteSymbolClass(byte[] payload, Dictionary<string, string> renames)
+        {
+            if (payload.Length < 2) return payload;
+            var count = payload[0] | (payload[1] << 8);
+            var pos = 2;
+            var items = new List<(ushort Id, string Name)>(count);
+            for (var i = 0; i < count && pos + 2 <= payload.Length; i++)
+            {
+                var id = (ushort)(payload[pos] | (payload[pos + 1] << 8));
+                pos += 2;
+                var end = Array.IndexOf(payload, (byte)0, pos);
+                if (end < 0) break;
+                var name = Encoding.UTF8.GetString(payload, pos, end - pos);
+                items.Add((id, name));
+                pos = end + 1;
+            }
+            using var ms = new MemoryStream(payload.Length + 64);
+            ms.WriteByte((byte)(items.Count & 0xFF));
+            ms.WriteByte((byte)((items.Count >> 8) & 0xFF));
+            foreach (var (id, name) in items)
+            {
+                var next = renames.TryGetValue(name, out var mapped) ? mapped : name;
+                ms.WriteByte((byte)(id & 0xFF));
+                ms.WriteByte((byte)((id >> 8) & 0xFF));
+                var bytes = Encoding.UTF8.GetBytes(next);
+                ms.Write(bytes);
+                ms.WriteByte(0);
+            }
+            return ms.ToArray();
+        }
+
+        private static byte[] RewriteDoAbc(byte[] payload, bool hasHeader, Dictionary<string, string> renames)
+        {
+            try
+            {
+                var abcOffset = 0;
+                if (hasHeader)
+                {
+                    if (payload.Length < 6) return payload;
+                    var nul = Array.IndexOf(payload, (byte)0, 4);
+                    if (nul < 0) return payload;
+                    abcOffset = nul + 1;
+                }
+                if (abcOffset + 4 > payload.Length) return payload;
+
+                var p = abcOffset + 4;
+                var intCount = ReadU30(payload, ref p);
+                for (var i = 1; i < intCount; i++) ReadS32(payload, ref p);
+                var uintCount = ReadU30(payload, ref p);
+                for (var i = 1; i < uintCount; i++) ReadU30(payload, ref p);
+                var dblCount = ReadU30(payload, ref p);
+                if (dblCount > 1) p += (dblCount - 1) * 8;
+                if (p > payload.Length) return payload;
+
+                var strPoolStart = p;
+                var strCount = ReadU30(payload, ref p);
+                if (strCount <= 1) return payload;
+
+                var strings = new List<string>(strCount - 1);
+                var anyChanged = false;
+                for (var i = 1; i < strCount; i++)
+                {
+                    var len = ReadU30(payload, ref p);
+                    if (len < 0 || p + len > payload.Length) return payload;
+                    var s = Encoding.UTF8.GetString(payload, p, len);
+                    p += len;
+                    if (renames.TryGetValue(s, out var mapped))
+                    {
+                        s = mapped;
+                        anyChanged = true;
+                    }
+                    strings.Add(s);
+                }
+                if (!anyChanged) return payload;
+
+                var strPoolEnd = p;
+                using var ms = new MemoryStream(payload.Length + 64);
+                ms.Write(payload, 0, strPoolStart);
+                WriteU30(ms, (uint)strCount);
+                foreach (var s in strings)
+                {
+                    var sb = Encoding.UTF8.GetBytes(s);
+                    WriteU30(ms, (uint)sb.Length);
+                    ms.Write(sb);
+                }
+                ms.Write(payload, strPoolEnd, payload.Length - strPoolEnd);
+                return ms.ToArray();
+            }
+            catch
+            {
+                return payload;
+            }
+        }
+
+        private static int ReadU30(byte[] buf, ref int pos)
+        {
+            var result = 0;
+            for (var shift = 0; shift < 35; shift += 7)
+            {
+                if (pos >= buf.Length) throw new EndOfStreamException();
+                var b = buf[pos++];
+                result |= (b & 0x7F) << shift;
+                if ((b & 0x80) == 0) return result;
+            }
+            return result;
+        }
+
+        private static void ReadS32(byte[] buf, ref int pos)
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                if (pos >= buf.Length) throw new EndOfStreamException();
+                if ((buf[pos++] & 0x80) == 0) return;
+            }
+        }
+
+        private static void WriteU30(Stream s, uint val)
+        {
+            while (val >= 0x80)
+            {
+                s.WriteByte((byte)((val & 0x7F) | 0x80));
+                val >>= 7;
+            }
+            s.WriteByte((byte)val);
+        }
+
+        private static void WriteTag(Stream ms, int type, byte[] payload)
+        {
+            if (payload.Length < 0x3F)
+            {
+                var code = (type << 6) | payload.Length;
+                ms.WriteByte((byte)(code & 0xFF));
+                ms.WriteByte((byte)(code >> 8));
+            }
+            else
+            {
+                var code = (type << 6) | 0x3F;
+                ms.WriteByte((byte)(code & 0xFF));
+                ms.WriteByte((byte)(code >> 8));
+                var len = payload.Length;
+                ms.WriteByte((byte)(len & 0xFF));
+                ms.WriteByte((byte)((len >> 8) & 0xFF));
+                ms.WriteByte((byte)((len >> 16) & 0xFF));
+                ms.WriteByte((byte)((len >> 24) & 0xFF));
+            }
+            if (payload.Length > 0)
+                ms.Write(payload);
+        }
+
+        private static string BuildTemplateRuntimeClass() => @"package
+{
+   import flash.display.BitmapData;
+   import flash.geom.Point;
+   import flash.geom.Rectangle;
+   import flash.media.Sound;
+   import flash.media.SoundChannel;
+   import flash.media.SoundTransform;
+   import flash.utils.ByteArray;
+   import flash.utils.Endian;
+   import flash.utils.getDefinitionByName;
+   import flash.utils.getTimer;
+
+   public class StagePackRuntime
+   {
+      public static var config:Object = null;
+      private static var s_raw:ByteArray = null;
+      private static var s_meta:Array = [];
+      private static var s_cache:Array = [];
+      private static var s_frameCache:Object = {};
+      private static var s_sfxMeta:Object = {};
+      private static var s_sfxSounds:Object = {};
+      private static var s_channels:Object = {};
+      private static var s_lastSfxMs:Object = {};
+      private static var s_nextChanId:int = 1;
+      private static var s_smooth:Boolean = false;
+
+      public static function init(ba:ByteArray) : void
+      {
+         s_smooth = false;
+         if (!ba)
+         {
+            return;
+         }
+         ba.endian = Endian.BIG_ENDIAN;
+         ba.position = 16;
+         if (ba.bytesAvailable > 0 && ba.readUnsignedByte() == 0)
+         {
+            while (ba.bytesAvailable > 0 && ba.readUnsignedByte() != 0) {}
+         }
+         var jsonLen:uint = ba.readUnsignedInt();
+         var jsonStr:String = ba.readUTFBytes(jsonLen);
+         config = JSON.parse(jsonStr);
+         var imgCount:int = ba.readUnsignedShort();
+         s_meta = [];
+         s_cache = [];
+         s_frameCache = {};
+         var i:int = 0;
+         for (i = 0; i < imgCount; i++)
+         {
+            var w:int = ba.readUnsignedShort();
+            var h:int = ba.readUnsignedShort();
+            var off:uint = ba.position;
+            s_meta.push({ offset: off, w: w, h: h });
+            ba.position = off + uint(w) * uint(h) * 4;
+         }
+         s_sfxMeta = {};
+         s_sfxSounds = {};
+         if (ba.bytesAvailable >= 2)
+         {
+            var sfxCount:int = ba.readUnsignedShort();
+            var sfxNames:Array = (config && config.roaSfxNames) ? (config.roaSfxNames as Array) : [];
+            for (i = 0; i < sfxCount; i++)
+            {
+               var slen:uint = ba.readUnsignedInt();
+               var soff:uint = ba.position;
+               if (i < sfxNames.length && slen > 0)
+               {
+                  s_sfxMeta[String(sfxNames[i]).toLowerCase()] = { offset: soff, len: slen };
+               }
+               ba.position = soff + slen;
+            }
+         }
+         s_raw = ba;
+      }
+
+      public static function disposeAll() : void
+      {
+         stopAllSfx();
+         var i:int = 0;
+         if (s_cache)
+         {
+            for (i = 0; i < s_cache.length; i++)
+            {
+               if (s_cache[i] is BitmapData)
+               {
+                  try { (s_cache[i] as BitmapData).dispose(); } catch (e1:*) {}
+               }
+            }
+         }
+         s_cache = [];
+         if (s_frameCache)
+         {
+            for (var k:String in s_frameCache)
+            {
+               if (s_frameCache[k] is BitmapData)
+               {
+                  try { (s_frameCache[k] as BitmapData).dispose(); } catch (e2:*) {}
+               }
+            }
+         }
+         s_frameCache = {};
+         s_meta = [];
+         s_sfxMeta = {};
+         s_sfxSounds = {};
+         config = null;
+         if (s_raw)
+         {
+            try { s_raw.clear(); } catch (e3:*) {}
+            s_raw = null;
+         }
+      }
+
+      public static function isSmooth() : Boolean
+      {
+         return s_smooth;
+      }
+
+      public static function snapMode() : String
+      {
+         return s_smooth ? ""auto"" : ""always"";
+      }
+
+      public static function getBitmapData(idx:int) : BitmapData
+      {
+         if (idx < 0 || idx >= s_meta.length || !s_raw)
+         {
+            return null;
+         }
+         if (s_cache[idx])
+         {
+            return s_cache[idx] as BitmapData;
+         }
+         var m:Object = s_meta[idx];
+         var bmd:BitmapData = new BitmapData(m.w, m.h, true, 0);
+         s_raw.position = m.offset;
+         bmd.setPixels(new Rectangle(0, 0, m.w, m.h), s_raw);
+         s_cache[idx] = bmd;
+         return bmd;
+      }
+
+      public static function getSpriteFrame(sprMeta:Object, frameIdx:int) : BitmapData
+      {
+         if (!sprMeta || !sprMeta.strips)
+         {
+            return null;
+         }
+         var total:int = int(sprMeta.total || 1);
+         if (total < 1) total = 1;
+         var fi:int = ((frameIdx % total) + total) % total;
+         var key:String = String(sprMeta.name || """") + ""#"" + fi;
+         if (s_frameCache[key])
+         {
+            return s_frameCache[key] as BitmapData;
+         }
+         var perChunk:int = int(sprMeta.perChunk || 1);
+         if (perChunk < 1) perChunk = 1;
+         var chunkIdx:int = int(fi / perChunk);
+         var localIdx:int = fi % perChunk;
+         var strips:Array = sprMeta.strips as Array;
+         if (chunkIdx < 0 || chunkIdx >= strips.length)
+         {
+            return null;
+         }
+         var sheet:BitmapData = getBitmapData(int(strips[chunkIdx]));
+         if (!sheet)
+         {
+            return null;
+         }
+         var fw:int = int(sprMeta.fw || sheet.width);
+         var fh:int = int(sprMeta.fh || sheet.height);
+         if (total == 1 && fw == sheet.width && fh == sheet.height)
+         {
+            s_frameCache[key] = sheet;
+            return sheet;
+         }
+         var fb:BitmapData = new BitmapData(fw, fh, true, 0);
+         fb.copyPixels(sheet, new Rectangle(localIdx * fw, 0, fw, fh), new Point(0, 0));
+         s_frameCache[key] = fb;
+         return fb;
+      }
+
+      public static function pickRandomVisualVariant() : void
+      {
+         var cfg:Object = config;
+         if (!cfg || !(cfg.visualVariants is Array) || cfg.visualVariants.length <= 1)
+         {
+            return;
+         }
+         var idx:int = int(Math.floor(Math.random() * cfg.visualVariants.length));
+         if (idx < 0 || idx >= cfg.visualVariants.length) idx = 0;
+         var v:Object = cfg.visualVariants[idx];
+         if (!v) return;
+         if (v.cameraLayers is Array) cfg.cameraLayers = v.cameraLayers;
+         if (v.worldSprites is Array) cfg.worldSprites = v.worldSprites;
+      }
+
+      public static function hitMaskSolid(maskObj:Object, ssf2X:Number, ssf2Y:Number) : Boolean
+      {
+         if (!maskObj) return false;
+         var sx:Number = Number(maskObj.sx || 1);
+         var sy:Number = Number(maskObj.sy || 1);
+         if (sx == 0 || sy == 0) return false;
+         var bmd:BitmapData = getBitmapData(int(maskObj.img));
+         if (!bmd) return false;
+         var px:int = int(Math.floor((ssf2X - Number(maskObj.x || 0)) / sx));
+         var py:int = int(Math.floor((ssf2Y - Number(maskObj.y || 0)) / sy));
+         if (px < 0 || py < 0 || px >= bmd.width || py >= bmd.height) return false;
+         return (bmd.getPixel32(px, py) >>> 24) > 16;
+      }
+
+      public static function playSfx(name:String, loop:Boolean = false, vol:Number = 1.0) : int
+      {
+         if (!name || !s_raw)
+         {
+            return -1;
+         }
+         var key:String = name.toLowerCase();
+         var snd:Sound = s_sfxSounds[key] as Sound;
+         if (!snd)
+         {
+            var meta:Object = s_sfxMeta[key];
+            if (!meta)
+            {
+               var fallbackId:String = null;
+               if (key.indexOf(""explode"") >= 0 || key.indexOf(""boom"") >= 0) fallbackId = ""global_explode"";
+               else if (key.indexOf(""hit"") >= 0 || key.indexOf(""blow"") >= 0 || key.indexOf(""punch"") >= 0) fallbackId = ""global_punch2"";
+               else if (key.indexOf(""shoot"") >= 0 || key.indexOf(""flare"") >= 0 || key.indexOf(""laser"") >= 0) fallbackId = ""global_laser"";
+               if (fallbackId != null)
+               {
+                  try { SSF2API.playSound(fallbackId); } catch (fe:*) {}
+                  return s_nextChanId++;
+               }
+               return -1;
+            }
+            try
+            {
+               var mp3:ByteArray = new ByteArray();
+               s_raw.position = meta.offset;
+               s_raw.readBytes(mp3, 0, meta.len);
+               mp3.position = 0;
+               snd = new Sound();
+               snd.loadCompressedDataFromByteArray(mp3, mp3.length);
+               s_sfxSounds[key] = snd;
+            }
+            catch (e:*)
+            {
+               return -1;
+            }
+         }
+         try
+         {
+            var nowMs:int = getTimer();
+            if (!loop)
+            {
+               var prevMs:int = int(s_lastSfxMs[key] || 0);
+               if (prevMs > 0 && (nowMs - prevMs) < 32)
+               {
+                  return -1;
+               }
+               s_lastSfxMs[key] = nowMs;
+            }
+            var activeCount:int = 0;
+            var oldestCid:int = -1;
+            for (var ck:String in s_channels)
+            {
+               activeCount++;
+               var cr:Object = s_channels[ck];
+               if (oldestCid < 0 && cr && !cr.loop) oldestCid = int(ck);
+            }
+            if (activeCount >= 12 && oldestCid >= 0)
+            {
+               stopSfx(oldestCid);
+            }
+            var ch:SoundChannel = snd.play(0, loop ? 999 : 0, new SoundTransform(vol > 0 ? vol : 1.0));
+            if (ch)
+            {
+               var cid:int = s_nextChanId++;
+               s_channels[cid] = { ch: ch, name: key, loop: loop };
+               return cid;
+            }
+         }
+         catch (e2:*)
+         {
+         }
+         return -1;
+      }
+
+      public static function stopSfx(idOrName:*) : void
+      {
+         if (idOrName is int || idOrName is Number)
+         {
+            var cid:int = int(idOrName);
+            var rec:Object = s_channels[cid];
+            if (rec && rec.ch)
+            {
+               try { SoundChannel(rec.ch).stop(); } catch (e:*) {}
+            }
+            delete s_channels[cid];
+         }
+         else if (idOrName is String)
+         {
+            var nm:String = String(idOrName).toLowerCase();
+            for (var k:String in s_channels)
+            {
+               var r:Object = s_channels[k];
+               if (r && r.name == nm && r.ch)
+               {
+                  try { SoundChannel(r.ch).stop(); } catch (e2:*) {}
+                  delete s_channels[k];
+               }
+            }
+         }
+      }
+
+      public static function stopAllSfx() : void
+      {
+         for (var k:String in s_channels)
+         {
+            var r:Object = s_channels[k];
+            if (r && r.ch)
+            {
+               try { SoundChannel(r.ch).stop(); } catch (e:*) {}
+            }
+         }
+         s_channels = {};
+      }
+   }
+}
+";
+
+        private static string BuildTemplateCameraBgBaseClass() => @"package
+{
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
+   import flash.display.MovieClip;
+   import flash.display.Sprite;
+   import flash.geom.Point;
+   import flash.geom.Rectangle;
+
+   public dynamic class StageCameraBgBase extends MovieClip
+   {
+      private var m_strips:Array = [];
+      private var m_holder:Sprite;
+      private var m_bmp:Bitmap;
+      private var m_bmpLeft:Bitmap;
+      private var m_bmpRight:Bitmap;
+      private var m_frame:int = 0;
+      private var m_tick:int = 0;
+      private var m_scrollX:Number = 0;
+      private var m_baseX:Number = 0;
+      private var m_totalFrames:int = 1;
+      private var m_frameW:int = 1;
+      private var m_frameH:int = 1;
+      private var m_framesPerChunk:int = 1;
+      private var m_ticksPerFrame:int = 4;
+      private var m_scrollRect:Rectangle = new Rectangle(0, 0, 1, 1);
+      public var autoScrollX:Number = 0;
+      public var autoScrollY:Number = 0;
+
+      public function StageCameraBgBase(layerIdx:int)
+      {
+         super();
+         var cfg:Object = StagePackRuntime.config;
+         var layers:Array = cfg ? cfg.cameraLayers : null;
+         var layer:Object = (layers && layerIdx < layers.length) ? layers[layerIdx] : null;
+         m_holder = new Sprite();
+         m_holder.mouseEnabled = false;
+         m_holder.mouseChildren = false;
+         if (!layer)
+         {
+            addChild(m_holder);
+            return;
+         }
+         m_totalFrames = layer.total || 1;
+         m_frameW = layer.fw || 1;
+         m_frameH = layer.fh || 1;
+         m_framesPerChunk = layer.perChunk || 1;
+         m_ticksPerFrame = layer.ticks || 4;
+         autoScrollX = layer.autoScrollX || 0;
+         autoScrollY = layer.autoScrollY || 0;
+
+         var stripIndices:Array = layer.strips || [];
+         var i:int = 0;
+         for (i = 0; i < stripIndices.length; i++)
+         {
+            var bmd:BitmapData = StagePackRuntime.getBitmapData(int(stripIndices[i]));
+            if (bmd)
+            {
+               m_strips.push(bmd);
+            }
+         }
+         if (m_strips.length > 0)
+         {
+            var bmd0:BitmapData = m_strips[0] as BitmapData;
+            m_bmp = new Bitmap(bmd0, StagePackRuntime.snapMode(), StagePackRuntime.isSmooth());
+            m_holder.addChild(m_bmp);
+            if ((Boolean(layer.hTile) || Math.abs(autoScrollX) > 0.0001) && m_totalFrames <= 1)
+            {
+               m_bmpLeft = new Bitmap(bmd0, StagePackRuntime.snapMode(), StagePackRuntime.isSmooth());
+               m_bmpLeft.x = -m_frameW;
+               m_holder.addChild(m_bmpLeft);
+               m_bmpRight = new Bitmap(bmd0, StagePackRuntime.snapMode(), StagePackRuntime.isSmooth());
+               m_bmpRight.x = m_frameW;
+               m_holder.addChild(m_bmpRight);
+            }
+         }
+         if (m_totalFrames > 1)
+         {
+            m_scrollRect.x = 0;
+            m_scrollRect.y = 0;
+            m_scrollRect.width = m_frameW;
+            m_scrollRect.height = m_frameH;
+            m_holder.scrollRect = m_scrollRect;
+         }
+         m_holder.scaleX = layer.scaleX || 1;
+         m_holder.scaleY = layer.scaleY || 1;
+         m_baseX = -(layer.width || m_frameW) * 0.5 + (layer.offsetX || 0);
+         m_holder.x = m_baseX;
+         m_holder.y = -(layer.height || m_frameH) * 0.5 + (layer.offsetY || 0);
+         addChild(m_holder);
+      }
+
+      public function stepAnim() : void
+      {
+         if (Math.abs(autoScrollX) > 0.0001)
+         {
+            var span:Number = m_frameW * m_holder.scaleX;
+            m_scrollX += autoScrollX;
+            if (span > 0)
+            {
+               m_scrollX = m_scrollX % span;
+            }
+            m_holder.x = m_baseX + m_scrollX;
+         }
+         if (m_totalFrames <= 1 || !m_bmp)
+         {
+            return;
+         }
+         m_tick++;
+         if (m_tick < m_ticksPerFrame)
+         {
+            return;
+         }
+         m_tick = 0;
+         m_frame = (m_frame + 1) % m_totalFrames;
+         var chunkIdx:int = int(m_frame / m_framesPerChunk);
+         var localIdx:int = m_frame % m_framesPerChunk;
+         if (chunkIdx < m_strips.length && m_bmp.bitmapData != m_strips[chunkIdx])
+         {
+            m_bmp.bitmapData = m_strips[chunkIdx] as BitmapData;
+         }
+         m_scrollRect.x = localIdx * m_frameW;
+         m_scrollRect.y = 0;
+         m_scrollRect.width = m_frameW;
+         m_scrollRect.height = m_frameH;
+         m_holder.scrollRect = m_scrollRect;
+      }
+   }
+}
+";
+
+        private static string BuildTemplateMainClass(string stageClipName, string scriptClassName, IReadOnlyList<string> bgClasses)
+        {
+            var refs = new List<string> { stageClipName };
+            refs.AddRange(bgClasses);
+            return $@"package
+{{
+   import flash.utils.ByteArray;
+
+   public dynamic class Main extends SSF2Asset
+   {{
+      [Embed(source=""assets/pack.bin"", mimeType=""application/octet-stream"")]
+      public static const pack:Class;
+
+      public static const linkages:Array = [{string.Join(", ", refs)}];
+
+      public function Main()
+      {{
+         this[""isPortedStage""] = true;
+         this[""v09b_frame_failed""] = true;
+         StagePackRuntime.init(new pack() as ByteArray);
+         var cfg:Object = StagePackRuntime.config;
+         register(""id"", ""{TemplatePlaceholderId}"");
+         register(""guid"", String(cfg.guid));
+         register(""resources"", {{
+            movieclips: cfg.movieclips,
+            sounds: []
+         }});
+         register(""music"", cfg.music);
+         register(""stage"", {scriptClassName});
+         var cam:Object = cfg.camera;
+         if (!cam[""backgrounds""])
+         {{
+            cam[""backgrounds""] = [];
+         }}
+         register(""camera"", cam);
+      }}
+   }}
+}}
+";
+        }
+
+        private static string BuildTemplateStageClipClass(string stageClipName) => $@"package
+{{
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
+   import flash.display.MovieClip;
+   import flash.display.Shape;
+   import flash.display.Sprite;
+   import flash.events.Event;
+   import flash.geom.Point;
+   import flash.geom.Rectangle;
+
+   public dynamic class {stageClipName} extends MovieClip
+   {{
+      public var background:MovieClip;
+      public var terrain:MovieClip;
+      public var foreground:MovieClip;
+      public var worldLayers:Array = [];
+      public var basicWorldLayers:Array = [];
+      public var aetherWorldLayers:Array = [];
+      public var layoutLedges:Array = [];
+      public var basicBackdrop:Shape;
+      public var aetherBackdrop:Shape;
+      public var onPostCameraSync:Function = null;
+      public var hasParallaxLayers:Boolean = false;
+      private var m_maskClips:Array = [];
+      private var m_hideTicks:int = 0;
+
+      public function {stageClipName}()
+      {{
+         super();
+         StagePackRuntime.pickRandomVisualVariant();
+         var cfg:Object = StagePackRuntime.config;
+         var hasAlt:Boolean = Boolean(cfg && cfg.aetherLayout);
+         var hasGml:Boolean = Boolean(cfg && cfg.roaGml);
+
+         this.background = new MovieClip();
+         this.background.name = ""background"";
+         this.background.mouseEnabled = false;
+         this.background.mouseChildren = false;
+         this.addChild(this.background);
+         var dbRect:Object = cfg && cfg.deathBounds ? cfg.deathBounds : null;
+         var bdX:Number = dbRect ? (Number(dbRect.x) - 400) : -2400;
+         var bdY:Number = dbRect ? (Number(dbRect.y) - 400) : -1800;
+         var bdW:Number = dbRect ? (Number(dbRect.w) + 800) : 4800;
+         var bdH:Number = dbRect ? (Number(dbRect.h) + 800) : 3600;
+         if (cfg && cfg.backdropRgb >= 0)
+         {{
+            basicBackdrop = new Shape();
+            basicBackdrop.graphics.beginFill(uint(cfg.backdropRgb), 1);
+            basicBackdrop.graphics.drawRect(bdX, bdY, bdW, bdH);
+            basicBackdrop.graphics.endFill();
+            this.background.addChild(basicBackdrop);
+         }}
+         if (hasAlt && cfg.aetherLayout.backdropRgb >= 0)
+         {{
+            aetherBackdrop = new Shape();
+            aetherBackdrop.graphics.beginFill(uint(cfg.aetherLayout.backdropRgb), 1);
+            aetherBackdrop.graphics.drawRect(bdX, bdY, bdW, bdH);
+            aetherBackdrop.graphics.endFill();
+            aetherBackdrop.visible = false;
+            this.background.addChild(aetherBackdrop);
+         }}
+
+         this.terrain = new MovieClip();
+         this.terrain.name = ""terrain"";
+         this.addChild(this.terrain);
+
+         this.foreground = new MovieClip();
+         this.foreground.name = ""foreground"";
+         this.foreground.mouseEnabled = false;
+         this.foreground.mouseChildren = false;
+         this.addChild(this.foreground);
+
+         var i:int = 0;
+         var wsList:Array = cfg ? (cfg.worldSprites as Array) : null;
+         if (wsList)
+         {{
+            for (i = 0; i < wsList.length; i++)
+            {{
+               var ws:Object = wsList[i];
+               if (hasGml && ws.managedByGml) continue;
+               addWorldSprite(ws.fg ? this.foreground : this.background, ws, basicWorldLayers, true);
+            }}
+         }}
+         if (hasAlt && cfg.aetherLayout.worldSprites)
+         {{
+            var aWsList:Array = cfg.aetherLayout.worldSprites as Array;
+            for (i = 0; i < aWsList.length; i++)
+            {{
+               var aws:Object = aWsList[i];
+               if (hasGml && aws.managedByGml) continue;
+               addWorldSprite(aws.fg ? this.foreground : this.background, aws, aetherWorldLayers, false);
+            }}
+         }}
+         worldLayers = basicWorldLayers;
+
+         if (cfg && cfg.camBounds)
+         {{
+            addBoundBox(""camBoundary"", cfg.camBounds);
+            addBoundBox(""smashBallBoundary"", cfg.smashBallBounds ? cfg.smashBallBounds : cfg.camBounds);
+         }}
+         if (cfg && cfg.deathBounds)
+         {{
+            addBoundBox(""deathBoundary"", cfg.deathBounds);
+         }}
+
+         var sameSolidLayout:Boolean = hasAlt && Boolean(cfg.aetherLayout.sameSolid);
+         var sameLedgeLayout:Boolean = hasAlt && Boolean(cfg.aetherLayout.sameLedges);
+         buildLayoutCollision(cfg, hasAlt ? ""basic"" : null, hasAlt, !sameSolidLayout, true);
+         if (hasAlt)
+         {{
+            buildLayoutCollision(cfg.aetherLayout, ""aether"", true, !sameSolidLayout, !sameLedgeLayout);
+         }}
+
+         var dps:Array = cfg ? (cfg.dynPlats as Array) : null;
+         if (dps)
+         {{
+            for (i = 0; i < dps.length; i++)
+            {{
+               addDynPlatClip(dps[i]);
+            }}
+         }}
+
+         var sps:Array = cfg ? (cfg.spawns as Array) : null;
+         if (sps)
+         {{
+            for (i = 0; i < sps.length; i++)
+            {{
+               var sp:Object = sps[i];
+               addPoint(String(sp.name), sp.x, sp.y, int(sp.dir));
+            }}
+         }}
+
+         var rps:Array = cfg ? (cfg.respawns as Array) : null;
+         if (rps)
+         {{
+            for (i = 0; i < rps.length; i++)
+            {{
+               var rp:Object = rps[i];
+               addPoint(String(rp.name), rp.x, rp.y, 1);
+            }}
+         }}
+
+         var wbs:Array = cfg ? (cfg.warningBounds as Array) : null;
+         if (wbs)
+         {{
+            for (i = 0; i < wbs.length; i++)
+            {{
+               var wb:Object = wbs[i];
+               addWarningBound(String(wb.type), Number(wb.x), Number(wb.y), Number(wb.w), Number(wb.h));
+            }}
+         }}
+
+         var bcs:Array = cfg ? (cfg.beacons as Array) : null;
+         if (bcs)
+         {{
+            for (i = 0; i < bcs.length; i++)
+            {{
+               var bc:Object = bcs[i];
+               addPoint(""beacon"", Number(bc.x), Number(bc.y), 1);
+            }}
+         }}
+
+         this.addEventListener(Event.ENTER_FRAME, onSafetyHide);
+         this.addEventListener(Event.EXIT_FRAME, onStageExitFrame);
+         this.addEventListener(Event.REMOVED_FROM_STAGE, onStageRemoved);
+      }}
+
+      private function onStageExitFrame(e:Event) : void
+      {{
+         if (onPostCameraSync != null)
+         {{
+            try {{ onPostCameraSync(); }} catch (err:*) {{}}
+         }}
+      }}
+
+      public function disposeStageListeners() : void
+      {{
+         onPostCameraSync = null;
+         this.removeEventListener(Event.ENTER_FRAME, onSafetyHide);
+         this.removeEventListener(Event.EXIT_FRAME, onStageExitFrame);
+         this.removeEventListener(Event.REMOVED_FROM_STAGE, onStageRemoved);
+      }}
+
+      private function onStageRemoved(e:Event) : void
+      {{
+         StagePackRuntime.disposeAll();
+         disposeStageListeners();
+      }}
+
+      private function buildLayoutCollision(layoutObj:Object, tag:String, useMovingPlat:Boolean, moveSolid:Boolean = true, includeLedges:Boolean = true) : void
+      {{
+         var i:int = 0;
+         var solidContainer:MovieClip = null;
+         if (layoutObj && layoutObj.solidMask && (tag != ""aether"" || moveSolid))
+         {{
+            var sm:Object = layoutObj.solidMask;
+            solidContainer = addMaskClip(""terrain"", int(sm.img), sm.x, sm.y, sm.sx, sm.sy, (tag == ""basic"" && !moveSolid) ? null : tag, useMovingPlat && moveSolid);
+         }}
+         else if (tag != ""aether"")
+         {{
+            // Platform-only stages (e.g. RoA Stage Creator layouts) still need one terrain object for the engine,
+            // but it must never become an invisible floor in the middle of the stage.
+            var hasPlats:Boolean = layoutObj && layoutObj.platMasks && layoutObj.platMasks.length > 0;
+            var isLockedRoa:Boolean = Boolean(StagePackRuntime.config && StagePackRuntime.config.camera && StagePackRuntime.config.camera.lockZoom);
+            var fbOff:Number = 0;
+            if (hasPlats && isLockedRoa)
+            {{
+               var dbc:Object = StagePackRuntime.config ? StagePackRuntime.config.deathBounds : null;
+               fbOff = dbc ? (Number(dbc.y) + Number(dbc.h) + 40 - 60) : 2000;
+            }}
+            addFallbackFloor(fbOff);
+         }}
+
+         var pms:Array = layoutObj ? (layoutObj.platMasks as Array) : null;
+         if (pms)
+         {{
+            for (i = 0; i < pms.length; i++)
+            {{
+               var pm:Object = pms[i];
+               addMaskClip(""platform"", int(pm.img), pm.x, pm.y, pm.sx, pm.sy, tag, useMovingPlat);
+            }}
+         }}
+
+         var lgs:Array = includeLedges && layoutObj ? (layoutObj.ledges as Array) : null;
+         if (lgs)
+         {{
+            for (i = 0; i < lgs.length; i++)
+            {{
+               var lg:Object = lgs[i];
+               addLedge(this.terrain, String(lg.type), lg.x, lg.y, includeLedges && tag && !(tag == ""basic"" && cfgSameLedges()) ? tag : null);
+            }}
+         }}
+      }}
+
+      private function cfgSameLedges() : Boolean
+      {{
+         return Boolean(StagePackRuntime.config && StagePackRuntime.config.aetherLayout && StagePackRuntime.config.aetherLayout.sameLedges);
+      }}
+
+      private function addDynPlatClip(dp:Object) : void
+      {{
+         var container:MovieClip = new MovieClip();
+         container.type = dp.solid ? ""terrain"" : ""platform"";
+         container.classAPI = SSF2Platform;
+         container.dynPlatKey = String(dp.key);
+         var ground:MovieClip = new MovieClip();
+         ground.graphics.beginFill(0xFFFFFF, 1);
+         ground.graphics.drawRect(-Number(dp.ox || 0), -Number(dp.oy || 0), Number(dp.w || 32), Number(dp.h || 16));
+         ground.graphics.endFill();
+         container.ground = ground;
+         container.addChild(ground);
+         if (dp.solid)
+         {{
+            container.ledgeL = addLedge(this.terrain, ""l_ledge"", 0, 30000);
+            container.ledgeR = addLedge(this.terrain, ""r_ledge"", 0, 30000);
+            container.ledgeOffLX = -Number(dp.ox || 0);
+            container.ledgeOffRX = -Number(dp.ox || 0) + Number(dp.w || 32);
+            container.ledgeOffY = -Number(dp.oy || 0) + 4;
+         }}
+         container.y = 30000;
+         this.terrain.addChild(container);
+         m_maskClips.push(ground);
+      }}
+
+      public function activateLayout(useAether:Boolean) : void
+      {{
+         var i:int = 0;
+         var activeTag:String = useAether ? ""aether"" : ""basic"";
+         for (i = 0; i < layoutLedges.length; i++)
+         {{
+            var lgBox:MovieClip = layoutLedges[i] as MovieClip;
+            if (!lgBox || !lgBox.layoutTag) continue;
+            lgBox.y = (lgBox.layoutTag == activeTag) ? Number(lgBox.origY) : 30000;
+         }}
+         if (aetherWorldLayers && aetherWorldLayers.length > 0)
+         {{
+            for (i = 0; i < basicWorldLayers.length; i++)
+            {{
+               basicWorldLayers[i].holder.visible = !useAether;
+            }}
+            for (i = 0; i < aetherWorldLayers.length; i++)
+            {{
+               aetherWorldLayers[i].holder.visible = useAether;
+            }}
+            worldLayers = useAether ? aetherWorldLayers : basicWorldLayers;
+            if (basicBackdrop) basicBackdrop.visible = !useAether;
+            if (aetherBackdrop) aetherBackdrop.visible = useAether;
+         }}
+      }}
+
+      private function addBoundBox(name:String, r:Object) : void
+      {{
+         var mc:MovieClip = new MovieClip();
+         mc.name = name;
+         mc.x = r.x;
+         mc.y = r.y;
+         mc.graphics.beginFill(0, 0);
+         mc.graphics.drawRect(0, 0, r.w, r.h);
+         mc.graphics.endFill();
+         this.terrain.addChild(mc);
+         this.terrain[name] = mc;
+      }}
+
+      private function onSafetyHide(e:Event) : void
+      {{
+         try
+         {{
+            m_hideTicks++;
+            if (m_hideTicks >= 2)
+            {{
+               hideCollisionMasks();
+               this.removeEventListener(Event.ENTER_FRAME, onSafetyHide);
+            }}
+         }}
+         catch (err:*) {{}}
+      }}
+
+      public function hideCollisionMasks() : void
+      {{
+         var i:int = 0;
+         for (i = 0; i < m_maskClips.length; i++)
+         {{
+            m_maskClips[i].visible = false;
+         }}
+      }}
+
+      private function addMaskClip(typeName:String, imgIdx:int, px:Number, py:Number, sx:Number, sy:Number, layoutTag:String = null, useMovingPlat:Boolean = false) : MovieClip
+      {{
+         var container:MovieClip = new MovieClip();
+         container.type = typeName;
+         if (useMovingPlat)
+         {{
+            container.classAPI = SSF2Platform;
+         }}
+         if (layoutTag)
+         {{
+            container.layoutTag = layoutTag;
+         }}
+         var ground:MovieClip = new MovieClip();
+         var bmd:BitmapData = StagePackRuntime.getBitmapData(imgIdx);
+         if (bmd)
+         {{
+            var bmp:Bitmap = new Bitmap(bmd, StagePackRuntime.snapMode(), StagePackRuntime.isSmooth());
+            ground.addChild(bmp);
+         }}
+         ground.x = px;
+         ground.y = py;
+         ground.scaleX = sx;
+         ground.scaleY = sy;
+         container.ground = ground;
+         container.addChild(ground);
+         this.terrain.addChild(container);
+         m_maskClips.push(ground);
+         return container;
+      }}
+
+      private function addFallbackFloor(yOff:Number = 0) : void
+      {{
+         var container:MovieClip = new MovieClip();
+         container.type = ""terrain"";
+         var ground:MovieClip = new MovieClip();
+         ground.graphics.beginFill(0xFFFFFF, 1);
+         ground.graphics.drawRect(-180, 60 + yOff, 360, 24);
+         ground.graphics.endFill();
+         container.ground = ground;
+         container.addChild(ground);
+         this.terrain.addChild(container);
+         m_maskClips.push(ground);
+      }}
+
+      private function addLedge(host:MovieClip, typeName:String, px:Number, py:Number, layoutTag:String = null) : MovieClip
+      {{
+         var box:MovieClip = new MovieClip();
+         box.type = typeName;
+         box.x = px;
+         box.y = py + 4;
+         if (layoutTag)
+         {{
+            box.layoutTag = layoutTag;
+            box.origY = py + 4;
+            layoutLedges.push(box);
+         }}
+         box.graphics.beginFill(0xFFFFFF, 1);
+         box.graphics.drawRect(-14, -10, 28, 28);
+         box.graphics.endFill();
+         host.addChild(box);
+         m_maskClips.push(box);
+         return box;
+      }}
+
+      private function addPoint(typeName:String, px:Number, py:Number, dir:int) : void
+      {{
+         var pt:MovieClip = new MovieClip();
+         pt.type = typeName;
+         pt.name = typeName;
+         pt.x = px;
+         pt.y = py;
+         pt.scaleX = dir;
+         this.terrain.addChild(pt);
+      }}
+
+      private function addWarningBound(typeName:String, bx:Number, by:Number, bw:Number, bh:Number) : void
+      {{
+         var box:MovieClip = new MovieClip();
+         box.type = typeName;
+         box.x = bx;
+         box.y = by;
+         box.graphics.beginFill(0xFF8800, 1);
+         box.graphics.drawRect(0, 0, Math.max(16, bw), Math.max(16, bh));
+         box.graphics.endFill();
+         this.terrain.addChild(box);
+         m_maskClips.push(box);
+      }}
+
+      private function addWorldSprite(host:MovieClip, ws:Object, targetList:Array, startVisible:Boolean) : void
+      {{
+         var strips:Array = [];
+         var stripIndices:Array = ws.strips || [];
+         var i:int = 0;
+         for (i = 0; i < stripIndices.length; i++)
+         {{
+            var bmd:BitmapData = StagePackRuntime.getBitmapData(int(stripIndices[i]));
+            if (bmd)
+            {{
+               strips.push(bmd);
+            }}
+         }}
+         if (strips.length == 0)
+         {{
+            return;
+         }}
+         var holder:MovieClip = new MovieClip();
+         holder.roaDepth = Number(ws.roaDepth || 0);
+         holder.x = ws.x;
+         holder.y = ws.y;
+         holder.scaleX = ws.sx;
+         holder.scaleY = ws.sy;
+         holder.alpha = ws.alpha;
+         holder.visible = startVisible;
+         holder.mouseEnabled = false;
+         holder.mouseChildren = false;
+         var totalFrames:int = ws.total || 1;
+         var fw:int = ws.fw || 1;
+         var fh:int = ws.fh || 1;
+         var perChunk:int = ws.perChunk || 1;
+         var tileX:Boolean = Boolean(ws.tileX);
+         var tileY:Boolean = Boolean(ws.tileY);
+         var entry:Object = {{
+            holder: holder,
+            bmp: null,
+            tileShape: null,
+            strips: strips,
+            frames: null,
+            frame: 0,
+            tick: 0,
+            total: totalFrames,
+            fw: fw,
+            fh: fh,
+            perChunk: perChunk,
+            ticks: ws.ticks || 4,
+            baseX: ws.x,
+            baseY: ws.y,
+            origBaseX: ws.x,
+            origBaseY: ws.y,
+            origRoaX: Number(ws.roaOffX || 0),
+            origRoaY: Number(ws.roaOffY || 0),
+            roaX: Number(ws.roaOffX || 0),
+            roaY: Number(ws.roaOffY || 0),
+            sx: ws.sx,
+            sy: ws.sy,
+            parX: ws.parX || 0,
+            parY: ws.parY || 0,
+            autoX: ws.autoX || 0,
+            autoY: ws.autoY || 0,
+            scrollX: 0,
+            scrollY: 0,
+            tileX: tileX,
+            tileY: tileY,
+            layerIdx: int(ws.layerIdx || 0),
+            roaDepth: Number(ws.roaDepth || 0),
+            fg: Boolean(ws.fg)
+         }};
+         if (!tileX && !tileY)
+         {{
+            var initBmd:BitmapData = strips[0] as BitmapData;
+            if (totalFrames > 1)
+            {{
+               entry.frames = new Array(totalFrames);
+               initBmd = getWorldFrame(entry, 0);
+            }}
+            else
+            {{
+               holder.cacheAsBitmap = true;
+            }}
+            var bmp:Bitmap = new Bitmap(initBmd, StagePackRuntime.snapMode(), StagePackRuntime.isSmooth());
+            holder.addChild(bmp);
+            entry.bmp = bmp;
+         }}
+         else
+         {{
+            var frames:Array = [];
+            var bmd0:BitmapData = strips[0] as BitmapData;
+            if (totalFrames <= 1 && bmd0 && bmd0.width == fw && bmd0.height == fh)
+            {{
+               frames.push(bmd0);
+            }}
+            else
+            {{
+               var f:int = 0;
+               for (f = 0; f < totalFrames; f++)
+               {{
+                  var cIdx:int = int(f / perChunk);
+                  var lIdx:int = f % perChunk;
+                  if (cIdx < strips.length)
+                  {{
+                     var fb:BitmapData = new BitmapData(fw, fh, true, 0);
+                     fb.copyPixels(strips[cIdx] as BitmapData, new Rectangle(lIdx * fw, 0, fw, fh), new Point(0, 0));
+                     frames.push(fb);
+                  }}
+               }}
+            }}
+            var ts:Shape = new Shape();
+            holder.addChild(ts);
+            entry.tileShape = ts;
+            entry.frames = frames;
+            redrawTiledLayer(entry);
+         }}
+         if (Number(ws.parX || 0) != 0 || Number(ws.parY || 0) != 0)
+         {{
+            hasParallaxLayers = true;
+         }}
+         targetList.push(entry);
+         host.addChild(holder);
+      }}
+
+      public function getWorldFrame(s:Object, frameIdx:int) : BitmapData
+      {{
+         if (!s || !s.frames) return null;
+         var total:int = Math.max(1, int(s.total || 1));
+         var f:int = ((frameIdx % total) + total) % total;
+         var cached:BitmapData = s.frames[f] as BitmapData;
+         if (cached) return cached;
+         var ci:int = int(f / Math.max(1, int(s.perChunk || 1)));
+         var li:int = f % Math.max(1, int(s.perChunk || 1));
+         if (!s.strips || ci >= s.strips.length) return null;
+         var sheet:BitmapData = s.strips[ci] as BitmapData;
+         if (!sheet) return null;
+         var fw:int = Math.max(1, int(s.fw || 1));
+         var fh:int = Math.max(1, int(s.fh || 1));
+         var fb:BitmapData = new BitmapData(fw, fh, true, 0);
+         fb.copyPixels(sheet, new Rectangle(li * fw, 0, fw, fh), new Point(0, 0));
+         s.frames[f] = fb;
+         return fb;
+      }}
+
+      public function redrawTiledLayer(entry:Object) : void
+      {{
+         if (!entry || !entry.tileShape || !entry.frames || entry.frames.length == 0)
+         {{
+            return;
+         }}
+         var idx:int = entry.frame % entry.frames.length;
+         if (!entry.tileShapes)
+         {{
+            var padX:Number = entry.tileX ? (Math.ceil(640.0 / Math.max(1, entry.fw)) * entry.fw) : 0;
+            var padY:Number = entry.tileY ? (Math.ceil(420.0 / Math.max(1, entry.fh)) * entry.fh) : 0;
+            var rx:Number = entry.tileX ? -padX : 0;
+            var ry:Number = entry.tileY ? -padY : 0;
+            var rw:Number = entry.tileX ? (padX * 2 + entry.fw) : entry.fw;
+            var rh:Number = entry.tileY ? (padY * 2 + entry.fh) : entry.fh;
+            var shapes:Array = [];
+            var k:int = 0;
+            for (k = 0; k < entry.frames.length; k++)
+            {{
+               var bmd:BitmapData = entry.frames[k] as BitmapData;
+               var sh:Shape = (k == 0) ? (entry.tileShape as Shape) : new Shape();
+               if (k > 0 && entry.tileShape.parent) entry.tileShape.parent.addChild(sh);
+               if (bmd)
+               {{
+                  var fillBmd:BitmapData = bmd;
+                  var drawRy:Number = ry;
+                  var drawRh:Number = rh;
+                  var drawRx:Number = rx;
+                  var drawRw:Number = rw;
+                  if (entry.tileX && !entry.tileY)
+                  {{
+                     // 1px transparent rows above/below so repeat=true never wraps the bottom row into the top edge (faint horizontal lines)
+                     var padYb:BitmapData = new BitmapData(bmd.width, bmd.height + 2, true, 0);
+                     padYb.copyPixels(bmd, bmd.rect, new Point(0, 1));
+                     fillBmd = padYb;
+                     drawRh = rh + 2;
+                     sh.y = -1;
+                  }}
+                  else if (entry.tileY && !entry.tileX)
+                  {{
+                     var padXb:BitmapData = new BitmapData(bmd.width + 2, bmd.height, true, 0);
+                     padXb.copyPixels(bmd, bmd.rect, new Point(1, 0));
+                     fillBmd = padXb;
+                     drawRw = rw + 2;
+                     sh.x = -1;
+                  }}
+                  var g:* = sh.graphics;
+                  g.clear();
+                  g.beginBitmapFill(fillBmd, null, true, false);
+                  g.drawRect(drawRx, drawRy, drawRw, drawRh);
+                  g.endFill();
+               }}
+               sh.visible = (k == idx);
+               shapes.push(sh);
+            }}
+            entry.tileShapes = shapes;
+            return;
+         }}
+         for (var si:int = 0; si < entry.tileShapes.length; si++)
+         {{
+            entry.tileShapes[si].visible = (si == idx);
+         }}
+      }}
+   }}
+}}
+";
+
+        private static string BuildTemplateStageScriptClass(string scriptClassName) => $@"package
+{{
+   import flash.geom.Point;
+   import flash.geom.Rectangle;
+
+   public class {scriptClassName} extends SSF2Stage
+   {{
+      private var m_gml:RoaGmlVm = null;
+      private var m_lastSyncCamX:Number = NaN;
+      private var m_lastSyncCamY:Number = NaN;
+      private var m_lowQuality:Boolean = false;
+      private var m_qualityTick:int = 0;
+
+      public function {scriptClassName}(api:*) : void
+      {{
+         super(api);
+      }}
+
+      private function safeGetCamera() : *
+      {{
+         try {{ return SSF2API.getCamera(); }}
+         catch (e:*) {{ return null; }}
+      }}
+
+      private function safeIsHazardsOn() : Boolean
+      {{
+         try {{ return SSF2API.isHazardsOn(); }}
+         catch (e:*) {{ return false; }}
+      }}
+
+      private function safeGetPlatforms() : Array
+      {{
+         try {{ return SSF2API.getPlatforms() || []; }}
+         catch (e:*) {{ return []; }}
+      }}
+
+      private function safeGetCharacters() : Array
+      {{
+         try {{ return SSF2API.getCharacters() || []; }}
+         catch (e:*) {{ return []; }}
+      }}
+
+      private function refreshQualitySetting() : void
+      {{
+         try
+         {{
+            var qs:Object = SSF2API.getQualitySettings();
+            if (qs && (qs.stage_effects == ""disabled"" || qs.stage_effects === false))
+            {{
+               m_lowQuality = true;
+               return;
+            }}
+         }}
+         catch (e:*) {{}}
+         m_lowQuality = false;
+      }}
+
+      override public function dispose() : void
+      {{
+         __dispose();
+         try {{ super.dispose(); }} catch (e:*) {{}}
+      }}
+
+      override public function __dispose() : void
+      {{
+         m_gml = null;
+         try
+         {{
+            var mid:* = this.getMidground();
+            var root:* = mid && mid.parent ? mid.parent : mid;
+            if (root && root.disposeStageListeners is Function)
+            {{
+               root.disposeStageListeners();
+            }}
+         }}
+         catch (e:*) {{}}
+         try {{ super.__dispose(); }} catch (e:*) {{}}
+      }}
+
+      override public function initialize() : void
+      {{
+         var mid:* = this.getMidground();
+         var root:* = mid && mid.parent ? mid.parent : mid;
+         if (root && root.hideCollisionMasks is Function)
+         {{
+            root.hideCollisionMasks();
+         }}
+         refreshQualitySetting();
+         var cfg:Object = StagePackRuntime.config;
+         var useAether:Boolean = Boolean(cfg && cfg.forceAether) || safeIsHazardsOn();
+         if (root && root.activateLayout is Function && cfg && cfg.aetherLayout)
+         {{
+            root.activateLayout(useAether);
+            var plats:Array = safeGetPlatforms();
+            var inactiveTag:String = useAether ? ""basic"" : ""aether"";
+            var i:int = 0;
+            for (i = 0; i < plats.length; i++)
+            {{
+               var pl:* = plats[i];
+               var pmc:* = pl ? pl.getMC() : null;
+               if (pmc && pmc.layoutTag == inactiveTag)
+               {{
+                  pl.setY(30000);
+               }}
+            }}
+            if (useAether && cfg.aetherLayout.spawns && cfg.aetherLayout.spawns.length > 0)
+            {{
+               var chars:Array = safeGetCharacters();
+               var asp:Array = cfg.aetherLayout.spawns as Array;
+               for (i = 0; i < chars.length; i++)
+               {{
+                  var ch:* = chars[i];
+                  var sp:Object = asp[i % asp.length];
+                  if (ch && sp)
+                  {{
+                     ch.setX(sp.x);
+                     ch.setY(sp.y);
+                     ch.setStartPosition(new Point(sp.x, sp.y));
+                  }}
+               }}
+               var arp:Array = cfg.aetherLayout.respawns as Array;
+               if (arp && arp.length > 0)
+               {{
+                  for (i = 0; i < chars.length; i++)
+                  {{
+                     var ch2:* = chars[i];
+                     var rp:Object = arp[i % arp.length];
+                     if (ch2 && rp)
+                     {{
+                        ch2.setSpawnPosition(new Point(rp.x, rp.y));
+                     }}
+                  }}
+               }}
+            }}
+         }}
+         if (cfg && cfg.roaGml && root && safeGetCamera() != null)
+         {{
+            m_gml = new RoaGmlVm(root, cfg, useAether);
+            m_gml.init();
+         }}
+         if (root && m_lowQuality && root.worldLayers)
+         {{
+            var qi:int = 0;
+            for (qi = 0; qi < root.worldLayers.length; qi++)
+            {{
+               var qws:Object = root.worldLayers[qi];
+               if (qws && qws.fg && Number(qws.holder ? qws.holder.alpha : 1) < 0.99 && qws.holder)
+               {{
+                  qws.holder.visible = false;
+               }}
+            }}
+         }}
+         if (root)
+         {{
+            root.onPostCameraSync = this.postCameraSync;
+         }}
+         syncWorldLayers(false);
+         enforceLockedCameraZoom();
+      }}
+
+      private function postCameraSync() : void
+      {{
+         var cam:* = safeGetCamera();
+         if (!cam) return;
+         var camMC:* = cam.getMC();
+         var camX:Number = camMC ? camMC.x : 0;
+         var camY:Number = camMC ? camMC.y : 0;
+         var mid:* = this.getMidground();
+         var root:* = mid && mid.parent ? mid.parent : mid;
+         if (root && root.hasParallaxLayers && (camX != m_lastSyncCamX || camY != m_lastSyncCamY))
+         {{
+            m_lastSyncCamX = camX;
+            m_lastSyncCamY = camY;
+            syncWorldLayers(false);
+         }}
+         if (m_gml)
+         {{
+            m_gml.reRenderParallax(camX, camY);
+         }}
+      }}
+
+      private function enforceLockedCameraZoom() : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.camera || !cfg.camera.lockZoom) return;
+         var cam:* = safeGetCamera();
+         if (!cam || cam.getMode() != 0) return;
+         var camMC:* = cam.getMC();
+         if (camMC && camMC.width > Number(cfg.camera.width) + 0.5)
+         {{
+            camMC.width = Number(cfg.camera.width);
+            camMC.height = Number(cfg.camera.height);
+         }}
+      }}
+
+      private function syncWorldLayers(advanceTick:Boolean) : void
+      {{
+         var mid:* = this.getMidground();
+         var root:* = mid && mid.parent ? mid.parent : mid;
+         if (!root || !root.worldLayers)
+         {{
+            return;
+         }}
+         var camX:Number = 0;
+         var camY:Number = 0;
+         var cam:* = safeGetCamera();
+         var camMC:* = cam ? cam.getMC() : null;
+         if (camMC)
+         {{
+            camX = camMC.x;
+            camY = camMC.y;
+         }}
+         var i:int = 0;
+         for (i = 0; i < root.worldLayers.length; i++)
+         {{
+            var s:Object = root.worldLayers[i];
+            if (advanceTick)
+            {{
+               s.scrollX += s.autoX;
+               s.scrollY += s.autoY;
+               if (s.total > 1 && s.ticks < 900000)
+               {{
+                  s.tick++;
+                  var effTicks:int = m_lowQuality ? (int(s.ticks) * 2) : int(s.ticks);
+                  if (s.tick >= effTicks)
+                  {{
+                     s.tick = 0;
+                     s.frame = (s.frame + 1) % s.total;
+                     if (s.tileShape != null)
+                     {{
+                        root.redrawTiledLayer(s);
+                     }}
+                     else if (s.bmp)
+                     {{
+                        var nextBmd:* = root.getWorldFrame(s, s.frame);
+                        if (nextBmd && s.bmp.bitmapData != nextBmd)
+                        {{
+                           s.bmp.bitmapData = nextBmd;
+                        }}
+                     }}
+                  }}
+               }}
+            }}
+            var ax:Number = s.baseX + camX * s.parX + s.scrollX;
+            var ay:Number = s.baseY + camY * s.parY + s.scrollY;
+            var nx:Number = ax;
+            if (s.tileX)
+            {{
+               var spanW:Number = s.fw * s.sx;
+               nx = spanW > 0 ? (camX + ((ax - camX) % spanW)) : ax;
+            }}
+            if (Math.abs(s.holder.x - nx) > 0.01) s.holder.x = nx;
+            var ny:Number = ay;
+            if (s.tileY)
+            {{
+               var spanH:Number = s.fh * s.sy;
+               ny = spanH > 0 ? (camY + ((ay - camY) % spanH)) : ay;
+            }}
+            if (Math.abs(s.holder.y - ny) > 0.01) s.holder.y = ny;
+         }}
+      }}
+
+      override public function update() : void
+      {{
+         m_qualityTick++;
+         if (m_qualityTick % 30 == 0) refreshQualitySetting();
+         enforceLockedCameraZoom();
+         syncWorldLayers(true);
+         if (m_gml)
+         {{
+            var camX:Number = 0;
+            var camY:Number = 0;
+            var cam:* = safeGetCamera();
+            var camMC:* = cam ? cam.getMC() : null;
+            if (camMC)
+            {{
+               camX = camMC.x;
+               camY = camMC.y;
+            }}
+            m_gml.stepAndDraw(camX, camY);
+         }}
+         var bgs:Array = this.getCameraBackgrounds();
+         if (bgs)
+         {{
+            var i:int = 0;
+            for (i = 0; i < bgs.length; i++)
+            {{
+               var entry:* = bgs[i];
+               var mc:* = entry ? entry.mc : null;
+               if (mc && mc.stepAnim is Function)
+               {{
+                  mc.stepAnim();
+               }}
+            }}
+         }}
+      }}
+   }}
+}}
+";
+
+        private static string BuildMainClass(
+            string linkageId,
+            string guid,
+            string embedDecls,
+            IReadOnlyList<string> linkages,
+            IReadOnlyList<string> musicIds,
+            string scriptClassName,
+            PortedStageSpec spec,
+            IReadOnlyList<string> camBgEntries)
+        {
+            var musicJson = string.Join(", ", musicIds.Select(id => $"{{id: \"{EscapeAs(id)}\"}}"));
+            var movieClipsJson = string.Join(", ", linkages.Select(l => $"\"{EscapeAs(l)}\""));
+            var linkageRefs = string.Join(", ", linkages);
+            var bgArr = string.Join(",\n            ", camBgEntries);
+
+            return $@"package
+{{
+   public dynamic class Main extends SSF2Asset
+   {{
+{embedDecls}
+      public static const linkages:Array = [{linkageRefs}];
+
+      public function Main()
+      {{
+         register(""id"", ""{EscapeAs(linkageId)}"");
+         register(""guid"", ""{EscapeAs(guid)}"");
+         register(""resources"", {{
+            movieclips: [{movieClipsJson}],
+            sounds: []
+         }});
+         register(""music"", [{musicJson}]);
+         register(""stage"", {scriptClassName});
+         register(""camera"", {{
+            x_start: 0,
+            y_start: 0,
+            x_zoom: 0,
+            y_zoom: 0,
+            width: 640,
+            height: 360,
+            minZoomHeight: {spec.MinZoomHeight.ToString("0.##", CultureInfo.InvariantCulture)},
+            backgrounds: [
+            {bgArr}
+            ]
+         }});
+      }}
+   }}
+}}
+";
+        }
+
+        private static string BuildCameraBgClass(string clsName, string stripArrayExpr, PortedCameraLayer layer)
+        {
+            return string.Format(CultureInfo.InvariantCulture, @"package
+{{
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
+   import flash.display.MovieClip;
+   import flash.display.Sprite;
+   import flash.geom.Point;
+   import flash.geom.Rectangle;
+
+   public dynamic class {0} extends MovieClip
+   {{
+      private var m_strips:Array = [];
+      private var m_holder:Sprite;
+      private var m_bmp:Bitmap;
+      private var m_bmpLeft:Bitmap;
+      private var m_bmpRight:Bitmap;
+      private var m_frame:int = 0;
+      private var m_tick:int = 0;
+      private var m_scrollX:Number = 0;
+      private var m_baseX:Number = 0;
+      private const m_totalFrames:int = {1};
+      private const m_frameW:int = {2};
+      private const m_frameH:int = {3};
+      private const m_framesPerChunk:int = {4};
+      private const m_ticksPerFrame:int = {5};
+      private const m_hTile:Boolean = {15};
+      public var autoScrollX:Number = {6:0.####};
+      public var autoScrollY:Number = {7:0.####};
+
+      public function {0}()
+      {{
+         super();
+         var classes:Array = {8};
+         var i:int = 0;
+         var inst:*;
+         for (i = 0; i < classes.length; i++)
+         {{
+            inst = new classes[i]();
+            if (inst is Bitmap)
+            {{
+               m_strips.push((inst as Bitmap).bitmapData);
+            }}
+            else if (inst is BitmapData)
+            {{
+               m_strips.push(inst as BitmapData);
+            }}
+         }}
+         m_holder = new Sprite();
+         m_holder.mouseEnabled = false;
+         m_holder.mouseChildren = false;
+         if (m_strips.length > 0)
+         {{
+            var bmd0:BitmapData = m_strips[0] as BitmapData;
+            m_bmp = new Bitmap(bmd0, StagePackRuntime.snapMode(), StagePackRuntime.isSmooth());
+            m_holder.addChild(m_bmp);
+            if ((m_hTile || Math.abs(autoScrollX) > 0.0001) && m_totalFrames <= 1)
+            {{
+               m_bmpLeft = new Bitmap(bmd0, StagePackRuntime.snapMode(), StagePackRuntime.isSmooth());
+               m_bmpLeft.x = -m_frameW;
+               m_holder.addChild(m_bmpLeft);
+               m_bmpRight = new Bitmap(bmd0, StagePackRuntime.snapMode(), StagePackRuntime.isSmooth());
+               m_bmpRight.x = m_frameW;
+               m_holder.addChild(m_bmpRight);
+            }}
+         }}
+         if (m_totalFrames > 1)
+         {{
+            m_holder.scrollRect = new Rectangle(0, 0, m_frameW, m_frameH);
+         }}
+         m_holder.scaleX = {9:0.####};
+         m_holder.scaleY = {10:0.####};
+         m_baseX = -{11:0.##} * 0.5 + ({12:0.##});
+         m_holder.x = m_baseX;
+         m_holder.y = -{13:0.##} * 0.5 + ({14:0.##});
+         addChild(m_holder);
+      }}
+
+      public function stepAnim() : void
+      {{
+         if (Math.abs(autoScrollX) > 0.0001)
+         {{
+            var span:Number = m_frameW * m_holder.scaleX;
+            m_scrollX += autoScrollX;
+            if (span > 0)
+            {{
+               m_scrollX = m_scrollX % span;
+            }}
+            m_holder.x = m_baseX + m_scrollX;
+         }}
+         if (m_totalFrames <= 1 || !m_bmp)
+         {{
+            return;
+         }}
+         m_tick++;
+         if (m_tick < m_ticksPerFrame)
+         {{
+            return;
+         }}
+         m_tick = 0;
+         m_frame = (m_frame + 1) % m_totalFrames;
+         var chunkIdx:int = int(m_frame / m_framesPerChunk);
+         var localIdx:int = m_frame % m_framesPerChunk;
+         if (chunkIdx < m_strips.length && m_bmp.bitmapData != m_strips[chunkIdx])
+         {{
+            m_bmp.bitmapData = m_strips[chunkIdx] as BitmapData;
+         }}
+         m_scrollRect.x = localIdx * m_frameW;
+         m_scrollRect.y = 0;
+         m_scrollRect.width = m_frameW;
+         m_scrollRect.height = m_frameH;
+         m_holder.scrollRect = m_scrollRect;
+      }}
+   }}
+}}
+",
+                clsName,
+                Math.Max(1, layer.FrameCount),
+                Math.Max(1, layer.FrameWidth),
+                Math.Max(1, layer.FrameHeight),
+                Math.Max(1, layer.FramesPerChunk),
+                Math.Max(1, layer.TicksPerFrame),
+                layer.AutoScrollX,
+                layer.AutoScrollY,
+                stripArrayExpr,
+                layer.ScaleX,
+                layer.ScaleY,
+                layer.Width,
+                layer.OffsetX,
+                layer.Height,
+                layer.OffsetY,
+                (layer.HorizontalTile || Math.Abs(layer.AutoScrollX) > 0.0001) ? "true" : "false");
+        }
+
+        private static string BuildStageClipClass(
+            string stageClipName,
+            PortedStageSpec spec,
+            string? solidEmbed,
+            IReadOnlyList<string> platEmbeds,
+            IReadOnlyList<string> worldSpriteEmbeds)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("package");
+            sb.AppendLine("{");
+            sb.AppendLine("   import flash.display.Bitmap;");
+            sb.AppendLine("   import flash.display.BitmapData;");
+            sb.AppendLine("   import flash.display.MovieClip;");
+            sb.AppendLine("   import flash.display.Shape;");
+            sb.AppendLine("   import flash.display.Sprite;");
+            sb.AppendLine("   import flash.events.Event;");
+            sb.AppendLine("   import flash.geom.Matrix;");
+            sb.AppendLine("   import flash.geom.Point;");
+            sb.AppendLine("   import flash.geom.Rectangle;");
+            sb.AppendLine();
+            sb.AppendLine($"   public dynamic class {stageClipName} extends MovieClip");
+            sb.AppendLine("   {");
+            sb.AppendLine("      public var background:MovieClip;");
+            sb.AppendLine("      public var terrain:MovieClip;");
+            sb.AppendLine("      public var foreground:MovieClip;");
+            sb.AppendLine("      public var worldLayers:Array = [];");
+            sb.AppendLine("      private var m_maskClips:Array = [];");
+            sb.AppendLine("      private var m_hideTicks:int = 0;");
+            sb.AppendLine();
+            sb.AppendLine($"      public function {stageClipName}()");
+            sb.AppendLine("      {");
+            sb.AppendLine("         super();");
+            sb.AppendLine("         this.background = new MovieClip();");
+            sb.AppendLine("         this.background.name = \"background\";");
+            sb.AppendLine("         this.background.mouseEnabled = false;");
+            sb.AppendLine("         this.background.mouseChildren = false;");
+            sb.AppendLine("         this.addChild(this.background);");
+            if (spec.BackdropColorRgb.HasValue)
+            {
+                sb.AppendLine("         var bd:Shape = new Shape();");
+                sb.AppendLine($"         bd.graphics.beginFill(0x{spec.BackdropColorRgb.Value:X6}, 1);");
+                sb.AppendLine("         bd.graphics.drawRect(-6000, -6000, 12000, 12000);");
+                sb.AppendLine("         bd.graphics.endFill();");
+                sb.AppendLine("         this.background.addChild(bd);");
+            }
+            sb.AppendLine();
+            sb.AppendLine("         this.terrain = new MovieClip();");
+            sb.AppendLine("         this.terrain.name = \"terrain\";");
+            sb.AppendLine("         this.addChild(this.terrain);");
+            sb.AppendLine();
+            sb.AppendLine("         this.foreground = new MovieClip();");
+            sb.AppendLine("         this.foreground.name = \"foreground\";");
+            sb.AppendLine("         this.foreground.mouseEnabled = false;");
+            sb.AppendLine("         this.foreground.mouseChildren = false;");
+            sb.AppendLine("         this.addChild(this.foreground);");
+            sb.AppendLine();
+
+            // World sprites (bg + fg)
+            for (var i = 0; i < spec.WorldSprites.Count; i++)
+            {
+                var ws = spec.WorldSprites[i];
+                var parent = ws.Foreground ? "this.foreground" : "this.background";
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                    "         addWorldSprite({0}, {1}, {2:0.##}, {3:0.##}, {4:0.####}, {5:0.####}, {6:0.###}, {7}, {8}, {9}, {10}, {11}, {12:0.####}, {13:0.####}, {14:0.####}, {15:0.####}, {16}, {17});",
+                    parent,
+                    worldSpriteEmbeds[i],
+                    ws.X, ws.Y, ws.ScaleX, ws.ScaleY, ws.Alpha,
+                    ws.FrameCount, ws.FrameWidth, ws.FrameHeight, ws.FramesPerChunk, ws.TicksPerFrame,
+                    ws.ParallaxX, ws.ParallaxY, ws.AutoScrollX, ws.AutoScrollY,
+                    ws.TileX ? "true" : "false", ws.TileY ? "true" : "false"));
+            }
+
+            // Camera / Death / SmashBall boundaries on terrain
+            AppendBoundBox(sb, "camBoundary", spec.CameraBounds);
+            AppendBoundBox(sb, "smashBallBoundary", spec.CameraBounds);
+            AppendBoundBox(sb, "deathBoundary", spec.DeathBounds);
+
+            // Solid terrain
+            if (solidEmbed != null && spec.SolidTerrainMask != null)
+            {
+                var m = spec.SolidTerrainMask;
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                    "         addMaskClip(\"terrain\", Main.{0}, {1:0.##}, {2:0.##}, {3:0.####}, {4:0.####});",
+                    solidEmbed, m.X, m.Y, m.ScaleX, m.ScaleY));
+            }
+            else
+            {
+                sb.AppendLine("         addFallbackFloor();");
+            }
+
+            // Soft platforms
+            for (var i = 0; i < spec.SoftPlatformMasks.Count; i++)
+            {
+                var m = spec.SoftPlatformMasks[i];
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                    "         addMaskClip(\"platform\", Main.{0}, {1:0.##}, {2:0.##}, {3:0.####}, {4:0.####});",
+                    platEmbeds[i], m.X, m.Y, m.ScaleX, m.ScaleY));
+            }
+
+            // Ledges
+            foreach (var ledge in spec.Ledges)
+            {
+                var lType = ledge.IsRight ? "r_ledge" : "l_ledge";
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                    "         addLedge(\"{0}\", {1:0.##}, {2:0.##});",
+                    lType, ledge.X, ledge.Y));
+            }
+
+            // Spawns
+            for (var i = 0; i < spec.Spawns.Count && i < 4; i++)
+            {
+                var sp = spec.Spawns[i];
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                    "         addPoint(\"p{0}_start\", {1:0.##}, {2:0.##}, {3});",
+                    i + 1, sp.X, sp.Y, sp.FaceLeft ? -1 : 1));
+            }
+
+            // Respawns
+            for (var i = 0; i < spec.Respawns.Count && i < 4; i++)
+            {
+                var sp = spec.Respawns[i];
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                    "         addPoint(\"p{0}_spawn\", {1:0.##}, {2:0.##}, 1);",
+                    i + 1, sp.X, sp.Y));
+            }
+
+            sb.AppendLine("         this.addEventListener(Event.ENTER_FRAME, onSafetyHide);");
+            sb.AppendLine("      }");
+            sb.AppendLine();
+            sb.AppendLine(@"      private function onSafetyHide(e:Event) : void
+      {
+         m_hideTicks++;
+         if (m_hideTicks >= 2)
+         {
+            hideCollisionMasks();
+            this.removeEventListener(Event.ENTER_FRAME, onSafetyHide);
+         }
+      }
+
+      public function hideCollisionMasks() : void
+      {
+         var i:int = 0;
+         for (i = 0; i < m_maskClips.length; i++)
+         {
+            m_maskClips[i].visible = false;
+         }
+      }
+
+      private function addMaskClip(typeName:String, imgCls:Class, px:Number, py:Number, sx:Number, sy:Number) : void
+      {
+         var container:MovieClip = new MovieClip();
+         container.type = typeName;
+         var ground:MovieClip = new MovieClip();
+         var bmp:Bitmap = new imgCls() as Bitmap;
+         if (bmp)
+         {
+            bmp.smoothing = false;
+            ground.addChild(bmp);
+         }
+         ground.x = px;
+         ground.y = py;
+         ground.scaleX = sx;
+         ground.scaleY = sy;
+         container.ground = ground;
+         container.addChild(ground);
+         this.terrain.addChild(container);
+         m_maskClips.push(ground);
+      }
+
+      private function addFallbackFloor() : void
+      {
+         var container:MovieClip = new MovieClip();
+         container.type = ""terrain"";
+         var ground:MovieClip = new MovieClip();
+         ground.graphics.beginFill(0xFFFFFF, 1);
+         ground.graphics.drawRect(-180, 60, 360, 24);
+         ground.graphics.endFill();
+         container.ground = ground;
+         container.addChild(ground);
+         this.terrain.addChild(container);
+         m_maskClips.push(ground);
+      }
+
+      private function addLedge(typeName:String, px:Number, py:Number) : void
+      {
+         var box:MovieClip = new MovieClip();
+         box.type = typeName;
+         box.x = px;
+         box.y = py + 4;
+         box.graphics.beginFill(0xFFFFFF, 1);
+         box.graphics.drawRect(-14, -10, 28, 28);
+         box.graphics.endFill();
+         this.terrain.addChild(box);
+         m_maskClips.push(box);
+      }
+
+      private function addPoint(typeName:String, px:Number, py:Number, dir:int) : void
+      {
+         var pt:MovieClip = new MovieClip();
+         pt.type = typeName;
+         pt.name = typeName;
+         pt.x = px;
+         pt.y = py;
+         pt.scaleX = dir;
+         this.terrain.addChild(pt);
+      }
+
+      private function addWorldSprite(host:MovieClip, classes:Array, px:Number, py:Number, sx:Number, sy:Number, alphaVal:Number, totalFrames:int, fw:int, fh:int, perChunk:int, ticksPerFrame:int, parX:Number, parY:Number, autoX:Number, autoY:Number, tileX:Boolean, tileY:Boolean) : void
+      {
+         var strips:Array = [];
+         var i:int = 0;
+         var inst:*;
+         for (i = 0; i < classes.length; i++)
+         {
+            inst = new classes[i]();
+            if (inst is Bitmap)
+            {
+               strips.push((inst as Bitmap).bitmapData);
+            }
+            else if (inst is BitmapData)
+            {
+               strips.push(inst as BitmapData);
+            }
+         }
+         if (strips.length == 0)
+         {
+            return;
+         }
+         var holder:MovieClip = new MovieClip();
+         holder.roaDepth = Number(ws.roaDepth || 0);
+         holder.x = px;
+         holder.y = py;
+         holder.scaleX = sx;
+         holder.scaleY = sy;
+         holder.alpha = alphaVal;
+         holder.mouseEnabled = false;
+         holder.mouseChildren = false;
+         var entry:Object = {
+            holder: holder,
+            bmp: null,
+            tileShape: null,
+            strips: strips,
+            frames: null,
+            frame: 0,
+            tick: 0,
+            total: totalFrames,
+            fw: fw,
+            fh: fh,
+            perChunk: perChunk,
+            ticks: ticksPerFrame,
+            baseX: px,
+            baseY: py,
+            sx: sx,
+            sy: sy,
+            parX: parX,
+            parY: parY,
+            autoX: autoX,
+            autoY: autoY,
+            scrollX: 0,
+            scrollY: 0,
+            tileX: tileX,
+            tileY: tileY
+         };
+         if (!tileX && !tileY)
+         {
+            var bmp:Bitmap = new Bitmap(strips[0] as BitmapData, StagePackRuntime.snapMode(), StagePackRuntime.isSmooth());
+            holder.addChild(bmp);
+            entry.bmp = bmp;
+            if (totalFrames > 1)
+            {
+               holder.scrollRect = new Rectangle(0, 0, fw, fh);
+            }
+         }
+         else
+         {
+            var frames:Array = [];
+            var bmd0:BitmapData = strips[0] as BitmapData;
+            if (totalFrames <= 1 && bmd0 && bmd0.width == fw && bmd0.height == fh)
+            {
+               frames.push(bmd0);
+            }
+            else
+            {
+               var f:int = 0;
+               for (f = 0; f < totalFrames; f++)
+               {
+                  var cIdx:int = int(f / perChunk);
+                  var lIdx:int = f % perChunk;
+                  if (cIdx < strips.length)
+                  {
+                     var fb:BitmapData = new BitmapData(fw, fh, true, 0);
+                     fb.copyPixels(strips[cIdx] as BitmapData, new Rectangle(lIdx * fw, 0, fw, fh), new Point(0, 0));
+                     frames.push(fb);
+                  }
+               }
+            }
+            var ts:Shape = new Shape();
+            holder.addChild(ts);
+            entry.tileShape = ts;
+            entry.frames = frames;
+            redrawTiledLayer(entry);
+         }
+         worldLayers.push(entry);
+         host.addChild(holder);
+      }
+
+      public function getWorldFrame(s:Object, frameIdx:int) : BitmapData
+      {{
+         if (!s || !s.frames) return null;
+         var total:int = Math.max(1, int(s.total || 1));
+         var f:int = ((frameIdx % total) + total) % total;
+         var cached:BitmapData = s.frames[f] as BitmapData;
+         if (cached) return cached;
+         var ci:int = int(f / Math.max(1, int(s.perChunk || 1)));
+         var li:int = f % Math.max(1, int(s.perChunk || 1));
+         if (!s.strips || ci >= s.strips.length) return null;
+         var sheet:BitmapData = s.strips[ci] as BitmapData;
+         if (!sheet) return null;
+         var fw:int = Math.max(1, int(s.fw || 1));
+         var fh:int = Math.max(1, int(s.fh || 1));
+         var fb:BitmapData = new BitmapData(fw, fh, true, 0);
+         fb.copyPixels(sheet, new Rectangle(li * fw, 0, fw, fh), new Point(0, 0));
+         s.frames[f] = fb;
+         return fb;
+      }}
+
+      public function redrawTiledLayer(entry:Object) : void
+      {
+         if (!entry || !entry.tileShape || !entry.frames || entry.frames.length == 0)
+         {
+            return;
+         }
+         var idx:int = entry.frame % entry.frames.length;
+         if (!entry.tileShapes)
+         {
+            var padX:Number = entry.tileX ? (Math.ceil(960.0 / Math.max(1, entry.fw)) * entry.fw) : 0;
+            var padY:Number = entry.tileY ? (Math.ceil(640.0 / Math.max(1, entry.fh)) * entry.fh) : 0;
+            var rx:Number = entry.tileX ? -padX : 0;
+            var ry:Number = entry.tileY ? -padY : 0;
+            var rw:Number = entry.tileX ? (padX * 2 + entry.fw) : entry.fw;
+            var rh:Number = entry.tileY ? (padY * 2 + entry.fh) : entry.fh;
+            var shapes:Array = [];
+            var k:int = 0;
+            for (k = 0; k < entry.frames.length; k++)
+            {
+               var bmd:BitmapData = entry.frames[k] as BitmapData;
+               var sh:Shape = (k == 0) ? (entry.tileShape as Shape) : new Shape();
+               if (k > 0 && entry.tileShape.parent) entry.tileShape.parent.addChild(sh);
+               if (bmd)
+               {
+                  var fillBmd:BitmapData = bmd;
+                  var fillMat:Matrix = null;
+                  if (entry.tileX && !entry.tileY)
+                  {
+                     // Pad 1px transparent top/bottom so beginBitmapFill(repeat=true) never wraps bottom pixels into top edge at fractional zoom
+                     var padY_bmd:BitmapData = new BitmapData(bmd.width, bmd.height + 2, true, 0);
+                     padY_bmd.copyPixels(bmd, bmd.rect, new Point(0, 1));
+                     fillBmd = padY_bmd;
+                     fillMat = new Matrix(1, 0, 0, 1, 0, -1);
+                  }
+                  else if (!entry.tileX && entry.tileY)
+                  {
+                     var padX_bmd:BitmapData = new BitmapData(bmd.width + 2, bmd.height, true, 0);
+                     padX_bmd.copyPixels(bmd, bmd.rect, new Point(1, 0));
+                     fillBmd = padX_bmd;
+                     fillMat = new Matrix(1, 0, 0, 1, -1, 0);
+                  }
+                  var g:* = sh.graphics;
+                  g.clear();
+                  g.beginBitmapFill(fillBmd, fillMat, true, false);
+                  g.drawRect(rx, ry, rw, rh);
+                  g.endFill();
+               }
+               sh.visible = (k == idx);
+               shapes.push(sh);
+            }
+            entry.tileShapes = shapes;
+            return;
+         }
+         for (var si:int = 0; si < entry.tileShapes.length; si++)
+         {
+            entry.tileShapes[si].visible = (si == idx);
+         }
+      }");
+            sb.AppendLine("   }");
+            sb.AppendLine("}");
+            return sb.ToString();
+        }
+
+        private static void AppendBoundBox(StringBuilder sb, string name, RectD rect)
+        {
+            sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                "         var {0}:MovieClip = new MovieClip(); {0}.name = \"{0}\"; {0}.x = {1:0.##}; {0}.y = {2:0.##}; " +
+                "{0}.graphics.beginFill(0, 0); {0}.graphics.drawRect(0, 0, {3:0.##}, {4:0.##}); {0}.graphics.endFill(); " +
+                "this.terrain.addChild({0}); this.terrain.{0} = {0};",
+                name, rect.X, rect.Y, rect.Width, rect.Height));
+        }
+
+        private static string BuildStageScriptClass(string scriptClassName, PortedStageSpec spec)
+        {
+            return $@"package
+{{
+   public class {scriptClassName} extends SSF2Stage
+   {{
+      private var m_gml:RoaGmlVm = null;
+      private var m_lastSyncCamX:Number = NaN;
+      private var m_lastSyncCamY:Number = NaN;
+      private var m_lowQuality:Boolean = false;
+      private var m_qualityTick:int = 0;
+
+      public function {scriptClassName}(api:*) : void
+      {{
+         super(api);
+      }}
+
+      private function safeGetCamera() : *
+      {{
+         try {{ return SSF2API.getCamera(); }}
+         catch (e:*) {{ return null; }}
+      }}
+
+      private function safeIsHazardsOn() : Boolean
+      {{
+         try {{ return SSF2API.isHazardsOn(); }}
+         catch (e:*) {{ return false; }}
+      }}
+
+      private function safeGetPlatforms() : Array
+      {{
+         try {{ return SSF2API.getPlatforms() || []; }}
+         catch (e:*) {{ return []; }}
+      }}
+
+      private function safeGetCharacters() : Array
+      {{
+         try {{ return SSF2API.getCharacters() || []; }}
+         catch (e:*) {{ return []; }}
+      }}
+
+      private function refreshQualitySetting() : void
+      {{
+         try
+         {{
+            var qs:Object = SSF2API.getQualitySettings();
+            if (qs && (qs.stage_effects == ""disabled"" || qs.stage_effects === false))
+            {{
+               m_lowQuality = true;
+               return;
+            }}
+         }}
+         catch (e:*) {{}}
+         m_lowQuality = false;
+      }}
+
+      override public function dispose() : void
+      {{
+         __dispose();
+         try {{ super.dispose(); }} catch (e:*) {{}}
+      }}
+
+      override public function __dispose() : void
+      {{
+         m_gml = null;
+         try
+         {{
+            var mid:* = this.getMidground();
+            var root:* = mid && mid.parent ? mid.parent : mid;
+            if (root && root.disposeStageListeners is Function)
+            {{
+               root.disposeStageListeners();
+            }}
+         }}
+         catch (e:*) {{}}
+         try {{ super.__dispose(); }} catch (e:*) {{}}
+      }}
+
+      override public function initialize() : void
+      {{
+         var mid:* = this.getMidground();
+         var root:* = mid && mid.parent ? mid.parent : mid;
+         if (root && root.hideCollisionMasks is Function)
+         {{
+            root.hideCollisionMasks();
+         }}
+         refreshQualitySetting();
+         var cfg:Object = StagePackRuntime.config;
+         var useAether:Boolean = Boolean(cfg && cfg.forceAether) || safeIsHazardsOn();
+         if (root && root.activateLayout is Function && cfg && cfg.aetherLayout)
+         {{
+            root.activateLayout(useAether);
+            var plats:Array = safeGetPlatforms();
+            var inactiveTag:String = useAether ? ""basic"" : ""aether"";
+            var i:int = 0;
+            for (i = 0; i < plats.length; i++)
+            {{
+               var pl:* = plats[i];
+               var pmc:* = pl ? pl.getMC() : null;
+               if (pmc && pmc.layoutTag == inactiveTag)
+               {{
+                  pl.setY(30000);
+               }}
+            }}
+            if (useAether && cfg.aetherLayout.spawns && cfg.aetherLayout.spawns.length > 0)
+            {{
+               var chars:Array = safeGetCharacters();
+               var asp:Array = cfg.aetherLayout.spawns as Array;
+               for (i = 0; i < chars.length; i++)
+               {{
+                  var ch:* = chars[i];
+                  var sp:Object = asp[i % asp.length];
+                  if (ch && sp)
+                  {{
+                     ch.setX(sp.x);
+                     ch.setY(sp.y);
+                     ch.setStartPosition(new Point(sp.x, sp.y));
+                  }}
+               }}
+               var arp:Array = cfg.aetherLayout.respawns as Array;
+               if (arp && arp.length > 0)
+               {{
+                  for (i = 0; i < chars.length; i++)
+                  {{
+                     var ch2:* = chars[i];
+                     var rp:Object = arp[i % arp.length];
+                     if (ch2 && rp)
+                     {{
+                        ch2.setSpawnPosition(new Point(rp.x, rp.y));
+                     }}
+                  }}
+               }}
+            }}
+         }}
+         if (cfg && cfg.roaGml && root && safeGetCamera() != null)
+         {{
+            m_gml = new RoaGmlVm(root, cfg, useAether);
+            m_gml.init();
+         }}
+         if (root && m_lowQuality && root.worldLayers)
+         {{
+            var qi:int = 0;
+            for (qi = 0; qi < root.worldLayers.length; qi++)
+            {{
+               var qws:Object = root.worldLayers[qi];
+               if (qws && qws.fg && Number(qws.holder ? qws.holder.alpha : 1) < 0.99 && qws.holder)
+               {{
+                  qws.holder.visible = false;
+               }}
+            }}
+         }}
+         if (root)
+         {{
+            root.onPostCameraSync = this.postCameraSync;
+         }}
+         syncWorldLayers(false);
+         enforceLockedCameraZoom();
+      }}
+
+      private function postCameraSync() : void
+      {{
+         var cam:* = safeGetCamera();
+         if (!cam) return;
+         var camMC:* = cam.getMC();
+         var camX:Number = camMC ? camMC.x : 0;
+         var camY:Number = camMC ? camMC.y : 0;
+         var mid:* = this.getMidground();
+         var root:* = mid && mid.parent ? mid.parent : mid;
+         if (root && root.hasParallaxLayers && (camX != m_lastSyncCamX || camY != m_lastSyncCamY))
+         {{
+            m_lastSyncCamX = camX;
+            m_lastSyncCamY = camY;
+            syncWorldLayers(false);
+         }}
+         if (m_gml)
+         {{
+            m_gml.reRenderParallax(camX, camY);
+         }}
+      }}
+
+      private function enforceLockedCameraZoom() : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.camera || !cfg.camera.lockZoom) return;
+         var cam:* = safeGetCamera();
+         if (!cam || cam.getMode() != 0) return;
+         var camMC:* = cam.getMC();
+         if (camMC && camMC.width > Number(cfg.camera.width) + 0.5)
+         {{
+            camMC.width = Number(cfg.camera.width);
+            camMC.height = Number(cfg.camera.height);
+         }}
+      }}
+
+      private function syncWorldLayers(advanceTick:Boolean) : void
+      {{
+         var mid:* = this.getMidground();
+         var root:* = mid && mid.parent ? mid.parent : mid;
+         if (!root || !root.worldLayers)
+         {{
+            return;
+         }}
+         var camX:Number = 0;
+         var camY:Number = 0;
+         var cam:* = safeGetCamera();
+         var camMC:* = cam ? cam.getMC() : null;
+         if (camMC)
+         {{
+            camX = camMC.x;
+            camY = camMC.y;
+         }}
+         var i:int = 0;
+         for (i = 0; i < root.worldLayers.length; i++)
+         {{
+            var s:Object = root.worldLayers[i];
+            if (advanceTick)
+            {{
+               s.scrollX += s.autoX;
+               s.scrollY += s.autoY;
+               if (s.total > 1 && s.ticks < 900000)
+               {{
+                  s.tick++;
+                  var effTicks:int = m_lowQuality ? (int(s.ticks) * 2) : int(s.ticks);
+                  if (s.tick >= effTicks)
+                  {{
+                     s.tick = 0;
+                     s.frame = (s.frame + 1) % s.total;
+                     if (s.tileShape != null)
+                     {{
+                        root.redrawTiledLayer(s);
+                     }}
+                     else if (s.bmp)
+                     {{
+                        var nextBmd:* = root.getWorldFrame(s, s.frame);
+                        if (nextBmd && s.bmp.bitmapData != nextBmd)
+                        {{
+                           s.bmp.bitmapData = nextBmd;
+                        }}
+                     }}
+                  }}
+               }}
+            }}
+            var ax:Number = s.baseX + camX * s.parX + s.scrollX;
+            var ay:Number = s.baseY + camY * s.parY + s.scrollY;
+            var nx:Number = ax;
+            if (s.tileX)
+            {{
+               var spanW:Number = s.fw * s.sx;
+               nx = spanW > 0 ? (camX + ((ax - camX) % spanW)) : ax;
+            }}
+            if (Math.abs(s.holder.x - nx) > 0.01) s.holder.x = nx;
+            var ny:Number = ay;
+            if (s.tileY)
+            {{
+               var spanH:Number = s.fh * s.sy;
+               ny = spanH > 0 ? (camY + ((ay - camY) % spanH)) : ay;
+            }}
+            if (Math.abs(s.holder.y - ny) > 0.01) s.holder.y = ny;
+         }}
+      }}
+
+      override public function update() : void
+      {{
+         m_qualityTick++;
+         if (m_qualityTick % 30 == 0) refreshQualitySetting();
+         enforceLockedCameraZoom();
+         syncWorldLayers(true);
+         if (m_gml)
+         {{
+            var camX:Number = 0;
+            var camY:Number = 0;
+            var cam:* = safeGetCamera();
+            var camMC:* = cam ? cam.getMC() : null;
+            if (camMC)
+            {{
+               camX = camMC.x;
+               camY = camMC.y;
+            }}
+            m_gml.stepAndDraw(camX, camY);
+         }}
+         var bgs:Array = this.getCameraBackgrounds();
+         if (bgs)
+         {{
+            var i:int = 0;
+            for (i = 0; i < bgs.length; i++)
+            {{
+               var entry:* = bgs[i];
+               var mc:* = entry ? entry.mc : null;
+               if (mc && mc.stepAnim is Function)
+               {{
+                  mc.stepAnim();
+               }}
+            }}
+         }}
+      }}
+   }}
+}}
+";
+        }
+
+        private static string? FindSmallDonorStageSwf(string shellRoot)
+        {
+            var dataStage = Path.Combine(shellRoot, "data", "stage");
+            if (Directory.Exists(dataStage))
+            {
+                foreach (var preferred in new[] { "casinonightzone.swf", "casinonightzone.ssf", "butterbuilding.swf", "butterbuilding.ssf", "finaldestination.swf", "finaldestination.ssf", "battlefield.swf", "battlefield.ssf" })
+                {
+                    var p = Path.Combine(dataStage, preferred);
+                    if (File.Exists(p)) return p;
+                }
+                var any = Directory.EnumerateFiles(dataStage, "*.swf")
+                    .Concat(Directory.EnumerateFiles(dataStage, "*.ssf"))
+                    .OrderBy(f => new FileInfo(f).Length)
+                    .FirstOrDefault();
+                if (any != null) return any;
+            }
+            var expStage = Path.Combine(shellRoot, "expansions", "stages");
+            if (Directory.Exists(expStage))
+            {
+                var any = Directory.EnumerateFiles(expStage, "*.swf", SearchOption.AllDirectories)
+                    .FirstOrDefault();
+                if (any != null) return any;
+            }
+            return null;
+        }
+
+        internal static void PruneDonorClasses(string pulledRoot)
+        {
+            foreach (var file in Directory.EnumerateFiles(pulledRoot, "*.as", SearchOption.AllDirectories).ToList())
+            {
+                if (file.Contains($"{Path.DirectorySeparatorChar}externs{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) ||
+                    file.Contains("_fla" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Delete(file);
+                    continue;
+                }
+                var src = File.ReadAllText(file);
+                var name = FrayStageExportService.FirstClassName(src);
+                if (string.IsNullOrEmpty(name))
+                {
+                    File.Delete(file);
+                    continue;
+                }
+                if (name == "Main" || name.StartsWith("Main_", StringComparison.Ordinal) ||
+                    name.StartsWith("stage_", StringComparison.Ordinal) ||
+                    name.EndsWith("_pack", StringComparison.Ordinal))
+                {
+                    File.Delete(file);
+                    continue;
+                }
+                var pkg = Regex.Match(src, @"(?m)^\s*package\s+([A-Za-z_][\w.]*)");
+                if (pkg.Success)
+                {
+                    var p = pkg.Groups[1].Value;
+                    if (p == "mx" || p == "flash" || p == "adobe" ||
+                        p.StartsWith("mx.", StringComparison.Ordinal) ||
+                        p.StartsWith("flash.", StringComparison.Ordinal) ||
+                        p.StartsWith("adobe.", StringComparison.Ordinal))
+                    {
+                        File.Delete(file);
+                        continue;
+                    }
+                }
+                // Drop donor-specific Main/Stage subclasses (keep SSF2Asset, SSF2Stage, SSF2API, etc.)
+                if (!name.StartsWith("SSF2", StringComparison.Ordinal) &&
+                    (Regex.IsMatch(src, @"\bextends\s+(?:SSF2Asset|SSF2Stage)\b") ||
+                     src.Contains("register(\"id\"", StringComparison.Ordinal)))
+                {
+                    File.Delete(file);
+                }
+            }
+        }
+
+        private static string SourceRootFromPulled(string pulledRoot)
+        {
+            var sample = Directory.EnumerateFiles(pulledRoot, "SSF2Stage.as", SearchOption.AllDirectories).FirstOrDefault();
+            return sample != null ? Path.GetDirectoryName(sample)! : pulledRoot;
+        }
+
+        internal static string? AirConfig(string n2fRoot)
+        {
+            foreach (var rel in new[]
+                     {
+                         Path.Combine("toolchain", "aflex_lite", "frameworks", "air-config.xml"),
+                         Path.Combine("runtime", "resources", "toolchain", "aflex_lite", "frameworks", "air-config.xml")
+                     })
+            {
+                var p = Path.Combine(n2fRoot, rel);
+                if (File.Exists(p)) return p;
+            }
+            return null;
+        }
+
+        internal static async Task<(int Code, string Log)> RunN2fAsync(
+            string n2fRoot, string[] args, CancellationToken cancellationToken)
+        {
+            var script = File.Exists(Path.Combine(n2fRoot, "app", "n2f.py"))
+                ? Path.Combine(n2fRoot, "app", "n2f.py")
+                : Path.Combine(n2fRoot, "runtime", "resources", "app", "n2f.py");
+            if (!File.Exists(script))
+                return (1, "n2f.py was not found under " + n2fRoot);
+
+            var python = ResolvePython();
+            if (python == null)
+                return (1, "Python with msgpack was not found.");
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = python,
+                WorkingDirectory = n2fRoot,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add(script);
+            foreach (var a in args)
+                psi.ArgumentList.Add(a);
+
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Next2Flash.");
+            var stdout = proc.StandardOutput.ReadToEndAsync(cancellationToken);
+            var stderr = proc.StandardError.ReadToEndAsync(cancellationToken);
+            await Task.WhenAll(stdout, stderr, proc.WaitForExitAsync(cancellationToken)).ConfigureAwait(false);
+            return (proc.ExitCode, ((await stdout) + "\n" + (await stderr)).Trim());
+        }
+
+        private static string? ResolvePython()
+        {
+            var portable = PortableToolchain.ResolvePythonExe();
+            if (!string.IsNullOrWhiteSpace(portable))
+                return portable;
+            foreach (var name in new[] { "python", "py" })
+            {
+                try
+                {
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = name,
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true
+                    };
+                    psi.ArgumentList.Add("-c");
+                    psi.ArgumentList.Add("import msgpack");
+                    using var p = Process.Start(psi);
+                    if (p != null && p.WaitForExit(15000) && p.ExitCode == 0)
+                        return name;
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        private static string EscapeAs(string s) =>
+            (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+    }
+}

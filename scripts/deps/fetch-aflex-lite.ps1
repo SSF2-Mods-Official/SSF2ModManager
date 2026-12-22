@@ -73,7 +73,7 @@ elseif ($fullFlex) {
 }
 
 if (-not $fullFlex) {
-	Write-Host "WARNING: full Flex SDK not found — adl/runtimes not merged. F5 will fail until AIR is added."
+	Write-Host "WARNING: full Flex SDK not found -- adl/runtimes not merged. F5 will fail until AIR is added."
 }
 else {
 	Write-Host "  merging AIR from $fullFlex"
@@ -131,14 +131,14 @@ $mxmlc = Join-Path $dest "bin\mxmlc.bat"
 Write-Host "  mxmlc: $(Test-Path $mxmlc)  adl: $(Test-Path $adl)"
 if (-not (Test-Path $mxmlc)) { throw "aflex_lite incomplete: missing bin\mxmlc.bat" }
 if (-not (Test-Path $adl)) {
-	Write-Host "WARNING: bin\adl.exe missing — F5 will not work until AIR is merged."
+	Write-Host "WARNING: bin\adl.exe missing -- F5 will not work until AIR is merged."
 }
 
 # Vendor asconfigc.jar
 New-Item -ItemType Directory -Force -Path $asconfigcDir | Out-Null
 $asJar = Join-Path $asconfigcDir "asconfigc.jar"
 if (-not (Test-Path $asJar)) {
-	Write-Host "Fetching asconfigc.jar…"
+	Write-Host "Fetching asconfigc.jar..."
 	# Prefer already-installed extension
 	$found = $null
 	foreach ($base in @(
@@ -181,4 +181,4 @@ else {
 }
 
 $sizeMb = [math]::Round(((Get-ChildItem $dest -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum) / 1MB, 1)
-Write-Host "Done. aflex_lite ≈ $sizeMb MB"
+Write-Host "Done. aflex_lite ~ $sizeMb MB"

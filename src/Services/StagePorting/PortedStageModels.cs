@@ -1,0 +1,182 @@
+using System.Collections.Generic;
+
+namespace SSF2ModManager.Services.StagePorting
+{
+    public enum ExternalStageSourceKind
+    {
+        Crusade,
+        RivalsOfAether
+    }
+
+    public readonly record struct RectD(double X, double Y, double Width, double Height);
+
+    public sealed record PortedSpawnPoint(double X, double Y, bool FaceLeft = false);
+
+    public sealed record PortedLedge(double X, double Y, bool IsRight);
+
+    public sealed class PortedMaskImage
+    {
+        public string PngPath { get; init; } = "";
+        public double X { get; init; }
+        public double Y { get; init; }
+        public double ScaleX { get; init; } = 1.0;
+        public double ScaleY { get; init; } = 1.0;
+    }
+
+    public sealed class PortedCameraLayer
+    {
+        public string PngPath { get; init; } = "";
+        public List<string> ExtraStripPngPaths { get; init; } = new();
+        public int FrameCount { get; init; } = 1;
+        public int FrameWidth { get; init; }
+        public int FrameHeight { get; init; }
+        public int FramesPerChunk { get; init; } = 1;
+        public int TicksPerFrame { get; init; } = 4;
+        public double Width { get; init; }
+        public double Height { get; init; }
+        public double OffsetX { get; init; }
+        public double OffsetY { get; init; }
+        public double ScaleX { get; init; } = 1.0;
+        public double ScaleY { get; init; } = 1.0;
+        public double XPanMultiplier { get; init; }
+        public double YPanMultiplier { get; init; }
+        public double AutoScrollX { get; init; }
+        public double AutoScrollY { get; init; }
+        public bool HorizontalTile { get; init; }
+        public bool Foreground { get; init; }
+    }
+
+    public sealed class PortedWorldSprite
+    {
+        public string PngPath { get; init; } = "";
+        public List<string> ExtraStripPngPaths { get; init; } = new();
+        public int FrameCount { get; init; } = 1;
+        public int FrameWidth { get; init; }
+        public int FrameHeight { get; init; }
+        public int FramesPerChunk { get; init; } = 1;
+        public int TicksPerFrame { get; init; } = 4;
+        public double X { get; init; }
+        public double Y { get; init; }
+        public double ScaleX { get; init; } = 1.0;
+        public double ScaleY { get; init; } = 1.0;
+        public double Alpha { get; init; } = 1.0;
+        public double ParallaxX { get; init; }
+        public double ParallaxY { get; init; }
+        public double AutoScrollX { get; init; }
+        public double AutoScrollY { get; init; }
+        public bool TileX { get; init; }
+        public bool TileY { get; init; }
+        public bool Foreground { get; init; }
+        public double DepthOrder { get; init; }
+        public bool ManagedByGml { get; init; }
+        public int RoaLayerIndex { get; init; }
+        public double RoaOffsetX { get; init; }
+        public double RoaOffsetY { get; init; }
+    }
+
+    public sealed class PortedRoaNamedSprite
+    {
+        public string Name { get; init; } = "";
+        public string PngPath { get; init; } = "";
+        public List<string> ExtraStripPngPaths { get; init; } = new();
+        public int FrameCount { get; init; } = 1;
+        public int FrameWidth { get; init; }
+        public int FrameHeight { get; init; }
+        public int FramesPerChunk { get; init; } = 1;
+        public double OffsetX { get; init; }
+        public double OffsetY { get; init; }
+        public int TexScale { get; init; } = 1;
+    }
+
+    public sealed class PortedRoaDynamicPlatform
+    {
+        public string Key { get; init; } = "";
+        public bool IsSolid { get; init; }
+        public int Width { get; init; }
+        public int Height { get; init; }
+        public double OffsetX { get; init; }
+        public double OffsetY { get; init; }
+        public int TexScale { get; init; } = 1;
+    }
+
+    public sealed class PortedStageSfx
+    {
+        public string Name { get; init; } = "";
+        public byte[] Mp3Bytes { get; init; } = System.Array.Empty<byte>();
+    }
+
+    public sealed class PortedStageVisualVariant
+    {
+        public List<PortedCameraLayer> CameraLayers { get; } = new();
+        public List<PortedWorldSprite> WorldSprites { get; } = new();
+    }
+
+    public sealed class PortedStageAlternateLayout
+    {
+        public PortedMaskImage? SolidTerrainMask { get; set; }
+        public List<PortedMaskImage> SoftPlatformMasks { get; } = new();
+        public List<PortedLedge> Ledges { get; } = new();
+        public List<PortedSpawnPoint> Spawns { get; } = new();
+        public List<PortedSpawnPoint> Respawns { get; } = new();
+        public List<PortedWorldSprite> WorldSprites { get; } = new();
+        public uint? BackdropColorRgb { get; set; }
+    }
+
+    public sealed class PortedAudioTrack
+    {
+        public string FilePath { get; init; } = "";
+        public string Title { get; init; } = "";
+        public int LoopStartMs { get; init; }
+        public int LoopEndMs { get; init; }
+        public long LoopStartSamples { get; init; }
+        public long LoopEndSamples { get; init; }
+        public string? IntroFilePath { get; init; }
+    }
+
+    public sealed class PortedStageSpec
+    {
+        public string SourceId { get; init; } = "";
+        public string DisplayName { get; init; } = "";
+        public string? Author { get; init; }
+        public string? Description { get; init; }
+        public string? Series { get; init; }
+        public ExternalStageSourceKind SourceKind { get; init; }
+        public RectD CameraBounds { get; set; } = new(-320, -180, 640, 360);
+        public RectD DeathBounds { get; set; } = new(-540, -400, 1080, 800);
+        public RectD? SmashBallBounds { get; set; }
+        public double CameraCenterY { get; set; }
+        public double MinZoomHeight { get; set; } = 360.0;
+        public bool LockCameraZoom { get; set; }
+        public double FixedCameraWidth { get; set; } = 640.0;
+        public double FixedCameraHeight { get; set; } = 360.0;
+        public bool ForceAetherMode { get; set; }
+        public PortedStageAlternateLayout? AetherLayout { get; set; }
+        public List<PortedRoaNamedSprite> RoaNamedSprites { get; } = new();
+        public List<PortedRoaDynamicPlatform> RoaDynamicPlatforms { get; } = new();
+        public List<PortedStageSfx> StageSfx { get; } = new();
+        public Newtonsoft.Json.Linq.JObject? RoaGmlProgram { get; set; }
+        public List<PortedSpawnPoint> Spawns { get; } = new();
+        public List<PortedSpawnPoint> Respawns { get; } = new();
+        public List<PortedLedge> Ledges { get; } = new();
+        public PortedMaskImage? SolidTerrainMask { get; set; }
+        public List<PortedMaskImage> SoftPlatformMasks { get; } = new();
+        public List<PortedCameraLayer> CameraLayers { get; } = new();
+        public List<PortedWorldSprite> WorldSprites { get; } = new();
+        public List<PortedStageVisualVariant> VisualVariants { get; } = new();
+        public string? PreviewImagePath { get; set; }
+        public uint? BackdropColorRgb { get; set; }
+        public List<PortedAudioTrack> MusicTracks { get; } = new();
+    }
+
+    public sealed class DetectedExternalStage
+    {
+        public ExternalStageSourceKind Kind { get; init; }
+        public string SourceId { get; init; } = "";
+        public string DisplayName { get; init; } = "";
+        public bool HasExplicitName { get; init; }
+        public string RootPath { get; init; } = "";
+        public string? PreviewPath { get; init; }
+        public string? Author { get; init; }
+        public string? Description { get; init; }
+    }
+}

@@ -32,6 +32,9 @@ namespace SSF2ModManager.Views
         private readonly HashSet<string> _previewQueued = new(StringComparer.OrdinalIgnoreCase);
         private CancellationTokenSource? _previewCts;
         private string? _section;
+        private string _searchText = "";
+        private string _typeFilter = "All types";
+        private string _sortMode = "A-Z";
 
         public event Action? SectionChanged;
 
@@ -52,6 +55,9 @@ namespace SSF2ModManager.Views
         public void ResetAndReload(bool forceRefresh = false)
         {
             _section = null;
+            _searchText = "";
+            _typeFilter = "All types";
+            _sortMode = "A-Z";
             ReloadAsync(forceRefresh || _cachedSections == null);
         }
 
@@ -61,6 +67,9 @@ namespace SSF2ModManager.Views
                        || section.Equals("home", StringComparison.OrdinalIgnoreCase)
                 ? null
                 : section;
+            _searchText = "";
+            _typeFilter = "All types";
+            _sortMode = "A-Z";
             Reload();
         }
 
@@ -195,6 +204,9 @@ namespace SSF2ModManager.Views
                     button.Click += (_, _) =>
                     {
                         _section = captured;
+                        _searchText = "";
+                        _typeFilter = "All types";
+                        _sortMode = "A-Z";
                         ReloadAsync(false);
                     };
                     tiles.Children.Add(button);
@@ -209,15 +221,17 @@ namespace SSF2ModManager.Views
                 Content = "Back",
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
                 Padding = new Thickness(12, 6, 12, 6),
-                Margin = new Thickness(0, 0, 0, 12),
+                Margin = new Thickness(0, 0, 8, 0),
                 Style = (Style)FindResource("ModernButton")
             };
             back.Click += (_, _) =>
             {
                 _section = null;
+                _searchText = "";
+                _typeFilter = "All types";
+                _sortMode = "A-Z";
                 ReloadAsync(false);
             };
-            SectionsHost.Children.Add(back);
 
             List<ExpansionModEntry>? rows = null;
             foreach (var (section, mods) in sections)
@@ -227,6 +241,8 @@ namespace SSF2ModManager.Views
             }
             if (rows == null || rows.Count == 0)
             {
+                back.Margin = new Thickness(0, 0, 0, 12);
+                SectionsHost.Children.Add(back);
                 ModList.ItemsSource = null;
                 ModList.Visibility = Visibility.Collapsed;
                 Grid.SetRowSpan(HomeScroll, 2);
@@ -238,8 +254,133 @@ namespace SSF2ModManager.Views
                 }
                 return;
             }
+
+            var isSearchableSection = _section.Equals("Characters", StringComparison.OrdinalIgnoreCase)
+                || _section.Equals("Stages", StringComparison.OrdinalIgnoreCase);
+
+            List<ExpansionModEntry> shown;
+            if (isSearchableSection)
+            {
+                var toolbar = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+                toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                Grid.SetColumn(back, 0);
+                toolbar.Children.Add(back);
+
+                var btnCopyAllCredits = new Button
+                {
+                    Content = "Copy Credits",
+                    Padding = new Thickness(10, 5, 10, 5),
+                    Margin = new Thickness(8, 0, 0, 0),
+                    ToolTip = "Copy a formatted credits list of enabled mods in this section for YouTube / modpacks"
+                };
+                if (TryFindResource("ModernButton") is Style copyStyle)
+                    btnCopyAllCredits.Style = copyStyle;
+                btnCopyAllCredits.Click += (_, _) => CopySectionCredits(rows.Where(m => m.Enabled).ToList());
+                Grid.SetColumn(btnCopyAllCredits, 5);
+                toolbar.Children.Add(btnCopyAllCredits);
+
+                var searchBox = new TextBox
+                {
+                    Text = _searchText,
+                    MinWidth = 180,
+                    Margin = new Thickness(0, 0, 8, 0),
+                    Padding = new Thickness(8, 5, 8, 5),
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    ToolTip = "Search by name or creator"
+                };
+                var placeholder = new TextBlock
+                {
+                    Text = "Search by name or creator...",
+                    IsHitTestVisible = false,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(10, 0, 12, 0),
+                    FontSize = 12,
+                    Visibility = string.IsNullOrEmpty(_searchText) ? Visibility.Visible : Visibility.Collapsed
+                };
+                placeholder.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                var searchWrap = new Grid();
+                searchWrap.Children.Add(searchBox);
+                searchWrap.Children.Add(placeholder);
+                Grid.SetColumn(searchWrap, 1);
+                toolbar.Children.Add(searchWrap);
+
+                var typeOptions = ManageModsFilter.TypeOptionsFor(_section);
+                if (!typeOptions.Contains(_typeFilter, StringComparer.OrdinalIgnoreCase))
+                    _typeFilter = "All types";
+                var cmbType = new ComboBox
+                {
+                    ItemsSource = typeOptions,
+                    SelectedItem = typeOptions.FirstOrDefault(t => t.Equals(_typeFilter, StringComparison.OrdinalIgnoreCase)) ?? "All types",
+                    MinWidth = 135,
+                    Margin = new Thickness(0, 0, 8, 0),
+                    ToolTip = "Filter by type"
+                };
+                Grid.SetColumn(cmbType, 2);
+                toolbar.Children.Add(cmbType);
+
+                var cmbSort = new ComboBox
+                {
+                    ItemsSource = ManageModsFilter.SortOptions,
+                    SelectedItem = ManageModsFilter.SortOptions.FirstOrDefault(s => s.Equals(_sortMode, StringComparison.OrdinalIgnoreCase)) ?? "A-Z",
+                    MinWidth = 96,
+                    Margin = new Thickness(0, 0, 8, 0),
+                    ToolTip = "Sort order"
+                };
+                Grid.SetColumn(cmbSort, 3);
+                toolbar.Children.Add(cmbSort);
+
+                var countLabel = new TextBlock
+                {
+                    VerticalAlignment = VerticalAlignment.Center,
+                    FontSize = 12
+                };
+                countLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                Grid.SetColumn(countLabel, 4);
+                toolbar.Children.Add(countLabel);
+
+                SectionsHost.Children.Add(toolbar);
+
+                shown = ManageModsFilter.FilterAndSort(rows, _section, _searchText, _typeFilter, _sortMode);
+                countLabel.Text = shown.Count == rows.Count ? $"{rows.Count}" : $"{shown.Count} / {rows.Count}";
+
+                void RefreshFiltered()
+                {
+                    shown = ManageModsFilter.FilterAndSort(rows, _section, _searchText, _typeFilter, _sortMode);
+                    countLabel.Text = shown.Count == rows.Count ? $"{rows.Count}" : $"{shown.Count} / {rows.Count}";
+                    ModList.ItemsSource = shown;
+                }
+
+                searchBox.TextChanged += (_, _) =>
+                {
+                    _searchText = searchBox.Text ?? "";
+                    placeholder.Visibility = string.IsNullOrEmpty(_searchText) ? Visibility.Visible : Visibility.Collapsed;
+                    RefreshFiltered();
+                };
+                cmbType.SelectionChanged += (_, _) =>
+                {
+                    _typeFilter = cmbType.SelectedItem as string ?? "All types";
+                    RefreshFiltered();
+                };
+                cmbSort.SelectionChanged += (_, _) =>
+                {
+                    _sortMode = cmbSort.SelectedItem as string ?? "A-Z";
+                    RefreshFiltered();
+                };
+            }
+            else
+            {
+                back.Margin = new Thickness(0, 0, 0, 12);
+                SectionsHost.Children.Add(back);
+                shown = rows;
+            }
+
             Grid.SetRowSpan(HomeScroll, 1);
-            var shown = rows;
             ModList.CardFactory = item =>
             {
                 var mod = (ExpansionModEntry)item;
@@ -388,7 +529,7 @@ namespace SSF2ModManager.Views
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(ex.Message, label, MessageBoxButton.OK, MessageBoxImage.Warning);
+                    ShowOwnedMessageBox(ex.Message, label, MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             };
             host.Children.Add(button);
@@ -407,11 +548,12 @@ namespace SSF2ModManager.Views
             var essentials = mod.Section.Equals("essentials", StringComparison.OrdinalIgnoreCase);
             var isCharacter = mod.Section.Equals("character", StringComparison.OrdinalIgnoreCase);
             var isStage = mod.Section.Equals("stages", StringComparison.OrdinalIgnoreCase);
+            var isBuddy = mod.Section.Equals("buddies", StringComparison.OrdinalIgnoreCase);
             var grid = new Grid { Margin = new Thickness(10, 6, 10, 6) };
             var col = 0;
             if (!essentials)
             {
-                var chipW = isStage ? 72 : (isCharacter ? 56 : 32);
+                var chipW = isStage ? 72 : (isCharacter ? 56 : (isBuddy ? 48 : 32));
                 var chipH = isStage ? 46 : chipW;
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(chipW + 8) });
                 var img = new Image
@@ -481,13 +623,58 @@ namespace SSF2ModManager.Views
             Grid.SetColumn(textCol, col);
             var nameBlock = new TextBlock
             {
-                Text = ExpansionModsService.FormatNameByAuthor(mod.Name, mod.Creator),
+                Text = mod.Name,
                 FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             nameBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
             textCol.Children.Add(nameBlock);
+
+            if (!string.IsNullOrWhiteSpace(mod.Creator))
+            {
+                var targetUrl = !string.IsNullOrWhiteSpace(mod.CreatorUrl) ? mod.CreatorUrl : mod.PageUrl;
+                var creatorLine = new TextBlock
+                {
+                    FontSize = 12,
+                    Margin = new Thickness(0, 1, 0, 0),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+                creatorLine.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                creatorLine.Inlines.Add(new System.Windows.Documents.Run("Creator: "));
+                if (!string.IsNullOrWhiteSpace(targetUrl))
+                {
+                    var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(mod.Creator))
+                    {
+                        ToolTip = "Open creator / mod page: " + targetUrl
+                    };
+                    link.SetResourceReference(System.Windows.Documents.Hyperlink.ForegroundProperty, "AccentBrush");
+                    link.Click += (_, _) =>
+                    {
+                        try
+                        {
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(targetUrl) { UseShellExecute = true });
+                        }
+                        catch { }
+                    };
+                    creatorLine.Inlines.Add(link);
+                }
+                else
+                {
+                    creatorLine.Inlines.Add(new System.Windows.Documents.Run(mod.Creator));
+                }
+                if (!string.IsNullOrWhiteSpace(mod.PortedFrom))
+                {
+                    var srcLabel = PortedContentService.NormalizeSource(mod.PortedFrom) switch
+                    {
+                        "roa_workshop" => " · RoA Workshop",
+                        "crusade" => " · SSB Crusade",
+                        _ => $" · {mod.PortedFrom}"
+                    };
+                    creatorLine.Inlines.Add(new System.Windows.Documents.Run(srcLabel));
+                }
+                textCol.Children.Add(creatorLine);
+            }
             var blurb = mod.Description ?? "";
             if (mod.FolderName.Equals("music_player", StringComparison.OrdinalIgnoreCase))
                 blurb = blurb.Replace("PS3-style ", "", StringComparison.OrdinalIgnoreCase);
@@ -586,7 +773,7 @@ namespace SSF2ModManager.Views
                     try { ManageCharacterList.OpenFolder(mod.FolderPath); }
                     catch (Exception ex)
                     {
-                        MessageBox.Show(ex.Message, "Open folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        ShowOwnedMessageBox(ex.Message, "Open folder", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 };
                 buttons.Children.Add(open);
@@ -611,10 +798,16 @@ namespace SSF2ModManager.Views
                     parents.ItemsSource = GetAltParentChoices(mod, sectionRows);
                     SelectAltParent(parents, mod.AltOf);
                 }
+                var hasEchoes = ManageCharacterList.HasEchoes(sectionRows, mod);
+                var isEcho = !string.IsNullOrWhiteSpace(mod.AltOf);
                 var alt = new CheckBox
                 {
-                    Content = "Alt",
-                    IsChecked = !string.IsNullOrWhiteSpace(mod.AltOf),
+                    Content = "Echo",
+                    IsChecked = isEcho,
+                    IsEnabled = isEcho || !hasEchoes,
+                    ToolTip = (!isEcho && hasEchoes)
+                        ? "Characters that already have Echoes cannot become an Echo."
+                        : "Stack this character as an Echo under another fighter.",
                     Margin = new Thickness(8, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -628,7 +821,7 @@ namespace SSF2ModManager.Views
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show(ex.Message, "Alt", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        ShowOwnedMessageBox(ex.Message, "Echo", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 };
                 parents.SelectionChanged += (_, _) =>
@@ -645,7 +838,7 @@ namespace SSF2ModManager.Views
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show(ex.Message, "Alt", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        ShowOwnedMessageBox(ex.Message, "Echo", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 };
                 buttons.Children.Add(alt);
@@ -690,7 +883,7 @@ namespace SSF2ModManager.Views
             return card;
         }
 
-        private static void OpenPage(string url)
+        private void OpenPage(string url)
         {
             try
             {
@@ -698,7 +891,7 @@ namespace SSF2ModManager.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Page", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowOwnedMessageBox(ex.Message, "Page", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -714,8 +907,32 @@ namespace SSF2ModManager.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Share", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowOwnedMessageBox(ex.Message, "Share", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+        private void CopySectionCredits(IReadOnlyList<ExpansionModEntry> mods)
+        {
+            var lines = new List<string>();
+            foreach (var m in mods)
+            {
+                if (string.IsNullOrWhiteSpace(m.Creator)
+                    || m.Creator.Equals("SSF2 Mod Manager", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var url = !string.IsNullOrWhiteSpace(m.PageUrl) ? m.PageUrl : m.CreatorUrl;
+                var line = $"- {m.Name} — Creator: {m.Creator}" + (string.IsNullOrWhiteSpace(url) ? "" : $" ({url})");
+                lines.Add(line);
+            }
+            if (lines.Count == 0)
+            {
+                ShowOwnedMessageBox("No enabled mods with creator info found in this section.", "Copy Credits",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var text = string.Join(Environment.NewLine, lines);
+            try { System.Windows.Clipboard.SetText(text); } catch { }
+            ShowOwnedMessageBox($"Copied credits for {lines.Count} mod(s) to the clipboard!", "Copy Credits",
+                MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private void ShowCredits(ExpansionModEntry mod)
@@ -723,7 +940,7 @@ namespace SSF2ModManager.Views
             try
             {
                 var text = ExpansionPackCredits.FormatPasteFromFolder(mod.FolderPath);
-                var copy = MessageBox.Show(
+                var copy = ShowOwnedMessageBox(
                     text + "\n\nCopy this to the clipboard?",
                     "Credits — " + mod.Name,
                     MessageBoxButton.YesNo,
@@ -736,7 +953,7 @@ namespace SSF2ModManager.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Credits", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowOwnedMessageBox(ex.Message, "Credits", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -964,7 +1181,7 @@ namespace SSF2ModManager.Views
                         StringComparison.OrdinalIgnoreCase));
                 if (entry == null)
                 {
-                    MessageBox.Show("Could not find that alt in alts.json.", "Edit alt",
+                    ShowOwnedMessageBox("Could not find that alt in alts.json.", "Edit alt",
                         MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -981,17 +1198,14 @@ namespace SSF2ModManager.Views
             catch (Exception ex)
             {
                 DebugLogger.Log("[alts] edit failed " + ex);
-                MessageBox.Show(ex.Message, "Edit alt", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowOwnedMessageBox(ex.Message, "Edit alt", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
         private void RemoveMod(ExpansionModEntry mod)
         {
-            var owner = ResolveDialogOwner();
             var text = "Are you sure you want to remove \"" + mod.Name + "\"? This deletes it from the build.";
-            var ask = owner == null
-                ? MessageBox.Show(text, "Remove", MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                : MessageBox.Show(owner, text, "Remove", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            var ask = ShowOwnedMessageBox(text, "Remove", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (ask != MessageBoxResult.Yes)
                 return;
             try
@@ -1005,8 +1219,16 @@ namespace SSF2ModManager.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Remove", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowOwnedMessageBox(ex.Message, "Remove", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+        private MessageBoxResult ShowOwnedMessageBox(string text, string caption, MessageBoxButton buttons, MessageBoxImage icon)
+        {
+            var owner = ResolveDialogOwner();
+            return owner != null
+                ? MessageBox.Show(owner, text, caption, buttons, icon)
+                : MessageBox.Show(text, caption, buttons, icon);
         }
 
         /// <summary>

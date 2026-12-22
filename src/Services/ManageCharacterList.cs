@@ -50,9 +50,21 @@ namespace SSF2ModManager.Services
             public override string ToString() => Name;
         }
 
+        public static bool HasEchoes(IEnumerable<ExpansionModEntry> rows, ExpansionModEntry candidate)
+        {
+            var key = string.IsNullOrWhiteSpace(candidate.CharacterKey) ? candidate.FolderName : candidate.CharacterKey;
+            if (string.IsNullOrWhiteSpace(key))
+                return false;
+            return rows.Any(r =>
+                !string.Equals(r.FolderPath, candidate.FolderPath, StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(r.AltOf)
+                && string.Equals(r.AltOf, key, StringComparison.OrdinalIgnoreCase));
+        }
+
         /// <summary>
-        /// Parents for the Alt dropdown. Name is the display name. Id is what <c>MarkAsAlt</c> stores.
+        /// Parents for the Echo dropdown. Name is the display name. Id is what <c>MarkAsAlt</c> stores.
         /// Vanilla fighters come from mappings plus <c>data/character</c>. Installed characters use their pack name.
+        /// Echoes themselves are excluded so there can never be an Echo of an Echo.
         /// </summary>
         public static List<AltParentChoice> ParentChoices(
             string shellRoot, IEnumerable<ExpansionModEntry> characters, string selfFolder)
@@ -63,6 +75,16 @@ namespace SSF2ModManager.Services
             var selfId = self == null
                 ? ""
                 : (string.IsNullOrWhiteSpace(self.CharacterKey) ? self.FolderName : self.CharacterKey);
+            var echoIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in rows)
+            {
+                if (string.IsNullOrWhiteSpace(r.AltOf))
+                    continue;
+                if (!string.IsNullOrWhiteSpace(r.CharacterKey))
+                    echoIds.Add(r.CharacterKey);
+                if (!string.IsNullOrWhiteSpace(r.FolderName))
+                    echoIds.Add(r.FolderName);
+            }
             var byId = new Dictionary<string, AltParentChoice>(StringComparer.OrdinalIgnoreCase);
 
             var mappings = TryLoadMappings(shellRoot);
@@ -72,7 +94,7 @@ namespace SSF2ModManager.Services
                 {
                     if (string.IsNullOrWhiteSpace(fighter.Id))
                         continue;
-                    if (string.Equals(fighter.Id, selfId, StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(fighter.Id, selfId, StringComparison.OrdinalIgnoreCase) || echoIds.Contains(fighter.Id))
                         continue;
                     var name = string.IsNullOrWhiteSpace(fighter.DisplayName) ? fighter.Id : fighter.DisplayName;
                     byId[fighter.Id] = new AltParentChoice { Id = fighter.Id, Name = name };
@@ -86,7 +108,9 @@ namespace SSF2ModManager.Services
                 if (string.Equals(row.FolderPath, selfFolder, StringComparison.OrdinalIgnoreCase))
                     continue;
                 var id = string.IsNullOrWhiteSpace(row.CharacterKey) ? row.FolderName : row.CharacterKey;
-                if (string.IsNullOrWhiteSpace(id) || string.Equals(id, selfId, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(id)
+                    || string.Equals(id, selfId, StringComparison.OrdinalIgnoreCase)
+                    || echoIds.Contains(id))
                     continue;
                 var name = string.IsNullOrWhiteSpace(row.Name) ? id : row.Name.Trim();
                 if (!byId.TryGetValue(id, out var existing) || existing.Name.Equals(existing.Id, StringComparison.OrdinalIgnoreCase))

@@ -149,6 +149,25 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Style="{StaticResource MakeActionRow}" Click="BtnMakeBuddy_Click" Tag="Create a basic buddy template folder with sprites, icon.png, and buddy.json.">
+                            <DockPanel LastChildFill="True">
+                                <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFC85200" Margin="0,0,12,0">
+                                    <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Create a buddy" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="Scaffold a basic buddy folder with sprite strips, icon.png, and buddy.json." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+                        <Button Grid.Column="1" Style="{StaticResource MakeWikiRowBtn}" Tag="create-a-buddy.html" ToolTip="Create a buddy Wiki guide" Click="BtnRowWiki_Click"/>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
                         <Button Grid.Column="0" Style="{StaticResource MakeActionRow}" Click="BtnStageBackground_Click" Tag="Drop PNG, JPG, GIF, MP4, or SWF files here, then pick them from Media in Stage Select → Choose Stage BG.">
                             <DockPanel LastChildFill="True">
                                 <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFD35400" Margin="0,0,12,0">
@@ -365,6 +384,18 @@
                         </DockPanel>
                     </Button>
 
+                    <Button Style="{StaticResource MakeActionRow}" Click="BtnPeptideSection_Click" Tag="Install or update Peptide, edit characters/stages visually, or bring Peptide exports back into SSF2.">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6" Background="#FFE85D04" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE943;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Peptide (Experimental)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Install or update Peptide, edit characters/stages in Peptide, or bring Peptide exports back into SSF2." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+
                     <Border Margin="0,10,0,4" Padding="12,10" CornerRadius="8"
                             Background="{DynamicResource SurfaceBrush}"
                             BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
@@ -472,6 +503,9 @@
                                FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock x:Name="TxtStageNameError" TextWrapping="Wrap" Margin="0,0,0,8"
                                Foreground="#E07070" Visibility="Collapsed"/>
+                    <CheckBox x:Name="ChkStageSetupPeptide" Content="Setup for Peptide (Experimental)"
+                              Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"
+                              ToolTip="Imports the new stage into a Peptide project (Peptide Projects/) and opens it in Peptide. Press Ctrl+E in Peptide to export directly back to the stage folder."/>
                     <Button x:Name="BtnMakeStageGo" Content="Create stage" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnRunMakeStage_Click"/>
                     <TextBlock Text="Builds a ready-to-edit folder with .fla, stagepreview.png, and info.json."
@@ -499,6 +533,8 @@
                             <WrapPanel>
                                 <Button Content="Test in-game" Style="{StaticResource AccentButton}"
                                         Padding="14,8" Margin="0,0,8,8" Click="BtnMakeStageTestInGame_Click"/>
+                                <Button x:Name="BtnMakeStageOpenPeptide" Content="Open in Peptide" Style="{StaticResource ModernButton}"
+                                        Padding="14,8" Margin="0,0,8,8" Visibility="Collapsed" Click="BtnMakeStageOpenPeptide_Click"/>
                                 <Button Content="Open mod folder" Style="{StaticResource ModernButton}"
                                         Padding="14,8" Margin="0,0,8,8" Click="BtnMakeStageOpenFolder_Click"/>
                                 <Button Content="Clone another stage" Style="{StaticResource ModernButton}"
@@ -508,6 +544,25 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="PanelMakeBuddy" Visibility="Collapsed">
+                    <TextBlock Text="Buddy to base yours on" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="CmbBuddySource" DisplayMemberPath="Label" Margin="0,0,0,8" SelectionChanged="CmbBuddySource_SelectionChanged"/>
+                    <TextBlock Text="Display name" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="TxtBuddyDisplay" Margin="0,0,0,8" TextChanged="TxtBuddyDisplay_TextChanged"/>
+                    <TextBlock Text="Internal ID" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="TxtBuddyId" Margin="0,0,0,4" TextChanged="TxtBuddyId_TextChanged"/>
+                    <TextBlock Text="Auto-filled from your display name. Letters, numbers, and underscores only."
+                               FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock Text="Creator name" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="TxtBuddyCreator" Margin="0,0,0,8"/>
+                    <TextBlock Text="Movement mode" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <ComboBox x:Name="CmbBuddyMode" Margin="0,0,0,12"/>
+                    <Button x:Name="BtnCreateBuddyConfirm" Content="Create buddy" Style="{StaticResource AccentButton}" Padding="14,8"
+                            HorizontalAlignment="Left" Click="BtnCreateBuddyConfirm_Click"/>
+                    <TextBlock Text="Creates a ready-to-edit buddy folder with icon.png, all 8 animation strips, 3 template MP3 sounds, and buddy.json."
+                               FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                 </StackPanel>
 
                 <StackPanel x:Name="PanelImportStage" Visibility="Collapsed">
@@ -556,6 +611,9 @@
                                FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock x:Name="TxtCharNameError" TextWrapping="Wrap" Margin="0,0,0,8"
                                Foreground="#E07070" Visibility="Collapsed"/>
+                    <CheckBox x:Name="ChkCharSetupPeptide" Content="Setup for Peptide (Experimental)"
+                              Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"
+                              ToolTip="Imports the new character into a Peptide project (Peptide Projects/) and opens it in Peptide for visual editing."/>
                     <Button x:Name="BtnMakeCharacterGo" Content="Create character" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnRunMakeCharacter_Click"/>
                     <TextBlock Text="Builds a ready-to-edit folder with .fla, assets/, costumes.json, info.json, and announcer.mp3."
@@ -583,6 +641,8 @@
                             <WrapPanel>
                                 <Button Content="Test in-game" Style="{StaticResource AccentButton}"
                                         Padding="14,8" Margin="0,0,8,8" Click="BtnMakeCharTestInGame_Click"/>
+                                <Button x:Name="BtnMakeCharOpenPeptide" Content="Open in Peptide" Style="{StaticResource ModernButton}"
+                                        Padding="14,8" Margin="0,0,8,8" Visibility="Collapsed" Click="BtnMakeCharOpenPeptide_Click"/>
                                 <Button Content="Edit CSS icon" Style="{StaticResource ModernButton}"
                                         Padding="14,8" Margin="0,0,8,8" Click="BtnMakeCharEditCssIcon_Click"/>
                                 <Button Content="Open mod folder" Style="{StaticResource ModernButton}"
@@ -832,7 +892,7 @@
                 <StackPanel x:Name="PanelPackageZip" Visibility="Collapsed">
                     <TextBlock Text="Check the mods to put in one package. One mod keeps its own name. More than one asks for a pack name and description, then writes one .ssfe."
                                TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
-                    <ListBox x:Name="LstPackageZip" Height="220" Margin="0,0,0,8">
+                    <ListBox x:Name="LstPackageZip" Height="180" Margin="0,0,0,8">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <CheckBox Content="{Binding Label}" IsChecked="{Binding Include, Mode=TwoWay}"
@@ -842,8 +902,25 @@
                     </ListBox>
                     <TextBlock x:Name="TxtPackageZipEmpty" Text="No local mods to package."
                                Foreground="{DynamicResource TextSecondaryBrush}" Visibility="Collapsed" Margin="0,0,0,8"/>
-                    <Button Content="Package" Style="{StaticResource AccentButton}" Padding="14,8"
-                            HorizontalAlignment="Left" Click="BtnPackageZip_Click"/>
+                    <StackPanel x:Name="PanelPackagePortRefs" Visibility="Collapsed" Margin="0,4,0,8">
+                        <TextBlock Text="Link ported RoA / Crusade items as download references (files are NOT bundled — recipients re-fetch from original creators):"
+                                   TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" Margin="0,0,0,4"/>
+                        <ListBox x:Name="LstPackagePortRefs" Height="110">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Content="{Binding Label}" IsChecked="{Binding Include, Mode=TwoWay}"
+                                              Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+                    <WrapPanel>
+                        <Button Content="Package" Style="{StaticResource AccentButton}" Padding="14,8" Margin="0,0,8,6"
+                                HorizontalAlignment="Left" Click="BtnPackageZip_Click"/>
+                        <Button Content="Export Shareable Build (.zip)" Style="{StaticResource ModernButton}" Padding="12,8" Margin="0,0,0,6"
+                                HorizontalAlignment="Left" Click="BtnExportShareableBuild_Click"
+                                ToolTip="Zips this build without RoA/Crusade ported asset folders to save space, and writes a ported-manifest.json so recipients can re-fetch them from original creators."/>
+                    </WrapPanel>
                 </StackPanel>
 
                 <StackPanel x:Name="PanelPackageEdit" Visibility="Collapsed">
@@ -934,6 +1011,46 @@
                     <ComboBox x:Name="CmbCompileFolder" DisplayMemberPath="Label" Margin="0,0,0,10"/>
                     <Button Content="Compile" Style="{StaticResource AccentButton}" Padding="14,8"
                             HorizontalAlignment="Left" Click="BtnRunCompileFolder_Click"/>
+                </StackPanel>
+
+                <StackPanel x:Name="PanelPeptide" Visibility="Collapsed">
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Peptide Installation (Experimental)" FontSize="13.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                            <TextBlock x:Name="TxtPeptideStatus" Text="Checking Peptide status…"
+                                       FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,2"/>
+                            <TextBlock x:Name="TxtPeptidePath" Text=""
+                                       FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <WrapPanel>
+                                <Button x:Name="BtnPeptideDownloadUpdate" Content="Download Peptide" Style="{StaticResource AccentButton}"
+                                        Padding="12,7" Margin="0,0,8,6" Click="BtnPeptideDownloadUpdate_Click"/>
+                                <Button x:Name="BtnPeptideCheckUpdates" Content="Check for updates" Style="{StaticResource ModernButton}"
+                                        Padding="12,7" Margin="0,0,8,6" Click="BtnPeptideCheckUpdates_Click"/>
+                                <Button x:Name="BtnPeptideLaunch" Content="Launch Peptide" Style="{StaticResource ModernButton}"
+                                        Padding="12,7" Margin="0,0,8,6" Click="BtnPeptideLaunch_Click"/>
+                                <Button x:Name="BtnPeptideOpenFolder" Content="Open Peptide folder" Style="{StaticResource ModernButton}"
+                                        Padding="12,7" Margin="0,0,0,6" Click="BtnPeptideOpenFolder_Click"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+                        <DockPanel LastChildFill="True">
+                            <Button DockPanel.Dock="Right" Content="Report an issue regarding Peptide ↗" Style="{StaticResource ModernButton}"
+                                    Padding="12,7" Margin="12,0,0,0" Click="BtnPeptideReportIssue_Click"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Found a bug in Peptide?" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Opens https://github.com/otsono/Peptide/issues in your browser."
+                                           FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <TextBlock x:Name="TxtPeptideActionStatus" Text="" FontSize="12" TextWrapping="Wrap"
+                               Foreground="#FF6BD48A" Margin="0,6,0,0" Visibility="Collapsed"/>
                 </StackPanel>
 
                 <!-- Shared Wiki footer for every Make Mods sub-panel -->

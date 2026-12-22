@@ -58,8 +58,8 @@ namespace SSF2ModManager.Services
         public bool IdeOfferShown { get; set; }
         /// <summary>Launcher banner uses the in-game menu background stage.</summary>
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Populate)]
-        [System.ComponentModel.DefaultValue(true)]
-        public bool ManagerBackgroundMatchesMenu { get; set; } = true;
+        [System.ComponentModel.DefaultValue(false)]
+        public bool ManagerBackgroundMatchesMenu { get; set; } = false;
         /// <summary>Stage id for the launcher banner when it does not follow the menu. Empty is the SSF2 logo.</summary>
         public string? ManagerBackgroundStageId { get; set; }
         /// <summary>Copied picture or video used instead of a stage. Empty uses the stage id.</summary>
@@ -89,6 +89,14 @@ namespace SSF2ModManager.Services
         [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Populate)]
         [System.ComponentModel.DefaultValue(0.85)]
         public double MiniPlayerVolume { get; set; } = 0.85;
+        /// <summary>
+        /// Random local UUID generated once per Mod Manager installation (stored only in local settings,
+        /// never hardware-fingerprinted). Used to detect ported RoA/Crusade assets copied from another machine
+        /// so recipients are prompted to re-fetch them from original creators.
+        /// </summary>
+        public string? LocalInstanceId { get; set; }
+        /// <summary>Build paths whose legacy untokened ported items have already been migrated once.</summary>
+        public List<string> MigratedPortTokenBuilds { get; set; } = new();
     }
 
     public class SettingsService
@@ -299,7 +307,13 @@ namespace SSF2ModManager.Services
             Save(notify: true, key: nameof(SettingsModel.LegacyModManager));
         }
 
-        public string? GetLauncherInstallFolder() { lock (Gate) return ModelLocked(_path).LauncherInstallFolder; }
+        /// <summary>Saved install folder as a full path. A relative entry is resolved against the exe folder.</summary>
+        public string? GetLauncherInstallFolder()
+        {
+            string? raw;
+            lock (Gate) raw = ModelLocked(_path).LauncherInstallFolder;
+            return AppPaths.ResolveStored(raw);
+        }
 
         public void SetLauncherInstallFolder(string? path)
         {
@@ -423,7 +437,13 @@ namespace SSF2ModManager.Services
             Save(notify: true, key: nameof(SettingsModel.CompressData));
         }
 
-        public string? GetNext2FlashFolder() { lock (Gate) return ModelLocked(_path).Next2FlashFolder; }
+        /// <summary>Saved Next2Flash folder as a full path. A relative entry is resolved against the exe folder.</summary>
+        public string? GetNext2FlashFolder()
+        {
+            string? raw;
+            lock (Gate) raw = ModelLocked(_path).Next2FlashFolder;
+            return AppPaths.ResolveStored(raw);
+        }
 
         public void SetNext2FlashFolder(string? path)
         {
@@ -589,6 +609,57 @@ namespace SSF2ModManager.Services
                 _hasPendingSave = false;
                 LoadLocked(_path);
             }
+        }
+
+        public string GetOrCreateLocalInstanceId()
+        {
+            string id;
+            var changed = false;
+            lock (Gate)
+            {
+                var model = ModelLocked(_path);
+                if (string.IsNullOrWhiteSpace(model.LocalInstanceId))
+                {
+                    model.LocalInstanceId = Guid.NewGuid().ToString("N");
+                    changed = true;
+                }
+                id = model.LocalInstanceId;
+            }
+            if (changed)
+                Save(notify: false);
+            return id;
+        }
+
+        public bool HasMigratedPortTokens(string shellRoot)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot))
+                return false;
+            var norm = Path.GetFullPath(shellRoot).TrimEnd('\\', '/');
+            lock (Gate)
+            {
+                var list = ModelLocked(_path).MigratedPortTokenBuilds;
+                return list != null && list.Any(p => string.Equals(p, norm, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        public void MarkPortTokensMigrated(string shellRoot)
+        {
+            if (string.IsNullOrWhiteSpace(shellRoot))
+                return;
+            var norm = Path.GetFullPath(shellRoot).TrimEnd('\\', '/');
+            var changed = false;
+            lock (Gate)
+            {
+                var model = ModelLocked(_path);
+                model.MigratedPortTokenBuilds ??= new List<string>();
+                if (!model.MigratedPortTokenBuilds.Any(p => string.Equals(p, norm, StringComparison.OrdinalIgnoreCase)))
+                {
+                    model.MigratedPortTokenBuilds.Add(norm);
+                    changed = true;
+                }
+            }
+            if (changed)
+                Save(notify: false);
         }
 
         public static event Action? Changed;

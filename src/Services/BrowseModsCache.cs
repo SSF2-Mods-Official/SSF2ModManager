@@ -14,7 +14,7 @@ namespace SSF2ModManager.Services
     /// </summary>
     public static class BrowseModsCache
     {
-        public static TimeSpan SnapshotTtl { get; set; } = TimeSpan.FromHours(6);
+        public static TimeSpan SnapshotTtl { get; set; } = TimeSpan.FromHours(1);
 
         /// <summary>Test seam. Production uses AppData BrowseMods.</summary>
         public static string? FolderOverride { get; set; }

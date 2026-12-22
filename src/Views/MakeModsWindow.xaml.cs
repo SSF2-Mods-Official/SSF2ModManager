@@ -33,9 +33,11 @@ namespace SSF2ModManager.Views
         private string _lastCreatedCharFolder = "";
         private string _lastCreatedCharId = "";
         private string _lastCreatedCharDisplay = "";
+        private string? _lastCreatedCharPeptideProject;
         private string _lastCreatedStageFolder = "";
         private string _lastCreatedStageId = "";
         private string _lastCreatedStageDisplay = "";
+        private string? _lastCreatedStagePeptideProject;
         private readonly List<ImportCharPendingRow> _importCharPending = new();
         private readonly List<ImportStagePendingRow> _importStagePending = new();
         private string _decompileCustomFilePath = "";
@@ -55,6 +57,7 @@ namespace SSF2ModManager.Views
                 ["editCssIcon"] = ("edit-css-icon.html", "Edit CSS icon"),
                 ["makeStage"] = ("add-stage.html", "Create a stage"),
                 ["makeStageDone"] = ("add-stage.html", "Create a stage"),
+                ["makeBuddy"] = ("create-a-buddy.html", "Create a buddy"),
                 ["newEvent"] = ("add-event.html", "Make a new event"),
                 ["compile"] = ("compile-event.html", "Compile an event"),
                 ["intros"] = ("game-intros.html", "Manage game intros"),
@@ -225,11 +228,11 @@ namespace SSF2ModManager.Views
             foreach (var name in new[]
                      {
                          "PanelHome", "PanelNewEvent", "PanelCompile",
-                         "PanelMakeStage", "PanelMakeStageDone", "PanelImportStage",
+                         "PanelMakeStage", "PanelMakeStageDone", "PanelMakeBuddy", "PanelImportStage",
                          "PanelMakeCharacter", "PanelMakeCharacterDone", "PanelImportCharacter",
                          "PanelImportPack", "PanelEditCssIcon", "PanelIntros",
                          "PanelPackageEdit", "PanelPackageZip",
-                         "PanelDecompile", "PanelCompileFolder", "PanelPressor"
+                         "PanelDecompile", "PanelCompileFolder", "PanelPressor", "PanelPeptide"
                      })
             {
                 if (FindName(name) is FrameworkElement el)
@@ -256,6 +259,8 @@ namespace SSF2ModManager.Views
                 EnsureDecompileSwfs();
             if (panel == "compileFolder")
                 EnsureCompileFolders();
+            if (panel == "peptide")
+                _ = RefreshPeptidePanelAsync();
             SectionChanged?.Invoke();
         }
 
@@ -299,6 +304,7 @@ namespace SSF2ModManager.Views
                 "compile" => "Compile an event",
                 "makeStage" => "Create a stage",
                 "makeStageDone" => "Stage created",
+                "makeBuddy" => "Create a buddy",
                 "importStage" => "Import a stage",
                 "makeCharacter" => "Create a character",
                 "makeCharacterDone" => "Character created",
@@ -311,6 +317,7 @@ namespace SSF2ModManager.Views
                 "decompile" => "Convert a SSF2 file to FLA",
                 "compileFolder" => "Compile a mod folder",
                 "pressor" => "Use Pressor",
+                "peptide" => "Peptide (Experimental)",
                 _ => "Make Mods"
             };
             Show(panel, title);
@@ -330,6 +337,7 @@ namespace SSF2ModManager.Views
                 "compile" => "Compile an event",
                 "makeStage" => "Create a stage",
                 "makeStageDone" => "Stage created",
+                "makeBuddy" => "Create a buddy",
                 "importStage" => "Import a stage",
                 "makeCharacter" => "Create a character",
                 "makeCharacterDone" => "Character created",
@@ -342,6 +350,7 @@ namespace SSF2ModManager.Views
                 "decompile" => "Convert a SSF2 file to FLA",
                 "compileFolder" => "Compile a mod folder",
                 "pressor" => "Use Pressor",
+                "peptide" => "Peptide (Experimental)",
                 _ => ""
             };
             if (!string.IsNullOrEmpty(label))
@@ -936,11 +945,42 @@ namespace SSF2ModManager.Views
             catch (Exception ex) { MessageBox.Show(ex.Message, "Manage game intros", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
+        private sealed class PackagePortRefEntry
+        {
+            public PortedItemRef Item { get; init; } = new();
+            public string Label { get; init; } = "";
+            public bool Include { get; set; }
+        }
+
         private void EnsurePackageZip()
         {
             var mods = ModPackageService.List(_shell);
             LstPackageZip.ItemsSource = mods;
             TxtPackageZipEmpty.Visibility = mods.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            var ported = PortedContentService.ListPortedItems(_shell);
+            if (ported.Count > 0)
+            {
+                LstPackagePortRefs.ItemsSource = ported.Select(p => new PackagePortRefEntry
+                {
+                    Item = p,
+                    Label = $"[{p.SourceDisplay} · {p.Kind}] {p.Name}" + (string.IsNullOrWhiteSpace(p.Author) ? "" : $" — by {p.Author}"),
+                    Include = false
+                }).ToList();
+                PanelPackagePortRefs.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                LstPackagePortRefs.ItemsSource = null;
+                PanelPackagePortRefs.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private List<PortedItemRef> SelectedPortedReferences()
+        {
+            if (LstPackagePortRefs?.ItemsSource is not IEnumerable<PackagePortRefEntry> items)
+                return new List<PortedItemRef>();
+            return items.Where(i => i.Include).Select(i => i.Item).ToList();
         }
 
         private void EnsurePackageForm()
@@ -1113,27 +1153,42 @@ namespace SSF2ModManager.Views
 
         private async void BtnPackageZip_Click(object sender, RoutedEventArgs e)
         {
-            var picked = PackageZipSelection();
-            if (picked == null)
+            var portRefs = SelectedPortedReferences();
+            var picked = (LstPackageZip.ItemsSource as IEnumerable<PackageModEntry>)?.Where(m => m.Include).ToList()
+                ?? new List<PackageModEntry>();
+            if (picked.Count == 0 && portRefs.Count == 0)
+            {
+                MessageBox.Show("Check at least one mod or ported reference to package.", "Package mods",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
-            var safe = string.Join("_", picked[0].Name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries)).Trim();
-            if (picked.Count > 1)
-                safe = "mods";
+            }
+            var safe = picked.Count == 1 && portRefs.Count == 0
+                ? string.Join("_", picked[0].Name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries)).Trim()
+                : picked.Count == 0 ? "ported_modlist" : "mods";
             if (string.IsNullOrWhiteSpace(safe))
                 safe = "mod";
+            var preferZip = portRefs.Count > 0;
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
                 Title = "Package a mod to share",
-                FileName = safe + ".ssfe",
-                Filter = "Supported package (*.ssfe)|*.ssfe|Zip archive (*.zip)|*.zip",
+                FileName = safe + (preferZip ? ".zip" : ".ssfe"),
+                Filter = preferZip
+                    ? "Zip archive with references (*.zip)|*.zip|Supported package (*.ssfe)|*.ssfe"
+                    : "Supported package (*.ssfe)|*.ssfe|Zip archive (*.zip)|*.zip",
                 AddExtension = true,
-                DefaultExt = ".ssfe"
+                DefaultExt = preferZip ? ".zip" : ".ssfe"
             };
             if (dlg.ShowDialog() != true)
                 return;
-            if (!PackCreditsWindow.PromptAndApply(this, picked.Select(p => p.FolderPath).ToList()))
+            if (picked.Count > 0 && !PackCreditsWindow.PromptAndApply(this, picked.Select(p => p.FolderPath).ToList()))
                 return;
             var isSsfe = dlg.FileName.EndsWith(".ssfe", StringComparison.OrdinalIgnoreCase);
+            if (isSsfe && picked.Count == 0)
+            {
+                MessageBox.Show("Reference-only modlists must be saved as a .zip archive.", "Package a mod to share",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             var packName = "";
             var packDesc = "";
             if (isSsfe && picked.Count > 1 && !AskPackInfo(out packName, out packDesc))
@@ -1158,9 +1213,12 @@ namespace SSF2ModManager.Views
                         ModPackageService.PackageSsfe(picked, packName, packDesc, outFile);
                         return "Sealed " + picked.Count + " mods into " + outFile + " as " + packName + ".";
                     }
-                    ModPackageService.PackageZip(picked, outFile);
+                    ModPackageService.PackageZip(picked, outFile, portRefs);
+                    var refNote = portRefs.Count > 0
+                        ? $"\nIncluded {portRefs.Count} RoA/Crusade download reference(s) without bundling their assets."
+                        : "";
                     return "Packaged " + picked.Count + " mod" + (picked.Count == 1 ? "" : "s") + " into " + outFile
-                        + "\nSource and build.bat are left out of the zip.";
+                        + "\nSource and build.bat are left out of the zip." + refNote;
                 });
                 Log(msg);
                 var open = MessageBox.Show(msg + "\n\nOpen output folder?", "Package a mod to share",
@@ -1176,6 +1234,61 @@ namespace SSF2ModManager.Views
             {
                 Log(ex.Message);
                 MessageBox.Show(ex.Message, "Package a mod to share", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
+            }
+        }
+
+        private async void BtnExportShareableBuild_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_shell) || !Directory.Exists(_shell))
+            {
+                MessageBox.Show("No active build folder found.", "Export Shareable Build",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var buildName = Path.GetFileName(_shell.TrimEnd('\\', '/'));
+            if (string.IsNullOrWhiteSpace(buildName))
+                buildName = "SSF2_Build";
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Export Shareable Build (without RoA / Crusade ported files)",
+                FileName = buildName + "_shareable.zip",
+                Filter = "Zip archive (*.zip)|*.zip",
+                AddExtension = true,
+                DefaultExt = ".zip"
+            };
+            if (dlg.ShowDialog() != true)
+                return;
+
+            var launcher = ResolveLauncher();
+            launcher?.LockForWork(true, "Exporting shareable build…");
+            try
+            {
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+                var outFile = dlg.FileName;
+                var (filesWritten, strippedPorts) = await Task.Run(() =>
+                    PortedContentService.ExportShareableBuildZip(_shell, outFile));
+                var msg = $"Exported shareable build to {outFile} ({filesWritten} files)."
+                    + (strippedPorts > 0
+                        ? $"\n\nOmitted {strippedPorts} RoA/Crusade ported item(s) to save space and respect original creators, and wrote ported-manifest.json so recipients can re-fetch them."
+                        : "\n\nNo RoA/Crusade ported items needed to be stripped.");
+                Log(msg);
+                var open = MessageBox.Show(msg + "\n\nOpen output folder?", "Export Shareable Build",
+                    MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (open == MessageBoxResult.Yes)
+                {
+                    var folder = Path.GetDirectoryName(outFile);
+                    if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+                        try { System.Diagnostics.Process.Start("explorer.exe", folder); } catch { }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log(ex.Message);
+                MessageBox.Show(ex.Message, "Export Shareable Build", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
@@ -1238,30 +1351,55 @@ namespace SSF2ModManager.Views
                     return;
                 }
 
+                var externalRefs = !isFolder
+                    ? await Task.Run(() => ModPackageService.ReadExternalReferencesFromArchive(sourcePath))
+                    : new List<PortedItemRef>();
+
                 var placed = await Task.Run(() => isFolder
                     ? ModPackageService.DeployExtracted(_shell, sourcePath, includeSingleGenericMod: true)
                     : ModPackageService.InstallArchive(_shell, sourcePath));
 
-                if (placed.Count > 0)
+                if (placed.Count > 0 || externalRefs.Count > 0)
                 {
-                    var lines = placed.Select(p => $"{p.Kind}  —  {p.Name} ({p.Dest})").ToList();
-                    var msg = $"Installed {placed.Count} mod{(placed.Count == 1 ? "" : "s")}.";
-                    Log(msg + "\n" + string.Join("\n", lines));
-                    InvalidateRosterCache();
-                    ReloadPackageList();
-                    RefreshHomeButtonStates();
-                    if (TxtImportPackStatus != null)
+                    if (placed.Count > 0)
                     {
-                        TxtImportPackStatus.Text = msg;
-                        TxtImportPackStatus.Visibility = Visibility.Visible;
+                        var lines = placed.Select(p => $"{p.Kind}  —  {p.Name} ({p.Dest})").ToList();
+                        var msg = $"Installed {placed.Count} mod{(placed.Count == 1 ? "" : "s")}.";
+                        Log(msg + "\n" + string.Join("\n", lines));
+                        InvalidateRosterCache();
+                        ReloadPackageList();
+                        RefreshHomeButtonStates();
+                        if (TxtImportPackStatus != null)
+                        {
+                            TxtImportPackStatus.Text = msg;
+                            TxtImportPackStatus.Visibility = Visibility.Visible;
+                        }
+                        if (LstImportPackResults != null)
+                        {
+                            LstImportPackResults.ItemsSource = lines;
+                            LstImportPackResults.Visibility = Visibility.Visible;
+                        }
+                        if (externalRefs.Count == 0)
+                        {
+                            MessageBox.Show(msg + "\n\n" + string.Join("\n", lines), "Import a mod pack",
+                                MessageBoxButton.OK, MessageBoxImage.Information);
+                        }
                     }
-                    if (LstImportPackResults != null)
+                    if (externalRefs.Count > 0)
                     {
-                        LstImportPackResults.ItemsSource = lines;
-                        LstImportPackResults.Visibility = Visibility.Visible;
+                        launcher?.LockForWork(false, "");
+                        var refDlg = new SSF2ModManager.Dialogs.PortedContentPromptDialog(
+                            _shell,
+                            externalRefs,
+                            fromManifestOrPack: true)
+                        {
+                            Owner = Window.GetWindow(this)
+                        };
+                        refDlg.ShowDialog();
+                        InvalidateRosterCache();
+                        ReloadPackageList();
+                        RefreshHomeButtonStates();
                     }
-                    MessageBox.Show(msg + "\n\n" + string.Join("\n", lines), "Import a mod pack",
-                        MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
 
@@ -1586,8 +1724,22 @@ namespace SSF2ModManager.Views
                     var swf = Directory.GetFiles(dir, "*.swf").FirstOrDefault();
                     if (swf == null) continue;
                     var id = Path.GetFileNameWithoutExtension(swf);
+                    var label = id;
+                    var infoPath = Path.Combine(dir, "info.json");
+                    if (File.Exists(infoPath))
+                    {
+                        try
+                        {
+                            var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(infoPath))?.AsObject();
+                            var jsonId = node?["id"]?.ToString()?.Trim();
+                            var jsonName = node?["name"]?.ToString()?.Trim();
+                            if (!string.IsNullOrEmpty(jsonId)) id = jsonId;
+                            if (!string.IsNullOrEmpty(jsonName)) label = jsonName;
+                        }
+                        catch { }
+                    }
                     if (!seen.Add(id)) continue;
-                    list.Add(new EventFormPick(id, id));
+                    list.Add(new EventFormPick(id, label));
                 }
             }
             return list.OrderBy(s => s.Label, StringComparer.OrdinalIgnoreCase).ToList();
@@ -2386,6 +2538,249 @@ namespace SSF2ModManager.Views
         private async void BtnMakeStage_Click(object sender, RoutedEventArgs e) =>
             await OpenCreateStageAsync();
 
+        private bool _buddyIdEdited;
+        private sealed record BuddySourceOption(string Label, string? SourceDir, string DefaultMode);
+
+        private void BtnMakeBuddy_Click(object sender, RoutedEventArgs e)
+        {
+            var sources = new List<BuddySourceOption>
+            {
+                new("Blank template (built-in)", null, "ground")
+            };
+            var buddiesRoot = Path.Combine(_shell, "expansions", "buddies");
+            if (Directory.Exists(buddiesRoot))
+            {
+                foreach (var dir in Directory.GetDirectories(buddiesRoot).OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
+                {
+                    var cfgPath = Path.Combine(dir, "buddy.json");
+                    if (!File.Exists(cfgPath))
+                        continue;
+                    var label = Path.GetFileName(dir);
+                    var mode = "ground";
+                    try
+                    {
+                        var j = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(cfgPath));
+                        var n = j["name"]?.ToString();
+                        if (!string.IsNullOrWhiteSpace(n))
+                            label = $"{n} ({Path.GetFileName(dir)})";
+                        var m = j["mode"]?.ToString();
+                        if (m is "ground" or "float" or "background")
+                            mode = m;
+                    }
+                    catch { }
+                    sources.Add(new BuddySourceOption(label, dir, mode));
+                }
+            }
+
+            CmbBuddySource.ItemsSource = sources;
+            CmbBuddySource.SelectedIndex = 0;
+
+            CmbBuddyMode.ItemsSource = new[] { "ground", "float", "background" };
+            CmbBuddyMode.SelectedItem = "ground";
+
+            _buddyIdEdited = false;
+            TxtBuddyDisplay.Text = "";
+            TxtBuddyId.Text = "";
+            TxtBuddyCreator.Text = Environment.UserName;
+
+            Show("makeBuddy", "Create a buddy");
+        }
+
+        private void CmbBuddySource_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (CmbBuddySource.SelectedItem is BuddySourceOption opt)
+                CmbBuddyMode.SelectedItem = opt.DefaultMode;
+        }
+
+        private void TxtBuddyDisplay_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_buddyIdEdited)
+                TxtBuddyId.Text = SuggestLinkage(TxtBuddyDisplay.Text).ToLowerInvariant();
+        }
+
+        private void TxtBuddyId_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (TxtBuddyId.IsKeyboardFocusWithin)
+                _buddyIdEdited = true;
+        }
+
+        private void BtnCreateBuddyConfirm_Click(object sender, RoutedEventArgs e)
+        {
+            var displayName = (TxtBuddyDisplay.Text ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(displayName))
+            {
+                MessageBox.Show(this, "Please enter a display name for your buddy.", "Create a buddy", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var rawId = (TxtBuddyId.Text ?? "").Trim();
+            var id = string.IsNullOrWhiteSpace(rawId)
+                ? SuggestLinkage(displayName).ToLowerInvariant()
+                : System.Text.RegularExpressions.Regex.Replace(rawId.ToLowerInvariant(), @"[^a-z0-9_]", "_").Trim('_');
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                MessageBox.Show(this, "Please enter a valid internal ID (letters, numbers, and underscores).", "Create a buddy", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var creator = (TxtBuddyCreator.Text ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(creator))
+                creator = Environment.UserName;
+
+            var mode = CmbBuddyMode.SelectedItem as string ?? "ground";
+            var buddiesRoot = Path.Combine(_shell, "expansions", "buddies");
+            Directory.CreateDirectory(buddiesRoot);
+            var dir = Path.Combine(buddiesRoot, id);
+            if (Directory.Exists(dir))
+            {
+                MessageBox.Show(this, $"A buddy with internal ID '{id}' already exists at:\n{dir}\n\nChoose a different Internal ID.", "Create a buddy", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var selectedSource = CmbBuddySource.SelectedItem as BuddySourceOption;
+            if (selectedSource?.SourceDir is string srcDir && Directory.Exists(srcDir))
+            {
+                CopyDirectoryRecursive(srcDir, dir);
+                var cfgPath = Path.Combine(dir, "buddy.json");
+                var json = File.Exists(cfgPath)
+                    ? Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(cfgPath))
+                    : new Newtonsoft.Json.Linq.JObject();
+                json["id"] = id;
+                json["name"] = displayName;
+                json["author"] = creator;
+                json["mode"] = mode;
+                if (json["sounds"] is not Newtonsoft.Json.Linq.JObject)
+                    json["sounds"] = new Newtonsoft.Json.Linq.JObject();
+                File.WriteAllText(cfgPath, json.ToString(Newtonsoft.Json.Formatting.Indented));
+            }
+            else
+            {
+                CreateBlankBuddyTemplate(dir, id, displayName, creator, mode);
+            }
+
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true }); } catch { }
+            MessageBox.Show(
+                this,
+                $"Created buddy '{displayName}' ({id}) by {creator} at:\n{dir}\n\nOpen the + icon on your Character Select HUD in-game to test it!",
+                "Create a buddy",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            Show("home", "Make Mods");
+        }
+
+        private static void CopyDirectoryRecursive(string srcDir, string dstDir)
+        {
+            Directory.CreateDirectory(dstDir);
+            foreach (var file in Directory.GetFiles(srcDir))
+                File.Copy(file, Path.Combine(dstDir, Path.GetFileName(file)), overwrite: true);
+            foreach (var sub in Directory.GetDirectories(srcDir))
+                CopyDirectoryRecursive(sub, Path.Combine(dstDir, Path.GetFileName(sub)));
+        }
+
+        private static void CreateBlankBuddyTemplate(string dir, string id, string displayName, string creator, string mode)
+        {
+            var spritesDir = Path.Combine(dir, "sprites");
+            var soundsDir = Path.Combine(dir, "sounds");
+            Directory.CreateDirectory(spritesDir);
+            Directory.CreateDirectory(soundsDir);
+
+            using (var iconBmp = new System.Drawing.Bitmap(32, 32))
+            using (var g = System.Drawing.Graphics.FromImage(iconBmp))
+            {
+                g.Clear(System.Drawing.Color.Transparent);
+                using var bodyBrush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(255, 235, 185, 52));
+                using var eyeBrush = new System.Drawing.SolidBrush(System.Drawing.Color.Black);
+                g.FillEllipse(bodyBrush, 4, 4, 24, 24);
+                g.FillEllipse(eyeBrush, 10, 12, 3, 4);
+                g.FillEllipse(eyeBrush, 19, 12, 3, 4);
+                iconBmp.Save(Path.Combine(dir, "icon.png"));
+            }
+
+            var animSpecs = new (string Key, string File, int Ticks, System.Drawing.Color Color)[]
+            {
+                ("idle", "idle_strip4.png", 5, System.Drawing.Color.FromArgb(255, 235, 185, 52)),
+                ("run", "run_strip4.png", 4, System.Drawing.Color.FromArgb(255, 245, 200, 66)),
+                ("wait", "wait_strip4.png", 6, System.Drawing.Color.FromArgb(255, 210, 170, 72)),
+                ("turn", "turn_strip4.png", 3, System.Drawing.Color.FromArgb(255, 235, 165, 52)),
+                ("taunt", "taunt_strip4.png", 5, System.Drawing.Color.FromArgb(255, 120, 215, 130)),
+                ("ledge", "ledge_strip4.png", 5, System.Drawing.Color.FromArgb(255, 235, 145, 82)),
+                ("happy", "happy_strip4.png", 4, System.Drawing.Color.FromArgb(255, 100, 225, 180)),
+                ("sad", "sad_strip4.png", 6, System.Drawing.Color.FromArgb(255, 130, 165, 230))
+            };
+
+            var animationsObj = new Newtonsoft.Json.Linq.JObject();
+            foreach (var spec in animSpecs)
+            {
+                using var stripBmp = new System.Drawing.Bitmap(128, 32);
+                using var g = System.Drawing.Graphics.FromImage(stripBmp);
+                g.Clear(System.Drawing.Color.Transparent);
+                for (var f = 0; f < 4; f++)
+                {
+                    var dy = (f % 2 == 1) ? -2 : 0;
+                    using var b = new System.Drawing.SolidBrush(spec.Color);
+                    using var eBrush = new System.Drawing.SolidBrush(System.Drawing.Color.Black);
+                    g.FillEllipse(b, f * 32 + 4, 4 + dy, 24, 24);
+                    g.FillEllipse(eBrush, f * 32 + 10, 12 + dy, 3, 4);
+                    g.FillEllipse(eBrush, f * 32 + 19, 12 + dy, 3, 4);
+                }
+                stripBmp.Save(Path.Combine(spritesDir, spec.File));
+                animationsObj[spec.Key] = new Newtonsoft.Json.Linq.JObject
+                {
+                    ["file"] = "sprites/" + spec.File,
+                    ["frames"] = 4,
+                    ["fw"] = 32,
+                    ["fh"] = 32,
+                    ["ox"] = 16,
+                    ["oy"] = 28,
+                    ["start"] = 0,
+                    ["end"] = 4,
+                    ["ticks"] = spec.Ticks
+                };
+            }
+
+            var silentMp3 = BuildSilentMp3Bytes(10);
+            var soundFiles = new[] { "intro", "happy", "sad" };
+            var soundsObj = new Newtonsoft.Json.Linq.JObject();
+            foreach (var role in soundFiles)
+            {
+                File.WriteAllBytes(Path.Combine(soundsDir, role + ".mp3"), silentMp3);
+                soundsObj[role] = "sounds/" + role + ".mp3";
+            }
+
+            var json = new Newtonsoft.Json.Linq.JObject
+            {
+                ["id"] = id,
+                ["name"] = displayName,
+                ["author"] = creator,
+                ["mode"] = mode,
+                ["scale"] = 1.0,
+                ["animations"] = animationsObj,
+                ["sounds"] = soundsObj
+            };
+            File.WriteAllText(Path.Combine(dir, "buddy.json"), json.ToString(Newtonsoft.Json.Formatting.Indented));
+            File.WriteAllText(Path.Combine(dir, "README.txt"),
+                "Edit icon.png (32x32), sprites/*_strip4.png, sounds/*.mp3, and buddy.json.\n" +
+                "mode: \"ground\" (walks on stage), \"float\" (flies behind fighter), or \"background\" (stays in stage background).\n" +
+                "Animations: idle, run, wait, turn, taunt, ledge, happy, sad.\n" +
+                "Sounds: sounds/intro.mp3, sounds/happy.mp3, sounds/sad.mp3.\n");
+        }
+
+        private static byte[] BuildSilentMp3Bytes(int frameCount)
+        {
+            // MPEG-1 Layer III, 128 kbps, 44100 Hz, mono/stereo silent frames (417 bytes per frame)
+            const int frameSize = 417;
+            var bytes = new byte[frameCount * frameSize];
+            for (var i = 0; i < frameCount; i++)
+            {
+                var off = i * frameSize;
+                bytes[off] = 0xFF;
+                bytes[off + 1] = 0xFB;
+                bytes[off + 2] = 0x90;
+                bytes[off + 3] = 0x00;
+            }
+            return bytes;
+        }
+
         public async Task OpenCreateStageAsync()
         {
             TxtStageDisplay.Text = "";
@@ -2394,6 +2789,7 @@ namespace SSF2ModManager.Views
             _lastCreatedStageFolder = "";
             _lastCreatedStageId = "";
             _lastCreatedStageDisplay = "";
+            _lastCreatedStagePeptideProject = null;
             if (_cachedStages != null)
             {
                 CmbStageSource.ItemsSource = _cachedStages;
@@ -2445,6 +2841,7 @@ namespace SSF2ModManager.Views
             _lastCreatedCharFolder = "";
             _lastCreatedCharId = "";
             _lastCreatedCharDisplay = "";
+            _lastCreatedCharPeptideProject = null;
             if (_cachedChars != null)
             {
                 CmbCharSource.ItemsSource = _cachedChars;
@@ -2479,6 +2876,12 @@ namespace SSF2ModManager.Views
             {
                 MessageBox.Show(clash, "Create a stage", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
+            }
+
+            var setupPeptide = ChkStageSetupPeptide?.IsChecked == true;
+            if (setupPeptide)
+            {
+                setupPeptide = await EnsurePeptideReadyWithPromptAsync(checkUpdateIfInstalled: true, default);
             }
 
             var launcher = ResolveLauncher();
@@ -2578,6 +2981,34 @@ namespace SSF2ModManager.Views
                 _lastCreatedStageFolder = dest;
                 _lastCreatedStageId = newId;
                 _lastCreatedStageDisplay = string.IsNullOrWhiteSpace(display) ? newId : display.Trim();
+                _lastCreatedStagePeptideProject = null;
+                if (setupPeptide)
+                {
+                    try
+                    {
+                        launcher?.UpdateBusyProgress("Setting up Peptide project…", 0.96);
+                        var pepOut = PeptideSetup.ProjectOutputDirectory(_shell, "stage", folderLeaf);
+                        var pepProg = new Progress<string>(line => Log("[Peptide] " + line));
+                        _lastCreatedStagePeptideProject = await PeptideSetup.ImportToPeptideProjectAsync(
+                            _shell, swfDest, pepOut, newId, _lastCreatedStageDisplay, pepProg, ct,
+                            linkExportToModFolder: dest);
+                        Log("Peptide project ready: " + _lastCreatedStagePeptideProject);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception pepEx)
+                    {
+                        Log("Peptide setup failed: " + pepEx.Message);
+                        MessageBox.Show(
+                            "The stage was created, but setting up the Peptide project failed:\n\n" + pepEx.Message,
+                            "Peptide (Experimental)", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                }
+                if (BtnMakeStageOpenPeptide != null)
+                    BtnMakeStageOpenPeptide.Visibility = string.IsNullOrWhiteSpace(_lastCreatedStagePeptideProject)
+                        ? Visibility.Collapsed : Visibility.Visible;
                 InvalidateRosterCache();
                 if (TxtMakeStageDoneTitle != null)
                     TxtMakeStageDoneTitle.Text = $"{_lastCreatedStageDisplay} is ready!";
@@ -2585,6 +3016,11 @@ namespace SSF2ModManager.Views
                     TxtMakeStageDonePath.Text = $"{newId}  •  {dest}";
                 Log("Done! Ready to edit in " + dest);
                 Show("makeStageDone", "Stage created");
+                if (!string.IsNullOrWhiteSpace(_lastCreatedStagePeptideProject))
+                {
+                    try { PeptideSetup.LaunchPeptide(_shell, _lastCreatedStagePeptideProject); }
+                    catch (Exception launchEx) { Log("Could not launch Peptide: " + launchEx.Message); }
+                }
             }
             catch (OperationCanceledException)
             {
@@ -2646,6 +3082,11 @@ namespace SSF2ModManager.Views
             {
                 MessageBox.Show(clash, "Create a character", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
+            }
+            var setupPeptide = ChkCharSetupPeptide?.IsChecked == true;
+            if (setupPeptide)
+            {
+                setupPeptide = await EnsurePeptideReadyWithPromptAsync(checkUpdateIfInstalled: true, default);
             }
             var launcher = ResolveLauncher();
             using var cts = new System.Threading.CancellationTokenSource();
@@ -2739,6 +3180,34 @@ namespace SSF2ModManager.Views
                 _lastCreatedCharFolder = result.ExpansionFolder;
                 _lastCreatedCharId = newId;
                 _lastCreatedCharDisplay = string.IsNullOrWhiteSpace(display) ? newId : display.Trim();
+                _lastCreatedCharPeptideProject = null;
+                if (setupPeptide)
+                {
+                    try
+                    {
+                        launcher?.UpdateBusyProgress("Setting up Peptide project…", 0.96);
+                        var pepOut = PeptideSetup.ProjectOutputDirectory(_shell, "character", folderLeaf);
+                        var pepProg = new Progress<string>(line => Log("[Peptide] " + line));
+                        _lastCreatedCharPeptideProject = await PeptideSetup.ImportToPeptideProjectAsync(
+                            _shell, result.FighterSwfPath, pepOut, newId, _lastCreatedCharDisplay, pepProg, ct,
+                            linkExportToModFolder: result.ExpansionFolder);
+                        Log("Peptide project ready: " + _lastCreatedCharPeptideProject);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception pepEx)
+                    {
+                        Log("Peptide setup failed: " + pepEx.Message);
+                        MessageBox.Show(
+                            "The character was created, but setting up the Peptide project failed:\n\n" + pepEx.Message,
+                            "Peptide (Experimental)", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                }
+                if (BtnMakeCharOpenPeptide != null)
+                    BtnMakeCharOpenPeptide.Visibility = string.IsNullOrWhiteSpace(_lastCreatedCharPeptideProject)
+                        ? Visibility.Collapsed : Visibility.Visible;
                 InvalidateRosterCache();
                 if (TxtMakeCharDoneTitle != null)
                     TxtMakeCharDoneTitle.Text = $"{_lastCreatedCharDisplay} is ready!";
@@ -2746,6 +3215,11 @@ namespace SSF2ModManager.Views
                     TxtMakeCharDonePath.Text = $"{newId}  •  {result.ExpansionFolder}";
                 Log("Done! Ready to edit in " + result.ExpansionFolder);
                 Show("makeCharacterDone", "Character created");
+                if (!string.IsNullOrWhiteSpace(_lastCreatedCharPeptideProject))
+                {
+                    try { PeptideSetup.LaunchPeptide(_shell, _lastCreatedCharPeptideProject); }
+                    catch (Exception launchEx) { Log("Could not launch Peptide: " + launchEx.Message); }
+                }
             }
             catch (OperationCanceledException)
             {
@@ -2838,10 +3312,51 @@ namespace SSF2ModManager.Views
 
         private async void BtnBrowseStageFile_Click(object sender, RoutedEventArgs e)
         {
-            var paths = PickSwfs("Stage files");
-            if (paths == null)
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Stage files (SSF2, Crusade .bin/.zip/.rar, or archives)",
+                Filter = "Stage files (*.swf;*.ssf;*.bin;*.zip;*.rar;*.7z)|*.swf;*.ssf;*.bin;*.zip;*.rar;*.7z",
+                Multiselect = true
+            };
+            if (dlg.ShowDialog() != true)
                 return;
-            await AddImportStagePathsAsync(ShellCharacterCloneService.SelectedImportPaths(paths));
+            var swfs = new List<string>();
+            var external = new List<string>();
+            foreach (var p in dlg.FileNames)
+            {
+                var ext = Path.GetExtension(p).ToLowerInvariant();
+                if (ext is ".swf" or ".ssf")
+                    swfs.Add(p);
+                else
+                    external.Add(p);
+            }
+            if (swfs.Count > 0)
+                await AddImportStagePathsAsync(ShellCharacterCloneService.SelectedImportPaths(swfs));
+            foreach (var extPath in external)
+            {
+                var launcher = ResolveLauncher();
+                if (launcher == null)
+                {
+                    MessageBox.Show("Open Make Mods from the launcher to import external stage archives.", "Import a stage",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    break;
+                }
+                var receipt = await Task.Run(() => OneClickReceive.ClassifyArchive(extPath));
+                try
+                {
+                    if (receipt.Items.Count == 0)
+                    {
+                        MessageBox.Show(Path.GetFileName(extPath) + " did not contain a recognized stage.", "Import a stage",
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                        continue;
+                    }
+                    await launcher.SoftInstallAndKeepAsync(receipt, "Import Stage");
+                }
+                finally
+                {
+                    receipt.Cleanup();
+                }
+            }
         }
 
         private async void BtnBrowseStageFolder_Click(object sender, RoutedEventArgs e)
@@ -2891,8 +3406,21 @@ namespace SSF2ModManager.Views
                     .ToList();
                 if (loose.Count == 0)
                 {
+                    var extReceipt = await Task.Run(() => OneClickReceive.ClassifyDirectory(folder));
+                    if (extReceipt.Items.Any(i => i.Kind == OneClickKind.Stage))
+                    {
+                        var launcher = ResolveLauncher();
+                        if (launcher == null)
+                        {
+                            MessageBox.Show("Open Make Mods from the launcher to import external stage folders.", "Import a stage",
+                                MessageBoxButton.OK, MessageBoxImage.Warning);
+                            return;
+                        }
+                        await launcher.SoftInstallAndKeepAsync(extReceipt, "Import Stage");
+                        return;
+                    }
                     MessageBox.Show(
-                        "That folder is not a known game install and has no .swf / .ssf files.",
+                        "That folder is not a known game install and has no .swf / .ssf or supported external stage files.",
                         "Import a stage", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -3465,6 +3993,233 @@ namespace SSF2ModManager.Views
             using var fs = File.Create(path);
             enc.Save(fs);
             return path;
+        }
+
+        private void BtnPeptideSection_Click(object sender, RoutedEventArgs e)
+        {
+            Show("peptide", "Peptide (Experimental)");
+        }
+
+        private void BtnMakeCharOpenPeptide_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_lastCreatedCharPeptideProject))
+                return;
+            try { PeptideSetup.LaunchPeptide(_shell, _lastCreatedCharPeptideProject); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Peptide (Experimental)", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+
+        private void BtnMakeStageOpenPeptide_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_lastCreatedStagePeptideProject))
+                return;
+            try { PeptideSetup.LaunchPeptide(_shell, _lastCreatedStagePeptideProject); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Peptide (Experimental)", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+
+        private void SetPeptideActionStatus(string message, bool isError = false)
+        {
+            if (TxtPeptideActionStatus == null) return;
+            TxtPeptideActionStatus.Text = message;
+            TxtPeptideActionStatus.Foreground = isError
+                ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE0, 0x70, 0x70))
+                : new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x6B, 0xD4, 0x8A));
+            TxtPeptideActionStatus.Visibility = string.IsNullOrWhiteSpace(message)
+                ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private async Task<bool> EnsurePeptideReadyWithPromptAsync(bool checkUpdateIfInstalled, System.Threading.CancellationToken ct)
+        {
+            var launcher = ResolveLauncher();
+            if (!PeptideSetup.IsInstalled(_shell))
+            {
+                var installDir = PeptideSetup.InstallDirectory(_shell);
+                var ask = MessageBox.Show(
+                    $"Peptide was not found next to SSF2 Shell ({installDir}).\n\nDownload the latest Peptide release from GitHub now?",
+                    "Peptide (Experimental)",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (ask != MessageBoxResult.Yes)
+                    return false;
+
+                try
+                {
+                    launcher?.LockForWork(true, "Downloading Peptide…");
+                    var prog = new Progress<string>(line =>
+                    {
+                        Log("[Peptide] " + line);
+                        launcher?.UpdateBusyProgress(line, 0.5);
+                    });
+                    await PeptideSetup.DownloadOrUpdateAsync(_shell, prog, ct);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    Log("[Peptide] download failed: " + ex.Message);
+                    MessageBox.Show(ex.Message, "Peptide Download", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return false;
+                }
+                finally
+                {
+                    launcher?.LockForWork(false, "");
+                }
+            }
+
+            if (checkUpdateIfInstalled)
+            {
+                try
+                {
+                    using var timeoutCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+                    var status = await PeptideSetup.CheckUpdateStatusAsync(_shell, timeoutCts.Token);
+                    if (status.UpdateAvailable && !string.IsNullOrWhiteSpace(status.LatestTag))
+                    {
+                        var installedLabel = string.IsNullOrWhiteSpace(status.InstalledTag) ? "unknown" : status.InstalledTag;
+                        var askUpdate = MessageBox.Show(
+                            $"A newer Peptide release ({status.LatestTag}) is available (installed: {installedLabel}). Update now?",
+                            "Peptide Update",
+                            MessageBoxButton.YesNo,
+                            MessageBoxImage.Information);
+                        if (askUpdate == MessageBoxResult.Yes)
+                        {
+                            try
+                            {
+                                launcher?.LockForWork(true, "Updating Peptide…");
+                                var prog = new Progress<string>(line =>
+                                {
+                                    Log("[Peptide] " + line);
+                                    launcher?.UpdateBusyProgress(line, 0.5);
+                                });
+                                await PeptideSetup.DownloadOrUpdateAsync(_shell, prog, ct);
+                            }
+                            catch (Exception ex)
+                            {
+                                Log("[Peptide] update failed: " + ex.Message);
+                                MessageBox.Show(ex.Message, "Peptide Update", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            }
+                            finally
+                            {
+                                launcher?.LockForWork(false, "");
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    // Offline or timed out: continue with installed Peptide.
+                }
+            }
+            return true;
+        }
+
+        private async Task RefreshPeptidePanelAsync(bool checkRemote = true)
+        {
+            var installDir = PeptideSetup.InstallDirectory(_shell);
+            var exe = PeptideSetup.FindExecutable(_shell);
+            var installed = exe != null;
+            var actualDir = exe != null ? (Path.GetDirectoryName(exe) ?? installDir) : installDir;
+            var localTag = installed ? (PeptideSetup.ReadReleaseTag(actualDir) ?? "") : "";
+
+            if (TxtPeptidePath != null)
+                TxtPeptidePath.Text = actualDir;
+            if (BtnPeptideLaunch != null)
+                BtnPeptideLaunch.IsEnabled = installed;
+            if (BtnPeptideOpenFolder != null)
+                BtnPeptideOpenFolder.IsEnabled = Directory.Exists(actualDir);
+            if (BtnPeptideDownloadUpdate != null)
+                BtnPeptideDownloadUpdate.Content = installed ? "Update Peptide" : "Download Peptide";
+
+            if (TxtPeptideStatus != null)
+            {
+                TxtPeptideStatus.Text = installed
+                    ? $"Installed{(localTag.Length > 0 ? $" ({localTag})" : "")}"
+                    : "Not installed — will download next to SSF2 Shell";
+            }
+
+            if (!checkRemote)
+                return;
+
+            var status = await PeptideSetup.CheckUpdateStatusAsync(_shell);
+            if (TxtPeptideStatus == null) return;
+            if (!status.Installed)
+            {
+                TxtPeptideStatus.Text = string.IsNullOrWhiteSpace(status.LatestTag)
+                    ? "Not installed — will download next to SSF2 Shell"
+                    : $"Not installed — latest release is {status.LatestTag}";
+            }
+            else if (status.UpdateAvailable && !string.IsNullOrWhiteSpace(status.LatestTag))
+            {
+                var cur = string.IsNullOrWhiteSpace(status.InstalledTag) ? "unknown" : status.InstalledTag;
+                TxtPeptideStatus.Text = $"Installed ({cur}) — update available: {status.LatestTag}";
+                if (BtnPeptideDownloadUpdate != null)
+                    BtnPeptideDownloadUpdate.Content = $"Update to {status.LatestTag}";
+            }
+            else if (!string.IsNullOrWhiteSpace(status.LatestTag))
+            {
+                TxtPeptideStatus.Text = $"Installed ({status.InstalledTag}) — up to date";
+            }
+        }
+
+        private void BtnPeptideReportIssue_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/otsono/Peptide/issues")
+                {
+                    UseShellExecute = true,
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Peptide Issues", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private async void BtnPeptideDownloadUpdate_Click(object sender, RoutedEventArgs e)
+        {
+            var launcher = ResolveLauncher();
+            launcher?.LockForWork(true, "Downloading Peptide…");
+            try
+            {
+                var prog = new Progress<string>(line =>
+                {
+                    Log("[Peptide] " + line);
+                    launcher?.UpdateBusyProgress(line, 0.5);
+                });
+                await PeptideSetup.DownloadOrUpdateAsync(_shell, prog);
+                SetPeptideActionStatus("Peptide is up to date.");
+                await RefreshPeptidePanelAsync(checkRemote: true);
+            }
+            catch (Exception ex)
+            {
+                Log("[Peptide] " + ex.Message);
+                SetPeptideActionStatus(ex.Message, isError: true);
+                MessageBox.Show(ex.Message, "Peptide (Experimental)", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
+            }
+        }
+
+        private async void BtnPeptideCheckUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            SetPeptideActionStatus("Checking GitHub for Peptide updates…");
+            await RefreshPeptidePanelAsync(checkRemote: true);
+            SetPeptideActionStatus("Update check complete.");
+        }
+
+        private void BtnPeptideLaunch_Click(object sender, RoutedEventArgs e)
+        {
+            try { PeptideSetup.LaunchPeptide(_shell); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Peptide (Experimental)", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+
+        private void BtnPeptideOpenFolder_Click(object sender, RoutedEventArgs e)
+        {
+            var dir = Path.GetDirectoryName(PeptideSetup.FindExecutable(_shell)) ?? PeptideSetup.InstallDirectory(_shell);
+            if (!Directory.Exists(dir)) return;
+            try { System.Diagnostics.Process.Start("explorer.exe", dir); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "Open Peptide folder", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
     }
 

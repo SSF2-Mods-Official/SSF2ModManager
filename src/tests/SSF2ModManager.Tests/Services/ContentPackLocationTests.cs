@@ -1,5 +1,6 @@
 using System.IO;
 using FluentAssertions;
+using Newtonsoft.Json.Linq;
 using SSF2ModManager.Services;
 using Xunit;
 
@@ -88,6 +89,106 @@ namespace SSF2ModManager.Tests.Services
             System.Text.RegularExpressions.Regex.Matches(text, "indexOf\\(\"expansions/packs/\"\\)")
                 .Count.Should().Be(2, "character and stage branches");
             Directory.Exists(Path.Combine(shell, "data", "ssf2mm", "packs")).Should().BeFalse();
+        }
+
+        [Fact]
+        public void SaveIndex_LoadThenRegisterMusicPack_PreservesModsArray()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-packmods1-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(ContentPackService.RootDir(root));
+                var initial = new JObject
+                {
+                    ["CharacterSlotCount"] = 32,
+                    ["StageSlotCount"] = 64,
+                    ["CharacterSlots"] = new JObject(),
+                    ["StageSlots"] = new JObject(),
+                    ["Packs"] = new JArray(),
+                    ["Mods"] = new JArray(new JObject { ["id"] = "expansions", ["swf"] = "expansions.swf" })
+                };
+                File.WriteAllText(ContentPackService.IndexPath(root), initial.ToString());
+
+                var index = ContentPackService.LoadIndex(root);
+                ContentPackService.RegisterMusicPack(index, "bgm_custom");
+                ContentPackService.SaveIndex(root, index);
+
+                var saved = JObject.Parse(File.ReadAllText(ContentPackService.IndexPath(root)));
+                saved["Packs"]!.Values<string>().Should().Contain("bgm_custom");
+                var mods = saved["Mods"] as JArray;
+                mods.Should().NotBeNull();
+                mods!.Count.Should().Be(1);
+                mods[0]!["id"]!.ToString().Should().Be("expansions");
+            }
+            finally
+            {
+                if (Directory.Exists(root))
+                    Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void SaveIndex_FreshObject_PreservesExistingModsOnDisk()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-packmods2-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(ContentPackService.RootDir(root));
+                var initial = new JObject
+                {
+                    ["CharacterSlotCount"] = 32,
+                    ["StageSlotCount"] = 64,
+                    ["CustomSchemaKey"] = "keep-me",
+                    ["Mods"] = new JArray(new JObject { ["id"] = "expansions", ["swf"] = "expansions.swf" })
+                };
+                File.WriteAllText(ContentPackService.IndexPath(root), initial.ToString());
+
+                var fresh = new ContentPackIndex();
+                fresh.Packs.Add("test_pack");
+                ContentPackService.SaveIndex(root, fresh);
+
+                var saved = JObject.Parse(File.ReadAllText(ContentPackService.IndexPath(root)));
+                saved["CustomSchemaKey"]?.ToString().Should().Be("keep-me");
+                var mods = saved["Mods"] as JArray;
+                mods.Should().NotBeNull();
+                mods!.Count.Should().Be(1);
+                mods[0]!["id"]!.ToString().Should().Be("expansions");
+            }
+            finally
+            {
+                if (Directory.Exists(root))
+                    Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void EnsureBuiltInModsInIndex_RestoresModsFromManifestWhenMissing()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-packmods3-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var dir = ContentPackService.RootDir(root);
+                Directory.CreateDirectory(dir);
+                var manifest = new JObject
+                {
+                    ["Mods"] = new JArray(new JObject { ["id"] = "expansions", ["swf"] = "expansions.swf" })
+                };
+                File.WriteAllText(Path.Combine(dir, ContentPackService.ManifestFileName), manifest.ToString());
+                File.WriteAllText(ContentPackService.IndexPath(root), "{\"CharacterSlotCount\":32,\"Packs\":[]}");
+
+                ContentPackService.EnsureBuiltInModsInIndex(root);
+
+                var saved = JObject.Parse(File.ReadAllText(ContentPackService.IndexPath(root)));
+                var mods = saved["Mods"] as JArray;
+                mods.Should().NotBeNull();
+                mods!.Count.Should().Be(1);
+                mods[0]!["id"]!.ToString().Should().Be("expansions");
+            }
+            finally
+            {
+                if (Directory.Exists(root))
+                    Directory.Delete(root, recursive: true);
+            }
         }
     }
 }

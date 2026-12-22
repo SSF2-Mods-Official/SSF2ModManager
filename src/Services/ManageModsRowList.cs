@@ -23,6 +23,7 @@ namespace SSF2ModManager.Services
             VirtualizingPanel.SetVirtualizationMode(this, VirtualizationMode.Recycling);
             VirtualizingPanel.SetScrollUnit(this, ScrollUnit.Pixel);
             ScrollViewer.SetCanContentScroll(this, true);
+            ScrollViewer.SetHorizontalScrollBarVisibility(this, ScrollBarVisibility.Disabled);
             BorderThickness = new Thickness(0);
             Background = System.Windows.Media.Brushes.Transparent;
             HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch;

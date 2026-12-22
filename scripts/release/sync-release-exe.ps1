@@ -188,4 +188,12 @@ Double-click Check for Updates.exe.
 if ($ownedStage) {
     Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+# Tester mode marker: own AppData (%AppData%\SSF2ModManager-Tester), bundled tools only, owns ssf2mm://.
+$testerFlag = Join-Path $release "tester-build.flag"
+if (-not (Test-Path -LiteralPath $testerFlag)) {
+    $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($testerFlag, "SSF2 Mod Manager tester build. Do not delete.`r`n", $utf8NoBom)
+    Write-Host "  wrote tester-build.flag"
+}
 Write-Host "Done. Release root: exe + README + SSF2 Shell + runtime\."

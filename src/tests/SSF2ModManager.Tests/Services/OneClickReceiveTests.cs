@@ -480,5 +480,178 @@ namespace SSF2ModManager.Tests.Services
             Buffer.BlockCopy(extraBytes, 0, swf, p, extraBytes.Length);
             return swf;
         }
+
+        [Fact]
+        public void DownloadJobLabel_SkipsChangelogNoteAndJunkFilename()
+        {
+            var label = OneClickReceive.DownloadJobLabel(
+                "Fire Mario — Transformation FS",
+                "fix for custom palettes",
+                "extract_inside_the_data_folder_19bc2.rar");
+
+            Assert.Equal("Fire Mario — Transformation FS", label);
+
+            var label2 = OneClickReceive.DownloadJobLabel(
+                "Fire Mario — Transformation FS",
+                "made the HUD PA flash while transforming",
+                "extract_into_the_data_folder.rar");
+
+            Assert.Equal("Fire Mario — Transformation FS", label2);
+        }
+
+        [Fact]
+        public void DownloadJobLabel_KeepsValidFileDescription()
+        {
+            var label = OneClickReceive.DownloadJobLabel(
+                "Mario Pack",
+                "Fire Mario",
+                "extract_inside_the_data_folder_19bc2.rar");
+
+            Assert.Equal("Fire Mario", label);
+        }
+
+        [Fact]
+        public void CharacterAltIdentity_FindsVanillaMarioForDat357AndNeverSuggestsSelf()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm_dat357_test_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var miscDir = Path.Combine(root, "data", "misc");
+                var charDir = Path.Combine(root, "expansions", "character", "Fire Mario — Transformation FS");
+                Directory.CreateDirectory(miscDir);
+                Directory.CreateDirectory(charDir);
+                File.WriteAllText(
+                    Path.Combine(miscDir, "mappings.json"),
+                    "{\"character\":{\"mario\":{\"file\":\"mario.swf\",\"name\":\"Mario\",\"file_pub\":\"DAT357.ssf\"}}}");
+                File.WriteAllText(
+                    Path.Combine(charDir, "info.json"),
+                    "{\"id\":\"Fire_Mario___Transformation_FS\",\"name\":\"Fire Mario — Transformation FS\",\"sourceCharacter\":\"mario\"}");
+
+                var item = new OneClickItem
+                {
+                    Kind = OneClickKind.Character,
+                    Id = "Fire Mario — Transformation FS",
+                    InstalledId = "Fire Mario — Transformation FS",
+                    RelativePath = "Fire Mario — Transformation FS",
+                    SourceCharacterId = "mario",
+                    SourceRelativePath = "DAT357.ssf"
+                };
+
+                var vanilla = CharacterAltIdentity.TryFindVanillaCharacter(root, item);
+                Assert.NotNull(vanilla);
+                Assert.Equal("mario", vanilla!.Value.Id);
+                Assert.Equal("Mario", vanilla.Value.DisplayName);
+
+                var suggested = CharacterAltIdentity.FindSuggestedParent(root, item, "Fire Mario — Transformation FS");
+                Assert.Equal("mario", suggested.ParentId);
+                Assert.Equal("Mario", suggested.ParentDisplayName);
+                Assert.Equal(CharacterAltsService.AltKindFull, suggested.SuggestedAltKind);
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void CharacterInstallName_KeepsProperlyCasedVanillaNameMatchingSourceId()
+        {
+            var item = new OneClickItem
+            {
+                Kind = OneClickKind.Character,
+                Id = "mario",
+                SourceCharacterId = "mario",
+                DisplayName = "Mario"
+            };
+
+            var name = OneClickReceive.CharacterInstallName(item, "Fire Mario — Transformation FS");
+
+            Assert.Equal("Mario", name);
+        }
+
+        [Fact]
+        public async Task ApplyKeepEditsAsync_RestoresOriginalAltFileWhenFullAltAndDeletesWhenStandalone()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm_orig_alt_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var charDir = Path.Combine(root, "expansions", "character", "Mario2");
+                Directory.CreateDirectory(charDir);
+                File.WriteAllText(Path.Combine(charDir, "info.json"), "{\"id\":\"Mario2\",\"name\":\"Fire Mario\"}");
+                File.WriteAllBytes(Path.Combine(charDir, "Mario2.swf"), new byte[] { 1, 2, 3 });
+                File.WriteAllBytes(Path.Combine(charDir, ".orig_mario.ssf"), new byte[] { 9, 8, 7 });
+
+                var receipt = new OneClickReceipt
+                {
+                    ExtractedRoot = "",
+                    Items = new List<OneClickItem>
+                    {
+                        new()
+                        {
+                            Kind = OneClickKind.Character,
+                            Id = "Mario2",
+                            InstalledId = "Mario2",
+                            DisplayName = "Fire Mario",
+                            AltParentId = "mario",
+                            AltKind = CharacterAltsService.AltKindFull,
+                            Selected = true
+                        }
+                    }
+                };
+
+                await OneClickReceive.ApplyKeepEditsAsync(root, receipt.Items);
+
+                var alignedDir = Path.Combine(root, "expansions", "character", receipt.Items[0].InstalledId!);
+                Assert.False(File.Exists(Path.Combine(alignedDir, "Mario2.swf")));
+                Assert.False(File.Exists(Path.Combine(alignedDir, ".orig_mario.ssf")));
+                Assert.True(File.Exists(Path.Combine(alignedDir, "mario.ssf")));
+                Assert.Equal(new byte[] { 9, 8, 7 }, File.ReadAllBytes(Path.Combine(alignedDir, "mario.ssf")));
+
+                // Standalone case: leftover .orig_* file must be removed.
+                File.WriteAllBytes(Path.Combine(alignedDir, ".orig_mario.ssf"), new byte[] { 4, 5, 6 });
+                receipt.Items[0].AltKind = null;
+                receipt.Items[0].AltParentId = null;
+                await OneClickReceive.ApplyKeepEditsAsync(root, receipt.Items);
+                Assert.False(File.Exists(Path.Combine(alignedDir, ".orig_mario.ssf")));
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void ClearAlt_ConvertsVanillaSsfToStandaloneSwfWithOwnLinkage()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm_clear_alt_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var charDir = Path.Combine(root, "expansions", "character", "Mario2");
+                Directory.CreateDirectory(charDir);
+                File.WriteAllText(
+                    Path.Combine(charDir, "info.json"),
+                    "{\"alts\":\"mario\",\"altKind\":\"full\",\"name\":\"Fire Mario\",\"selectFromHead\":\"id=mario pa=318x288\"}");
+                var swf = Swf("mario", "", 15);
+                File.WriteAllBytes(Path.Combine(charDir, "mario.ssf"), swf);
+
+                CharacterAltsService.ClearAlt(root, charDir);
+
+                Assert.False(File.Exists(Path.Combine(charDir, "mario.ssf")));
+                var standaloneSwf = Path.Combine(charDir, "Mario2.swf");
+                Assert.True(File.Exists(standaloneSwf));
+                var symbols = SwfPackage.SymbolClassMap(File.ReadAllBytes(standaloneSwf));
+                Assert.Contains("Mario2", symbols.Keys);
+
+                var info = ExpansionInfo.Load(charDir);
+                Assert.Equal("Mario2", info["id"]?.ToString());
+                Assert.Null(info["alts"]);
+                Assert.Null(info["altKind"]);
+                Assert.Equal("id=Mario2 pa=318x288", info["selectFromHead"]?.ToString());
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
     }
 }

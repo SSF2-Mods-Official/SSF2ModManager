@@ -23,15 +23,24 @@
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <DockPanel Margin="8,6">
+                        <Border DockPanel.Dock="Left" Width="80" Height="45" Margin="0,0,10,0"
+                                CornerRadius="4" ClipToBounds="True"
+                                Background="{DynamicResource BackgroundBrush}">
+                            <Image Source="{Binding PreviewImage, TargetNullValue={x:Null}}"
+                                   Stretch="UniformToFill"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Border>
                         <Button DockPanel.Dock="Right" Content="Remove" Padding="10,4"
+                                VerticalAlignment="Center"
                                 Style="{StaticResource ModernButton}"
                                 Click="BtnRemove_Click" Tag="{Binding}"/>
-                        <StackPanel>
+                        <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="{Binding DisplayName}" FontSize="14"
                                        Foreground="{DynamicResource TextPrimaryBrush}"
                                        TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding SourceLabel}" FontSize="11"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text="{Binding MetaLine}" FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </DockPanel>
                 </DataTemplate>

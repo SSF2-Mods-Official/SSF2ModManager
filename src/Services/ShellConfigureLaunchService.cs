@@ -1059,6 +1059,7 @@ namespace SSF2ModManager.Services
                       ?? throw new FileNotFoundException(
                           "Could not find Super Smash Flash 2 Beta.exe in the SSF2 Shell folder.",
                           installRoot);
+            try { ContentPackService.EnsureBuiltInModsInIndex(installRoot); } catch { }
             try { CreditsService.Update(installRoot); } catch { }
             ShellDirectLaunchService.RaiseGameStarting();
             ShellDirectLaunchService.StartOffUi(new ProcessStartInfo(exe)

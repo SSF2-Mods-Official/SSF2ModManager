@@ -68,6 +68,12 @@ namespace SSF2ModManager.Services
         /// <summary>True when this item is an audio-only extra music pack (e.g. from a Crusade stage GameBanana page).</summary>
         public bool IsStageMusicPack { get; init; }
         public string? StageMusicStageHint { get; init; }
+        /// <summary>When set in Review Imported Mods, marks this character as an alt (<c>full</c>) or echo (<c>echo</c>) of <see cref="AltParentId"/>.</summary>
+        public string? AltParentId { get; set; }
+        public string? AltKind { get; set; }
+        /// <summary>Original source character id / relative path preserved across keep-mode rebuilds (e.g. "mario" / "DAT357.ssf").</summary>
+        public string? SourceCharacterId { get; set; }
+        public string? SourceRelativePath { get; set; }
 
         public string Label
         {
@@ -428,6 +434,34 @@ namespace SSF2ModManager.Services
                             using (curClient)
                             using (curResp)
                             {
+                                var mediaType = curResp.Content.Headers.ContentType?.MediaType ?? "";
+                                if (mediaType.Contains("html", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    var redirUri = curResp.RequestMessage?.RequestUri?.AbsoluteUri ?? "";
+                                    var gbMatch = Regex.Match(redirUri, @"gamebanana\.com/mods/download/(\d+)", RegexOptions.IgnoreCase);
+                                    if (attempt == 0 && gbMatch.Success && int.TryParse(gbMatch.Groups[1].Value, out var gbModId))
+                                    {
+                                        try
+                                        {
+                                            var api = new GameBananaApiClient();
+                                            var details = await api.GetModDetailsAsync(gbModId);
+                                            var liveFile = details?.Files?.FirstOrDefault(f => !string.IsNullOrWhiteSpace(f.DownloadUrl));
+                                            if (details != null && liveFile != null && !string.IsNullOrWhiteSpace(liveFile.DownloadUrl))
+                                            {
+                                                try { BrowseModsCache.PutDetails(details, details); } catch { }
+                                                DebugLogger.Log($"[oneclick] stale gb file redirected to mod={gbModId}, retrying live file={liveFile.Id}");
+                                                archiveUrl = liveFile.DownloadUrl!;
+                                                finalUri = new Uri(DirectDownloadUrl(archiveUrl));
+                                                continue;
+                                            }
+                                        }
+                                        catch (Exception ex)
+                                        {
+                                            DebugLogger.Log($"[oneclick] stale gb file recovery failed mod={gbModId}: {ex.Message}");
+                                        }
+                                    }
+                                    throw new InvalidDataException("GameBanana returned an HTML page instead of an archive — the file may have been removed or replaced.");
+                                }
                                 await using var stream = await curResp.Content.ReadAsStreamAsync(cancellationToken);
                                 await SaveDownloadAsync(stream, partial, progress, total, cancellationToken);
                             }
@@ -1248,15 +1282,33 @@ namespace SSF2ModManager.Services
             foreach (var folder in chars)
             {
                 var prev = MatchPrev(OneClickKind.Character, folder);
+                var folderPath = Path.Combine(ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), folder);
+                string? infoName = null;
+                string? infoSourceChar = null;
+                try
+                {
+                    if (Directory.Exists(folderPath))
+                    {
+                        var info = ExpansionInfo.Load(folderPath);
+                        infoName = info["name"]?.ToString()?.Trim();
+                        infoSourceChar = info["sourceCharacter"]?.ToString()?.Trim();
+                    }
+                }
+                catch { }
+                var shownName = !string.IsNullOrWhiteSpace(infoName)
+                    ? infoName!
+                    : (!string.IsNullOrWhiteSpace(prev?.DisplayName) ? prev!.DisplayName : folder);
                 items.Add(new OneClickItem
                 {
                     Kind = OneClickKind.Character,
                     Id = folder,
                     RelativePath = folder,
                     InstalledId = folder,
-                    DisplayName = folder,
+                    DisplayName = shownName,
                     OriginalName = prev?.OriginalName,
                     HasExplicitName = prev?.HasExplicitName,
+                    SourceCharacterId = !string.IsNullOrWhiteSpace(infoSourceChar) ? infoSourceChar : (prev?.SourceCharacterId ?? prev?.Id),
+                    SourceRelativePath = prev?.SourceRelativePath ?? prev?.RelativePath,
                     Selected = true
                 });
             }
@@ -1417,6 +1469,57 @@ namespace SSF2ModManager.Services
                         try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
                     }
                     ApplyCharacterClassicMode(shellRoot, folder, item);
+                    if (!string.IsNullOrWhiteSpace(item.AltKind) && !string.IsNullOrWhiteSpace(item.AltParentId))
+                    {
+                        try
+                        {
+                            var altKind = string.Equals(item.AltKind, CharacterAltsService.AltKindEcho, StringComparison.OrdinalIgnoreCase)
+                                ? CharacterAltsService.AltKindEcho
+                                : CharacterAltsService.AltKindFull;
+                            if (string.Equals(altKind, CharacterAltsService.AltKindFull, StringComparison.OrdinalIgnoreCase))
+                            {
+                                var origPrefix = ".orig_" + item.AltParentId! + ".";
+                                var origFile = Directory.GetFiles(folder)
+                                    .FirstOrDefault(f => Path.GetFileName(f).StartsWith(origPrefix, StringComparison.OrdinalIgnoreCase));
+                                if (!string.IsNullOrWhiteSpace(origFile) && File.Exists(origFile))
+                                {
+                                    var ext = Path.GetExtension(origFile);
+                                    foreach (var existing in Directory.GetFiles(folder)
+                                        .Where(f => !Path.GetFileName(f).StartsWith(".orig_", StringComparison.OrdinalIgnoreCase)
+                                            && (f.EndsWith(".swf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase))))
+                                    {
+                                        try { File.Delete(existing); } catch { }
+                                    }
+                                    var targetPath = Path.Combine(folder, item.AltParentId! + ext);
+                                    File.Move(origFile, targetPath, overwrite: true);
+                                    var preInfo = ExpansionInfo.Load(folder);
+                                    preInfo.Remove("id");
+                                    ExpansionInfo.Save(folder, preInfo);
+                                    DebugLogger.Log($"[oneclick] restored orig alt file={Path.GetFileName(targetPath)} folder={folder}");
+                                }
+                            }
+                            CharacterAltsService.MarkAsAlt(shellRoot, folder, item.AltParentId!, altKind);
+                            if (!string.IsNullOrWhiteSpace(item.DisplayName))
+                            {
+                                var altInfo = ExpansionInfo.Load(folder);
+                                altInfo["name"] = item.DisplayName!.Trim();
+                                ExpansionInfo.Save(folder, altInfo);
+                            }
+                            try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
+                        }
+                        catch (Exception altErr)
+                        {
+                            DebugLogger.Log($"[oneclick] MarkAsAlt failed folder={folder}: {altErr.Message}");
+                        }
+                    }
+                    try
+                    {
+                        foreach (var leftover in Directory.GetFiles(folder, ".orig_*"))
+                        {
+                            try { File.Delete(leftover); } catch { }
+                        }
+                    }
+                    catch { }
                 }
                 else if (item.Kind == OneClickKind.Stage)
                 {
@@ -1451,6 +1554,32 @@ namespace SSF2ModManager.Services
                         var info = ExpansionInfo.Load(folder);
                         info["name"] = item.DisplayName;
                         ExpansionInfo.Save(folder, info);
+                    }
+                    if (string.IsNullOrWhiteSpace(item.AltKind))
+                    {
+                        try
+                        {
+                            CharacterAltsService.ClearAlt(shellRoot, folder);
+                            try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
+                        }
+                        catch (Exception clrErr)
+                        {
+                            DebugLogger.Log($"[oneclick] ClearAlt failed folder={folder}: {clrErr.Message}");
+                        }
+                    }
+                    else if (!string.IsNullOrWhiteSpace(item.AltParentId))
+                    {
+                        try
+                        {
+                            var altKind = string.Equals(item.AltKind, CharacterAltsService.AltKindEcho, StringComparison.OrdinalIgnoreCase)
+                                ? CharacterAltsService.AltKindEcho
+                                : CharacterAltsService.AltKindFull;
+                            CharacterAltsService.MarkAsAlt(shellRoot, folder, item.AltParentId!, altKind);
+                        }
+                        catch (Exception altErr)
+                        {
+                            DebugLogger.Log($"[oneclick] MarkAsAlt(alt) failed folder={folder}: {altErr.Message}");
+                        }
                     }
                 }
             }
@@ -2736,7 +2865,28 @@ namespace SSF2ModManager.Services
                     continue;
                 }
                 progress?.Report("Importing character " + (character.Id ?? character.RelativePath) + "…");
-                var installName = CharacterInstallName(character, modName);
+                string? forcedVanillaName = null;
+                var vanillaMatch = CharacterAltIdentity.TryFindVanillaCharacter(shellRoot, character);
+                if (vanillaMatch != null)
+                {
+                    character.SourceCharacterId = vanillaMatch.Value.Id;
+                    if (character.HasExplicitName != true)
+                    {
+                        var vName = vanillaMatch.Value.DisplayName;
+                        var modTitle = (modName ?? "").Trim();
+                        var useVanillaName = string.IsNullOrWhiteSpace(modTitle)
+                            || IsJunkDisplayName(modTitle)
+                            || IsChangelogOrFileNote(modTitle)
+                            || (!string.IsNullOrWhiteSpace(vName)
+                                && Regex.IsMatch(modTitle, @"\b" + Regex.Escape(vName) + @"\b", RegexOptions.IgnoreCase));
+                        if (useVanillaName && !string.IsNullOrWhiteSpace(vName))
+                        {
+                            character.DisplayName = vName;
+                            forcedVanillaName = vName;
+                        }
+                    }
+                }
+                var installName = forcedVanillaName ?? CharacterInstallName(character, modName);
                 if (IsHashFileLabel(character.DisplayName) || IsHashFileLabel(installName))
                     DebugLogger.Log($"[oneclick] rename skip Character id={character.Id} reason=hash-filename stored={character.DisplayName}");
                 character.DisplayName = installName;
@@ -2750,6 +2900,27 @@ namespace SSF2ModManager.Services
                     charStamp = CloneStamp(stamp, name: character.DisplayName, displayName: character.DisplayName);
                 var charFolder = result.ExpansionFolder;
                 StampInfo(charFolder, charStamp);
+                if (!string.IsNullOrWhiteSpace(character.SourceCharacterId))
+                {
+                    try
+                    {
+                        var srcInfo = ExpansionInfo.Load(charFolder);
+                        srcInfo["sourceCharacter"] = character.SourceCharacterId;
+                        ExpansionInfo.Save(charFolder, srcInfo);
+                    }
+                    catch { }
+                    try
+                    {
+                        if (!string.IsNullOrWhiteSpace(character.FullPath) && File.Exists(character.FullPath))
+                        {
+                            var origDest = Path.Combine(
+                                charFolder,
+                                ".orig_" + character.SourceCharacterId + Path.GetExtension(character.FullPath));
+                            File.Copy(character.FullPath, origDest, overwrite: true);
+                        }
+                    }
+                    catch { }
+                }
                 charFolder = CharacterFolderNormalize.PlaceDownloaded(
                     charFolder, Path.GetDirectoryName(character.FullPath));
                 if (!string.IsNullOrWhiteSpace(character.SidecarDirectory))
@@ -3812,10 +3983,16 @@ namespace SSF2ModManager.Services
         /// </summary>
         public static string DownloadJobLabel(string? modName, string? fileDescription, string? fileName)
         {
-            if (!string.IsNullOrWhiteSpace(fileDescription) && !IsHashFileLabel(fileDescription))
+            if (!string.IsNullOrWhiteSpace(fileDescription)
+                && !IsHashFileLabel(fileDescription)
+                && !IsJunkDisplayName(fileDescription)
+                && !IsChangelogOrFileNote(fileDescription))
                 return ChipLabel(fileDescription.Trim().TrimEnd('!'));
             var leaf = Path.GetFileNameWithoutExtension(fileName ?? "");
-            if (!string.IsNullOrWhiteSpace(leaf) && !IsHashFileLabel(leaf))
+            if (!string.IsNullOrWhiteSpace(leaf)
+                && !IsHashFileLabel(leaf)
+                && !IsJunkDisplayName(leaf)
+                && !IsChangelogOrFileNote(leaf))
                 return ChipLabel(leaf.Replace('_', ' ').Trim());
             return ChipLabel(modName);
         }
@@ -3859,6 +4036,11 @@ namespace SSF2ModManager.Services
             var shown = ChipLabel(item.DisplayName);
             var fromFile = ChipLabel(item.OriginalName);
             var fromMod = ChipLabel(modName);
+            if (!string.IsNullOrWhiteSpace(item.SourceCharacterId)
+                && !string.IsNullOrWhiteSpace(shown)
+                && shown.Equals(item.SourceCharacterId, StringComparison.OrdinalIgnoreCase)
+                && !shown.Equals(shown.ToLowerInvariant(), StringComparison.Ordinal))
+                return shown;
             if (IsUsableCharacterName(shown, item.Id))
                 return shown;
             if (IsUsableCharacterName(fromFile, item.Id))
@@ -3881,6 +4063,68 @@ namespace SSF2ModManager.Services
             return true;
         }
 
+        private static readonly string[] JunkNameSubstrings =
+        {
+            "extract inside", "extract into", "extract here", "extract to", "put in data", "put inside",
+            "copy to data", "copy inside", "drag into", "drop in data", "place in data",
+            "inside the data", "data folder"
+        };
+
+        private static readonly HashSet<string> JunkNameExact = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "data", "character", "characters", "stage", "stages", "mod", "mods",
+            "file", "files", "ssf2", "new folder", "folder", "release", "download",
+            "archive", "pack", "content", "expansions", "expansion", "misc"
+        };
+
+        private static readonly string[] ChangelogPrefixPhrases =
+        {
+            "fix ", "fix:", "fixed ", "fixes ", "bugfix", "bug fix", "hotfix",
+            "patch ", "update ", "updated ", "reupload", "re upload", "changelog",
+            "made ", "added ", "changed ", "removed ", "reworked ", "nerfed ", "buffed ",
+            "v0.", "v1.", "v2.", "version "
+        };
+
+        private static readonly string[] ChangelogContainsPhrases =
+        {
+            "fix for ", "bug fix", "hotfix", "for custom palettes", "custom palettes fix"
+        };
+
+        /// <summary>True when a GameBanana file description or filename looks like a changelog note rather than a mod/character name.</summary>
+        public static bool IsChangelogOrFileNote(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return false;
+            var norm = Regex.Replace(name.Trim().Replace('_', ' ').Replace('-', ' '), @"\s+", " ");
+            foreach (var prefix in ChangelogPrefixPhrases)
+            {
+                if (norm.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            foreach (var sub in ChangelogContainsPhrases)
+            {
+                if (norm.Contains(sub, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>True when an archive/folder name is generic installation instructions rather than a character name.</summary>
+        public static bool IsJunkDisplayName(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return true;
+            var norm = Regex.Replace(name.Trim().Replace('_', ' ').Replace('-', ' '), @"\s+", " ");
+            if (JunkNameExact.Contains(norm))
+                return true;
+            foreach (var sub in JunkNameSubstrings)
+            {
+                if (norm.Contains(sub, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         public static string DefaultDisplayName(OneClickReceipt receipt, OneClickItem item, string? modName)
         {
             if (item.Kind == OneClickKind.Song)
@@ -3896,7 +4140,7 @@ namespace SSF2ModManager.Services
             if (item.Kind == OneClickKind.Alt)
             {
                 var fromFolder = CharacterAltsService.NameFromFolder(item.OriginalName ?? "", item.Id);
-                if (fromFolder != null)
+                if (fromFolder != null && !IsJunkDisplayName(fromFolder))
                     return DecodeDisplayLabel(fromFolder);
                 var onlyAltOfCharacter = receipt.Items.Count(i => i.Kind == OneClickKind.Alt && i.Id == item.Id) == 1;
                 return onlyAltOfCharacter && !string.IsNullOrWhiteSpace(modName)
@@ -3908,16 +4152,20 @@ namespace SSF2ModManager.Services
                 try
                 {
                     var swfName = ExpansionArtIdentity.ResolveFile(item.FullPath, item.Id).DisplayName?.Trim();
-                    if (!string.IsNullOrWhiteSpace(swfName) && !CharacterFolderNormalize.IsExactPackIdPlaceholder(swfName, item.Id))
+                    if (!string.IsNullOrWhiteSpace(swfName)
+                        && !CharacterFolderNormalize.IsExactPackIdPlaceholder(swfName, item.Id)
+                        && !IsJunkDisplayName(swfName))
                         return swfName!;
                 }
                 catch { }
             }
             var alone = receipt.Items.Count(i => i.Kind == item.Kind && i.Selected) == 1 && item.Selected;
-            if (alone && !string.IsNullOrWhiteSpace(modName))
+            if (alone && !string.IsNullOrWhiteSpace(modName) && !IsJunkDisplayName(modName) && !IsChangelogOrFileNote(modName))
                 return PreferListingOrStored(ChipLabel(modName), item);
-            if (!string.IsNullOrWhiteSpace(item.OriginalName))
+            if (!string.IsNullOrWhiteSpace(item.OriginalName) && !IsJunkDisplayName(item.OriginalName) && !IsChangelogOrFileNote(item.OriginalName))
                 return DecodeDisplayLabel(item.OriginalName);
+            if (!string.IsNullOrWhiteSpace(modName) && !IsJunkDisplayName(modName) && !IsChangelogOrFileNote(modName))
+                return ChipLabel(modName);
             return item.Id ?? Path.GetFileNameWithoutExtension(item.RelativePath);
         }
 

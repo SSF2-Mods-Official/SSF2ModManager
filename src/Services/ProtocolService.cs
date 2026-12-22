@@ -16,11 +16,13 @@ namespace SSF2ModManager.Services
     public static class ProtocolService
     {
         public const string Scheme = "ssf2mm";
+        public const string CrusadeScheme = "cmcmm";
 
         /// <summary>A GameBanana 1-click argument. It is not an install for the old manager window.</summary>
         public static bool IsOneClickLaunch(string? arg) =>
             !string.IsNullOrWhiteSpace(arg)
-            && arg.Trim().StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase);
+            && (arg.Trim().StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase)
+                || arg.Trim().StartsWith(CrusadeScheme + ":", StringComparison.OrdinalIgnoreCase));
 
         public static bool TryParseOpenRoute(string? url, out string route)
         {
@@ -57,10 +59,15 @@ namespace SSF2ModManager.Services
                 return true;
             }
 
-            if (!trimmed.StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase)) return false;
+            var activeScheme = trimmed.StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase)
+                ? Scheme
+                : trimmed.StartsWith(CrusadeScheme + ":", StringComparison.OrdinalIgnoreCase)
+                    ? CrusadeScheme
+                    : null;
+            if (activeScheme == null) return false;
 
-            // ssf2mm:https://...  or  ssf2mm://https//...  (GameBanana 1-click variants)
-            var payload = trimmed[(Scheme.Length + 1)..].TrimStart('/');
+            // ssf2mm:https://...  or  cmcmm:https://...  or  ssf2mm://https//...  (GameBanana 1-click variants)
+            var payload = trimmed[(activeScheme.Length + 1)..].TrimStart('/');
             payload = GameBananaUrlHelper.NormalizeSchemeTypos(payload);
 
             var parts = payload.Split(',');
@@ -88,10 +95,28 @@ namespace SSF2ModManager.Services
         public static string GetExePath() =>
             Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
 
-        public static void Register()
+        /// <summary>HKCU key holding the tester build that owns the ssf2mm:// handler.</summary>
+        private const string OwnerKeyPath = @"Software\SSF2ModManager";
+        private const string TesterOwnerValue = "TesterProtocolOwner";
+
+        /// <summary>
+        /// Points ssf2mm:// at this exe. A tester build always takes the handler and records itself as owner.
+        /// A normal build leaves the handler alone while that tester exe still exists, unless <paramref name="force"/>.
+        /// </summary>
+        public static void Register(bool force = false)
         {
             var exePath = GetExePath();
             if (string.IsNullOrEmpty(exePath)) return;
+
+            if (AppPaths.IsTesterBuild)
+            {
+                SetTesterOwner(exePath);
+            }
+            else if (!force && TesterOwnsHandler(exePath, out var owner))
+            {
+                DebugLogger.Log("[protocol] skipped register; tester build owns ssf2mm:// at " + owner);
+                return;
+            }
 
             using var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{Scheme}");
             if (key == null) return;
@@ -106,6 +131,56 @@ namespace SSF2ModManager.Services
         public static void Unregister()
         {
             try { Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{Scheme}", false); }
+            catch { }
+            if (AppPaths.IsTesterBuild)
+                ClearTesterOwner();
+        }
+
+        /// <summary>
+        /// True when a different tester build that still exists on disk owns the handler.
+        /// A stale owner (exe deleted) is cleared so the normal build can take the handler back.
+        /// </summary>
+        public static bool TesterOwnsHandler(string exePath, out string? owner)
+        {
+            owner = null;
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(OwnerKeyPath);
+                owner = key?.GetValue(TesterOwnerValue) as string;
+            }
+            catch
+            {
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(owner))
+                return false;
+            if (string.Equals(owner, exePath, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!System.IO.File.Exists(owner))
+            {
+                ClearTesterOwner();
+                return false;
+            }
+            return true;
+        }
+
+        private static void SetTesterOwner(string exePath)
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.CreateSubKey(OwnerKeyPath);
+                key?.SetValue(TesterOwnerValue, exePath);
+            }
+            catch { }
+        }
+
+        private static void ClearTesterOwner()
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(OwnerKeyPath, writable: true);
+                key?.DeleteValue(TesterOwnerValue, throwOnMissingValue: false);
+            }
             catch { }
         }
 

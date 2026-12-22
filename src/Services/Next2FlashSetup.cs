@@ -22,6 +22,8 @@ namespace SSF2ModManager.Services
         {
             get
             {
+                if (AppPaths.IsTesterBuild)
+                    return Path.Combine(AppPaths.ExeDirectory, "Next2Flash");
                 var saved = AppPaths.SavedNext2FlashFolder();
                 if (!string.IsNullOrWhiteSpace(saved))
                     return saved;
@@ -78,6 +80,9 @@ namespace SSF2ModManager.Services
         /// <summary>Copies an old AppData install next to the exe when that folder is empty.</summary>
         public static void MigrateLegacy()
         {
+            // Tester builds ship their own Next2Flash. Never pull in a normal install's AppData copy.
+            if (AppPaths.IsTesterBuild)
+                return;
             var dest = Path.Combine(AppPaths.ExeDirectory, "Next2Flash");
             if (AppPaths.IsNext2FlashRoot(dest) || (Directory.Exists(dest) && IsSourceCheckout(dest)))
                 return;

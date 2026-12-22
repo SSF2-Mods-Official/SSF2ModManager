@@ -13,15 +13,15 @@ namespace SSF2ModManager.Services
         public const string FileName = "classic_universes.json";
         public const string NewKey = "__new__";
 
-        /// <summary>Stock ClassicModeData universe keys commonly present in SSF2.</summary>
+        /// <summary>Stock ClassicModeData universe keys present in vanilla SSF2.</summary>
         public static readonly string[] VanillaKeys =
         {
-            "misc", "mario", "zelda", "pokemon", "kirby", "metroid", "starfox", "donkeykong",
-            "yoshi", "wario", "fzero", "gameandwatch", "sonic", "pacman", "fireemblem",
-            "earthbound", "animalcrossing", "pikmin", "xenoblade", "splatoon", "arms",
-            "banjokazooie", "castlevania", "megaMan", "megaman", "streetfighter",
-            "finalfantasy", "dragonball", "naruto", "bleach", "kingdomhearts",
-            "chibirobo", "bomberman", "persona"
+            "misc", "mario", "donkeykong", "yoshi", "wario", "zelda", "metroid",
+            "kirby", "starfox", "pokemon", "fzero", "earthbound", "fireemblem",
+            "gameandwatch", "kidicarus", "chibirobo", "goldensun", "sonic",
+            "megaman", "pacman", "bomberman", "finalfantasy", "kingdomhearts",
+            "tales", "rayman", "castlevania", "dragonball", "naruto", "bleach",
+            "onepiece"
         };
 
         public static string RegistryPath(string shellRoot) =>

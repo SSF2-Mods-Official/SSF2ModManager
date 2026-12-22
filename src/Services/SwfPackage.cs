@@ -100,9 +100,28 @@ namespace SSF2ModManager.Services
                 && raw[2] == (byte)'S';
         }
 
-        /// <summary>A <c>backgrounds</c> list is a stage. <c>statsName</c> or <c>jumpSpeed</c> in that file does not make it a character.</summary>
-        public static bool IsStage(byte[] swf) =>
-            IndexOf(swf, "backgrounds"u8) >= 0;
+        /// <summary>
+        /// True for a Beta or 0.9b stage SWF: has a <c>backgrounds</c> list, exports a <c>stage_*</c>
+        /// SymbolClass (other than <c>stage_effects</c>), registers <c>"stage"</c> (and not a mode/character),
+        /// or carries 0.9b <c>cameraParameters</c>.
+        /// </summary>
+        public static bool IsStage(byte[] swf)
+        {
+            if (IndexOf(swf, "backgrounds"u8) >= 0)
+                return true;
+            if (SymbolClassNames(swf).Any(n =>
+                    n.StartsWith("stage_", StringComparison.Ordinal)
+                    && n.Length > "stage_".Length
+                    && !n.Equals("stage_effects", StringComparison.Ordinal)))
+                return true;
+            var regs = RegisterCalls(swf);
+            if (regs.Any(r => r.Key == "stage")
+                && !regs.Any(r => r.Key is "mode" or "characters"))
+                return true;
+            return IndexOf(swf, "cameraParameters"u8) >= 0
+                && IndexOf(swf, "jumpSpeed"u8) < 0
+                && IndexOf(swf, "statsName"u8) < 0;
+        }
 
         public static bool IsCharacter(byte[] swf) =>
             !IsStage(swf) && (IndexOf(swf, "jumpSpeed"u8) >= 0 || IndexOf(swf, "statsName"u8) >= 0);

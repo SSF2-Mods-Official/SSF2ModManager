@@ -31,8 +31,10 @@ namespace SSF2ModManager.Services
         /// <summary>When false, the Manage Mods UI hides the enable checkbox.</summary>
         public bool CanToggleEnabled { get; set; } = true;
         public string? PreviewPath { get; set; }
-        /// <summary>GameBanana / YouTube / explicit page URL from info.json.</summary>
+        /// <summary>GameBanana / YouTube / Steam Workshop / explicit page URL from info.json.</summary>
         public string? PageUrl { get; set; }
+        /// <summary>Direct creator profile or source page URL opened when clicking the creator name.</summary>
+        public string? CreatorUrl { get; set; }
         /// <summary>True when info.json / credits.txt has pack art credits.</summary>
         public bool HasCredits { get; set; }
         public List<ModSettingEntry> Settings { get; set; } = new();
@@ -40,6 +42,10 @@ namespace SSF2ModManager.Services
         public string? AltOf { get; set; }
         /// <summary>Id stored in info.json, or the folder name. The Alt dropdown writes this.</summary>
         public string CharacterKey { get; set; } = "";
+        /// <summary>Source engine for ported stages/characters (e.g. "Crusade", "RivalsOfAether").</summary>
+        public string PortedFrom { get; set; } = "";
+        /// <summary>Folder creation timestamp (UTC) used for Newest/Oldest sorting.</summary>
+        public DateTime InstalledUtc { get; set; }
     }
 
     /// <summary>
@@ -159,12 +165,14 @@ namespace SSF2ModManager.Services
             var characters = new List<ExpansionModEntry>();
             var sounds = new List<ExpansionModEntry>();
             var stages = new List<ExpansionModEntry>();
+            var buddies = new List<ExpansionModEntry>();
             var events = new List<ExpansionModEntry>();
 
             // Toggleable packs: expansions/mods/<id>/ with mod.json (or info.json fallback).
             CollectPackFolder(Path.Combine(root, "mods"), "mods", essentials: false, toggleMods, essentials);
             CollectSongPacks(Path.Combine(root, "songs", "packs"), sounds);
             CollectContentFolder(Path.Combine(root, "stages"), "stages", stages);
+            CollectBuddies(Path.Combine(root, "buddies"), buddies);
             CollectContentFolder(Path.Combine(root, "events"), "events", events);
             // Always-on boot packs: flat SWFs listed in data/ssf2mm/index.json.
             CollectFlatBuiltIns(Path.Combine(shellRoot, "data", "ssf2mm"), essentials);
@@ -178,9 +186,10 @@ namespace SSF2ModManager.Services
             sections.Add(("Characters", ManageCharacterList.OrderUnderParents(characters)));
             var alts = CollectAlts(shellRoot);
             if (alts.Count > 0)
-                sections.Add(("Alts", alts));
+                sections.Add(("Voice Alts", alts));
             sections.Add(("Sounds", sounds.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList()));
             sections.Add(("Stages", stages.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList()));
+            sections.Add(("Buddies", buddies.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList()));
             sections.Add(("Events", events.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList()));
             if (essentials.Count > 0)
                 sections.Add(("Essentials", essentials.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList()));
@@ -196,6 +205,49 @@ namespace SSF2ModManager.Services
                 $"[manage_mods] load chars={characters.Count} stages={stages.Count} alts={alts.Count} " +
                 $"mods={toggleMods.Count} sounds={sounds.Count}");
             return sections;
+        }
+
+        private static void CollectBuddies(string folder, List<ExpansionModEntry> target)
+        {
+            if (!Directory.Exists(folder))
+                return;
+            foreach (var dir in Directory.GetDirectories(folder))
+            {
+                var folderName = Path.GetFileName(dir);
+                if (SkipNames.Contains(folderName))
+                    continue;
+                var buddyJson = Path.Combine(dir, "buddy.json");
+                if (!File.Exists(buddyJson))
+                    continue;
+                JObject obj;
+                try { obj = JObject.Parse(File.ReadAllText(buddyJson)); }
+                catch { obj = new JObject(); }
+                var name = obj["name"]?.ToString()?.Trim();
+                if (string.IsNullOrWhiteSpace(name))
+                    name = folderName;
+                var creator = obj["author"]?.ToString()?.Trim() ?? obj["creator"]?.ToString()?.Trim() ?? "";
+                var movement = obj["movement"]?.ToString()?.Trim() ?? "ground";
+                var moveLabel = movement.ToLowerInvariant() switch
+                {
+                    "float" => "Floating buddy",
+                    "background" => "Background buddy",
+                    _ => "Ground buddy"
+                };
+                var iconPath = Path.Combine(dir, "icon.png");
+                target.Add(new ExpansionModEntry
+                {
+                    Section = "buddies",
+                    FolderPath = dir,
+                    FolderName = folderName,
+                    Name = name,
+                    Creator = creator,
+                    Type = "Buddy",
+                    Description = moveLabel,
+                    Enabled = true,
+                    CanToggleEnabled = false,
+                    PreviewPath = File.Exists(iconPath) ? iconPath : null
+                });
+            }
         }
 
         /// <summary>Alts from character-folder info.json (alts=) plus legacy alts.json.</summary>
@@ -462,6 +514,27 @@ namespace SSF2ModManager.Services
 
         public static void Delete(ExpansionModEntry entry)
         {
+            if (entry.Section.Equals("buddies", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Directory.Exists(entry.FolderPath))
+                    Directory.Delete(entry.FolderPath, recursive: true);
+                var expansionsDir = Path.GetDirectoryName(Path.GetDirectoryName(entry.FolderPath));
+                var activePath = expansionsDir != null ? Path.Combine(expansionsDir, "user", "buddies.json") : null;
+                if (activePath != null && File.Exists(activePath))
+                {
+                    try
+                    {
+                        var doc = JObject.Parse(File.ReadAllText(activePath));
+                        if (string.Equals(doc["active"]?.ToString(), entry.FolderName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            doc["active"] = "";
+                            File.WriteAllText(activePath, doc.ToString(Newtonsoft.Json.Formatting.Indented));
+                        }
+                    }
+                    catch { }
+                }
+                return;
+            }
             if (entry.Section.Equals("alts", StringComparison.OrdinalIgnoreCase))
             {
                 var expansions = entry.FolderPath;
@@ -595,34 +668,48 @@ namespace SSF2ModManager.Services
                     preview = modPng;
             }
 
+            var rawCreator = info["originalAuthor"]?.ToString()?.Trim();
+            if (string.IsNullOrWhiteSpace(rawCreator))
+                rawCreator = info["creator"]?.ToString()?.Trim() ?? "";
+            var displayCreator = RoaWorkshopSearchService.TryGetCachedSteamName(rawCreator) ?? rawCreator;
+            var pageUrl = ResolvePageUrl(ShellRootFromPack(folder) ?? "", section, folderName, info);
+            var creatorUrl = RoaWorkshopSearchService.IsSteamId64(rawCreator)
+                ? RoaWorkshopSearchService.SteamWorkshopCreatorUrl(rawCreator)
+                : pageUrl;
+
             return new ExpansionModEntry
             {
                 Section = section,
                 FolderPath = folder,
                 FolderName = folderName,
                 Name = info["name"]?.ToString() ?? folderName,
-                Creator = info["creator"]?.ToString() ?? "",
+                Creator = displayCreator,
                 Type = info["type"]?.ToString() ?? section,
                 Description = info["description"]?.ToString() ?? "",
                 Enabled = info["enabled"]?.Value<bool?>() ?? true,
                 CanToggleEnabled = !alwaysOn,
                 PreviewPath = preview,
-                PageUrl = ResolvePageUrl(ShellRootFromPack(folder) ?? "", section, folderName, info),
+                PageUrl = pageUrl,
+                CreatorUrl = creatorUrl,
                 HasCredits = ExpansionPackCredits.HasCredits(info),
                 Settings = ReadSettings(info["settings"] as JArray),
                 AltOf = AltParent(info),
-                CharacterKey = CharacterKeyOf(info, folderName)
+                CharacterKey = CharacterKeyOf(info, folderName),
+                PortedFrom = info["portedFrom"]?.ToString()?.Trim() ?? ""
             };
         }
 
-        /// <summary>GameBanana id, explicit page/url, or YouTube id from info.json.</summary>
+        /// <summary>GameBanana id, explicit page/url, Steam Workshop id, or YouTube id from info.json.</summary>
         public static string? PageUrlFromInfo(JObject info)
         {
-            var explicitUrl = (info["page"] ?? info["url"] ?? info["download"])?.ToString()?.Trim();
+            var explicitUrl = (info["page"] ?? info["sourceUrl"] ?? info["url"] ?? info["download"])?.ToString()?.Trim();
             if (!string.IsNullOrWhiteSpace(explicitUrl)
                 && (explicitUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                     || explicitUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
                 return explicitUrl;
+            var wid = info["roaWorkshopId"]?.ToString()?.Trim();
+            if (!string.IsNullOrWhiteSpace(wid))
+                return PortedContentService.SteamWorkshopUrl(wid);
             var gb = info["gamebanana"];
             if (gb != null && int.TryParse(gb.ToString(), out var modId) && modId > 0)
                 return "https://gamebanana.com/mods/" + modId.ToString(System.Globalization.CultureInfo.InvariantCulture);

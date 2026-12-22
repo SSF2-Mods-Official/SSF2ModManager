@@ -88,9 +88,7 @@ namespace SSF2ModManager.Views
             TxtShellFolder.Text = hide
                 ? (string.IsNullOrWhiteSpace(path) ? "" : "SSF2 Shell")
                 : path;
-            var n2f = _settings.GetNext2FlashFolder()
-                      ?? AppPaths.Next2FlashRoot
-                      ?? Next2FlashSetup.InstallDirectory;
+            var n2f = CurrentNext2FlashFolder();
             TxtNext2Flash.Text = hide
                 ? (string.IsNullOrWhiteSpace(n2f) ? "" : "Next2Flash")
                 : n2f ?? "";
@@ -320,8 +318,22 @@ namespace SSF2ModManager.Views
             }
         }
 
+        /// <summary>Next2Flash folder shown in Settings. Tester builds always show the bundled copy.</summary>
+        private string? CurrentNext2FlashFolder() =>
+            AppPaths.IsTesterBuild
+                ? AppPaths.Next2FlashRoot ?? Next2FlashSetup.InstallDirectory
+                : _settings.GetNext2FlashFolder()
+                  ?? AppPaths.Next2FlashRoot
+                  ?? Next2FlashSetup.InstallDirectory;
+
         private void BtnNext2Flash_Click(object sender, RoutedEventArgs e)
         {
+            if (AppPaths.IsTesterBuild)
+            {
+                MessageBox.Show("This test build always uses the Next2Flash folder that came with it.",
+                    "Next2Flash", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             using var dialog = new Forms.FolderBrowserDialog
             {
                 Description = "Next2Flash folder",
@@ -354,9 +366,7 @@ namespace SSF2ModManager.Views
                 launcher.OpenSetup();
             else
                 new SetupWindow { Owner = this }.ShowDialog();
-            TxtNext2Flash.Text = _settings.GetNext2FlashFolder()
-                ?? AppPaths.Next2FlashRoot
-                ?? Next2FlashSetup.InstallDirectory;
+            TxtNext2Flash.Text = CurrentNext2FlashFolder();
         }
 
         private void CmbMenuBg_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -12,7 +12,7 @@ namespace SSF2ModManager.Services
     public static class GameBananaUrlHelper
     {
         private static readonly Regex FileIdRegex = new(
-            @"/mmdl/(\d+)",
+            @"/(?:mmdl|dl)/(\d+)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         /// <summary>Fixes broken schemes like https// → https:// from some 1-click launchers.</summary>

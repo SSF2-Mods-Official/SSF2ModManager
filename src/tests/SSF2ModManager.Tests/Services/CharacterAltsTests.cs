@@ -148,11 +148,14 @@ namespace SSF2ModManager.Tests.Services
 
             Assert.Equal("tails", AlternateVoicesPlus.ParentId("Vanilla Voices/Tails/Tails (Japanese)/DAT64.ssf"));
             Assert.Equal("shadow", AlternateVoicesPlus.ParentId("DLC Voices/Shadow (MoonarchMezi)/Shadow (Japanese)/DAT64.ssf"));
+            Assert.Equal("silverth", AlternateVoicesPlus.ParentId("DLC Voices/Silver (MoonarchMezi)/Silver (Bryce Papenbrook)/silverth.ssf"));
+            Assert.Equal("megaman", AlternateVoicesPlus.ParentId("Vanilla Voices/Mega Man/Mega Man (Mega Man 11 Japanese)/character/DAT269-megaman.swf"));
             Assert.Null(AlternateVoicesPlus.ParentId("Vanilla Voices/Announcer + SFX/Announcer (SSBB)/DAT141.ssf"));
             Assert.Null(AlternateVoicesPlus.ParentId("Vanilla Voices/Announcer + SFX/SFX (SSBM)/DAT141.ssf"));
             Assert.Equal("knuckles", AlternateVoicesPlus.ParentId("DLC Voices/Knuckles (Project PS Smash Fan Cut)/Knuckles (Dan Green)/knuckles.ssf"));
             Assert.Equal("Kevin Z. Afghani", AlternateVoicesPlus.VoiceLabel("Mario (Kevin Z. Afghani)"));
             Assert.Equal("Dan Green", AlternateVoicesPlus.VoiceLabel("Knuckles (Dan Green)"));
+            Assert.Equal("Mega Man 11 Japanese", AlternateVoicesPlus.VoiceLabel(AlternateVoicesPlus.VoiceFolderName("Vanilla Voices/Mega Man/Mega Man (Mega Man 11 Japanese)/character/DAT269-megaman.swf")));
         }
 
         [Fact]
@@ -174,19 +177,28 @@ namespace SSF2ModManager.Tests.Services
                     Add("Alternate Voices Plus/Vanilla Voices/Mario (Kevin Z. Afghani)/DAT357.ssf");
                     Add("Alternate Voices Plus/Vanilla Voices/Tails/Tails (Japanese)/DAT64.ssf");
                     Add("Alternate Voices Plus/DLC Voices/Shadow (MoonarchMezi)/Shadow (Japanese)/DAT64.ssf");
+                    Add("Alternate Voices Plus/DLC Voices/Silver (MoonarchMezi)/Silver (Quinton Flynn)/silverth.ssf");
+                    Add("Alternate Voices Plus/Vanilla Voices/Mega Man/Mega Man (Mega Man 11 Japanese)/character/DAT269-megaman.swf");
                     Add("Alternate Voices Plus/Vanilla Voices/Announcer + SFX/Announcer (SSBB)/DAT141.ssf");
+                    Add("Alternate Voices Plus/Vanilla Voices/Announcer + SFX/Announcer + SFX (SSBM)/DAT141.ssf");
+                    Add("Alternate Voices Plus/Vanilla Voices/Announcer + SFX/SFX (SSBM)/DAT141.ssf");
                     Add("Alternate Voices Plus/Vanilla Voices/Luigi (Classic)/DAT118.ssf");
                     Add("Alternate Voices Plus/Vanilla Voices/Luigi (Classic)/DAT170.ssf");
                 }
                 var receipt = OneClickReceive.ClassifyArchive(zip);
-                Assert.Equal(5, receipt.Items.Count);
-                Assert.All(receipt.Items, i => Assert.Equal(OneClickKind.Alt, i.Kind));
-                Assert.Equal("Kevin Z. Afghani", receipt.Items.Single(i => i.Id == "mario").DisplayName);
-                Assert.Equal("tails", receipt.Items.Single(i => i.DisplayName == "Japanese" && i.Id == "tails").Id);
-                Assert.Equal("shadow", receipt.Items.Single(i => i.DisplayName == "Japanese" && i.Id == "shadow").Id);
-                Assert.Contains(receipt.Items, i => i.Id == "luigi" && i.DisplayName == "Classic");
-                Assert.Contains(receipt.Items, i => i.Id == "luigi" && i.DisplayName != "Classic");
-                Assert.DoesNotContain(receipt.Items, i => i.RelativePath.Contains("Announcer", StringComparison.OrdinalIgnoreCase));
+                var alts = receipt.Items.Where(i => i.Kind == OneClickKind.Alt).ToList();
+                var audio = receipt.Items.Where(i => i.Kind == OneClickKind.AudioPack).ToList();
+                Assert.Equal(7, alts.Count);
+                Assert.Equal("Kevin Z. Afghani", alts.Single(i => i.Id == "mario").DisplayName);
+                Assert.Equal("tails", alts.Single(i => i.DisplayName == "Japanese" && i.Id == "tails").Id);
+                Assert.Equal("shadow", alts.Single(i => i.DisplayName == "Japanese" && i.Id == "shadow").Id);
+                Assert.Equal("Quinton Flynn", alts.Single(i => i.Id == "silverth").DisplayName);
+                Assert.Equal("Mega Man 11 Japanese", alts.Single(i => i.Id == "megaman").DisplayName);
+                Assert.Contains(alts, i => i.Id == "luigi" && i.DisplayName == "Classic");
+                Assert.Contains(alts, i => i.Id == "luigi" && i.DisplayName != "Classic");
+                Assert.Contains(audio, i => i.Id == "announcer/SSBB");
+                Assert.Contains(audio, i => i.Id == "announcer/SSBM");
+                Assert.Contains(audio, i => i.Id == "sfx/SSBM" && i.RelativePath.Contains("SFX (SSBM)", StringComparison.OrdinalIgnoreCase));
             }
             finally
             {

@@ -30,6 +30,47 @@ namespace SSF2ModManager.Services
             }
         }
 
+        /// <summary>Marker file next to the exe that turns on tester mode.</summary>
+        public const string TesterFlagFileName = "tester-build.flag";
+
+        /// <summary>Folder name under %AppData% for tester builds, kept apart from a normal install.</summary>
+        public const string TesterAppDataName = "SSF2ModManager-Tester";
+
+        private static bool? _isTesterBuild;
+
+        /// <summary>Test seam. When set, overrides the marker-file check.</summary>
+        public static bool? TesterBuildOverride { get; set; }
+
+        /// <summary>
+        /// True when <see cref="TesterFlagFileName"/> sits next to the exe. A tester build keeps its own
+        /// AppData, uses only the tools bundled beside the exe, and owns the ssf2mm:// handler.
+        /// </summary>
+        public static bool IsTesterBuild
+        {
+            get
+            {
+                if (TesterBuildOverride is bool forced)
+                    return forced;
+                if (_isTesterBuild is bool cached)
+                    return cached;
+                bool value;
+                try { value = File.Exists(Path.Combine(ExeDirectory, TesterFlagFileName)); }
+                catch { value = false; }
+                _isTesterBuild = value;
+                return value;
+            }
+        }
+
+        /// <summary>
+        /// Full path for <paramref name="path"/>. A relative path is resolved against the exe folder,
+        /// never the process working directory.
+        /// </summary>
+        public static string FullPath(string path)
+        {
+            var trimmed = path.Trim();
+            return Path.GetFullPath(Path.IsPathRooted(trimmed) ? trimmed : Path.Combine(ExeDirectory, trimmed));
+        }
+
         /// <summary>Preferred sidecars folder: <c>{ExeDirectory}\runtime</c>.</summary>
         public static string RuntimeDirectory => Path.Combine(ExeDirectory, "runtime");
 
@@ -177,7 +218,7 @@ namespace SSF2ModManager.Services
             {
                 var dir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "SSF2ModManager");
+                    IsTesterBuild ? TesterAppDataName : "SSF2ModManager");
                 if (!_appDataEnsured)
                 {
                     Directory.CreateDirectory(dir);
@@ -241,10 +282,24 @@ namespace SSF2ModManager.Services
         }
 
         private static string? ProbeNext2FlashRoot() =>
-            SelectNext2Flash(
-                ExeDirectory,
-                SavedNext2FlashFolder(),
-                Environment.GetEnvironmentVariable("NEXT2FLASH_HOME"));
+            IsTesterBuild
+                ? SelectBundledNext2Flash(ExeDirectory)
+                : SelectNext2Flash(
+                    ExeDirectory,
+                    SavedNext2FlashFolder(),
+                    Environment.GetEnvironmentVariable("NEXT2FLASH_HOME"));
+
+        /// <summary>
+        /// Tester builds: only the Next2Flash folder next to the exe. Saved folders, NEXT2FLASH_HOME,
+        /// parent checkouts and the old AppData download are ignored.
+        /// </summary>
+        public static string? SelectBundledNext2Flash(string exeDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(exeDirectory))
+                return null;
+            var besideExe = Path.Combine(exeDirectory, "Next2Flash");
+            return LooksLikeNext2Flash(besideExe) ? Path.GetFullPath(besideExe) : null;
+        }
 
         /// <summary>
         /// Next2Flash for a plug-and-play folder. The copy next to the exe is used
@@ -296,6 +351,9 @@ namespace SSF2ModManager.Services
                 ?? FindUnderSidecar("ffmpeg", "bin", "ffmpeg.exe");
             if (direct != null)
                 return direct;
+            // Tester builds use the bundled runtime\ffmpeg only: no parent folders, no PATH.
+            if (IsTesterBuild)
+                return null;
 
             foreach (var startDir in new[] { ExeDirectory, AppContext.BaseDirectory })
             {
