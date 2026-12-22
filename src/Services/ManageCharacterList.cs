@@ -127,12 +127,9 @@ namespace SSF2ModManager.Services
         {
             if (string.IsNullOrWhiteSpace(shellRoot))
                 return null;
-            var path = Path.Combine(shellRoot, MappingsEditService.PlaintextRelativePath);
-            if (!File.Exists(path))
-                return null;
             try
             {
-                return Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(path));
+                return MappingsEditService.LoadMergedSync(shellRoot);
             }
             catch
             {

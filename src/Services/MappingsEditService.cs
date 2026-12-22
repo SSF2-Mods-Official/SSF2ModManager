@@ -56,7 +56,10 @@ namespace SSF2ModManager.Services
     public class MappingsEditService
     {
         public const string MappingsMetadataKey = "b7d60849-fa99-4514-b41e-16693ce7acc0";
-        public const string PlaintextRelativePath = @"data\misc\mappings.json";
+        /// <summary>Read-only shipped base mappings overlay (tracked in Git; never mutated at runtime).</summary>
+        public const string BasePlaintextRelativePath = @"data\misc\mappings.json";
+        /// <summary>User/mod overlay written by Mod Manager and Shell (gitignored; merges on top of base).</summary>
+        public const string PlaintextRelativePath = @"data\misc\mappings.user.json";
 
         private readonly JpexsCliService _jpexs;
         private readonly MenuSlotService _menuSlots;
@@ -67,8 +70,62 @@ namespace SSF2ModManager.Services
             _menuSlots = menuSlots ?? new MenuSlotService(_jpexs);
         }
 
+        public static string GetBasePlaintextPath(string installRoot) =>
+            Path.Combine(installRoot, BasePlaintextRelativePath);
+
         public static string GetPlaintextPath(string installRoot) =>
             Path.Combine(installRoot, PlaintextRelativePath);
+
+        /// <summary>
+        /// Synchronously loads the merged mappings document (data/misc/mappings.json + data/misc/mappings.user.json),
+        /// returning null if neither file exists.
+        /// </summary>
+        public static JObject? LoadMergedSync(string installRoot)
+        {
+            var basePath = GetBasePlaintextPath(installRoot);
+            var userPath = GetPlaintextPath(installRoot);
+            var hasBase = File.Exists(basePath);
+            var hasUser = File.Exists(userPath);
+            if (!hasBase && !hasUser)
+                return null;
+
+            JObject result = hasBase
+                ? JObject.Parse(File.ReadAllText(basePath))
+                : new JObject();
+            if (hasUser)
+            {
+                var userObj = JObject.Parse(File.ReadAllText(userPath));
+                MergeOverlay(result, userObj);
+            }
+            return result;
+        }
+
+        private static void MergeOverlay(JObject target, JObject overlay)
+        {
+            var dictSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "character", "character_9b", "stage", "music"
+            };
+            foreach (var prop in overlay.Properties())
+            {
+                if (dictSections.Contains(prop.Name) && prop.Value is JObject ovSec)
+                {
+                    if (target[prop.Name] is not JObject tgtSec)
+                    {
+                        target[prop.Name] = ovSec.DeepClone();
+                    }
+                    else
+                    {
+                        foreach (var item in ovSec.Properties())
+                            tgtSec[item.Name] = item.Value.DeepClone();
+                    }
+                }
+                else
+                {
+                    target[prop.Name] = prop.Value.DeepClone();
+                }
+            }
+        }
 
         public static string? FindMappingsSwf(string installRoot)
         {
@@ -112,16 +169,27 @@ namespace SSF2ModManager.Services
             IProgress<string>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            var path = GetPlaintextPath(installRoot);
-            if (!File.Exists(path))
+            var basePath = GetBasePlaintextPath(installRoot);
+            var userPath = GetPlaintextPath(installRoot);
+            var hasBase = File.Exists(basePath);
+            var hasUser = File.Exists(userPath);
+            if (!hasBase && !hasUser)
             {
                 if (!exportIfMissing)
-                    throw new FileNotFoundException("mappings.json not found. Export it first.", path);
+                    throw new FileNotFoundException("mappings.json not found. Export it first.", userPath);
                 await ExportPlaintextAsync(installRoot, jpexsPath, progress, cancellationToken);
+                hasUser = File.Exists(userPath);
             }
 
-            var text = await File.ReadAllTextAsync(path, cancellationToken);
-            return JObject.Parse(text);
+            JObject result = hasBase
+                ? JObject.Parse(await File.ReadAllTextAsync(basePath, cancellationToken))
+                : new JObject();
+            if (hasUser)
+            {
+                var userObj = JObject.Parse(await File.ReadAllTextAsync(userPath, cancellationToken));
+                MergeOverlay(result, userObj);
+            }
+            return result;
         }
 
         public async Task SaveDocumentAsync(
@@ -336,14 +404,11 @@ namespace SSF2ModManager.Services
             IProgress<string>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            var jsonPath = GetPlaintextPath(installRoot);
-            if (!File.Exists(jsonPath))
-                throw new FileNotFoundException("mappings.json not found. Export or save it first.", jsonPath);
-
+            var merged = await LoadDocumentAsync(installRoot, exportIfMissing: false, cancellationToken: cancellationToken);
             var mappingsSwf = FindMappingsSwf(installRoot)
                 ?? throw new FileNotFoundException("mappings.swf not found under data/.", installRoot);
 
-            var json = await File.ReadAllTextAsync(jsonPath, cancellationToken);
+            var json = merged.ToString(Formatting.None);
             // Normalize file extensions for prepared installs.
             json = DatMappingService.RewriteFileExtensionsToSwf(json);
             // Re-parse for compact encode (game accepts either; compact is fine).
@@ -382,10 +447,12 @@ namespace SSF2ModManager.Services
                     jpexsPath ?? "", mappingsSwf, outSwf, idMatch.Groups[1].Value, newBin, cancellationToken);
                 File.Copy(outSwf, mappingsSwf, overwrite: true);
 
-                // Keep plaintext in sync with normalized .swf file fields.
+                // Keep user overlay in sync with normalized .swf file fields.
+                var userJsonPath = GetPlaintextPath(installRoot);
+                Directory.CreateDirectory(Path.GetDirectoryName(userJsonPath)!);
                 await File.WriteAllTextAsync(
-                    jsonPath, JToken.Parse(compact).ToString(Formatting.Indented), cancellationToken);
-                progress?.Report("Applied mappings.json → mappings.swf.");
+                    userJsonPath, JToken.Parse(compact).ToString(Formatting.Indented), cancellationToken);
+                progress?.Report("Applied mappings → mappings.swf.");
             }
             finally
             {
