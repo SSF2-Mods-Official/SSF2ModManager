@@ -974,16 +974,16 @@ namespace SSF2ModManager.Views
         {
             if (sender is not Button { Tag: BrowseRow row })
                 return;
-            var url = row.PageUrl;
+            var url = row.ShareUrl;
             if (string.IsNullOrWhiteSpace(url))
             {
-                MessageBox.Show("No page link for this mod.", "Share", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("No link available for this mod.", "Share", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             try
             {
                 System.Windows.Clipboard.SetText(url);
-                TxtStatus.Text = "Copied link";
+                TxtStatus.Text = row.Archive != null ? "Copied download link" : "Copied link";
             }
             catch (Exception ex)
             {
@@ -2315,8 +2315,14 @@ namespace SSF2ModManager.Views
             public Visibility QueueVisibility => RoaItem == null && !Installed && !Queued ? Visibility.Visible : Visibility.Collapsed;
             public Visibility DequeueVisibility => !Installed && Queued ? Visibility.Visible : Visibility.Collapsed;
             public Visibility UninstallVisibility => Installed ? Visibility.Visible : Visibility.Collapsed;
+            public string ShareUrl => Archive != null
+                ? (!string.IsNullOrWhiteSpace(Archive.DownloadUrl)
+                    ? HostUrlResolver.NormalizeMediaFire(Archive.DownloadUrl!)
+                    : PageUrl)
+                : PageUrl;
+
             public Visibility ShareVisibility =>
-                string.IsNullOrWhiteSpace(PageUrl) ? Visibility.Collapsed : Visibility.Visible;
+                string.IsNullOrWhiteSpace(ShareUrl) ? Visibility.Collapsed : Visibility.Visible;
             public bool Checked { get; set; }
 
             public bool Visible(string filter, BrowseSearchQuery query)
