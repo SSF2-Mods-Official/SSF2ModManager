@@ -323,6 +323,42 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public async Task Install_LocalPack_WhenEnvSet()
+        {
+            var pack = Environment.GetEnvironmentVariable("SSF2_TEST_LOCAL_PACK");
+            var shellSrc = Environment.GetEnvironmentVariable("SSF2_TEST_SHELL_SRC");
+            if (string.IsNullOrWhiteSpace(pack) || (!File.Exists(pack) && !Directory.Exists(pack))
+                || string.IsNullOrWhiteSpace(shellSrc) || !Directory.Exists(shellSrc))
+                return;
+
+            var tempShell = Path.Combine(Path.GetTempPath(), "ssf2mm-localpack-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(tempShell, "data", "misc"));
+            File.Copy(
+                Path.Combine(shellSrc, "data", "misc", "mappings.json"),
+                Path.Combine(tempShell, "data", "misc", "mappings.json"));
+            try
+            {
+                var res = await SandboxFmcPackService.InstallAsync(tempShell, pack);
+                var charRoot = ShellWorkspaceService.CharacterExpansionsDirectory(tempShell);
+                var charDirs = Directory.Exists(charRoot) ? Directory.GetDirectories(charRoot) : Array.Empty<string>();
+                foreach (var d in charDirs)
+                {
+                    var cp = Path.Combine(d, "costumes.json");
+                    var clen = File.Exists(cp) ? File.ReadAllText(cp).Trim().Length : 0;
+                    Console.WriteLine($"[LOCAL_PACK] char={Path.GetFileName(d)} costumesLen={clen}");
+                }
+                Console.WriteLine($"[LOCAL_PACK] total chars={res.Characters} stages={res.Stages} alts={res.PlacedAlts.Count}");
+                charDirs.Should().NotBeEmpty();
+                charDirs.Any(d => File.Exists(Path.Combine(d, "costumes.json")) && File.ReadAllText(Path.Combine(d, "costumes.json")).Trim().Length > 2)
+                    .Should().BeTrue();
+            }
+            finally
+            {
+                try { Directory.Delete(tempShell, true); } catch { }
+            }
+        }
+
+        [Fact]
         public async Task Install_ProjectPs_WhenEnvSet()
         {
             var zip = Environment.GetEnvironmentVariable("SSF2_TEST_PROJECT_PS_ZIP");

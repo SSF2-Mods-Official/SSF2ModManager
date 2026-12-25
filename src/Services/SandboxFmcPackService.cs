@@ -143,9 +143,10 @@ namespace SSF2ModManager.Services
                     // Also pull the pack's misc DAT (for Misc.as costumes) when plaintext misc.ssf isn't already extracted.
                     if (FindMiscSwfPath(workRoot, packMap.Document) == null)
                     {
-                        var miscPub = (packMap.Document["misc"] as JObject)?["misc"]?["file_pub"]?.ToString();
-                        if (!string.IsNullOrWhiteSpace(miscPub))
-                            need.Add(Path.GetFileName(miscPub));
+                        var miscDat = FindMiscDatNameFromManifest(workRoot)
+                            ?? (packMap.Document["misc"] as JObject)?["misc"]?["file_pub"]?.ToString();
+                        if (!string.IsNullOrWhiteSpace(miscDat))
+                            need.Add(Path.GetFileName(miscDat));
                     }
                     if (need.Count > 0)
                     {
@@ -1433,6 +1434,34 @@ namespace SSF2ModManager.Services
             return cur;
         }
 
+        private static string? FindMiscDatNameFromManifest(string workRoot)
+        {
+            foreach (var mainName in new[] { "SSF2.swf", "SSF2 Sandbox.swf", "Sandbox.swf" })
+            {
+                var mainPath = Path.Combine(workRoot, mainName);
+                if (!File.Exists(mainPath))
+                    continue;
+                try
+                {
+                    var mainBytes = SwfPackage.ToSwf(File.ReadAllBytes(mainPath));
+                    var manifest = DatMappingService.TryReadManifest(mainBytes, workRoot);
+                    if (manifest == null)
+                        continue;
+                    var hit = manifest.FirstOrDefault(e =>
+                    {
+                        var rel = (e.FriendlyRelativePath ?? "").Replace('\\', '/');
+                        var leaf = Path.GetFileName(rel);
+                        return leaf.Equals("misc.ssf", StringComparison.OrdinalIgnoreCase)
+                            || leaf.Equals("misc.swf", StringComparison.OrdinalIgnoreCase);
+                    });
+                    if (hit != null && !string.IsNullOrWhiteSpace(hit.DatFileName))
+                        return hit.DatFileName;
+                }
+                catch { /* ignore */ }
+            }
+            return null;
+        }
+
         private static string? FindMiscSwfPath(string workRoot, JObject? packDoc)
         {
             foreach (var rel in new[]
@@ -1449,10 +1478,11 @@ namespace SSF2ModManager.Services
                 if (File.Exists(p))
                     return p;
             }
-            var miscPub = (packDoc?["misc"] as JObject)?["misc"]?["file_pub"]?.ToString();
-            if (!string.IsNullOrWhiteSpace(miscPub))
+            var miscDat = FindMiscDatNameFromManifest(workRoot)
+                ?? (packDoc?["misc"] as JObject)?["misc"]?["file_pub"]?.ToString();
+            if (!string.IsNullOrWhiteSpace(miscDat))
             {
-                var leaf = Path.GetFileName(miscPub);
+                var leaf = Path.GetFileName(miscDat);
                 var dataDir = FindDataDir(workRoot);
                 foreach (var dir in new[] { dataDir, Path.Combine(workRoot, "data"), workRoot })
                 {
@@ -1509,7 +1539,7 @@ namespace SSF2ModManager.Services
             try
             {
                 var jpexs = new JpexsCliService();
-                var swf = SwfPackage.EnsurePlainSwf(miscPath!, work);
+                var swf = await EnsurePlainSwfAsync(miscPath!, new PressorService(), ct).ConfigureAwait(false);
                 try
                 {
                     await jpexs.ExportScriptClassAsync("", swf, work, "Misc", ct).ConfigureAwait(false);
