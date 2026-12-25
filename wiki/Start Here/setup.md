@@ -6,8 +6,7 @@ order: 10
 
 **SSF2 Mod Manager** comes ready to play with **SSF2 Shell** — a modded version of *Super Smash Flash 2* where you can easily add new characters, stages, costumes, music, and events.
 
-> [!WARNING]
-> **Upgrading from an older version (prior to v1.0)?**
+> ⚠️ **Upgrading from an older version (prior to v1.0)?**
 > Delete all of your old Mod Manager files and download this fresh **v1.0** build instead — older builds cannot be updated in place to v1.0.
 
 ## How to Install

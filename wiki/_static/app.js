@@ -295,17 +295,15 @@
 
   function mountSiteFoot(file, raw) {
     var item = localStore()[file];
-    var record = item
-      ? { userMade: true, entries: item.entries && item.entries.length ? item.entries : [{ author: "You", note: "Created", at: "" }] }
-      : { userMade: false, entries: [] };
+    if (!item) return;
+    var record = { userMade: true, entries: item.entries && item.entries.length ? item.entries : [{ author: "You", note: "Created", at: "" }] };
     var foot = document.createElement("div");
     foot.className = "page-foot";
-    var html = '<section class="history">' + historyHtml(versionRows(record)) + "</section>";
-    if (item) {
-      html += '<div class="page-actions"><button type="button" id="edit-page">Edit</button>';
-      html += '<button type="button" id="dl-page">Download</button>';
-      html += '<button type="button" class="danger" id="del-page">Delete</button></div>';
-    }
+    var hist = historyHtml(versionRows(record));
+    var html = hist ? '<section class="history">' + hist + "</section>" : "";
+    html += '<div class="page-actions"><button type="button" id="edit-page">Edit</button>';
+    html += '<button type="button" id="dl-page">Download</button>';
+    html += '<button type="button" class="danger" id="del-page">Delete</button></div>';
     foot.innerHTML = html;
     content.appendChild(foot);
     var edit = foot.querySelector("#edit-page");
@@ -378,14 +376,11 @@
         at: row.at
       };
     });
-    if (!userMade) {
-      rows.push({ version: 1, author: "Mod Manager", note: "Published", at: "" });
-    }
     return rows;
   }
 
   function historyHtml(rows) {
-    if (!rows.length) return "<h2>Changelog</h2><p>Not published yet.</p>";
+    if (!rows.length) return "";
     return (
       "<h2>Changelog</h2><ul>" +
       rows

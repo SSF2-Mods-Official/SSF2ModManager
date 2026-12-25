@@ -6,7 +6,7 @@ order: 140
 
 > **Quick Launch:** [Open Developer Setup in Mod Manager](ssf2mm://open/settings/developer-setup)
 
-Want to help build features, fix bugs, or port stages/characters for **SSF2 Beta Mod Manager** and **SSF2 Shell**? Mod Manager includes a built-in **Developer Setup** window that clones the repos, decompiles `engine2`, and gives you one-click build buttons.
+Want to help build features or fix bugs for **SSF2 Beta Mod Manager** and **SSF2 Shell**? Mod Manager includes a built-in **Developer Setup** window that clones the repos, decompiles `engine2`, and gives you one-click build buttons.
 
 ## 1. How the Project is Split (3 Repos)
 
