@@ -237,6 +237,23 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void ListPartnerCandidates_Uses_Ssf2_Roster_Not_Ultimate()
+        {
+            var fakeShell = Path.Combine(Path.GetTempPath(), "ssf2mm-partners-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(fakeShell);
+                var list = ClassicUniverses.ListPartnerCandidates(fakeShell);
+                list.Should().Contain(new[] { "goku", "naruto", "ichigo", "luffy", "lloyd", "blackmage", "bomberman", "chibirobo", "isaac", "krystal", "rayman", "bandanadee", "waluigi", "sandbag" });
+                list.Should().NotContain(new[] { "steve", "sephiroth", "pyra", "mythra", "kazuya", "byleth", "minmin", "inkling", "joker" });
+            }
+            finally
+            {
+                try { Directory.Delete(fakeShell, true); } catch { }
+            }
+        }
+
+        [Fact]
         public async Task Install_ProjectPs_WhenEnvSet()
         {
             var zip = Environment.GetEnvironmentVariable("SSF2_TEST_PROJECT_PS_ZIP");

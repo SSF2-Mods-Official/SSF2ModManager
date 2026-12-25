@@ -400,7 +400,8 @@ namespace SSF2ModManager.Services
                 throw new InvalidOperationException(
                     "Google Drive folder is empty or not public — open it in your browser to download the archive.");
 
-            // Probe up to 5 items to find a directly downloadable file (skipping subfolders).
+            // Probe up to 5 items to find a directly downloadable Windows archive/mod file (skipping subfolders & .dmg).
+            string? fallbackNonArchive = null;
             foreach (var cand in candidates.Take(5))
             {
                 var direct = UserContentDownloadUrl(cand, "t");
@@ -409,12 +410,22 @@ namespace SSF2ModManager.Services
                     using var probe = await http.GetAsync(direct, HttpCompletionOption.ResponseHeadersRead, ct);
                     if (probe.IsSuccessStatusCode && !IsHtml(probe))
                     {
-                        DebugLogger.Log($"[archive] gdrive folder={folderId} picked={cand} count={candidates.Count}");
+                        var dispName = (probe.Content.Headers.ContentDisposition?.FileNameStar
+                            ?? probe.Content.Headers.ContentDisposition?.FileName ?? "").Trim('"');
+                        if (dispName.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase)
+                            || dispName.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase))
+                        {
+                            fallbackNonArchive ??= direct;
+                            continue;
+                        }
+                        DebugLogger.Log($"[archive] gdrive folder={folderId} picked={cand} file={dispName} count={candidates.Count}");
                         return direct;
                     }
                 }
                 catch { /* try next candidate */ }
             }
+            if (fallbackNonArchive != null)
+                return fallbackNonArchive;
 
             // Fallback to normal confirm flow on the first item.
             DebugLogger.Log($"[archive] gdrive folder={folderId} fallback={candidates[0]} count={candidates.Count}");

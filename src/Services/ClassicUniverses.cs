@@ -191,46 +191,79 @@ namespace SSF2ModManager.Services
             ExpansionInfo.Save(folder, info);
         }
 
+        /// <summary>Vanilla SSF2 Beta 1.4.0.1 playable roster IDs (fallback when mappings.json is unavailable).</summary>
+        private static readonly string[] VanillaCharacterIds =
+        {
+            "bandanadee", "blackmage", "bomberman", "bowser", "captainfalcon", "chibirobo",
+            "dedede", "donkeykong", "falco", "fox", "gameandwatch", "ganondorf", "goku",
+            "ichigo", "isaac", "jigglypuff", "kirby", "krystal", "link", "lloyd", "lucario",
+            "luffy", "luigi", "mario", "marth", "megaman", "metaknight", "naruto", "ness",
+            "pacman", "peach", "pichu", "pikachu", "pit", "rayman", "ryu", "samus", "sandbag",
+            "sheik", "simon", "sonic", "sora", "tails", "waluigi", "wario", "yoshi", "zamus",
+            "zelda"
+        };
+
+        private static readonly HashSet<string> NonRosterPartnerIds = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "masterhand", "crazyhand", "dummies", "dummy", "empty1", "empty2", "empty3", "random"
+        };
+
         public static List<string> ListPartnerCandidates(string shellRoot)
         {
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var loadedFromMappings = false;
             try
             {
-                var mappingsPath = Path.Combine(shellRoot, "data", "mappings.json");
-                if (!File.Exists(mappingsPath))
-                    mappingsPath = Path.Combine(shellRoot, "data", "mappings.ssf");
-                // Character folders are enough when mappings are binary.
+                foreach (var rel in new[]
+                         {
+                             Path.Combine("data", "misc", "mappings.json"),
+                             Path.Combine("data", "mappings.json")
+                         })
+                {
+                    var mappingsPath = Path.Combine(shellRoot, rel);
+                    if (!File.Exists(mappingsPath))
+                        continue;
+                    var doc = JObject.Parse(File.ReadAllText(mappingsPath));
+                    if (doc["character"] is JObject chars)
+                    {
+                        foreach (var prop in chars.Properties())
+                        {
+                            var id = prop.Name?.Trim();
+                            if (string.IsNullOrWhiteSpace(id)
+                                || id.StartsWith(">>>", StringComparison.Ordinal)
+                                || NonRosterPartnerIds.Contains(id))
+                                continue;
+                            ids.Add(id);
+                            loadedFromMappings = true;
+                        }
+                    }
+                    if (loadedFromMappings)
+                        break;
+                }
             }
-            catch { /* ignore */ }
+            catch { /* fall back to vanilla SSF2 list */ }
+
+            if (!loadedFromMappings)
+            {
+                foreach (var v in VanillaCharacterIds)
+                    ids.Add(v);
+            }
 
             var charRoot = Path.Combine(shellRoot, "expansions", "character");
             if (Directory.Exists(charRoot))
             {
                 foreach (var dir in Directory.EnumerateDirectories(charRoot))
                 {
-                    var id = ExpansionInfo.Load(dir)["id"]?.ToString();
+                    var info = ExpansionInfo.Load(dir);
+                    if (info["isEcho"]?.Value<bool>() == true)
+                        continue;
+                    var id = info["id"]?.ToString();
                     if (string.IsNullOrWhiteSpace(id))
                         id = Path.GetFileName(dir);
-                    if (!string.IsNullOrWhiteSpace(id) && id != "random")
+                    if (!string.IsNullOrWhiteSpace(id) && !NonRosterPartnerIds.Contains(id!))
                         ids.Add(id!);
                 }
             }
-
-            foreach (var v in new[]
-                     {
-                         "mario", "luigi", "peach", "bowser", "yoshi", "donkeykong", "link", "zelda",
-                         "samus", "kirby", "fox", "pikachu", "jigglypuff", "marth", "falco", "ganondorf",
-                         "sheik", "younglink", "mewtwo", "roy", "pichu", "gameandwatch", "metaKnight",
-                         "pit", "zerosuitsamus", "wario", "snake", "ike", "pokemontrainer", "diddykong",
-                         "lucas", "sonic", "kingdedede", "olimar", "lucario", "rob", "toonlink",
-                         "wolf", "villager", "megaman", "wiifittrainer", "rosalina", "littlemac",
-                         "greninja", "palutena", "pacman", "robin", "shulk", "bowserjr", "duckhunt",
-                         "ryu", "cloud", "corrin", "bayonetta", "inkling", "ridley", "simon", "richter",
-                         "chrom", "darksamus", "ken", "incineroar", "piranhaplant", "joker", "hero",
-                         "banjo", "terry", "byleth", "minmin", "steve", "sephiroth", "pyra", "mythra",
-                         "kazuya", "sora", "tails", "knuckles", "shadow"
-                     })
-                ids.Add(v);
 
             var list = ids.ToList();
             list.Sort(StringComparer.OrdinalIgnoreCase);

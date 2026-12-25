@@ -462,6 +462,20 @@ namespace SSF2ModManager.Services
                                     }
                                     throw new InvalidDataException("GameBanana returned an HTML page instead of an archive — the file may have been removed or replaced.");
                                 }
+                                var dispFile = (curResp.Content.Headers.ContentDisposition?.FileNameStar
+                                    ?? curResp.Content.Headers.ContentDisposition?.FileName ?? "").Trim('"');
+                                if (dispFile.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase)
+                                    || dispFile.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    throw new InvalidDataException(
+                                        $"This link points to a macOS installer ({dispFile}), not a Windows archive (.zip / .rar / .7z). Use the Windows download link instead.");
+                                }
+                                if (dispFile.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                                    || dispFile.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    throw new InvalidDataException(
+                                        $"This link points to a text file ({dispFile}), not a mod archive. Check the mod page description for the real download link.");
+                                }
                                 await using var stream = await curResp.Content.ReadAsStreamAsync(cancellationToken);
                                 await SaveDownloadAsync(stream, partial, progress, total, cancellationToken);
                             }
