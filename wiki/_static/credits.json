@@ -4,7 +4,9 @@
   "lines": [
     { "name": "SSF2 IDK", "by": "David (stariwinkle)", "mark": "David (stariwinkle)" },
     { "name": "Palette Maker (original)", "by": "VAL", "mark": "Palette Maker (original)" },
-    { "name": "Discord Presence", "by": "Jotardo", "mark": "Jotardo" }
+    { "name": "Discord Presence", "by": "Jotardo", "mark": "Jotardo" },
+    { "name": "Voices Plus", "by": "DemoGamerX", "mark": "DemoGamerX" },
+    { "name": "Command Bag & Milk Bag", "by": "Bedoop", "mark": "Bedoop" }
   ],
-  "testers": ["Haitam", "ComicalTNM", "SmashFan"]
+  "testers": ["Berd", "Brayxen075", "ComicalTNM", "Haitam", "LHG", "MedK", "PH || Smash Fan"]
 }

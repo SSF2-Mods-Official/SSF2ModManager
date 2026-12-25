@@ -261,19 +261,21 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private async Task OfferProductUpdatesAsync(bool reportCurrent)
+        private Task OfferProductUpdatesAsync(bool reportCurrent)
         {
             if (_busy)
-                return;
+                return Task.CompletedTask;
             // Unified updater: hand off to Check for Updates.exe (individual-file public HTTPS updater)
-            var updaterExe = Path.Combine(InstallRoot, "Check for Updates.exe");
+            var updaterExe = Path.Combine(AppContext.BaseDirectory, "Check for Updates.exe");
+            if (!File.Exists(updaterExe))
+                updaterExe = Path.Combine(InstallRoot, "Check for Updates.exe");
             if (File.Exists(updaterExe))
             {
                 try
                 {
                     var psi = new ProcessStartInfo(updaterExe)
                     {
-                        WorkingDirectory = InstallRoot,
+                        WorkingDirectory = Path.GetDirectoryName(updaterExe) ?? InstallRoot,
                         UseShellExecute = true
                     };
                     if (!reportCurrent)
@@ -286,147 +288,13 @@ namespace SSF2ModManager.Views
                         MessageBox.Show(this, "Could not launch Check for Updates.exe:\n" + ex.Message,
                             "Updates", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
-                return;
+                return Task.CompletedTask;
             }
-            if (AppPaths.IsTesterBuild)
-            {
-                if (reportCurrent)
-                    MessageBox.Show(this,
-                        "Check for Updates.exe was not found in the Mod Manager folder.",
-                        "Updates", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            var lines = new List<string>();
-            var manager = false;
-            var n2f = false;
-            var shellUpdate = false;
-            ShellBaseService.Release? latest = null;
-            var experimental = _settings.GetExperimentalBranch();
-            DebugLogger.Log($"[update] channel={(experimental ? "experimental" : "stable")}");
-            var shell = ShellWorkspaceService.FindShellFolder();
-
-            var mgrTask = Task.Run(async () =>
-            {
-                try { return await LauncherUpdateService.CheckAndUpdateAsync(InstallRoot, download: false, includePrereleases: experimental); }
-                catch (Exception ex) { DebugLogger.Log("[update] manager check " + ex.Message); return null; }
-            });
-            var n2fTask = Task.Run(async () =>
-            {
-                try { return await Next2FlashSetup.UpdateStatusAsync(includePrereleases: experimental); }
-                catch (Exception ex) { DebugLogger.Log("[n2f] update check " + ex.Message); return (Behind: false, Detail: ""); }
-            });
-            var shellTask = (shell != null && !ShellBaseService.IsDevShell(shell))
-                ? Task.Run(async () =>
-                {
-                    try { return await ShellBaseService.GetLatestAsync(includePrereleases: experimental); }
-                    catch (Exception ex) { DebugLogger.Log("[shellbase] latest check failed: " + ex.Message); return null; }
-                })
-                : Task.FromResult<ShellBaseService.Release?>(null);
-
-            await Task.WhenAll(mgrTask, n2fTask, shellTask);
-
-            var check = mgrTask.Result;
-            if (check != null && check.Ok && !check.UpToDate)
-            {
-                manager = true;
-                lines.Add("SSF2 Beta Mod Manager " + check.RemoteVersion);
-            }
-
-            var status = n2fTask.Result;
-            if (status.Behind && AppPaths.Next2FlashRoot != null)
-            {
-                n2f = true;
-                lines.Add("Next2Flash " + status.Detail);
-            }
-
-            if (shell == null || ShellBaseService.IsDevShell(shell))
-                DebugLogger.Log("[shellbase] skip update offer shell=" + (shell ?? "none"));
-            else
-            {
-                latest = shellTask.Result;
-                var installed = ShellBaseService.InstalledVersion(shell);
-                DebugLogger.Log($"[shellbase] latest={latest?.Version ?? "none"} installed={installed ?? "none"} shell={shell}");
-                if (latest != null && installed != latest.Version)
-                {
-                    shellUpdate = true;
-                    lines.Add("SSF2 Shell " + latest.Version);
-                }
-            }
-            if (lines.Count == 0)
-            {
-                if (reportCurrent)
-                {
-                    SetStatus("Up to date", "SSF2 Beta Mod Manager, Next2Flash, and SSF2 Shell.");
-                    MessageBox.Show(
-                        "You are on the latest versions of SSF2 Beta Mod Manager, Next2Flash, and SSF2 Shell.",
-                        "Updates",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
-                }
-                return;
-            }
-            var question = "These can be updated:\n\n" + string.Join("\n", lines) + "\n\nUpdate them now?";
-            if (MessageBox.Show(question, "Updates", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                return;
-
-            LockForWork(true, "Updating…");
-            try
-            {
-                if (n2f)
-                    await Next2FlashSetup.EnsureAsync(update: true, includePrereleases: experimental);
-                if (shellUpdate && latest != null && shell != null)
-                {
-                    var vanilla = SetupService.FindVanilla(_settings.GetVanillaSsf2Folder());
-                    if (!ShellBaseService.IsVanillaFolder(vanilla))
-                        OpenSetup();
-                    else
-                    {
-                        await VanillaHashPrompt.BuildAsync(latest, vanilla!, shell, new Progress<string>(s => SetStatus("SSF2 Shell", s)),
-                            _settings, AskVanilla);
-                        RefreshPlayLabel();
-                    }
-                }
-                if (manager)
-                {
-                    var result = await LauncherUpdateService.CheckAndUpdateAsync(InstallRoot, download: true,
-                        new Progress<(string status, double? fraction)>(p =>
-                        {
-                            SetStatus(p.status, null, p.fraction);
-                            if (TxtBusy != null)
-                                TxtBusy.Text = p.status;
-                            if (BusyProgress != null && p.fraction.HasValue)
-                            {
-                                BusyProgress.IsIndeterminate = false;
-                                BusyProgress.Value = p.fraction.Value;
-                            }
-                        }),
-                        includePrereleases: experimental);
-                    SetStatus("Update finished", result.Message, 1);
-                    if (result.Ok && LauncherUpdateService.RestartRequired)
-                    {
-                        MessageBox.Show(
-                            "The Mod Manager is updated and will now restart.",
-                            "Updates",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Information);
-                        LauncherUpdateService.ApplyStaged(InstallRoot);
-                        LauncherUpdateService.Relaunch();
-                        return;
-                    }
-                }
-                else
-                    SetStatus("Update finished", string.Join(", ", lines), 1);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.Log("[update] failed " + ex.Message);
-                SetStatus("Update failed", ex.Message);
-                MessageBox.Show(ex.Message, "Updates", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            finally
-            {
-                LockForWork(false, "");
-            }
+            if (reportCurrent)
+                MessageBox.Show(this,
+                    "Check for Updates.exe was not found in the Mod Manager folder.",
+                    "Updates", MessageBoxButton.OK, MessageBoxImage.Information);
+            return Task.CompletedTask;
         }
 
         public async Task CheckUpdatesAsync()
@@ -821,7 +689,10 @@ namespace SSF2ModManager.Views
             var custom = _settings.GetManagerBackgroundCustomPath();
             var stagePref = _settings.GetManagerBackgroundStageId();
             var shell = ResolveShellRoot();
-            var key = $"{matchesMenu}|{custom}|{stagePref}|{shell}";
+            var activeStage = (matchesMenu && !string.IsNullOrWhiteSpace(shell))
+                ? MenuBackgroundStore.ReadStageId(shell)
+                : stagePref;
+            var key = $"{matchesMenu}|{custom}|{activeStage}|{shell}";
             if (string.Equals(key, _bannerKey, StringComparison.Ordinal))
                 return;
             _bannerKey = key;

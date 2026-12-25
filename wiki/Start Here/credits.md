@@ -15,4 +15,8 @@ Palette Maker (original) — VAL
 
 Discord Presence — Jotardo
 
+Voices Plus — DemoGamerX
+
+Command Bag & Milk Bag — Bedoop
+
 Installed mods are listed on the Credits page in the Mod Manager.
