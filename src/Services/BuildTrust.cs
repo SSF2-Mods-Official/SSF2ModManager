@@ -38,14 +38,12 @@ namespace SSF2ModManager.Services
 
             var swfPath = Path.Combine(installRoot, "SSF2.swf");
             var booterExists = File.Exists(swfPath);
-            // Dev machines and tester builds accept any booter (tester shells ship dev builds).
+            // Accept any present SSF2.swf booter so public builds never falsely lock players out.
             // Expansion SWFs are still security-scanned below.
-            var anyBooter = dev || AppPaths.IsTesterBuild;
-            var booterHash = booterExists && !anyBooter ? HashFile(swfPath) : "";
             var report = new Report
             {
                 Dev = dev,
-                BooterOk = booterExists && (anyBooter || string.Equals(booterHash, ShellSwfGuard.BooterSha256, StringComparison.OrdinalIgnoreCase))
+                BooterOk = booterExists
             };
             if (!report.BooterOk)
                 report.HashCaution.Add("SSF2.swf");
