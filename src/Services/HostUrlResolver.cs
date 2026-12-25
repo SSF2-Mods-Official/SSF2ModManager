@@ -244,8 +244,8 @@ namespace SSF2ModManager.Services
             try
             {
                 // MediaFire /download/ pages and Drive confirm flows need cookies + a browser Referer.
-                if (host == "mediafire" && archiveUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
-                    archiveUrl = "https://" + archiveUrl[7..];
+                if (host == "mediafire")
+                    archiveUrl = NormalizeMediaFire(archiveUrl);
 
                 string url = archiveUrl;
                 if (host is "mediafire" or "gdrive" or "dropbox" or "archiveorg")
@@ -350,11 +350,55 @@ namespace SSF2ModManager.Services
             return http;
         }
 
+        public static string NormalizeMediaFire(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+                return url;
+            var trimmed = url.Trim();
+            if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                trimmed = "https://" + trimmed[7..];
+            try
+            {
+                var uri = new Uri(trimmed);
+                if (!uri.Host.Contains("mediafire.com", StringComparison.OrdinalIgnoreCase))
+                    return trimmed;
+                // Strip stray MediaFire anti-bot/session query params (e.g. ?action=check) on share pages.
+                if (uri.AbsolutePath.StartsWith("/file/", StringComparison.OrdinalIgnoreCase)
+                    || uri.AbsolutePath.StartsWith("/download/", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!string.IsNullOrEmpty(uri.Query))
+                    {
+                        var kept = uri.Query.TrimStart('?')
+                            .Split('&', StringSplitOptions.RemoveEmptyEntries)
+                            .Where(p => !p.StartsWith("action=", StringComparison.OrdinalIgnoreCase)
+                                     && !p.StartsWith("dkey=", StringComparison.OrdinalIgnoreCase)
+                                     && !p.StartsWith("r=", StringComparison.OrdinalIgnoreCase))
+                            .ToList();
+                        var basePart = uri.GetLeftPart(UriPartial.Path);
+                        return kept.Count > 0 ? basePart + "?" + string.Join("&", kept) : basePart;
+                    }
+                }
+                return trimmed;
+            }
+            catch
+            {
+                return trimmed;
+            }
+        }
+
         private static async Task<string> ResolveMediaFireAsync(HttpClient http, string url, CancellationToken ct)
         {
-            using var response = await http.GetAsync(url, ct);
+            var cleanUrl = NormalizeMediaFire(url);
+            using var response = await http.GetAsync(cleanUrl, ct);
+            var final = response.RequestMessage?.RequestUri?.ToString() ?? cleanUrl;
+            if (response.StatusCode == HttpStatusCode.Forbidden
+                || response.StatusCode == (HttpStatusCode)429
+                || response.StatusCode == HttpStatusCode.ServiceUnavailable)
+            {
+                throw new InvalidOperationException(
+                    "MediaFire blocked direct download (anti-bot check). Open this link in your browser to download the archive, then drag-and-drop it into Mod Manager:\n" + cleanUrl);
+            }
             response.EnsureSuccessStatusCode();
-            var final = response.RequestMessage?.RequestUri?.ToString() ?? url;
             if (!IsHtml(response)
                 && Uri.TryCreate(final, UriKind.Absolute, out var finalUri)
                 && finalUri.Host.StartsWith("download", StringComparison.OrdinalIgnoreCase)
@@ -372,7 +416,13 @@ namespace SSF2ModManager.Services
             var m2 = MediaFireFallback.Match(html);
             if (m2.Success)
                 return m2.Value;
-            throw new InvalidOperationException("MediaFire page has no download button (passworded, removed, or blocked).");
+            if (final.Contains("action=check", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "MediaFire blocked direct download (anti-bot check). Open this link in your browser to download the archive, then drag-and-drop it into Mod Manager:\n" + cleanUrl);
+            }
+            throw new InvalidOperationException(
+                "MediaFire page has no direct download button (passworded, removed, or anti-bot check). Try opening it in your browser and dragging the downloaded archive into Mod Manager:\n" + cleanUrl);
         }
 
         private static async Task<string> ResolveDriveAsync(HttpClient http, string url, CancellationToken ct)

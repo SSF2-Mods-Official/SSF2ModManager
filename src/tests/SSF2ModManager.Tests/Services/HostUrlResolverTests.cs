@@ -108,5 +108,13 @@ namespace SSF2ModManager.Tests.Services
             var ids = HostUrlResolver.ExtractDriveFolderFileIds(html, "1pcqcrQ2r8aHJynrT7w_DeeBjDcpRMaU1");
             ids.Should().Equal("1pojNQzQvRP-QuaqRrsoxGSc_7y5A440C");
         }
+
+        [Fact]
+        public void NormalizeMediaFire_strips_action_check_and_upgrades_http()
+        {
+            HostUrlResolver.NormalizeMediaFire(
+                    "http://www.mediafire.com/file/syt8729tqsbllkl/Smash+Fan+Cut.zip/file?action=check&dkey=abc")
+                .Should().Be("https://www.mediafire.com/file/syt8729tqsbllkl/Smash+Fan+Cut.zip/file");
+        }
     }
 }
