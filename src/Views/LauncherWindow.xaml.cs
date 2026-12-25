@@ -4081,6 +4081,123 @@ namespace SSF2ModManager.Views
             }
         }
 
+        private static readonly HashSet<string> SupportedDropExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".zip", ".rar", ".7z", ".ssfe", ".swf", ".ssf"
+        };
+
+        private static bool IsSupportedDropPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return false;
+            if (Directory.Exists(path))
+                return true;
+            if (!File.Exists(path))
+                return false;
+            var ext = Path.GetExtension(path);
+            return SupportedDropExtensions.Contains(ext);
+        }
+
+        private void Shell_PreviewDragOver(object sender, System.Windows.DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop))
+                return;
+            if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] paths && paths.Any(IsSupportedDropPath))
+            {
+                e.Effects = System.Windows.DragDropEffects.Copy;
+                e.Handled = true;
+            }
+        }
+
+        private async void Shell_Drop(object sender, System.Windows.DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop))
+                return;
+            if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is not string[] rawPaths)
+                return;
+            var paths = rawPaths.Where(IsSupportedDropPath).ToList();
+            if (paths.Count == 0)
+                return;
+            e.Handled = true;
+
+            foreach (var path in paths)
+            {
+                await ImportDroppedModAsync(path);
+            }
+        }
+
+        private async System.Threading.Tasks.Task ImportDroppedModAsync(string sourcePath)
+        {
+            var shell = ResolveShellRoot();
+            if (string.IsNullOrWhiteSpace(shell) || !Directory.Exists(shell))
+            {
+                MessageBox.Show("SSF2 Shell build folder was not found.", "Import mod",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var isFolder = Directory.Exists(sourcePath);
+            var label = isFolder ? Path.GetFileName(sourcePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+                : Path.GetFileNameWithoutExtension(sourcePath);
+
+            LockForWork(true, $"Scanning {label}…");
+            try
+            {
+                if (!isFolder
+                    && sourcePath.EndsWith(".ssfe", StringComparison.OrdinalIgnoreCase)
+                    && !SsfeSeal.Accept(sourcePath))
+                {
+                    LockForWork(false, "");
+                    MessageBox.Show("That .ssfe package did not pass verification.", "Import mod",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                var placed = await System.Threading.Tasks.Task.Run(() => isFolder
+                    ? ModPackageService.DeployExtracted(shell, sourcePath, includeSingleGenericMod: true)
+                    : ModPackageService.InstallArchive(shell, sourcePath));
+                if (placed.Count > 0)
+                {
+                    LockForWork(false, "");
+                    var lines = placed.Select(p => $"{p.Kind} — {p.Name}");
+                    MessageBox.Show(
+                        $"Installed {placed.Count} mod{(placed.Count == 1 ? "" : "s")}:\n\n" + string.Join("\n", lines),
+                        "Import mod", MessageBoxButton.OK, MessageBoxImage.Information);
+                    SetStatus("Import mod", $"Installed {placed.Count} mod(s)");
+                    return;
+                }
+
+                var receipt = await System.Threading.Tasks.Task.Run(() => isFolder
+                    ? OneClickReceive.ClassifyDirectory(sourcePath)
+                    : OneClickReceive.ClassifyArchive(sourcePath));
+                if (!receipt.IsPack)
+                {
+                    var taken = await OneClickReceive.TakenCharacterIdsAsync(shell);
+                    await System.Threading.Tasks.Task.Run(() => OneClickReceive.ClassifyAlts(receipt, taken));
+                }
+                LockForWork(false, "");
+
+                if (receipt.Items.Count == 0)
+                {
+                    receipt.Cleanup();
+                    var note = "No installable mod packs, characters, stages, or songs were found in " + Path.GetFileName(sourcePath) + ".";
+                    if (receipt.LeftOutNineB > 0)
+                        note += $"\n\n• {receipt.LeftOutNineB} file(s) were made for SSF2 0.9b and skipped.";
+                    MessageBox.Show(note, "Import mod", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                await SoftInstallAndKeepAsync(receipt, "Import mod", modName: label);
+            }
+            catch (Exception ex)
+            {
+                LockForWork(false, "");
+                DebugLogger.Error("Drag-and-drop import failed: " + sourcePath, ex);
+                MessageBox.Show("Could not import " + Path.GetFileName(sourcePath) + ":\n\n" + ex.Message,
+                    "Import mod", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
         private Brush FindBrush(string key)
         {
             return TryFindResource(key) as Brush ?? Brushes.Black;

@@ -8,6 +8,9 @@
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize"
         Background="{DynamicResource BackgroundBrush}"
+        AllowDrop="True"
+        PreviewDragOver="Shell_PreviewDragOver"
+        Drop="Shell_Drop"
         PreviewKeyDown="Shell_PreviewKeyDown"
         PreviewMouseDown="Shell_PreviewMouseDown">
     <Window.Resources>
