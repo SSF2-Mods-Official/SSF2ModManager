@@ -106,6 +106,7 @@ namespace SSF2ModManager.Services
 
             try
             {
+                workRoot = UnwrapSingleRoot(workRoot);
                 EnsureAirAlias(workRoot);
                 var packMap = PackMappingsFinder.Find(workRoot)
                     ?? throw new InvalidOperationException("Could not find mappings in that pack.");
@@ -139,6 +140,13 @@ namespace SSF2ModManager.Services
                         .Select(r => Path.GetFileName(r.PackRow["file_pub"]?.ToString() ?? ""))
                         .Where(n => !string.IsNullOrWhiteSpace(n))
                         .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    // Also pull the pack's misc DAT (for Misc.as costumes) when plaintext misc.ssf isn't already extracted.
+                    if (FindMiscSwfPath(workRoot, packMap.Document) == null)
+                    {
+                        var miscPub = (packMap.Document["misc"] as JObject)?["misc"]?["file_pub"]?.ToString();
+                        if (!string.IsNullOrWhiteSpace(miscPub))
+                            need.Add(Path.GetFileName(miscPub));
+                    }
                     if (need.Count > 0)
                     {
                         DebugLogger.Log($"[pack_install] extract dats n={need.Count}");
@@ -294,7 +302,7 @@ namespace SSF2ModManager.Services
 
                 var treeChars = InstallTreeCharacters(shellRoot, workRoot, progress, placedChars, placedAlts);
                 chars += treeChars;
-                stages += InstallTreeStages(shellRoot, workRoot, progress, placedStages);
+                stages += InstallTreeStages(shellRoot, workRoot, shellMap, progress, placedStages);
                 songs += InstallWorkshopMusic(shellRoot, workRoot, shellMap, progress);
 
                 var loose = await InstallLooseDataSwfs(
@@ -317,6 +325,10 @@ namespace SSF2ModManager.Services
                     FmcMiscArt.StampFromPack(
                         workRoot, shellRoot, placedChars.Concat(placedAlts).ToList(), placedStages, progress);
                 }
+
+                await InstallMiscCostumesAsync(
+                    workRoot, shellRoot, packMap.Document, placedChars, placedAlts, progress, cancellationToken)
+                    .ConfigureAwait(false);
 
                 sw.Stop();
                 DebugLogger.Log(
@@ -348,6 +360,7 @@ namespace SSF2ModManager.Services
 
         private static PackKind? DetectFolder(string root)
         {
+            root = UnwrapSingleRoot(root);
             if (File.Exists(Path.Combine(root, "assets", "config", "mappings.json")))
                 return PackKind.FmcBeta;
             if (Directory.Exists(Path.Combine(root, "workshop"))
@@ -396,15 +409,16 @@ namespace SSF2ModManager.Services
 
         private static PackKind? DetectFromEntryNames(IReadOnlyList<string> names)
         {
+            var clean = names.Where(n => !IsMacOsJunkEntry(n)).ToList();
             bool Has(string fragment) =>
-                names.Any(n => n.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0);
+                clean.Any(n => n.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0);
             if (Has("assets/config/mappings.json"))
                 return PackKind.FmcBeta;
-            var voicePack = names.Any(n => n.Contains("Voices/", StringComparison.OrdinalIgnoreCase)
+            var voicePack = clean.Any(n => n.Contains("Voices/", StringComparison.OrdinalIgnoreCase)
                                            || n.Contains("Voices\\", StringComparison.OrdinalIgnoreCase));
             if (Has("Sandbox.exe") || Has("SSF2 Sandbox.exe") || Has("META-INF/AIR/version.xml")
                 || Has("workshop/")
-                || (!voicePack && names.Count(n => Regex.IsMatch(Path.GetFileName(n), @"^DAT\d+\.ssf$", RegexOptions.IgnoreCase)) > 20))
+                || (!voicePack && clean.Count(n => Regex.IsMatch(Path.GetFileName(n), @"^DAT\d+\.ssf$", RegexOptions.IgnoreCase)) > 20))
                 return PackKind.Sandbox;
             if (Has("data/character/") && Has("data/stage/"))
                 return PackKind.FmcNineB;
@@ -1006,9 +1020,11 @@ namespace SSF2ModManager.Services
         }
 
         private static int InstallTreeStages(
-            string shellRoot, string workRoot, IProgress<string>? progress, List<string> placedStages)
+            string shellRoot, string workRoot, JObject shellMap, IProgress<string>? progress, List<string> placedStages)
         {
             var n = 0;
+            var shellStages = shellMap["stage"] as JObject ?? new JObject();
+            var seenStems = new HashSet<string>(placedStages, StringComparer.OrdinalIgnoreCase);
             foreach (var tree in new[]
                      {
                          Path.Combine(workRoot, "workshop", "stage"),
@@ -1032,8 +1048,41 @@ namespace SSF2ModManager.Services
                     if (dest == null)
                         continue;
                     placedStages.Add(Path.GetFileName(dest));
+                    seenStems.Add(name);
                     DebugLogger.Log($"[pack_install] stage id={name} via=place folder={Path.GetFileName(dest)}");
                     n++;
+                }
+
+                // Also catch unmapped custom stage files sitting directly in data/stage/ (e.g. fnaf.ssf).
+                foreach (var file in Directory.GetFiles(tree, "*.ssf").Concat(Directory.GetFiles(tree, "*.swf")))
+                {
+                    var leaf = Path.GetFileName(file);
+                    if (IsMacOsJunkEntry(leaf))
+                        continue;
+                    var stem = Path.GetFileNameWithoutExtension(leaf);
+                    if (string.IsNullOrWhiteSpace(stem)
+                        || shellStages[stem] != null
+                        || seenStems.Contains(stem))
+                        continue;
+                    try
+                    {
+                        var item = OneClickReceive.TryClassifySwf(file);
+                        if (item == null || item.Kind != OneClickKind.Stage)
+                            continue;
+                        var display = !string.IsNullOrWhiteSpace(item.OriginalName) ? item.OriginalName! : stem;
+                        progress?.Report("Stage " + display + "…");
+                        var dest = PlaceNewStage(shellRoot, file, display);
+                        if (dest == null)
+                            continue;
+                        placedStages.Add(Path.GetFileName(dest));
+                        seenStems.Add(stem);
+                        DebugLogger.Log($"[pack_install] stage id={item.Id ?? stem} via=tree-file folder={Path.GetFileName(dest)}");
+                        n++;
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLogger.Log($"[pack_install] tree-stage skip {leaf} {ex.Message}");
+                    }
                 }
             }
             return n;
@@ -1150,6 +1199,8 @@ namespace SSF2ModManager.Services
                 if (file.Equals("mappings.json", StringComparison.OrdinalIgnoreCase)
                     || file.Equals("Mappings.json", StringComparison.OrdinalIgnoreCase)
                     || file.Equals("mappings.ssf", StringComparison.OrdinalIgnoreCase)
+                    || file.Equals("misc.ssf", StringComparison.OrdinalIgnoreCase)
+                    || file.Equals("misc.swf", StringComparison.OrdinalIgnoreCase)
                     || file.Equals("SSF2.swf", StringComparison.OrdinalIgnoreCase)
                     || file.Equals("version.xml", StringComparison.OrdinalIgnoreCase)
                     || file.Equals("application.xml", StringComparison.OrdinalIgnoreCase))
@@ -1333,6 +1384,223 @@ namespace SSF2ModManager.Services
             return Task.FromResult((chars, stages, songs, skipped, placedChars, placedStages, placedAlts));
         }
 
+        private static bool IsMacOsJunkEntry(string entryPath)
+        {
+            if (string.IsNullOrWhiteSpace(entryPath))
+                return true;
+            var norm = entryPath.Replace('\\', '/').TrimStart('/');
+            if (norm.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase)
+                || norm.IndexOf("/__MACOSX/", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            var file = Path.GetFileName(norm);
+            if (file.StartsWith("._", StringComparison.Ordinal)
+                || file.Equals(".DS_Store", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Walks down at most 2 levels when a pack archive wraps everything inside a single top-level folder
+        /// (e.g. <c>Project PS (Public)/data/...</c>), ignoring macOS <c>__MACOSX</c> / <c>.DS_Store</c> junk.
+        /// </summary>
+        private static string UnwrapSingleRoot(string root)
+        {
+            var cur = root;
+            for (var depth = 0; depth < 2; depth++)
+            {
+                if (!Directory.Exists(cur))
+                    break;
+                // Stop once we are already at a pack root (data/, assets/, workshop/, META-INF/).
+                if (Directory.Exists(Path.Combine(cur, "data"))
+                    || Directory.Exists(Path.Combine(cur, "assets"))
+                    || Directory.Exists(Path.Combine(cur, "workshop"))
+                    || Directory.Exists(Path.Combine(cur, "META-INF")))
+                    break;
+                var files = Directory.EnumerateFiles(cur)
+                    .Where(f => !IsMacOsJunkEntry(Path.GetFileName(f)))
+                    .Take(1)
+                    .ToList();
+                if (files.Count > 0)
+                    break;
+                var dirs = Directory.EnumerateDirectories(cur)
+                    .Where(d => !Path.GetFileName(d).Equals("__MACOSX", StringComparison.OrdinalIgnoreCase))
+                    .Take(2)
+                    .ToList();
+                if (dirs.Count != 1)
+                    break;
+                cur = dirs[0];
+            }
+            return cur;
+        }
+
+        private static string? FindMiscSwfPath(string workRoot, JObject? packDoc)
+        {
+            foreach (var rel in new[]
+                     {
+                         Path.Combine("data", "misc", "misc.ssf"),
+                         Path.Combine("data", "misc", "misc.swf"),
+                         Path.Combine("misc", "misc.ssf"),
+                         Path.Combine("misc", "misc.swf"),
+                         "misc.ssf",
+                         "misc.swf"
+                     })
+            {
+                var p = Path.Combine(workRoot, rel);
+                if (File.Exists(p))
+                    return p;
+            }
+            var miscPub = (packDoc?["misc"] as JObject)?["misc"]?["file_pub"]?.ToString();
+            if (!string.IsNullOrWhiteSpace(miscPub))
+            {
+                var leaf = Path.GetFileName(miscPub);
+                var dataDir = FindDataDir(workRoot);
+                foreach (var dir in new[] { dataDir, Path.Combine(workRoot, "data"), workRoot })
+                {
+                    if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                        continue;
+                    var cand = Path.Combine(dir, leaf);
+                    if (File.Exists(cand))
+                        return cand;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Decompiles <c>Misc.as</c> from the pack's <c>misc.ssf</c> / <c>misc.swf</c> once and writes
+        /// <c>costumes.json</c> for every installed character / alt that does not already have costumes.
+        /// </summary>
+        private static async Task<int> InstallMiscCostumesAsync(
+            string workRoot,
+            string shellRoot,
+            JObject packDoc,
+            IReadOnlyList<string> placedChars,
+            IReadOnlyList<string> placedAlts,
+            IProgress<string>? progress,
+            CancellationToken ct)
+        {
+            var charRoot = ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot);
+            var expRoot = ShellWorkspaceService.ExpansionsRoot(shellRoot);
+
+            var targets = new List<string>();
+            foreach (var folder in placedChars)
+            {
+                var dest = Path.Combine(charRoot, folder);
+                if (Directory.Exists(dest) && !HasNonEmptyCostumesJson(dest))
+                    targets.Add(dest);
+            }
+            foreach (var rel in placedAlts)
+            {
+                var dest = Path.Combine(expRoot, rel);
+                if (Directory.Exists(dest) && !HasNonEmptyCostumesJson(dest))
+                    targets.Add(dest);
+            }
+            targets = targets.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (targets.Count == 0)
+                return 0;
+
+            var miscPath = FindMiscSwfPath(workRoot, packDoc);
+            if (string.IsNullOrWhiteSpace(miscPath) || !File.Exists(miscPath))
+                return 0;
+
+            progress?.Report($"Extracting character costumes from {Path.GetFileName(miscPath)}…");
+            var work = ManagerTemp.NewJob("pack-misc-costumes");
+            Directory.CreateDirectory(work);
+            try
+            {
+                var jpexs = new JpexsCliService();
+                var swf = SwfPackage.EnsurePlainSwf(miscPath!, work);
+                try
+                {
+                    await jpexs.ExportScriptClassAsync("", swf, work, "Misc", ct).ConfigureAwait(false);
+                }
+                catch { /* fall back to full script export if document class isn't named Misc */ }
+
+                var miscAs = Directory.GetFiles(work, "Misc.as", SearchOption.AllDirectories).FirstOrDefault();
+                if (miscAs == null)
+                {
+                    await jpexs.ExportAsync("", swf, work, "script", ct).ConfigureAwait(false);
+                    miscAs = Directory.GetFiles(work, "Misc.as", SearchOption.AllDirectories).FirstOrDefault()
+                        ?? Directory.GetFiles(work, "*.as", SearchOption.AllDirectories)
+                            .FirstOrDefault(f => Path.GetFileName(f).Contains("costume", StringComparison.OrdinalIgnoreCase));
+                }
+                if (miscAs == null)
+                {
+                    DebugLogger.Log($"[pack_install] misc_costumes skip reason=no-misc-as src={Path.GetFileName(miscPath)}");
+                    return 0;
+                }
+
+                var miscText = await File.ReadAllTextAsync(miscAs, ct).ConfigureAwait(false);
+                var wrote = 0;
+                foreach (var dest in targets)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var candidateIds = CandidateCostumeIds(dest);
+                    foreach (var cid in candidateIds)
+                    {
+                        var block = CharacterCloneService.ExtractCostumeBlock(miscText, cid, cid);
+                        if (string.IsNullOrWhiteSpace(block))
+                            continue;
+                        var json = LivePackRuntimeService.CostumeBlockToJsonArray(block);
+                        if (string.IsNullOrWhiteSpace(json) || json.Trim() == "[]")
+                            json = CharacterCloneService.ToCostumesJson(block, cid);
+                        if (string.IsNullOrWhiteSpace(json) || json.Trim() == "[]")
+                            continue;
+                        await File.WriteAllTextAsync(
+                            Path.Combine(dest, "costumes.json"), json, System.Text.Encoding.UTF8, ct).ConfigureAwait(false);
+                        wrote++;
+                        DebugLogger.Log($"[pack_install] misc_costumes id={cid} folder={Path.GetFileName(dest)}");
+                        break;
+                    }
+                }
+                DebugLogger.Log($"[pack_install] misc_costumes wrote={wrote}/{targets.Count} from={Path.GetFileName(miscPath)}");
+                return wrote;
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log($"[pack_install] misc_costumes fail {ex.Message}");
+                return 0;
+            }
+            finally
+            {
+                try { Directory.Delete(work, recursive: true); } catch { /* ignore */ }
+            }
+        }
+
+        private static bool HasNonEmptyCostumesJson(string folder)
+        {
+            var p = Path.Combine(folder, "costumes.json");
+            if (!File.Exists(p))
+                return false;
+            try
+            {
+                var raw = File.ReadAllText(p).Trim();
+                return raw.Length > 2 && raw != "[]";
+            }
+            catch { return false; }
+        }
+
+        private static List<string> CandidateCostumeIds(string folder)
+        {
+            var ids = new List<string>();
+            void Add(string? v)
+            {
+                var s = v?.Trim();
+                if (!string.IsNullOrWhiteSpace(s)
+                    && !ids.Contains(s, StringComparer.OrdinalIgnoreCase))
+                    ids.Add(s);
+            }
+            try
+            {
+                var info = ExpansionInfo.Load(folder);
+                Add(info["id"]?.ToString());
+                Add(info["character"]?.ToString());
+            }
+            catch { /* ignore */ }
+            Add(MenuSlotService.SanitizeId(Path.GetFileName(folder)));
+            return ids;
+        }
+
         private static void ExtractMatching(string archivePath, string dest, Func<string, long, bool> want)
         {
             if (Path.GetExtension(archivePath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
@@ -1340,7 +1608,7 @@ namespace SSF2ModManager.Services
                 using var zip = ZipFile.OpenRead(archivePath);
                 foreach (var e in zip.Entries)
                 {
-                    if (string.IsNullOrEmpty(e.Name) || !want(e.FullName, e.Length))
+                    if (string.IsNullOrEmpty(e.Name) || IsMacOsJunkEntry(e.FullName) || !want(e.FullName, e.Length))
                         continue;
                     var outPath = Path.Combine(dest, e.FullName.Replace('/', Path.DirectorySeparatorChar));
                     Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
@@ -1352,7 +1620,7 @@ namespace SSF2ModManager.Services
             foreach (var e in archive.Entries.Where(x => !x.IsDirectory))
             {
                 var key = e.Key ?? "";
-                if (!want(key, e.Size))
+                if (IsMacOsJunkEntry(key) || !want(key, e.Size))
                     continue;
                 var outPath = Path.Combine(dest, key.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);

@@ -20,6 +20,14 @@ namespace SSF2ModManager.Services
             @"/file/d/([^/]+)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        private static readonly Regex DriveFolderId = new(
+            @"/folders/([0-9A-Za-z_-]+)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex DriveFolderItemId = new(
+            @"data-id=""([0-9A-Za-z_-]{20,})""",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         private static readonly Regex DriveConfirm = new(
             @"confirm=([0-9A-Za-z_-]+)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -90,7 +98,7 @@ namespace SSF2ModManager.Services
             if (host == "mediafire")
                 return !low.Contains("/folder/");
             if (host == "gdrive")
-                return ExtractDriveId(url) != null && !low.Contains("/folders/");
+                return ExtractDriveId(url) != null || ExtractDriveFolderId(url) != null;
             if (host == "dropbox")
                 return !low.Contains("/sh/") && !low.Contains("/scl/fo/");
             if (host == "archiveorg")
@@ -260,7 +268,7 @@ namespace SSF2ModManager.Services
                     if (host == "gdrive" && IsHtml(response))
                     {
                         response.Dispose();
-                        var id = ExtractDriveId(archiveUrl)
+                        var id = ExtractDriveId(url) ?? ExtractDriveId(archiveUrl)
                             ?? throw new InvalidOperationException("Could not read a Google Drive file id from the URL.");
                         url = UserContentDownloadUrl(id, "t");
                         continue;
@@ -369,9 +377,52 @@ namespace SSF2ModManager.Services
 
         private static async Task<string> ResolveDriveAsync(HttpClient http, string url, CancellationToken ct)
         {
-            var id = ExtractDriveId(url)
-                ?? throw new InvalidOperationException("Could not read a Google Drive file id from the URL.");
+            var id = ExtractDriveId(url);
+            if (id == null)
+            {
+                var folderId = ExtractDriveFolderId(url);
+                if (folderId != null)
+                    return await ResolveDriveFolderAsync(http, folderId, ct);
+                throw new InvalidOperationException("Could not read a Google Drive file id from the URL.");
+            }
 
+            return await ResolveDriveFileIdAsync(http, id, ct);
+        }
+
+        private static async Task<string> ResolveDriveFolderAsync(HttpClient http, string folderId, CancellationToken ct)
+        {
+            var folderUrl = "https://drive.google.com/drive/folders/" + folderId;
+            using var folderResp = await http.GetAsync(folderUrl, ct);
+            folderResp.EnsureSuccessStatusCode();
+            var html = await folderResp.Content.ReadAsStringAsync(ct);
+            var candidates = ExtractDriveFolderFileIds(html, folderId);
+            if (candidates.Count == 0)
+                throw new InvalidOperationException(
+                    "Google Drive folder is empty or not public — open it in your browser to download the archive.");
+
+            // Probe up to 5 items to find a directly downloadable file (skipping subfolders).
+            foreach (var cand in candidates.Take(5))
+            {
+                var direct = UserContentDownloadUrl(cand, "t");
+                try
+                {
+                    using var probe = await http.GetAsync(direct, HttpCompletionOption.ResponseHeadersRead, ct);
+                    if (probe.IsSuccessStatusCode && !IsHtml(probe))
+                    {
+                        DebugLogger.Log($"[archive] gdrive folder={folderId} picked={cand} count={candidates.Count}");
+                        return direct;
+                    }
+                }
+                catch { /* try next candidate */ }
+            }
+
+            // Fallback to normal confirm flow on the first item.
+            DebugLogger.Log($"[archive] gdrive folder={folderId} fallback={candidates[0]} count={candidates.Count}");
+            return await ResolveDriveFileIdAsync(http, candidates[0], ct);
+        }
+
+        private static async Task<string> ResolveDriveFileIdAsync(HttpClient http, string id, CancellationToken ct)
+        {
             // Prefer the usercontent endpoint — works for public files without a virus-scan form.
             var direct = UserContentDownloadUrl(id, "t");
             using (var probe = await http.GetAsync(direct, HttpCompletionOption.ResponseHeadersRead, ct))
@@ -395,6 +446,32 @@ namespace SSF2ModManager.Services
             if (uuid.Success)
                 return UserContentDownloadUrl(id, confirm) + "&uuid=" + uuid.Groups[1].Value;
             return UserContentDownloadUrl(id, confirm);
+        }
+
+        public static string? ExtractDriveFolderId(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return null;
+            var m = DriveFolderId.Match(url);
+            return m.Success ? m.Groups[1].Value : null;
+        }
+
+        public static IReadOnlyList<string> ExtractDriveFolderFileIds(string html, string? folderId = null)
+        {
+            if (string.IsNullOrWhiteSpace(html))
+                return Array.Empty<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var results = new List<string>();
+            foreach (Match m in DriveFolderItemId.Matches(html))
+            {
+                var id = m.Groups[1].Value;
+                if (string.IsNullOrWhiteSpace(id))
+                    continue;
+                if (!string.IsNullOrEmpty(folderId) && id.Equals(folderId, StringComparison.Ordinal))
+                    continue;
+                if (seen.Add(id))
+                    results.Add(id);
+            }
+            return results;
         }
 
         public static string UserContentDownloadUrl(string fileId, string confirm = "t") =>

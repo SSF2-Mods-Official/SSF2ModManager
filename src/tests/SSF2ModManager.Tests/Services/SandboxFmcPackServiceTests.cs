@@ -218,5 +218,70 @@ namespace SSF2ModManager.Tests.Services
                 try { Directory.Delete(shell, true); } catch { }
             }
         }
+
+        [Fact]
+        public void TryDetect_WrappedFolder_IgnoresMacOsx()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "ssf2mm-wrap-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(root, "__MACOSX", "Project PS (Public)"));
+                Directory.CreateDirectory(Path.Combine(root, "Project PS (Public)", "data", "character"));
+                Directory.CreateDirectory(Path.Combine(root, "Project PS (Public)", "data", "stage"));
+                SandboxFmcPackService.TryDetect(root).Should().Be(SandboxFmcPackService.PackKind.FmcNineB);
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public async Task Install_ProjectPs_WhenEnvSet()
+        {
+            var zip = Environment.GetEnvironmentVariable("SSF2_TEST_PROJECT_PS_ZIP");
+            var shellSrc = Environment.GetEnvironmentVariable("SSF2_TEST_SHELL_SRC");
+            if (string.IsNullOrWhiteSpace(zip) || !File.Exists(zip)
+                || string.IsNullOrWhiteSpace(shellSrc) || !Directory.Exists(shellSrc))
+                return;
+
+            // 1. Verify live Google Drive folder peeking
+            var folderUrl = "https://drive.google.com/drive/folders/1pcqcrQ2r8aHJynrT7w_DeeBjDcpRMaU1?usp=sharing";
+            var resolved = await HostUrlResolver.ResolveAsync(folderUrl);
+            resolved.Should().Contain("1pojNQzQvRP-QuaqRrsoxGSc_7y5A440C");
+
+            // 2. Verify Project PS 5.1 detection + install into isolated temp shell
+            SandboxFmcPackService.TryDetect(zip).Should().Be(SandboxFmcPackService.PackKind.FmcNineB);
+
+            var tempShell = Path.Combine(Path.GetTempPath(), "ssf2mm-ps-e2e-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(tempShell, "data", "misc"));
+            File.Copy(
+                Path.Combine(shellSrc, "data", "misc", "mappings.json"),
+                Path.Combine(tempShell, "data", "misc", "mappings.json"));
+            try
+            {
+                var res = await SandboxFmcPackService.InstallAsync(tempShell, zip);
+
+                var charRoot = ShellWorkspaceService.CharacterExpansionsDirectory(tempShell);
+                var stageRoot = ShellWorkspaceService.StageExpansionsDirectory(tempShell);
+                var charDirs = Directory.Exists(charRoot) ? Directory.GetDirectories(charRoot) : Array.Empty<string>();
+                var stageDirs = Directory.Exists(stageRoot) ? Directory.GetDirectories(stageRoot) : Array.Empty<string>();
+                var withCostumes = charDirs.Count(d =>
+                {
+                    var p = Path.Combine(d, "costumes.json");
+                    return File.Exists(p) && File.ReadAllText(p).Trim().Length > 2;
+                });
+
+                Console.WriteLine($"[PS_E2E] chars={res.Characters} (dirs={charDirs.Length}, costumes={withCostumes}) stages={res.Stages} (dirs={stageDirs.Length}) songs={res.Songs} skipped={res.SkippedVanilla}");
+                Console.WriteLine($"[PS_E2E] charNames={string.Join(", ", charDirs.Select(Path.GetFileName).OrderBy(x => x))}");
+                Console.WriteLine($"[PS_E2E] stageNames={string.Join(", ", stageDirs.Select(Path.GetFileName).OrderBy(x => x))}");
+                res.Characters.Should().BeGreaterThan(0);
+                withCostumes.Should().BeGreaterThan(0);
+            }
+            finally
+            {
+                try { Directory.Delete(tempShell, true); } catch { }
+            }
+        }
     }
 }

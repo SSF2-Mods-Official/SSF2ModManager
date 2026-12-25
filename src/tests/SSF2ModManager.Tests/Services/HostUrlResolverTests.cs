@@ -91,5 +91,22 @@ namespace SSF2ModManager.Tests.Services
             HostUrlResolver.HostName("https://example.com/path?q=https://www.mediafire.com/file/x/y.rar")
                 .Should().Be("direct");
         }
+
+        [Fact]
+        public void ExtractDriveFolderId_and_file_ids_from_folder_html()
+        {
+            var url = "https://drive.google.com/drive/folders/1pcqcrQ2r8aHJynrT7w_DeeBjDcpRMaU1?usp=sharing";
+            HostUrlResolver.ExtractDriveFolderId(url).Should().Be("1pcqcrQ2r8aHJynrT7w_DeeBjDcpRMaU1");
+            HostUrlResolver.HostName(url).Should().Be("gdrive");
+            HostUrlResolver.IsPasteDownloadUrl(url).Should().BeTrue();
+
+            var html = """
+                <div data-id="1pcqcrQ2r8aHJynrT7w_DeeBjDcpRMaU1"></div>
+                <div data-id="1pojNQzQvRP-QuaqRrsoxGSc_7y5A440C">Project PS 5.1.zip</div>
+                <div data-id="1pojNQzQvRP-QuaqRrsoxGSc_7y5A440C">dup</div>
+                """;
+            var ids = HostUrlResolver.ExtractDriveFolderFileIds(html, "1pcqcrQ2r8aHJynrT7w_DeeBjDcpRMaU1");
+            ids.Should().Equal("1pojNQzQvRP-QuaqRrsoxGSc_7y5A440C");
+        }
     }
 }
