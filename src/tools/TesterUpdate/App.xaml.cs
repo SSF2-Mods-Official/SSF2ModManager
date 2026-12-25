@@ -1,5 +1,9 @@
+using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
 using System.Windows;
 
 namespace TesterUpdate
@@ -32,15 +36,14 @@ namespace TesterUpdate
             {
                 try
                 {
-                    var exe = Environment.ProcessPath;
+                    var exe = Assembly.GetExecutingAssembly().Location;
                     if (!string.IsNullOrWhiteSpace(exe) && File.Exists(exe))
                     {
                         var temp = Path.Combine(Path.GetTempPath(), "ssf2-check-updates.exe");
                         File.Copy(exe, temp, overwrite: true);
-                        var psi = new ProcessStartInfo(temp) { UseShellExecute = false };
-                        psi.ArgumentList.Add("--from-temp");
-                        psi.ArgumentList.Add(root);
-                        if (ifAvailable) psi.ArgumentList.Add("--if-available");
+                        var quotedRoot = "\"" + root.Replace("\"", "\\\"") + "\"";
+                        var argLine = "--from-temp " + quotedRoot + (ifAvailable ? " --if-available" : "");
+                        var psi = new ProcessStartInfo(temp, argLine) { UseShellExecute = false };
                         Process.Start(psi);
                         Shutdown(0);
                         return;

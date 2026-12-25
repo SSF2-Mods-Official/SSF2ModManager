@@ -1,28 +1,36 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Net;
 using System.Net.Http;
+using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace TesterUpdate
 {
     public sealed class BuildCheckResult
     {
-        public bool Ok { get; init; }
-        public bool UpdateAvailable { get; init; }
-        public string LocalSha { get; init; } = "";
-        public string RemoteSha { get; init; } = "";
-        public string Headline { get; init; } = "";
-        public string Details { get; init; } = "";
-        public string ChangelogText { get; init; } = "";
+        public bool Ok { get; set; }
+        public bool UpdateAvailable { get; set; }
+        public string LocalSha { get; set; } = "";
+        public string RemoteSha { get; set; } = "";
+        public string Headline { get; set; } = "";
+        public string Details { get; set; } = "";
+        public string ChangelogText { get; set; } = "";
     }
 
     public static class BuildUpdater
     {
         public const string RepoOwner = "SSF2-Mods-Official";
         public const string RepoName = "SSF2-Mod-Manager-Build";
-        public const string Branch = "main";
+        public const string Branch = "master";
         private const string VersionFileName = ".ssf2-build-version";
 
         private static readonly string[] TargetProcesses =
@@ -57,11 +65,25 @@ namespace TesterUpdate
 
         private static HttpClient CreateHttpClient()
         {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var c = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
             c.DefaultRequestHeaders.UserAgent.ParseAdd("SSF2ModManager-Updater/1.0");
             c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             return c;
         }
+
+        private static XElement ParseJson(string json)
+        {
+            var bytes = Encoding.UTF8.GetBytes(json);
+            using var reader = JsonReaderWriterFactory.CreateJsonReader(bytes, XmlDictionaryReaderQuotas.Max);
+            return XElement.Load(reader);
+        }
+
+        private static string GetStr(XElement? el, string name) =>
+            el?.Element(name)?.Value ?? "";
+
+        private static XElement? GetObj(XElement? el, string name) =>
+            el?.Element(name);
 
         public static string? ResolveRoot(string[] args)
         {
@@ -69,7 +91,7 @@ namespace TesterUpdate
             if (idx >= 0 && idx + 1 < args.Length && Directory.Exists(args[idx + 1]))
                 return Path.GetFullPath(args[idx + 1]);
 
-            var dir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             if (File.Exists(Path.Combine(dir, "SSF2ModManager.exe")) || Directory.Exists(Path.Combine(dir, "SSF2 Shell")))
                 return dir;
             return null;
@@ -107,7 +129,7 @@ namespace TesterUpdate
                             {
                                 p.CloseMainWindow();
                                 if (!p.WaitForExit(1500))
-                                    p.Kill(entireProcessTree: true);
+                                    p.Kill();
                             }
                         }
                         catch { }
@@ -127,7 +149,6 @@ namespace TesterUpdate
                 var sha = File.ReadAllText(vf).Trim();
                 if (sha.Length >= 7) return sha;
             }
-            // Fallback: if folder is a git clone, read .git/HEAD ref
             try
             {
                 var headPath = Path.Combine(root, ".git", "HEAD");
@@ -136,7 +157,7 @@ namespace TesterUpdate
                     var head = File.ReadAllText(headPath).Trim();
                     if (head.StartsWith("ref:", StringComparison.OrdinalIgnoreCase))
                     {
-                        var refRel = head[4..].Trim().Replace('/', Path.DirectorySeparatorChar);
+                        var refRel = head.Substring(4).Trim().Replace('/', Path.DirectorySeparatorChar);
                         var refFile = Path.Combine(root, ".git", refRel);
                         if (File.Exists(refFile))
                             return File.ReadAllText(refFile).Trim();
@@ -165,36 +186,34 @@ namespace TesterUpdate
                     return new BuildCheckResult { Ok = false, Headline = "Could not check for updates.", Details = msg };
                 }
 
-                var json = await resp.Content.ReadAsStringAsync(ct);
-                using var doc = JsonDocument.Parse(json);
-                var arr = doc.RootElement;
-                if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0)
+                var json = await resp.Content.ReadAsStringAsync();
+                var rootEl = ParseJson(json);
+                var items = rootEl.Elements("item").ToList();
+                if (items.Count == 0)
                     return new BuildCheckResult { Ok = false, Headline = "No builds found.", Details = "The release repository has no commits yet." };
 
-                var remoteSha = arr[0].GetProperty("sha").GetString() ?? "";
+                var remoteSha = GetStr(items[0], "sha");
                 var localSha = ReadLocalSha(root);
                 var upToDate = !string.IsNullOrWhiteSpace(localSha)
                                && remoteSha.StartsWith(localSha, StringComparison.OrdinalIgnoreCase);
 
                 var sb = new StringBuilder();
                 var incomingCount = 0;
-                foreach (var item in arr.EnumerateArray())
+                foreach (var item in items)
                 {
-                    var sha = item.GetProperty("sha").GetString() ?? "";
+                    var sha = GetStr(item, "sha");
                     if (!string.IsNullOrWhiteSpace(localSha) && sha.StartsWith(localSha, StringComparison.OrdinalIgnoreCase))
                     {
                         if (!upToDate) break;
                     }
                     incomingCount++;
-                    var commit = item.GetProperty("commit");
-                    var fullMsg = commit.GetProperty("message").GetString() ?? "";
+                    var commit = GetObj(item, "commit");
+                    var fullMsg = GetStr(commit, "message");
                     var lines = fullMsg.Replace("\r\n", "\n").Split('\n');
                     var title = lines[0].Trim();
-                    var dateRaw = commit.TryGetProperty("author", out var a) && a.TryGetProperty("date", out var d)
-                        ? (d.GetString() ?? "")
-                        : "";
-                    var date = dateRaw.Length >= 10 ? dateRaw[..10] : dateRaw;
-                    var shortSha = sha.Length >= 7 ? sha[..7] : sha;
+                    var dateRaw = GetStr(GetObj(commit, "author"), "date");
+                    var date = dateRaw.Length >= 10 ? dateRaw.Substring(0, 10) : dateRaw;
+                    var shortSha = sha.Length >= 7 ? sha.Substring(0, 7) : sha;
 
                     sb.AppendLine($"• {title}  ({date} · {shortSha})");
                     for (var i = 1; i < lines.Length; i++)
@@ -248,27 +267,29 @@ namespace TesterUpdate
 
                 if (!string.IsNullOrWhiteSpace(check.LocalSha))
                 {
-                    progress.Report(("Checking changed files…", "", 5, $"Comparing {check.LocalSha[..Math.Min(7, check.LocalSha.Length)]} → {check.RemoteSha[..Math.Min(7, check.RemoteSha.Length)]}…"));
+                    var shortLocal = check.LocalSha.Substring(0, Math.Min(7, check.LocalSha.Length));
+                    var shortRemote = check.RemoteSha.Substring(0, Math.Min(7, check.RemoteSha.Length));
+                    progress.Report(("Checking changed files…", "", 5, $"Comparing {shortLocal} → {shortRemote}…"));
                     var cmpUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/compare/{check.LocalSha}...{check.RemoteSha}";
                     using var cmpResp = await Http.GetAsync(cmpUrl, ct);
                     if (cmpResp.IsSuccessStatusCode)
                     {
-                        using var doc = JsonDocument.Parse(await cmpResp.Content.ReadAsStringAsync(ct));
-                        if (doc.RootElement.TryGetProperty("files", out var filesEl) && filesEl.ValueKind == JsonValueKind.Array)
+                        var cmpRoot = ParseJson(await cmpResp.Content.ReadAsStringAsync());
+                        var filesEl = cmpRoot.Element("files");
+                        if (filesEl != null)
                         {
-                            foreach (var f in filesEl.EnumerateArray())
+                            foreach (var f in filesEl.Elements("item"))
                             {
-                                var path = f.GetProperty("filename").GetString() ?? "";
-                                var status = f.GetProperty("status").GetString() ?? "";
+                                var path = GetStr(f, "filename");
+                                var status = GetStr(f, "status");
                                 if (string.IsNullOrWhiteSpace(path) || IsPreserved(path)) continue;
                                 if (status.Equals("removed", StringComparison.OrdinalIgnoreCase))
                                     toDelete.Add(path);
                                 else
                                 {
-                                    if (status.Equals("renamed", StringComparison.OrdinalIgnoreCase)
-                                        && f.TryGetProperty("previous_filename", out var prevEl))
+                                    if (status.Equals("renamed", StringComparison.OrdinalIgnoreCase))
                                     {
-                                        var prev = prevEl.GetString() ?? "";
+                                        var prev = GetStr(f, "previous_filename");
                                         if (!string.IsNullOrWhiteSpace(prev) && !IsPreserved(prev))
                                             toDelete.Add(prev);
                                     }
@@ -279,22 +300,22 @@ namespace TesterUpdate
                     }
                 }
 
-                // First-time sync (no local SHA) or compare fallback: diff against GitHub tree blob hashes
                 if (toDownload.Count == 0 && toDelete.Count == 0)
                 {
                     progress.Report(("Scanning build files…", "", 5, "Scanning repository file tree for changed files…"));
                     var treeUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/git/trees/{check.RemoteSha}?recursive=1";
                     using var treeResp = await Http.GetAsync(treeUrl, ct);
                     treeResp.EnsureSuccessStatusCode();
-                    using var doc = JsonDocument.Parse(await treeResp.Content.ReadAsStringAsync(ct));
-                    if (doc.RootElement.TryGetProperty("tree", out var treeEl) && treeEl.ValueKind == JsonValueKind.Array)
+                    var treeRoot = ParseJson(await treeResp.Content.ReadAsStringAsync());
+                    var treeEl = treeRoot.Element("tree");
+                    if (treeEl != null)
                     {
-                        foreach (var node in treeEl.EnumerateArray())
+                        foreach (var node in treeEl.Elements("item"))
                         {
-                            if (!string.Equals(node.GetProperty("type").GetString(), "blob", StringComparison.OrdinalIgnoreCase))
+                            if (!string.Equals(GetStr(node, "type"), "blob", StringComparison.OrdinalIgnoreCase))
                                 continue;
-                            var path = node.GetProperty("path").GetString() ?? "";
-                            var blobSha = node.GetProperty("sha").GetString() ?? "";
+                            var path = GetStr(node, "path");
+                            var blobSha = GetStr(node, "sha");
                             if (string.IsNullOrWhiteSpace(path) || IsPreserved(path)) continue;
                             var localPath = Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
                             if (!File.Exists(localPath) || !string.Equals(GitBlobSha1(localPath), blobSha, StringComparison.OrdinalIgnoreCase))
@@ -339,7 +360,8 @@ namespace TesterUpdate
                 }
 
                 File.WriteAllText(Path.Combine(root, VersionFileName), check.RemoteSha);
-                return (true, $"Updated {toDownload.Count} file(s) to {check.RemoteSha[..Math.Min(7, check.RemoteSha.Length)]}.");
+                var sRemote = check.RemoteSha.Substring(0, Math.Min(7, check.RemoteSha.Length));
+                return (true, $"Updated {toDownload.Count} file(s) to {sRemote}.");
             }
             catch (Exception ex)
             {
@@ -352,18 +374,20 @@ namespace TesterUpdate
             var encoded = string.Join("/", repoRelPath.Split('/').Select(Uri.EscapeDataString));
             var url = $"https://raw.githubusercontent.com/{RepoOwner}/{RepoName}/{sha}/{encoded}";
             var dest = Path.Combine(root, repoRelPath.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            var dir = Path.GetDirectoryName(dest);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             var tmp = dest + ".updating";
 
             using (var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
             {
                 resp.EnsureSuccessStatusCode();
-                await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-                await using var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-                await stream.CopyToAsync(fs, ct);
+                using var stream = await resp.Content.ReadAsStreamAsync();
+                using var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                await stream.CopyToAsync(fs, 81920, ct);
             }
 
-            File.Move(tmp, dest, overwrite: true);
+            if (File.Exists(dest)) File.Delete(dest);
+            File.Move(tmp, dest);
         }
 
         private static bool IsPreserved(string repoRelPath)
@@ -388,7 +412,7 @@ namespace TesterUpdate
                 using var sha1 = SHA1.Create();
                 sha1.TransformBlock(header, 0, header.Length, null, 0);
                 sha1.TransformFinalBlock(bytes, 0, bytes.Length);
-                return Convert.ToHexString(sha1.Hash!).ToLowerInvariant();
+                return BitConverter.ToString(sha1.Hash!).Replace("-", "").ToLowerInvariant();
             }
             catch
             {

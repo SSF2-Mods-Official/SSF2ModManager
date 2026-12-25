@@ -1,5 +1,9 @@
+using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 
 namespace TesterUpdate
@@ -65,7 +69,7 @@ namespace TesterUpdate
             {
                 BarProgress.Value = 100;
                 TxtStatus.Text = "You're up to date!";
-                TxtSubStatus.Text = $"Build {res.RemoteSha[..Math.Min(7, res.RemoteSha.Length)]}";
+                TxtSubStatus.Text = $"Build {res.RemoteSha.Substring(0, Math.Min(7, res.RemoteSha.Length))}";
                 TxtLog.Text = res.ChangelogText;
                 BtnPrimary.Content = "Launch Mod Manager";
                 BtnPrimary.IsEnabled = true;
@@ -78,7 +82,7 @@ namespace TesterUpdate
             TxtStatus.Text = res.Headline;
             TxtSubStatus.Text = running.Count > 0
                 ? $"Running: {string.Join(", ", running.Distinct())}"
-                : $"Latest build {res.RemoteSha[..Math.Min(7, res.RemoteSha.Length)]}";
+                : $"Latest build {res.RemoteSha.Substring(0, Math.Min(7, res.RemoteSha.Length))}";
             TxtLog.Text = res.ChangelogText;
             BtnPrimary.Content = running.Count > 0 ? "Close SSF2 & Update" : "Download & Install";
             BtnPrimary.IsEnabled = true;
@@ -115,7 +119,7 @@ namespace TesterUpdate
                 if (p.Percent >= 0)
                 {
                     BarProgress.IsIndeterminate = false;
-                    BarProgress.Value = Math.Clamp(p.Percent, 0, 100);
+                    BarProgress.Value = Math.Max(0, Math.Min(100, p.Percent));
                 }
                 if (!string.IsNullOrEmpty(p.LogLine))
                 {
