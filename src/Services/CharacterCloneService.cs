@@ -584,7 +584,7 @@ namespace SSF2ModManager.Services
                 }
             }
 
-            string? display = null;
+            string? display = SwfPackage.ReadDisplayName(swf);
             string? linkageId = null;
             string? statsName = null;
             var flaRoots = new List<string>();

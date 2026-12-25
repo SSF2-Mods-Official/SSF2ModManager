@@ -1028,17 +1028,15 @@ namespace SSF2ModManager.Views
             }
             if (row.Mod.Id == AlternateVoicesPlus.GameBananaModId)
             {
-                var choiceDlg = new VoicesPlusDownloadChoiceDialog { Owner = Window.GetWindow(this) };
-                if (choiceDlg.ShowDialog() != true || choiceDlg.Choice == VoicesPlusDownloadChoice.Cancel)
-                    return null;
-                if (choiceDlg.Choice == VoicesPlusDownloadChoice.Compact)
+                var details = row.Mod.AlternateFileSources?.Count > 0
+                    ? row.Mod
+                    : await _api.GetModDetailsAsync(row.Mod.Id) ?? row.Mod;
+                var compactUrl = AlternateVoicesPlus.GetCompactDriveFolderUrl(details);
+                DebugLogger.Log($"[browse] voices plus auto-compact mod={row.Mod.Id} url={compactUrl}");
+                return new List<(string, string, string?)>
                 {
-                    DebugLogger.Log($"[browse] voices plus compact chosen mod={row.Mod.Id}");
-                    return new List<(string, string, string?)>
-                    {
-                        ($"ssf2mm:{AlternateVoicesPlus.CompactVersionUrl},Mod,{AlternateVoicesPlus.GameBananaModId}", row.Name + " (Compact)", null)
-                    };
-                }
+                    ($"ssf2mm:{compactUrl},Mod,{AlternateVoicesPlus.GameBananaModId}", row.Name + " (Compact)", null)
+                };
             }
             var files = (row.Mod.Files ?? await _api.GetModFilesAsync(row.Mod.Id))
                 ?.Where(f => f != null && f.Id > 0)

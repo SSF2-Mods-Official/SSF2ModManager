@@ -14,10 +14,13 @@ namespace SSF2ModManager.Services
         public int LatestFileId { get; init; }
         public string LatestFileName { get; init; } = "";
         public List<(OneClickKind Kind, string Id)> KeptItems { get; init; } = new();
+        public string? CustomDownloadUrl { get; init; }
         public string ProfileUrl => $"https://gamebanana.com/mods/{ModId}";
-        /// <summary>Queue / 1-Click URL for the newest GameBanana file.</summary>
+        /// <summary>Queue / 1-Click URL for the newest GameBanana file (or Compact Drive folder for Voices Plus).</summary>
         public string OneClickUrl =>
-            $"ssf2mm:https://gamebanana.com/mmdl/{LatestFileId},Mod,{ModId}";
+            !string.IsNullOrWhiteSpace(CustomDownloadUrl)
+                ? $"ssf2mm:{CustomDownloadUrl},Mod,{ModId}"
+                : $"ssf2mm:https://gamebanana.com/mmdl/{LatestFileId},Mod,{ModId}";
     }
 
     /// <summary>
@@ -49,15 +52,18 @@ namespace SSF2ModManager.Services
                     var orderedFiles = files?.OrderByDescending(f => f.DateAdded).ToList();
                     if (orderedFiles == null || orderedFiles.Count == 0)
                         return;
+                    var isVoicesPlus = entry.ModId == AlternateVoicesPlus.GameBananaModId;
                     var recorded = entry.Files.Select(f => f.FileId).Where(id => id > 0).ToHashSet();
                     if (recorded.Count == 0 && entry.FileId > 0)
                         recorded.Add(entry.FileId);
-                    if (recorded.Count == 0)
+                    // Legacy Voices Plus Compact installs recorded file=0; treat them as outdated so users get Ver. 2.2.1+.
+                    if (recorded.Count == 0 && !isVoicesPlus)
                         return;
                     var kept = entry.Files.SelectMany(f => f.Items)
                         .Select(i => (i.Kind, i.Id))
                         .ToList();
-                    var expectsStageOrChar = kept.Any(k => k.Kind is OneClickKind.Stage or OneClickKind.Character);
+                    var expectsStageOrChar = !isVoicesPlus
+                        && kept.Any(k => k.Kind is OneClickKind.Stage or OneClickKind.Character);
 
                     GameBananaFile? latest = null;
                     foreach (var cand in orderedFiles)
@@ -86,6 +92,19 @@ namespace SSF2ModManager.Services
                     }
                     if (latest == null)
                         return;
+                    string? customUrl = null;
+                    if (isVoicesPlus)
+                    {
+                        try
+                        {
+                            var details = await api.GetModDetailsAsync(entry.ModId).ConfigureAwait(false);
+                            customUrl = AlternateVoicesPlus.GetCompactDriveFolderUrl(details);
+                        }
+                        catch
+                        {
+                            customUrl = AlternateVoicesPlus.CompactFolderUrl;
+                        }
+                    }
                     hits.Add(new GameBananaInstallUpdate
                     {
                         ModId = entry.ModId,
@@ -93,6 +112,7 @@ namespace SSF2ModManager.Services
                         InstalledFileId = entry.FileId,
                         LatestFileId = latest.Id,
                         LatestFileName = latest.FileName ?? "",
+                        CustomDownloadUrl = customUrl,
                         KeptItems = kept
                     });
                 }

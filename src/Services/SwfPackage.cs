@@ -440,6 +440,174 @@ namespace SSF2ModManager.Services
             }
         }
 
+        /// <summary>
+        /// Reads the actual AVM2 <c>displayName</c> string assigned in <c>DoABC</c> bytecode
+        /// (object literal <c>displayName: "Silver"</c> or <c>setproperty/initproperty displayName</c>),
+        /// avoiding false matches from adjacent constant-pool strings.
+        /// </summary>
+        public static string? ReadDisplayName(byte[] raw)
+        {
+            byte[] swf;
+            try { swf = ToSwf(raw); }
+            catch { return null; }
+            if (swf.Length < 12)
+                return null;
+            var nbits = (swf[8] >> 3) & 0x1F;
+            var pos = 8 + (5 + nbits * 4 + 7) / 8 + 4;
+            while (pos + 2 <= swf.Length)
+            {
+                var head = swf[pos] | (swf[pos + 1] << 8);
+                pos += 2;
+                var type = head >> 6;
+                var length = head & 0x3F;
+                if (length == 0x3F)
+                {
+                    if (pos + 4 > swf.Length)
+                        break;
+                    length = swf[pos] | (swf[pos + 1] << 8) | (swf[pos + 2] << 16) | (swf[pos + 3] << 24);
+                    pos += 4;
+                }
+                if (type == 0 || length < 0 || pos + length > swf.Length)
+                    break;
+                if (type == 82 || type == 72)
+                {
+                    var abc = pos;
+                    var end = pos + length;
+                    if (type == 82)
+                    {
+                        abc += 4;
+                        while (abc < end && swf[abc] != 0)
+                            abc++;
+                        abc++;
+                    }
+                    try
+                    {
+                        var found = ReadDisplayNameFromAbc(swf, abc, end);
+                        if (!string.IsNullOrWhiteSpace(found))
+                            return found;
+                    }
+                    catch (IndexOutOfRangeException) { }
+                }
+                pos += length;
+            }
+            return null;
+        }
+
+        private static string? ReadDisplayNameFromAbc(byte[] b, int p, int end)
+        {
+            int U30()
+            {
+                int result = 0, shift = 0;
+                for (var i = 0; i < 5; i++)
+                {
+                    var v = b[p++];
+                    result |= (v & 0x7F) << shift;
+                    if ((v & 0x80) == 0)
+                        break;
+                    shift += 7;
+                }
+                return result;
+            }
+
+            p += 4;
+            for (int i = 1, n = U30(); i < n; i++) U30();
+            for (int i = 1, n = U30(); i < n; i++) U30();
+            var doubles = U30();
+            p += Math.Max(0, doubles - 1) * 8;
+            var stringCount = U30();
+            var strings = new string[Math.Max(1, stringCount)];
+            var displayNameStrIdx = -1;
+            for (var i = 1; i < stringCount; i++)
+            {
+                var len = U30();
+                strings[i] = System.Text.Encoding.UTF8.GetString(b, p, len);
+                if (displayNameStrIdx < 0 && strings[i] == "displayName")
+                    displayNameStrIdx = i;
+                p += len;
+            }
+            if (displayNameStrIdx < 0)
+                return null;
+
+            var nsCount = U30();
+            for (var i = 1; i < nsCount; i++) { p++; U30(); }
+            var setCount = U30();
+            for (var i = 1; i < setCount; i++) { for (int j = 0, c = U30(); j < c; j++) U30(); }
+
+            var displayNameMultinames = new HashSet<int>();
+            var nameCount = U30();
+            for (var i = 1; i < nameCount; i++)
+            {
+                var kind = b[p++];
+                var name = 0;
+                switch (kind)
+                {
+                    case 0x07: case 0x0D: U30(); name = U30(); break;
+                    case 0x0F: case 0x10: name = U30(); break;
+                    case 0x11: case 0x12: break;
+                    case 0x09: case 0x0E: name = U30(); U30(); break;
+                    case 0x1B: case 0x1C: U30(); break;
+                    case 0x1D: U30(); for (int j = 0, c = U30(); j < c; j++) U30(); break;
+                    default: return null;
+                }
+                if (name == displayNameStrIdx)
+                    displayNameMultinames.Add(i);
+            }
+
+            string? Str(int index) => index > 0 && index < strings.Length ? strings[index] : null;
+            static bool IsPlausibleDisplayName(string? s)
+            {
+                if (string.IsNullOrWhiteSpace(s)) return false;
+                var t = s!.Trim();
+                if (t.Length < 1 || t.Length > 48) return false;
+                if (t.Equals("null", StringComparison.OrdinalIgnoreCase)) return false;
+                if (ExpansionArtIdentityResolver.IsIdentityOrStatsKey(t)) return false;
+                return true;
+            }
+
+            while (p < end - 3)
+            {
+                if (b[p] != 0x2C) // pushstring
+                {
+                    p++;
+                    continue;
+                }
+                var at = p;
+                p++;
+                var idx1 = U30();
+                if (p >= end)
+                    break;
+
+                // Pattern A: object literal key/value — pushstring "displayName", pushstring <value>
+                if (idx1 == displayNameStrIdx && b[p] == 0x2C)
+                {
+                    p++;
+                    var val = Str(U30());
+                    if (IsPlausibleDisplayName(val))
+                        return val!.Trim();
+                    p = at + 1;
+                    continue;
+                }
+
+                // Pattern B: property assignment — pushstring <value>, setproperty(0x61)/initproperty(0x68) displayName
+                if (displayNameMultinames.Count > 0 && (b[p] == 0x61 || b[p] == 0x68))
+                {
+                    p++;
+                    var mn = U30();
+                    if (displayNameMultinames.Contains(mn))
+                    {
+                        var val = Str(idx1);
+                        if (IsPlausibleDisplayName(val))
+                            return val!.Trim();
+                    }
+                    p = at + 1;
+                    continue;
+                }
+
+                p = at + 1;
+            }
+            return null;
+        }
+
         public static bool IsBetaDocument(string? documentClass) =>
             !string.IsNullOrEmpty(documentClass)
             && (documentClass.Equals("Main", StringComparison.Ordinal)

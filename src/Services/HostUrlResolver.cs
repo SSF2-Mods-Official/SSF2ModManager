@@ -450,9 +450,12 @@ namespace SSF2ModManager.Services
                 throw new InvalidOperationException(
                     "Google Drive folder is empty or not public — open it in your browser to download the archive.");
 
-            // Probe up to 5 items to find a directly downloadable Windows archive/mod file (skipping subfolders & .dmg).
+            // Probe up to 8 items to find the best downloadable archive (skipping .txt/.md/.json/.dmg/.pkg,
+            // and preferring "Compact" archives when both Compact and Standard exist in the same folder).
+            string? firstArchive = null;
+            string? firstArchiveFile = null;
             string? fallbackNonArchive = null;
-            foreach (var cand in candidates.Take(5))
+            foreach (var cand in candidates.Take(8))
             {
                 var direct = UserContentDownloadUrl(cand, "t");
                 try
@@ -463,16 +466,35 @@ namespace SSF2ModManager.Services
                         var dispName = (probe.Content.Headers.ContentDisposition?.FileNameStar
                             ?? probe.Content.Headers.ContentDisposition?.FileName ?? "").Trim('"');
                         if (dispName.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase)
-                            || dispName.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase))
+                            || dispName.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase)
+                            || dispName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                            || dispName.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                            || dispName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                         {
                             fallbackNonArchive ??= direct;
                             continue;
                         }
-                        DebugLogger.Log($"[archive] gdrive folder={folderId} picked={cand} file={dispName} count={candidates.Count}");
-                        return direct;
+                        if (dispName.Contains("compact", StringComparison.OrdinalIgnoreCase)
+                            && (dispName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                                || dispName.EndsWith(".rar", StringComparison.OrdinalIgnoreCase)
+                                || dispName.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            DebugLogger.Log($"[archive] gdrive folder={folderId} picked={cand} file={dispName} via=compact count={candidates.Count}");
+                            return direct;
+                        }
+                        if (firstArchive == null)
+                        {
+                            firstArchive = direct;
+                            firstArchiveFile = dispName;
+                        }
                     }
                 }
                 catch { /* try next candidate */ }
+            }
+            if (firstArchive != null)
+            {
+                DebugLogger.Log($"[archive] gdrive folder={folderId} picked-first file={firstArchiveFile} count={candidates.Count}");
+                return firstArchive;
             }
             if (fallbackNonArchive != null)
                 return fallbackNonArchive;

@@ -44,7 +44,14 @@ namespace SSF2ModManager.Services
             };
         }
 
-        private static List<(string Id, string DisplayName, string? FileStem, string? PubStem, string? FolderName)> LoadKnownCharacters(string shellRoot)
+        private static readonly HashSet<string> NonRosterIds = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "masterhand", "crazyhand", "dummies", "dummy", "empty1", "empty2", "empty3", "random"
+        };
+
+        private static List<(string Id, string DisplayName, string? FileStem, string? PubStem, string? FolderName)> LoadKnownCharacters(
+            string shellRoot,
+            ISet<string>? excludeIds = null)
         {
             var map = new Dictionary<string, (string DisplayName, string? FileStem, string? PubStem, string? FolderName)>(StringComparer.OrdinalIgnoreCase);
             if (!string.IsNullOrWhiteSpace(shellRoot))
@@ -60,7 +67,9 @@ namespace SSF2ModManager.Services
                             foreach (var prop in chars.Properties())
                             {
                                 var id = prop.Name.Trim();
-                                if (string.IsNullOrWhiteSpace(id))
+                                if (string.IsNullOrWhiteSpace(id)
+                                    || id.StartsWith(">>>", StringComparison.Ordinal)
+                                    || NonRosterIds.Contains(id))
                                     continue;
                                 var entry = prop.Value as JObject;
                                 var disp = entry?["name"]?.ToString()?.Trim();
@@ -86,12 +95,18 @@ namespace SSF2ModManager.Services
                             var folderName = Path.GetFileName(dir);
                             if (folderName.StartsWith('.') || folderName.StartsWith('_'))
                                 continue;
+                            if (excludeIds != null && excludeIds.Contains(folderName))
+                                continue;
                             var info = ExpansionInfo.Load(dir);
                             if (CharacterAltsService.IsAltPack(info))
                                 continue;
                             var id = info["id"]?.ToString()?.Trim();
                             if (string.IsNullOrWhiteSpace(id))
                                 id = folderName;
+                            if (NonRosterIds.Contains(id))
+                                continue;
+                            if (excludeIds != null && excludeIds.Contains(id))
+                                continue;
                             var disp = info["name"]?.ToString()?.Trim();
                             if (string.IsNullOrWhiteSpace(disp))
                                 disp = id;
@@ -168,8 +183,8 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>All vanilla + installed non-alt expansion characters suitable as an Alt/Echo parent.</summary>
-        public static List<(string Id, string DisplayName)> ListParentChoices(string shellRoot) =>
-            LoadKnownCharacters(shellRoot).Select(x => (x.Id, x.DisplayName)).ToList();
+        public static List<(string Id, string DisplayName)> ListParentChoices(string shellRoot, ISet<string>? excludeIds = null) =>
+            LoadKnownCharacters(shellRoot, excludeIds).Select(x => (x.Id, x.DisplayName)).ToList();
 
         /// <summary>True when <paramref name="parentId"/> resolves to a vanilla roster fighter or an existing non-alt expansion folder.</summary>
         public static bool ParentExists(string shellRoot, string? parentId)
@@ -194,9 +209,10 @@ namespace SSF2ModManager.Services
         public static (string? ParentId, string? ParentDisplayName, string SuggestedAltKind) FindSuggestedParent(
             string shellRoot,
             OneClickItem item,
-            string? displayName)
+            string? displayName,
+            ISet<string>? excludeIds = null)
         {
-            var known = LoadKnownCharacters(shellRoot);
+            var known = LoadKnownCharacters(shellRoot, excludeIds);
             if (known.Count == 0)
                 return (null, null, CharacterAltsService.AltKindFull);
 
@@ -207,13 +223,12 @@ namespace SSF2ModManager.Services
             bool IsSelf((string Id, string DisplayName, string? FileStem, string? PubStem, string? FolderName) c) =>
                 selfIds.Contains(c.Id) || (!string.IsNullOrWhiteSpace(c.FolderName) && selfIds.Contains(c.FolderName!));
 
-            // 1. Existing Alt item already carries its target parent id.
+            // 1. Existing Alt item already carries its target parent id (only if on the roster).
             if (item.Kind == OneClickKind.Alt && !string.IsNullOrWhiteSpace(item.Id))
             {
                 var found = known.FirstOrDefault(c => c.Id.Equals(item.Id!.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (!string.IsNullOrWhiteSpace(found.Id))
                     return (found.Id, found.DisplayName, CharacterAltsService.AltKindFull);
-                return (item.Id!.Trim(), item.Id!.Trim(), CharacterAltsService.AltKindFull);
             }
 
             // 2. Check source character / SWF linkage / vanilla DAT filename against known characters -> tweaked/voice alt.

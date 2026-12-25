@@ -254,6 +254,75 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
+        public void ListParentChoices_Excludes_NonRoster_And_BatchIds()
+        {
+            var fakeShell = Path.Combine(Path.GetTempPath(), "ssf2mm-parents-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(fakeShell, "data", "misc"));
+                File.WriteAllText(Path.Combine(fakeShell, "data", "misc", "mappings.json"),
+                    """{"character":{"mario":{"name":"Mario"},"empty1":{"name":"empty1"},"masterhand":{"name":"Master Hand"}}}""");
+                Directory.CreateDirectory(Path.Combine(fakeShell, "expansions", "character", "Silver"));
+                File.WriteAllText(Path.Combine(fakeShell, "expansions", "character", "Silver", "info.json"),
+                    """{"id":"silverth","name":"Silver"}""");
+
+                var all = CharacterAltIdentity.ListParentChoices(fakeShell);
+                all.Select(x => x.Id).Should().Contain("mario");
+                all.Select(x => x.Id).Should().Contain("silverth");
+                all.Select(x => x.Id).Should().NotContain(new[] { "empty1", "masterhand" });
+
+                var excludeBatch = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "silverth", "Silver" };
+                var filtered = CharacterAltIdentity.ListParentChoices(fakeShell, excludeBatch);
+                filtered.Select(x => x.Id).Should().Equal("mario");
+            }
+            finally
+            {
+                try { Directory.Delete(fakeShell, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void IsJunkDisplayName_Rejects_GameBanana_Hash_Suffix()
+        {
+            OneClickReceive.IsJunkDisplayName("standalone_version_7da86").Should().BeTrue();
+            OneClickReceive.IsJunkDisplayName("Standalone Version").Should().BeTrue();
+            OneClickReceive.IsJunkDisplayName("Silver").Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task Live_VoicesPlusFolder_And_Mod739660_DisplayNames_WhenEnvSet()
+        {
+            if (Environment.GetEnvironmentVariable("SSF2_TEST_LIVE_VERIFY") != "1")
+                return;
+
+            // 1. Voices Plus Drive folder must resolve to Compact zip (not .txt or Standard zip).
+            var vpResolved = await HostUrlResolver.ResolveAsync(AlternateVoicesPlus.CompactFolderUrl);
+            vpResolved.Should().Contain("1Gd79PadwqhFX6zeAIS9_YuhWfaNBZxsp");
+
+            // 2. Mod 739660 SWFs must read "Silver" and "Shadow" via DoABC ReadDisplayName.
+            var dl = await OneClickReceive.DownloadAsync("https://gamebanana.com/dl/1888302");
+            try
+            {
+                var receipt = OneClickReceive.ClassifyArchive(dl);
+                try
+                {
+                    var silver = receipt.Items.FirstOrDefault(i => i.FullPath.EndsWith("silverth.ssf", StringComparison.OrdinalIgnoreCase));
+                    var shadow = receipt.Items.FirstOrDefault(i => i.FullPath.EndsWith("shadow.ssf", StringComparison.OrdinalIgnoreCase));
+                    silver.Should().NotBeNull();
+                    shadow.Should().NotBeNull();
+                    ExpansionArtIdentity.ResolveFile(silver!.FullPath, silver.Id).DisplayName.Should().Be("Silver");
+                    OneClickReceive.DefaultDisplayName(receipt, silver, "standalone_version_7da86").Should().Be("Silver");
+                    OneClickReceive.DefaultDisplayName(receipt, shadow!, "standalone_version_7da86").Should().Be("Shadow");
+                }
+                finally { receipt.Cleanup(); }
+            }
+            finally
+            {
+                try { Directory.Delete(Path.GetDirectoryName(dl)!, true); } catch { }
+            }
+        }
+
+        [Fact]
         public async Task Install_ProjectPs_WhenEnvSet()
         {
             var zip = Environment.GetEnvironmentVariable("SSF2_TEST_PROJECT_PS_ZIP");

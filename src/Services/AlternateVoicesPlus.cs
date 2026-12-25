@@ -13,7 +13,28 @@ namespace SSF2ModManager.Services
     public static class AlternateVoicesPlus
     {
         public const int GameBananaModId = 641874;
-        public const string CompactVersionUrl = "https://drive.google.com/file/d/1hCp4cLyOXuJmwpUXWRr56gqSgGpNnLiv/view?usp=sharing";
+        public const string CompactFolderUrl = "https://drive.google.com/drive/folders/1-a4b8YOfnfAs9RjJjqXadKlWI7svHR_B?usp=sharing";
+        public const string CompactVersionUrl = CompactFolderUrl;
+
+        /// <summary>
+        /// Returns DemoGamerX's Google Drive folder URL from GameBanana 641874's alternate file sources,
+        /// falling back to the known public folder URL.
+        /// </summary>
+        public static string GetCompactDriveFolderUrl(SSF2ModManager.Models.GameBananaMod? mod)
+        {
+            if (mod?.AlternateFileSources != null)
+            {
+                foreach (var src in mod.AlternateFileSources)
+                {
+                    var raw = src?.Url?.Trim();
+                    if (!string.IsNullOrWhiteSpace(raw)
+                        && HostUrlResolver.HostName(raw) == "gdrive"
+                        && HostUrlResolver.ExtractDriveFolderId(raw) != null)
+                        return raw!;
+                }
+            }
+            return CompactFolderUrl;
+        }
 
         public readonly record struct AudioPackTarget(string Category, string PackName);
 

@@ -377,13 +377,36 @@ namespace SSF2ModManager.Views
                             failed.Add(hit.Name + ": skipped");
                             continue;
                         }
-                        var kept = hit.KeptItems.Count > 0
-                            ? hit.KeptItems
-                            : GameBananaInstalls.KeptItems(shell, hit.ModId);
-                        var result = await OneClickReceive.ApplyInPlaceUpdateAsync(
-                            shell, prepared.Value.Job.Receipt, hit.ModId, hit.LatestFileId, hit.Name,
-                            kept, new Progress<string>(s => TxtBusy.Text = s), _downloadCancel.Token);
-                        updated += result.Updated.Count;
+                        if (hit.ModId == AlternateVoicesPlus.GameBananaModId)
+                        {
+                            var receipt = prepared.Value.Job.Receipt;
+                            foreach (var item in receipt.Items)
+                                item.Selected = true;
+                            var installed = await OneClickReceive.InstallAsync(
+                                shell, receipt, receipt.Items,
+                                new Progress<string>(s => TxtBusy.Text = s),
+                                _downloadCancel.Token,
+                                modName: hit.Name,
+                                gameBananaModId: hit.ModId);
+                            var keptItems = installed
+                                .Select(x => (x.Kind, (x.Id ?? "").Trim()))
+                                .Where(x => x.Item2.Length > 0)
+                                .ToList();
+                            GameBananaInstalls.RecordKept(
+                                shell, hit.ModId, hit.Name,
+                                new[] { (hit.LatestFileId, (IReadOnlyList<(OneClickKind Kind, string Id)>)keptItems) });
+                            updated += installed.Count;
+                        }
+                        else
+                        {
+                            var kept = hit.KeptItems.Count > 0
+                                ? hit.KeptItems
+                                : GameBananaInstalls.KeptItems(shell, hit.ModId);
+                            var result = await OneClickReceive.ApplyInPlaceUpdateAsync(
+                                shell, prepared.Value.Job.Receipt, hit.ModId, hit.LatestFileId, hit.Name,
+                                kept, new Progress<string>(s => TxtBusy.Text = s), _downloadCancel.Token);
+                            updated += result.Updated.Count;
+                        }
                         prepared.Value.Job.Receipt.Cleanup();
                         if (!string.IsNullOrWhiteSpace(prepared.Value.DownloadPath))
                         {
@@ -1644,6 +1667,12 @@ namespace SSF2ModManager.Views
                     await SaveGameBananaShotsAsync(details, receipt);
             }
 
+            if (fileId == 0 && req.ModId == AlternateVoicesPlus.GameBananaModId && details?.Files != null)
+            {
+                fileId = details.Files
+                    .OrderByDescending(f => f.DateAdded)
+                    .FirstOrDefault(f => f.Id > 0)?.Id ?? 0;
+            }
             var meta = ResolveInstallMeta(details, archiveId, req.ModId ?? 0, req.ArchiveUrl);
             return (new OneClickReceiveWindow.PackageJob
             {
@@ -1873,7 +1902,13 @@ namespace SSF2ModManager.Views
                 LockForWork(true, "Importing…");
                 var progress = new Progress<string>(message => SetBusyProgress(message));
                 var extractProgress = SoftExtractBusyProgress(shell);
-                var meta = ResolveInstallMeta(details, archiveId, req.ModId ?? 0, req.ArchiveUrl);
+                if (fileId == 0 && req.ModId == AlternateVoicesPlus.GameBananaModId && details?.Files != null)
+            {
+                fileId = details.Files
+                    .OrderByDescending(f => f.DateAdded)
+                    .FirstOrDefault(f => f.Id > 0)?.Id ?? 0;
+            }
+            var meta = ResolveInstallMeta(details, archiveId, req.ModId ?? 0, req.ArchiveUrl);
                 DebugLogger.Log($"[oneclick] soft-install items={softItems.Count}");
                 var placed = await OneClickReceive.InstallAsync(shell, receipt, softItems, progress,
                     gameBananaModId: req.ModId ?? 0, gameBananaFileId: fileId, modName: modName,

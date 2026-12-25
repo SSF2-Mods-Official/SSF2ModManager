@@ -129,7 +129,18 @@ namespace SSF2ModManager.Views
             var previews = receipt.IsPack ? new List<string>() : OneClickReceive.PreviewCandidates(receipt);
             var universes = ClassicUniverses.ListForPicker(_shellRoot);
             var partners = ClassicUniverses.ListPartnerCandidates(_shellRoot);
-            var parentChoices = CharacterAltIdentity.ListParentChoices(_shellRoot);
+            // Exclude characters being soft-installed in this same import batch so they don't appear as existing roster parents.
+            HashSet<string>? batchCharIds = null;
+            if (_keepMode)
+            {
+                batchCharIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var ci in receipt.Items.Where(i => i.Kind == OneClickKind.Character))
+                {
+                    foreach (var sid in CharacterAltIdentity.CollectSelfIds(_shellRoot, ci))
+                        batchCharIds.Add(sid);
+                }
+            }
+            var parentChoices = CharacterAltIdentity.ListParentChoices(_shellRoot, batchCharIds);
 
             foreach (var item in receipt.Items)
             {
@@ -217,7 +228,7 @@ namespace SSF2ModManager.Views
 
                     if (item.Kind is OneClickKind.Character or OneClickKind.Alt && parentChoices.Count > 0)
                     {
-                        var suggested = CharacterAltIdentity.FindSuggestedParent(_shellRoot, item, nameText);
+                        var suggested = CharacterAltIdentity.FindSuggestedParent(_shellRoot, item, nameText, batchCharIds);
                         var modeLine = new DockPanel { Margin = new Thickness(24, 6, 0, 0) };
                         modeLine.Children.Add(new TextBlock
                         {

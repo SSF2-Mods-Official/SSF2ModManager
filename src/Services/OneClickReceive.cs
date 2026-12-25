@@ -4408,8 +4408,14 @@ namespace SSF2ModManager.Services
         {
             if (string.IsNullOrWhiteSpace(name))
                 return true;
-            var norm = Regex.Replace(name.Trim().Replace('_', ' ').Replace('-', ' '), @"\s+", " ");
-            if (JunkNameExact.Contains(norm))
+            var trimmed = name.Trim();
+            // GameBanana auto-appended 5-hex hash suffixes on archive names (e.g. standalone_version_7da86).
+            if (Regex.IsMatch(trimmed, @"_[0-9a-f]{5}$", RegexOptions.IgnoreCase))
+                return true;
+            var norm = Regex.Replace(trimmed.Replace('_', ' ').Replace('-', ' '), @"\s+", " ");
+            if (JunkNameExact.Contains(norm)
+                || norm.Equals("standalone", StringComparison.OrdinalIgnoreCase)
+                || norm.Equals("standalone version", StringComparison.OrdinalIgnoreCase))
                 return true;
             foreach (var sub in JunkNameSubstrings)
             {
@@ -4446,10 +4452,15 @@ namespace SSF2ModManager.Services
                 try
                 {
                     var swfName = ExpansionArtIdentity.ResolveFile(item.FullPath, item.Id).DisplayName?.Trim();
-                    if (!string.IsNullOrWhiteSpace(swfName)
-                        && !CharacterFolderNormalize.IsExactPackIdPlaceholder(swfName, item.Id)
-                        && !IsJunkDisplayName(swfName))
-                        return swfName!;
+                    if (!string.IsNullOrWhiteSpace(swfName) && !IsJunkDisplayName(swfName))
+                    {
+                        if (!CharacterFolderNormalize.IsExactPackIdPlaceholder(swfName, item.Id))
+                            return swfName!;
+                        // SWF displayName matches linkage id (e.g. "shadow") — still cleaner than a noisy listing title.
+                        if (swfName!.All(c => !char.IsUpper(c)) && swfName.Length > 1)
+                            return char.ToUpperInvariant(swfName[0]) + swfName[1..];
+                        return swfName;
+                    }
                 }
                 catch { }
             }

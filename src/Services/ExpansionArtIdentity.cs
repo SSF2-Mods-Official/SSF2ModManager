@@ -144,6 +144,10 @@ namespace SSF2ModManager.Services
 
         private static string? ReadDisplayName(byte[] plain)
         {
+            var fromAbc = SwfPackage.ReadDisplayName(plain);
+            if (!string.IsNullOrWhiteSpace(fromAbc))
+                return fromAbc;
+
             var strings = new List<string>();
             for (var i = 0; i < plain.Length;)
             {
