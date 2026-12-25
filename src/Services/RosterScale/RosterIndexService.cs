@@ -119,6 +119,7 @@ namespace SSF2ModManager.Services.RosterScale
             bool stamp = false;
             bool? infoV9b = null;
             bool infoHighColor = false;
+            bool isEcho = false;
             try
             {
                 var infoPath = Path.Combine(dir, "info.json");
@@ -129,7 +130,7 @@ namespace SSF2ModManager.Services.RosterScale
                     if (root.TryGetProperty("enabled", out var enabledEl)
                         && enabledEl.ValueKind == JsonValueKind.False)
                         return null;
-                    var isEcho = root.TryGetProperty("altKind", out var kindEl)
+                    isEcho = root.TryGetProperty("altKind", out var kindEl)
                         && kindEl.ValueKind == JsonValueKind.String
                         && string.Equals(kindEl.GetString()?.Trim(), "echo", StringComparison.OrdinalIgnoreCase);
                     if (!isEcho
@@ -200,6 +201,7 @@ namespace SSF2ModManager.Services.RosterScale
                 CharselectChipRelative = File.Exists(charselect) ? ToRel(installRoot, charselect) : "",
                 FighterRelative = string.IsNullOrEmpty(fighter) ? "" : ToRel(installRoot, fighter),
                 StampPresent = stamp,
+                IsEcho = isEcho,
                 IsV9b = isV9b,
                 HighColor = infoHighColor,
                 ChipBytes = File.Exists(select) ? new FileInfo(select).Length : 0

@@ -14,7 +14,7 @@ namespace SSF2ModManager.Services.RosterScale
     public sealed class RosterManifestIndex
     {
         public const string FileName = "roster-index.json";
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
         public const int TargetCapacity = 1000;
 
         private readonly Dictionary<string, RosterEntry> _byId =
