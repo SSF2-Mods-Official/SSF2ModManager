@@ -9,37 +9,35 @@
                        Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
             <TextBlock Text="Testers" FontSize="16"
                        Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                <TextBlock Text="★  Haitam   •   ComicalTNM   •   SmashFan  ★" FontSize="16" FontWeight="Bold">
-                    <TextBlock.Foreground>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                            <LinearGradientBrush.RelativeTransform>
-                                <TranslateTransform x:Name="TesterShineTransform" X="-0.4"/>
-                            </LinearGradientBrush.RelativeTransform>
-                            <GradientStop Color="#FFD700" Offset="0.0"/>
-                            <GradientStop Color="#FFF8DC" Offset="0.35"/>
-                            <GradientStop Color="#FFFFFF" Offset="0.5"/>
-                            <GradientStop Color="#DAA520" Offset="0.65"/>
-                            <GradientStop Color="#FFD700" Offset="1.0"/>
-                        </LinearGradientBrush>
-                    </TextBlock.Foreground>
-                    <TextBlock.Effect>
-                        <DropShadowEffect Color="#FFD700" BlurRadius="10" ShadowDepth="0" Opacity="0.75"/>
-                    </TextBlock.Effect>
-                    <TextBlock.Triggers>
-                        <EventTrigger RoutedEvent="Loaded">
-                            <BeginStoryboard>
-                                <Storyboard RepeatBehavior="Forever">
-                                    <DoubleAnimation Storyboard.TargetName="TesterShineTransform"
-                                                     Storyboard.TargetProperty="X"
-                                                     From="-0.6" To="0.6" Duration="0:0:2.2"
-                                                     AutoReverse="True"/>
-                                </Storyboard>
-                            </BeginStoryboard>
-                        </EventTrigger>
-                    </TextBlock.Triggers>
-                </TextBlock>
-            </StackPanel>
+            <TextBlock x:Name="TxtTesters" TextWrapping="Wrap" Margin="0,0,0,14" FontSize="16" FontWeight="Bold">
+                <TextBlock.Foreground>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <LinearGradientBrush.RelativeTransform>
+                            <TranslateTransform x:Name="TesterShineTransform" X="-0.4"/>
+                        </LinearGradientBrush.RelativeTransform>
+                        <GradientStop Color="#FFD700" Offset="0.0"/>
+                        <GradientStop Color="#FFF8DC" Offset="0.35"/>
+                        <GradientStop Color="#FFFFFF" Offset="0.5"/>
+                        <GradientStop Color="#DAA520" Offset="0.65"/>
+                        <GradientStop Color="#FFD700" Offset="1.0"/>
+                    </LinearGradientBrush>
+                </TextBlock.Foreground>
+                <TextBlock.Effect>
+                    <DropShadowEffect Color="#FFD700" BlurRadius="10" ShadowDepth="0" Opacity="0.75"/>
+                </TextBlock.Effect>
+                <TextBlock.Triggers>
+                    <EventTrigger RoutedEvent="Loaded">
+                        <BeginStoryboard>
+                            <Storyboard RepeatBehavior="Forever">
+                                <DoubleAnimation Storyboard.TargetName="TesterShineTransform"
+                                                 Storyboard.TargetProperty="X"
+                                                 From="-0.6" To="0.6" Duration="0:0:2.2"
+                                                 AutoReverse="True"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </EventTrigger>
+                </TextBlock.Triggers>
+            </TextBlock>
             <TextBlock Text="Downloaded mods" FontSize="16"
                        Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
             <TextBlock x:Name="TxtEmpty" Text="No downloaded mods yet."

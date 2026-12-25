@@ -286,9 +286,21 @@ namespace SSF2ModManager.Services
             var sb = new StringBuilder();
             sb.AppendLine(file["product"]?.ToString() ?? "SSF2 Mod Manager");
             sb.Append("Created by ").AppendLine(file["createdBy"]?.ToString() ?? "MasterWex");
-            foreach (var person in StandingPeople())
+            foreach (var person in People())
                 sb.Append(person.Name).Append(" — ").AppendLine(person.By);
             return sb.ToString().TrimEnd();
+        }
+
+        /// <summary>Gold shimmer tester banner read from wiki/_static/credits.json.</summary>
+        public static string TestersBannerText()
+        {
+            var testers = (GeneralFile()["testers"] as JArray ?? new JArray())
+                .Select(t => t?.ToString()?.Trim() ?? "")
+                .Where(t => t.Length > 0)
+                .ToList();
+            return testers.Count == 0
+                ? ""
+                : "★  " + string.Join("   •   ", testers) + "  ★";
         }
 
         /// <summary>Standing names stay in Notes, which a launch rewrite keeps. The list is wiki/_static/credits.json.</summary>

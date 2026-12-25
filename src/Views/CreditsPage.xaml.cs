@@ -16,6 +16,7 @@ namespace SSF2ModManager.Views
         {
             InitializeComponent();
             TxtGeneral.Text = CreditsService.GeneralCreditsText();
+            TxtTesters.Text = CreditsService.TestersBannerText();
             Loaded += (_, _) =>
             {
                 _unloaded = false;
