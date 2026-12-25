@@ -19,4 +19,6 @@ Voices Plus — DemoGamerX
 
 Command Bag & Milk Bag — Bedoop
 
+Testers — Berd, Brayxen075, ComicalTNM, Haitam, LHG, MedK, PH || Smash Fan
+
 Installed mods are listed on the Credits page in the Mod Manager.

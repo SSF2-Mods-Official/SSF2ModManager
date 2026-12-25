@@ -134,6 +134,11 @@ function Write-CreditsPage {
 		[void]$sb.AppendLine("$($line.name) $dash $($line.by)")
 		[void]$sb.AppendLine("")
 	}
+	$testers = @($data.testers | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+	if ($testers.Count -gt 0) {
+		[void]$sb.AppendLine("Testers $dash $($testers -join ', ')")
+		[void]$sb.AppendLine("")
+	}
 	[void]$sb.AppendLine("Installed mods are listed on the Credits page in the Mod Manager.")
 	[void]$sb.AppendLine("")
 	[System.IO.File]::WriteAllText($outPath, $sb.ToString().TrimEnd() + "`n", $utf8)

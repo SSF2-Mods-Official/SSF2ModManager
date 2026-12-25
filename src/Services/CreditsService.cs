@@ -286,7 +286,7 @@ namespace SSF2ModManager.Services
             var sb = new StringBuilder();
             sb.AppendLine(file["product"]?.ToString() ?? "SSF2 Mod Manager");
             sb.Append("Created by ").AppendLine(file["createdBy"]?.ToString() ?? "MasterWex");
-            foreach (var person in People())
+            foreach (var person in StandingPeople())
                 sb.Append(person.Name).Append(" — ").AppendLine(person.By);
             return sb.ToString().TrimEnd();
         }
