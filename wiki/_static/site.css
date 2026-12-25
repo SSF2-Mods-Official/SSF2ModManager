@@ -25,7 +25,35 @@ body {
   line-height: 1.55;
 }
 
-.layout { display: flex; min-height: 100vh; }
+.issue-banner {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: #facc15;
+  color: #111;
+  border-bottom: 2px solid #111;
+  padding: 0.42rem 1rem;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.issue-banner a {
+  color: #111;
+  background: #fde047;
+  border: 1.5px solid #111;
+  border-radius: 4px;
+  padding: 0.1rem 0.5rem;
+  margin-left: 0.25rem;
+  text-decoration: none;
+  font-weight: 800;
+}
+.issue-banner a:hover {
+  background: #111;
+  color: #facc15;
+}
+
+.layout { display: flex; min-height: calc(100vh - 2.35rem); }
 
 .sidebar {
   width: var(--nav-w);
@@ -33,8 +61,8 @@ body {
   background: var(--bg-side);
   color: var(--text-side);
   position: sticky;
-  top: 0;
-  height: 100vh;
+  top: 2.35rem;
+  height: calc(100vh - 2.35rem);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -461,7 +489,7 @@ pre code {
 
 #site-tools {
   position: fixed;
-  top: 0.65rem;
+  top: 2.95rem;
   right: max(0.7rem, calc(100vw - var(--nav-w) - 56rem + 1.1rem));
   z-index: 40;
   display: flex;
