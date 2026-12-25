@@ -29,8 +29,6 @@
                 <Button Content="Clear" Style="{StaticResource LogButton}" Margin="0" Click="BtnClear_Click"/>
             </WrapPanel>
             <WrapPanel VerticalAlignment="Center">
-                <CheckBox x:Name="ChkDebug" Content="Debug" Margin="0,0,16,0" IsChecked="True"
-                          Foreground="#FFF2F2F6" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
                 <CheckBox x:Name="ChkManager" Content="Mod Manager" Margin="0,0,16,0" IsChecked="True"
                           Foreground="#FFF2F2F6" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
                 <CheckBox x:Name="ChkGame" Content="SSF2" Margin="0,0,16,0" IsChecked="True"
@@ -38,9 +36,6 @@
                 <CheckBox x:Name="ChkSsf2ErrorsOnly" Content="SSF2 Errors only" IsChecked="False"
                           Foreground="#FFFF8A8A" Checked="ErrorsOnly_Changed" Unchecked="ErrorsOnly_Changed"
                           ToolTip="Show only SSF2 uncaught errors and stack traces"/>
-                <CheckBox x:Name="ChkFollowGame" Content="Open and close with SSF2" Margin="16,0,0,0" IsChecked="False"
-                          Foreground="#FFF2F2F6" Checked="Follow_Changed" Unchecked="Follow_Changed"
-                          ToolTip="Open this log when SSF2 starts, and close it when SSF2 exits"/>
                 <CheckBox x:Name="ChkLatestRun" Content="Only latest run" Margin="16,0,0,0" IsChecked="True"
                           Foreground="#FFF2F2F6" Checked="Filter_Changed" Unchecked="Filter_Changed"
                           ToolTip="Show the current SSF2 boot and the current Mod Manager start, so Copy all is one run"/>

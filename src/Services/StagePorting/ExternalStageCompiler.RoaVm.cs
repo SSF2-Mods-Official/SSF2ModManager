@@ -61,6 +61,7 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_playerWasDead:Object = {};
       private var m_playerLastLiveY:Object = {};
       private var m_playerWasKo:Object = {};
+      private var m_playerHitLock:Object = {};
       private var m_hspArticles:Object = {};
       private var m_prevRawTimer:int = -1;
       private var m_isCountdownTimer:Boolean = false;
@@ -74,6 +75,7 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_identMat:Matrix = new Matrix();
       private var m_identCt:ColorTransform = new ColorTransform();
       private var m_errCount:int = 0;
+      private var m_muted:Boolean = false;
       private var m_isCrusade:Boolean = false;
       private var m_global:Object = {};
       private var m_gameControl:Object = { camera_mode: 0 };
@@ -234,7 +236,9 @@ namespace SSF2ModManager.Services.StagePorting
          }
          catch (e:*)
          {
-            if (m_errCount < 5) { m_errCount++; try { SSF2API.print(""[roa_vm] step err: "" + e); } catch (pe:*) {} }
+            m_errCount++;
+            if (m_errCount <= 5) { try { SSF2API.print(""[roa_vm] step err: "" + e); } catch (pe:*) {} }
+            if (m_errCount >= 10) { m_muted = true; }
          }
       }
 
@@ -312,7 +316,15 @@ namespace SSF2ModManager.Services.StagePorting
          var rawNow:int = gtNow ? int(gtNow.getCurrentTime()) : 0;
          if (m_prevRawTimer > 0 && rawNow < m_prevRawTimer) m_isCountdownTimer = true;
          m_prevRawTimer = rawNow;
+         if (m_muted) return;
          if (m_scripts.update) execScript(m_scripts.update, m_main);
+
+         var activeSolidMask:Object = (m_useAether && m_cfg && m_cfg.aetherLayout && m_cfg.aetherLayout.solidMask)
+            ? m_cfg.aetherLayout.solidMask
+            : (m_cfg ? m_cfg.solidMask : null);
+         var activePlatMasks:Array = (m_useAether && m_cfg && m_cfg.aetherLayout && m_cfg.aetherLayout.platMasks)
+            ? (m_cfg.aetherLayout.platMasks as Array)
+            : (m_cfg && m_cfg.platMasks ? (m_cfg.platMasks as Array) : null);
 
          var i:int = 0;
          for (i = 0; i < m_articles.length; i++)
@@ -325,8 +337,53 @@ namespace SSF2ModManager.Services.StagePorting
             }
             else
             {
-               a.x = Number(a.x || 0) + Number(a.hsp || 0);
-               a.y = Number(a.y || 0) + Number(a.vsp || 0);
+               var prevAx:Number = Number(a.x || 0);
+               var prevAy:Number = Number(a.y || 0);
+               var ahsp:Number = Number(a.hsp || 0);
+               var avsp:Number = Number(a.vsp || 0);
+               a.x = prevAx + ahsp;
+               if (ahsp != 0 && !Boolean(a.ignores_walls) && activeSolidMask)
+               {
+                  var edgeX:Number = ahsp > 0 ? getBbox(a, 1) : getBbox(a, 0);
+                  var midY:Number = (getBbox(a, 2) + getBbox(a, 3)) * 0.5;
+                  if (hitsTerrainAt(edgeX, midY, false, activeSolidMask, activePlatMasks))
+                  {
+                     a.x = prevAx;
+                     a.hsp = 0;
+                  }
+               }
+               var prevFeetY:Number = getBbox(a, 3) + 1;
+               a.y = prevAy + avsp;
+               if (Boolean(a.can_be_grounded) && (activeSolidMask || activePlatMasks))
+               {
+                  var feetY:Number = getBbox(a, 3) + 1;
+                  var footX:Number = (getBbox(a, 0) + getBbox(a, 1)) * 0.5;
+                  var hitGround:Boolean = false;
+                  if (avsp >= 0)
+                  {
+                     hitGround = hitsTerrainAt(footX, feetY, false, activeSolidMask, activePlatMasks);
+                     if (!hitGround && activePlatMasks && !hitsTerrainAt(footX, prevFeetY - 2, true, null, activePlatMasks))
+                     {
+                        hitGround = hitsTerrainAt(footX, feetY, true, null, activePlatMasks);
+                     }
+                  }
+                  if (hitGround)
+                  {
+                     var stepUp:int = 0;
+                     while (stepUp < 16 && hitsTerrainAt(footX, getBbox(a, 3), false, activeSolidMask, activePlatMasks))
+                     {
+                        a.y = Number(a.y) - 1;
+                        stepUp++;
+                     }
+                     a.vsp = 0;
+                     a.free = 0;
+                  }
+                  else
+                  {
+                     var onFloor:Boolean = avsp == 0 && hitsTerrainAt(footX, feetY + 1, true, activeSolidMask, activePlatMasks);
+                     a.free = onFloor ? 0 : 1;
+                  }
+               }
                if (Number(a.image_speed || 0) != 0)
                {
                   a.image_index = Number(a.image_index || 0) + Number(a.image_speed);
@@ -342,12 +399,6 @@ namespace SSF2ModManager.Services.StagePorting
          }
          compactDestroyed(m_articles);
 
-         var activeSolidMask:Object = (m_useAether && m_cfg && m_cfg.aetherLayout && m_cfg.aetherLayout.solidMask)
-            ? m_cfg.aetherLayout.solidMask
-            : (m_cfg ? m_cfg.solidMask : null);
-         var activePlatMasks:Array = (m_useAether && m_cfg && m_cfg.aetherLayout && m_cfg.aetherLayout.platMasks)
-            ? (m_cfg.aetherLayout.platMasks as Array)
-            : (m_cfg && m_cfg.platMasks ? (m_cfg.platMasks as Array) : null);
          for (i = 0; i < m_hitboxes.length; i++)
          {
             var hb:Object = m_hitboxes[i];
@@ -713,6 +764,7 @@ namespace SSF2ModManager.Services.StagePorting
          }
          m_bmpUsed = 0;
          m_shapeUsed = 0;
+         if (m_muted) return;
 
          var drawList:Array = [];
          m_lastRenderCamX = m_camX;
@@ -832,6 +884,7 @@ namespace SSF2ModManager.Services.StagePorting
          }
          m_bmpUsed = 0;
          m_shapeUsed = 0;
+         if (m_muted) return;
          m_hadCrusadeDraw = anyDrawable;
          if (!anyDrawable) return;
 
@@ -966,14 +1019,19 @@ namespace SSF2ModManager.Services.StagePorting
             var pNum:int = i + 1;
             if (hb.can_hit && hb.can_hit[pNum] === 0) continue;
             if (hb.hitLock && hb.hitLock[pNum] > m_ticks60) continue;
+            var ownerUid:int = (hb.owner && hb.owner._uid !== undefined) ? int(hb.owner._uid) : 0;
+            var lockKey:String = pNum + "":"" + ownerUid + "":"" + int(hb.attack) + "":"" + int(hb.hbox_num);
+            if (m_playerHitLock[lockKey] > m_ticks60) continue;
             var ch:* = chars[i];
             if (!ch || ch.getIntangibility() || ch.getInvincibility() || ch.getStandby()) continue;
             var cx:Number = ch.getX();
             var cy:Number = ch.getY() - 24;
             if (Math.abs(cx - hx) <= hw * 0.65 + 16 && Math.abs(cy - hy) <= hh * 0.65 + 24)
             {
+               var lockUntil:int = m_ticks60 + int(hb.hit_lockout || 24);
                if (!hb.hitLock) hb.hitLock = {};
-               hb.hitLock[pNum] = m_ticks60 + int(hb.hit_lockout || 24);
+               hb.hitLock[pNum] = lockUntil;
+               m_playerHitLock[lockKey] = lockUntil;
                var dmg:Number = (hb.damage !== undefined) ? Number(hb.damage) : 2;
                var bkb:Number = (hb.bkb !== undefined) ? Number(hb.bkb) : 4;
                var kbg:Number = (hb.kb_scale !== undefined) ? Number(hb.kb_scale) : 0.2;
@@ -986,7 +1044,12 @@ namespace SSF2ModManager.Services.StagePorting
                {
                   ang = 180 - ang;
                }
-               spawnExplosionOrFx(Number(hb.x || 0), Number(hb.y || 0), hb.hit_effect || hb.destroy_fx, 0xFF8822);
+               var fxSpec:* = hb.hit_effect || hb.destroy_fx;
+               var hasCustomFx:Boolean = isStruct(fxSpec) && Boolean(fxSpec.sprite);
+               if (hasCustomFx)
+               {
+                  spawnExplosionOrFx(Number(hb.x || 0), Number(hb.y || 0), fxSpec, 0xFF8822);
+               }
                var handledNpc:Boolean = false;
                if (m_scripts.npc_hit_player)
                {
@@ -1013,13 +1076,15 @@ namespace SSF2ModManager.Services.StagePorting
                      power: kbPower,
                      kbConstant: kbConst,
                      reversableAngle: false,
-                     hasEffect: true,
+                     hasEffect: !hasCustomFx,
+                     effect_id: hasCustomFx ? null : ""effect_hit2"",
+                     effectSound: hb.sound_effect ? null : ""brawl_kick_m"",
                      hitLag: int(Math.max(1, Number(hb.hitpause || 3))),
                      xloc: hx,
                      yloc: hy
                   };
                   var took:Boolean = false;
-                  try { took = ch.takeDamage(atkObj, null, null); } catch (tdErr:*) { took = false; }
+                  try { took = ch.takeDamage(atkObj, null, new Rectangle(cx - 12, cy - 12, 24, 24)); } catch (tdErr:*) { took = false; }
                   if (!took)
                   {
                      if (dmg > 0)
@@ -1171,9 +1236,13 @@ namespace SSF2ModManager.Services.StagePorting
                   power: Math.min(180, Math.max(20, kbMag * 8)),
                   kbConstant: Math.min(140, Math.max(30, kbMag * 8)),
                   reversableAngle: false,
-                  hasEffect: false,
-                  hitStun: hitSt
-               }, null, null);
+                  hasEffect: true,
+                  effect_id: ""effect_hit2"",
+                  effectSound: ""brawl_kick_m"",
+                  hitStun: hitSt,
+                  xloc: ch.getX(),
+                  yloc: ch.getY() - 24
+               }, null, new Rectangle(ch.getX() - 12, ch.getY() - 36, 24, 24));
             }
             catch (tgErr:*)
             {
@@ -1581,6 +1650,10 @@ namespace SSF2ModManager.Services.StagePorting
          if (s)
          {
             if (name == ""image_number"") return (s.sprite_index && s.sprite_index.total) ? int(s.sprite_index.total) : 1;
+            if (name == ""bbox_left"") return getBbox(s, 0);
+            if (name == ""bbox_right"") return getBbox(s, 1);
+            if (name == ""bbox_top"") return getBbox(s, 2);
+            if (name == ""bbox_bottom"") return getBbox(s, 3);
             if (name in s) return s[name];
          }
          if (m_main && (name in m_main)) return m_main[name];
@@ -1591,8 +1664,65 @@ namespace SSF2ModManager.Services.StagePorting
       {
          if (!isStruct(obj)) return 0;
          if (prop == ""image_number"") return (obj.sprite_index && obj.sprite_index.total) ? int(obj.sprite_index.total) : 1;
+         if (prop == ""bbox_left"") return getBbox(obj, 0);
+         if (prop == ""bbox_right"") return getBbox(obj, 1);
+         if (prop == ""bbox_top"") return getBbox(obj, 2);
+         if (prop == ""bbox_bottom"") return getBbox(obj, 3);
          if (prop in obj) return obj[prop];
          return 0;
+      }
+
+      private function getBbox(obj:Object, side:int) : Number
+      {
+         if (!obj) return 0;
+         var ox0:Number = Number(obj.x || 0);
+         var oy0:Number = Number(obj.y || 0);
+         if (obj.kind == ""player"")
+         {
+            if (side == 0) return ox0 - 18;
+            if (side == 1) return ox0 + 18;
+            if (side == 2) return oy0 - Number(obj.char_height || 54);
+            return oy0;
+         }
+         var mSpr:Object = isStruct(obj.mask_index) ? obj.mask_index : (isStruct(obj.sprite_index) ? obj.sprite_index : null);
+         if (!mSpr)
+         {
+            if (side == 0) return ox0 - 16;
+            if (side == 1) return ox0 + 16;
+            if (side == 2) return oy0 - 16;
+            return oy0 + 16;
+         }
+         var ts:Number = Math.max(1, Number(mSpr.texScale || 1));
+         var fw:Number = Number(mSpr.fw || 0) / ts;
+         var fh:Number = Number(mSpr.fh || 0) / ts;
+         var spOx:Number = Number(mSpr.ox || 0);
+         var spOy:Number = Number(mSpr.oy || 0);
+         var sx:Number = Number(obj.image_xscale !== undefined ? obj.image_xscale : 1);
+         var sy:Number = Number(obj.image_yscale !== undefined ? obj.image_yscale : 1);
+         var x1:Number = ox0 - spOx * sx;
+         var x2:Number = x1 + fw * sx;
+         var y1:Number = oy0 - spOy * sy;
+         var y2:Number = y1 + fh * sy;
+         if (side == 0) return Math.min(x1, x2);
+         if (side == 1) return Math.max(x1, x2) - 1;
+         if (side == 2) return Math.min(y1, y2);
+         return Math.max(y1, y2) - 1;
+      }
+
+      private function hitsTerrainAt(gx:Number, gy:Number, includePlatforms:Boolean, solidMask:Object, platMasks:Array) : Boolean
+      {
+         var psx:Number = (gx - m_roomW * 0.5) * m_gmlScale;
+         var psy:Number = (gy - m_roomH * 0.5) * m_gmlScale;
+         if (solidMask && StagePackRuntime.hitMaskSolid(solidMask, psx, psy)) return true;
+         if (includePlatforms && platMasks)
+         {
+            var pmi:int = 0;
+            for (pmi = 0; pmi < platMasks.length; pmi++)
+            {
+               if (StagePackRuntime.hitMaskSolid(platMasks[pmi], psx, psy)) return true;
+            }
+         }
+         return false;
       }
 
       private function assignLval(lval:*, op:String, rhs:*) : void
@@ -1754,6 +1884,10 @@ namespace SSF2ModManager.Services.StagePorting
             var pi:int = 0;
             for (pi = 0; pi < ps.length; pi++)
                fLoc[String(ps[pi])] = pi < args.length ? args[pi] : 0;
+            fLoc[""argument""] = args ? args.concat() : [];
+            fLoc[""argument_count""] = args ? args.length : 0;
+            for (pi = 0; pi < args.length && pi < 16; pi++)
+               fLoc[""argument"" + pi] = args[pi];
             m_localStack.push(fLoc);
             var pf:int = m_flow;
             var pr:* = m_retVal;
@@ -2407,7 +2541,8 @@ namespace SSF2ModManager.Services.StagePorting
 
       private function spawnHitbox(atk:int, hnum:int, x:Number, y:Number) : Object
       {
-         var tpl:Object = (m_hitboxTemplates[atk] && m_hitboxTemplates[atk][hnum]) ? m_hitboxTemplates[atk][hnum] : {};
+         var hasTpl:Boolean = Boolean(m_hitboxTemplates[atk] && m_hitboxTemplates[atk][hnum]);
+         var tpl:Object = hasTpl ? m_hitboxTemplates[atk][hnum] : {};
          var hb:Object = {
             _uid: m_nextId++,
             kind: ""hb"",
@@ -2425,20 +2560,20 @@ namespace SSF2ModManager.Services.StagePorting
             ground_friction: (tpl[26] !== undefined) ? Number(tpl[26]) : 0,
             hitbox_timer: 0,
             hitbox_type: int(tpl[1] || 1),
-            length: int(tpl[4] || 60),
+            length: (tpl[4] !== undefined) ? int(tpl[4]) : (hasTpl ? 60 : 4),
             width: Number(tpl[7] || 24),
             height: Number(tpl[8] || 24),
-            damage: (tpl[11] !== undefined) ? Number(tpl[11]) : 2,
-            angle: (tpl[12] !== undefined) ? Number(tpl[12]) : 45,
-            bkb: (tpl[13] !== undefined) ? Number(tpl[13]) : 4,
-            kb_scale: (tpl[14] !== undefined) ? Number(tpl[14]) : 0.2,
+            damage: (tpl[11] !== undefined) ? Number(tpl[11]) : (hasTpl ? 2 : 6),
+            angle: (tpl[12] !== undefined) ? Number(tpl[12]) : (hasTpl ? 45 : 85),
+            bkb: (tpl[13] !== undefined) ? Number(tpl[13]) : (hasTpl ? 4 : 7),
+            kb_scale: (tpl[14] !== undefined) ? Number(tpl[14]) : (hasTpl ? 0.2 : 0.45),
             hitpause: (tpl[16] !== undefined) ? Number(tpl[16]) : 3,
             extra_hitpause: (tpl[17] !== undefined) ? Number(tpl[17]) : 0,
             hitpause_growth: (tpl[18] !== undefined) ? Number(tpl[18]) : 0,
             hit_effect: tpl[19],
             sound_effect: tpl[20] ? String(tpl[20]) : null,
             angle_flipper: int(tpl[21] || 0),
-            hit_lockout: int(tpl[23] || 24),
+            hit_lockout: (tpl[23] !== undefined) ? int(tpl[23]) : (hasTpl ? 24 : 30),
             sprite_index: isStruct(tpl[30]) ? tpl[30] : null,
             img_spd: Number(tpl[32] || 0.25),
             wall_behavior: (tpl[33] !== undefined) ? int(tpl[33]) : 1,
@@ -2494,6 +2629,32 @@ namespace SSF2ModManager.Services.StagePorting
             for (i = 0; i < ps.length; i++)
             {
                if (Math.abs(ps[i].x - px) < 36 && Math.abs((ps[i].y - 20) - py) < 36) return true;
+            }
+            return false;
+         }
+         if (target is String)
+         {
+            var tk:String = String(target).toLowerCase();
+            if (tk == ""par_block"" || tk == ""obj_solid"" || tk == ""par_jumpthrough"" || tk == ""obj_platform"")
+            {
+               var sm:Object = (m_useAether && m_cfg && m_cfg.aetherLayout && m_cfg.aetherLayout.solidMask)
+                  ? m_cfg.aetherLayout.solidMask : (m_cfg ? m_cfg.solidMask : null);
+               var pm:Array = (m_useAether && m_cfg && m_cfg.aetherLayout && m_cfg.aetherLayout.platMasks)
+                  ? (m_cfg.aetherLayout.platMasks as Array) : (m_cfg && m_cfg.platMasks ? (m_cfg.platMasks as Array) : null);
+               var incPlat:Boolean = (tk == ""par_jumpthrough"" || tk == ""obj_platform"");
+               var useSolid:Object = incPlat ? null : sm;
+               var dx:Number = px - Number(selfObj ? selfObj.x : px);
+               var dy:Number = py - Number(selfObj ? selfObj.y : py);
+               var bl:Number = selfObj ? getBbox(selfObj, 0) + dx : px - 12;
+               var br:Number = selfObj ? getBbox(selfObj, 1) + dx : px + 12;
+               var bt:Number = selfObj ? getBbox(selfObj, 2) + dy : py - 12;
+               var bb:Number = selfObj ? getBbox(selfObj, 3) + dy : py + 12;
+               var cx:Number = (bl + br) * 0.5;
+               var cy:Number = (bt + bb) * 0.5;
+               return hitsTerrainAt(cx, bb, incPlat, useSolid, pm)
+                  || hitsTerrainAt(bl + 2, bb, incPlat, useSolid, pm)
+                  || hitsTerrainAt(br - 2, bb, incPlat, useSolid, pm)
+                  || hitsTerrainAt(cx, cy, incPlat, useSolid, pm);
             }
          }
          return false;

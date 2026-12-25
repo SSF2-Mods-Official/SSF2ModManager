@@ -153,7 +153,7 @@ namespace SSF2ModManager.Services
                     extras = extras.Where(r => plan.Any(p => p.From.Equals(r, StringComparison.Ordinal))).ToList();
                     if (extras.Count > 0)
                         progress?.Report("Also renaming identity roots: " + string.Join(", ", extras));
-                    if (!string.IsNullOrWhiteSpace(request.DisplayName))
+                    if (!request.IsStageClone && !string.IsNullOrWhiteSpace(request.DisplayName))
                     {
                         var literalSeen = new HashSet<string>(plan.Select(p => p.From), StringComparer.Ordinal);
                         var planList = plan.ToList();
@@ -172,17 +172,18 @@ namespace SSF2ModManager.Services
                         progress?.Report("Short rewrite pairs: " + string.Join(", ", shortLeaves.Select(p => p.From + "→" + p.To)));
 
                     var pairsPath = Path.Combine(workRoot, "pairs.txt");
-                    var oldDisplay = identity.DisplayName;
+                    var oldDisplay = request.IsStageClone ? null : identity.DisplayName;
+                    var newDisplay = request.IsStageClone ? null : request.DisplayName?.Trim();
                     var oldGuid = ReadIdentityFieldValue(planXml, "guid");
                     xmlHits = WriteIdentPairsFile(
-                        pairsPath, plan, oldDisplay, request.DisplayName?.Trim(), oldGuid, appliedGuid);
+                        pairsPath, plan, oldDisplay, newDisplay, oldGuid, appliedGuid);
 
                     progress?.Report("Rewriting SWF identifiers in memory…");
                     await _jpexs.IdentRewriteAsync(jpexsPath, workSwf, rebuiltSwf, pairsPath, ct);
                     if (!File.Exists(rebuiltSwf) || new FileInfo(rebuiltSwf).Length == 0)
                         throw new InvalidOperationException("FFDec ident rewrite did not produce a SWF.");
 
-                    displayNameHits = !string.IsNullOrWhiteSpace(request.DisplayName) && !string.IsNullOrWhiteSpace(oldDisplay) ? 1 : 0;
+                    displayNameHits = !string.IsNullOrWhiteSpace(newDisplay) && !string.IsNullOrWhiteSpace(oldDisplay) ? 1 : 0;
                     guidHits = string.IsNullOrWhiteSpace(oldGuid) ? 0 : 1;
                     usedInMemory = true;
                     progress?.Report($"In-memory rewrite done ({phase.Elapsed.TotalSeconds:0.0}s)…");
@@ -215,7 +216,7 @@ namespace SSF2ModManager.Services
                     extras = extras.Where(r => plan.Any(p => p.From.Equals(r, StringComparison.Ordinal))).ToList();
                     if (extras.Count > 0)
                         progress?.Report("Also renaming identity roots: " + string.Join(", ", extras));
-                    if (!string.IsNullOrWhiteSpace(request.DisplayName))
+                    if (!request.IsStageClone && !string.IsNullOrWhiteSpace(request.DisplayName))
                     {
                         var literalSeen = new HashSet<string>(plan.Select(p => p.From), StringComparer.Ordinal);
                         var planList = plan.ToList();
@@ -230,11 +231,12 @@ namespace SSF2ModManager.Services
                     progress?.Report($"Identifier rewrite done ({phase.Elapsed.TotalSeconds:0.0}s)…");
                     phase.Restart();
 
+                    var xmlNewDisplay = request.IsStageClone ? null : request.DisplayName?.Trim();
                     (displayNameHits, guidHits) = CharacterCloneXmlStream.ApplyCloneMetadataInFile(
                         rewrittenPath,
-                        request.DisplayName?.Trim(),
+                        xmlNewDisplay,
                         appliedGuid);
-                    if (!string.IsNullOrWhiteSpace(request.DisplayName) && displayNameHits == 0)
+                    if (!string.IsNullOrWhiteSpace(xmlNewDisplay) && displayNameHits == 0)
                         progress?.Report("Warning: could not locate a display name field to update; leaving it unchanged.");
                     if (guidHits == 0)
                         progress?.Report("Warning: could not locate register(\"guid\") / guid pool entry; SWF may keep donor GUID.");
@@ -2189,7 +2191,11 @@ namespace SSF2ModManager.Services
             "getup_roll_delay", "tech_roll_delay", "climb_roll_delay", "itemScaleRatio",
             "special_type", "sounds", "mcName", "e", "glasses", "visible", "scaleX", "scaleY",
             "tiltTossMultiplier", "revivalEffect", "inheritPalette", "getCharacterStat",
-            "fs_time_limit"
+            "fs_time_limit",
+            // AS3 built-in class / global identifiers must never be mistaken for an old displayName.
+            "RegExp", "Object", "Array", "String", "Number", "Boolean", "Function", "Class",
+            "MovieClip", "Sprite", "DisplayObject", "Event", "Timer", "Math", "JSON", "Date",
+            "Error", "XML", "ByteArray", "Point", "Rectangle", "Sound", "TextField"
         };
 
         /// <summary>

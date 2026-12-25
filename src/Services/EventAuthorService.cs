@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -94,7 +95,7 @@ namespace SSF2ModManager.Services
                 .GroupBy(e => e.Id, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First().Label, StringComparer.OrdinalIgnoreCase);
             var byId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var text in ReadPrintableStrings(File.ReadAllBytes(path)))
+            foreach (var text in ReadPrintableStrings(ReadUncompressedSwfBytes(path)))
             {
                 var match = VanillaClassName.Match(text);
                 if (!match.Success)
@@ -126,6 +127,38 @@ namespace SSF2ModManager.Services
         private static readonly Regex VanillaClassName = new(
             @"^EventMode(\d+)(Special)?_([A-Za-z][A-Za-z0-9]*)$",
             RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+        private static byte[] ReadUncompressedSwfBytes(string path)
+        {
+            var raw = File.ReadAllBytes(path);
+            // 1. Compressed .ssf container (raw zlib stream around SWF bytes)
+            if (path.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase) && raw.Length > 2 && raw[0] == 0x78)
+            {
+                try
+                {
+                    using var ms = new MemoryStream(raw);
+                    using var zlib = new ZLibStream(ms, CompressionMode.Decompress);
+                    using var outMs = new MemoryStream();
+                    zlib.CopyTo(outMs);
+                    raw = outMs.ToArray();
+                }
+                catch { }
+            }
+            // 2. CWS zlib-compressed SWF (8-byte header + zlib payload)
+            if (raw.Length > 8 && raw[0] == 'C' && raw[1] == 'W' && raw[2] == 'S')
+            {
+                try
+                {
+                    using var ms = new MemoryStream(raw, 8, raw.Length - 8);
+                    using var zlib = new ZLibStream(ms, CompressionMode.Decompress);
+                    using var outMs = new MemoryStream();
+                    zlib.CopyTo(outMs);
+                    return outMs.ToArray();
+                }
+                catch { }
+            }
+            return raw;
+        }
 
         private static List<string> ReadPrintableStrings(byte[] data)
         {
@@ -239,7 +272,81 @@ namespace SSF2ModManager.Services
                 packFile ?? Path.Combine(src, packClass + ".as"),
                 PackSource(packClass, Path.GetFileNameWithoutExtension(script), id, draft),
                 Encoding.UTF8);
+            var shell = ShellRootFromPack(packDir);
+            StampDetectedContentDependencies(info, source, shell);
             File.WriteAllText(infoPath, info.ToString(Formatting.Indented));
+        }
+
+        /// <summary>
+        /// Scans an Event Mode ActionScript file for non-vanilla character and stage IDs
+        /// (comparing against installed expansion characters/stages in <paramref name="shellRoot"/>)
+        /// and records them in <c>requiredCharacters</c> / <c>requiredStages</c> in <c>info.json</c>.
+        /// </summary>
+        public static void StampDetectedContentDependencies(JObject info, string? source, string? shellRoot)
+        {
+            if (info == null || string.IsNullOrWhiteSpace(source))
+                return;
+            var installedChars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var installedStages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(shellRoot))
+            {
+                try
+                {
+                    var charDir = Path.Combine(shellRoot, "expansions", "character");
+                    if (Directory.Exists(charDir))
+                    {
+                        foreach (var dir in Directory.GetDirectories(charDir))
+                        {
+                            var ci = ExpansionInfo.Load(dir);
+                            var cid = ci["id"]?.ToString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(cid))
+                                installedChars.Add(cid);
+                            installedChars.Add(Path.GetFileName(dir));
+                        }
+                    }
+                    var stageDir = Path.Combine(shellRoot, "expansions", "stages");
+                    if (Directory.Exists(stageDir))
+                    {
+                        foreach (var dir in Directory.GetDirectories(stageDir))
+                        {
+                            var si = ExpansionInfo.Load(dir);
+                            var sid = si["id"]?.ToString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(sid))
+                                installedStages.Add(sid);
+                            installedStages.Add(Path.GetFileName(dir));
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            var reqChars = new HashSet<string>(
+                (info["requiredCharacters"] as JArray)?.Select(t => t?.ToString()?.Trim() ?? "").Where(s => s.Length > 0)
+                ?? Array.Empty<string>(),
+                StringComparer.OrdinalIgnoreCase);
+            var reqStages = new HashSet<string>(
+                (info["requiredStages"] as JArray)?.Select(t => t?.ToString()?.Trim() ?? "").Where(s => s.Length > 0)
+                ?? Array.Empty<string>(),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (Match m in Regex.Matches(source, @"""([A-Za-z0-9_]+)"""))
+            {
+                var token = m.Groups[1].Value;
+                if (installedChars.Contains(token) && !CharacterFolderNormalize.IsVanillaRosterId(token))
+                    reqChars.Add(token);
+                if (installedStages.Contains(token))
+                    reqStages.Add(token);
+            }
+
+            if (reqChars.Count > 0)
+                info["requiredCharacters"] = new JArray(reqChars.OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
+            else
+                info.Remove("requiredCharacters");
+
+            if (reqStages.Count > 0)
+                info["requiredStages"] = new JArray(reqStages.OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
+            else
+                info.Remove("requiredStages");
         }
 
         public static string SuggestId(string? name)
@@ -451,6 +558,7 @@ namespace SSF2ModManager.Services
             if (!string.IsNullOrWhiteSpace(draft.StageBackground))
                 info["stageBackground"] = draft.StageBackground.Trim();
             ModDependencies.Write(info, draft.Dependencies?.ToArray() ?? []);
+            StampDetectedContentDependencies(info, rewritten, shellRoot);
             File.WriteAllText(Path.Combine(destDir, "info.json"), info.ToString(Formatting.Indented));
             EventPreview.Write(destDir, id, draft.PreviewPath);
             return destDir;
@@ -580,7 +688,10 @@ namespace SSF2ModManager.Services
             var cache = Path.GetDirectoryName(VanillaScriptCacheFile(swf, "_"))!;
             var found = FindApi(cache);
             if (found != null)
+            {
+                StripBrokenEmbeds(found);
                 return found;
+            }
             var work = await ExportEventScriptsAsync(shellRoot);
             try
             {
@@ -590,7 +701,36 @@ namespace SSF2ModManager.Services
             {
                 try { Directory.Delete(work, true); } catch { /* temp export */ }
             }
-            return FindApi(cache);
+            found = FindApi(cache);
+            if (found != null)
+                StripBrokenEmbeds(found);
+            return found;
+        }
+
+        private static readonly Regex AssetsSwfEmbed = new(
+            @"^\s*\[Embed\([^\]]*/_assets/assets\.swf[^\]]*\)\]\s*\r?\n?",
+            RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+        /// <summary>
+        /// FFDec script-only exports leave <c>[Embed(source="/_assets/assets.swf", ...)]</c> on asset classes.
+        /// Those symbols already live in <c>event_mode.swf</c> at runtime, so strip the broken metadata from
+        /// the compile-time API stubs so All-Star / Cherish Ball / Mother Brain clones compile cleanly.
+        /// </summary>
+        private static void StripBrokenEmbeds(string apiDir)
+        {
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(apiDir, "*.as", SearchOption.AllDirectories))
+                {
+                    var text = File.ReadAllText(file);
+                    if (!text.Contains("/_assets/assets.swf", StringComparison.Ordinal))
+                        continue;
+                    var stripped = AssetsSwfEmbed.Replace(text, "");
+                    if (!string.Equals(stripped, text, StringComparison.Ordinal))
+                        File.WriteAllText(file, stripped, Encoding.UTF8);
+                }
+            }
+            catch { }
         }
 
         private static void CopyTree(string source, string dest)

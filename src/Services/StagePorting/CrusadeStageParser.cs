@@ -834,8 +834,16 @@ namespace SSF2ModManager.Services.StagePorting
                 centerX,
                 centerY,
                 CrusadeToSsf2Scale);
-            if (crusadeGml != null)
+            var unsupportedCrusadeCalls = RoaGmlParser.FindUnsupportedHazardCalls(crusadeGml);
+            if (unsupportedCrusadeCalls.Count > 0)
+            {
+                DebugLogger.Log($"[crusade_stage] auto-disabling hazards for '{spec.DisplayName}' — unsupported GML: {string.Join(", ", unsupportedCrusadeCalls)}");
+                spec.AetherLayout = null;
+            }
+            else if (crusadeGml != null)
+            {
                 spec.RoaGmlProgram = crusadeGml;
+            }
 
             StageSpawnSanitizer.Sanitize(spec);
             return spec;

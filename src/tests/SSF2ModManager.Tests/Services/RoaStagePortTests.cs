@@ -1254,7 +1254,7 @@ arg1=""7""
         {
             var candidates = new[]
             {
-                @"c:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build",
+                @"C:\Users\<you>\Documents\GitHub\SSF2 Shell Base\Build",
                 Path.Combine(AppPaths.ExeDirectory, "SSF2 Shell")
             };
             foreach (var c in candidates)

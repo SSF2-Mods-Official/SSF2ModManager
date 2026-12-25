@@ -106,6 +106,19 @@
         <Grid Grid.Row="1">
             <ScrollViewer x:Name="PanelHome" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,4,8">
+                    <Border Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,2,0,10">
+                        <StackPanel>
+                            <CheckBox x:Name="ChkCompressData" Content="Compress data folder (.ssf)"
+                                      Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold"
+                                      Tag="Compressed files are the zlib package the game uncompresses, named .ssf. Uncheck to write plain .swf files."
+                                      Checked="ChkCompressData_Changed" Unchecked="ChkCompressData_Changed"/>
+                            <TextBlock x:Name="TxtCompress" FontSize="11.5" Margin="22,2,0,0"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
                     <TextBlock Text="CREATE" FontSize="13" FontWeight="Normal" Foreground="#FFE85D04" Margin="2,4,0,6"/>
 
                     <Button Style="{StaticResource MakeActionRow}" Click="BtnMakeCharacter_Click" Tag="Clone an existing fighter into a new mod pack.">

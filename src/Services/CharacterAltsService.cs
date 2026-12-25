@@ -171,12 +171,20 @@ namespace SSF2ModManager.Services
             if (isEcho)
             {
                 // Echo characters are registered fighters (own PA/stock/costumes/stats), hidden from CSS grid.
+                // Prefer the real SWF register("id", ...) linkage id over the folder name so ResourceManager matches!
                 var existingId = info["id"]?.ToString()?.Trim();
-                if (string.IsNullOrWhiteSpace(existingId))
+                var swfId = DetectSwfCharacterId(folder);
+                if (!string.IsNullOrWhiteSpace(swfId))
+                    info["id"] = swfId;
+                else if (string.IsNullOrWhiteSpace(existingId))
                     info["id"] = Path.GetFileName(folder);
             }
             else
             {
+                // Preserve real SWF id as originalId if ever converted back to echo/standalone.
+                var existingId = info["id"]?.ToString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(existingId) && info["originalId"] == null)
+                    info["originalId"] = existingId;
                 // Do not register as a roster fighter — omit / clear id so RealExpansionsMod skips via alts.
                 info.Remove("id");
             }
@@ -257,7 +265,32 @@ namespace SSF2ModManager.Services
             }
             var name = (string?)info["name"];
             WriteAltInfo(characterFolder, trimmedParent, name, (int?)info["gamebanana"] ?? 0, null, effectiveKind, altDefault: false);
+            try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
             DebugLogger.Log($"[alts] mark character={trimmedParent} altKind={effectiveKind} folder={RelativeToExpansions(shellRoot, characterFolder)}");
+        }
+
+        private static string? DetectSwfCharacterId(string folder)
+        {
+            try
+            {
+                if (!Directory.Exists(folder))
+                    return null;
+                var primary = Directory.GetFiles(folder)
+                    .Where(f => !Path.GetFileName(f).StartsWith(".orig_", StringComparison.OrdinalIgnoreCase)
+                        && (f.EndsWith(".swf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase)))
+                    .OrderByDescending(f => f.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase))
+                    .FirstOrDefault();
+                if (string.IsNullOrWhiteSpace(primary) || !File.Exists(primary))
+                    return null;
+                var bytes = SwfPackage.ToSwf(File.ReadAllBytes(primary));
+                var regId = SwfPackage.RegisterCalls(bytes)
+                    .FirstOrDefault(r => string.Equals(r.Key, "id", StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrWhiteSpace(r.Value)).Value;
+                if (!string.IsNullOrWhiteSpace(regId))
+                    return regId.Trim();
+            }
+            catch { }
+            return null;
         }
 
         private static bool HasSymbol(string swfOrSsfPath, string symbolName)
@@ -290,12 +323,19 @@ namespace SSF2ModManager.Services
             info.Remove("sharePa");
             var folderName = Path.GetFileName(characterFolder);
             var id = info["id"]?.ToString()?.Trim();
-            var targetId = !string.IsNullOrWhiteSpace(id) && !CharacterFolderNormalize.IsVanillaRosterId(id)
-                ? id!
-                : ShellCharacterCloneService.ExpansionGameId(folderName);
+            var origId = info["originalId"]?.ToString()?.Trim();
+            var swfId = DetectSwfCharacterId(characterFolder);
+            var targetId = !string.IsNullOrWhiteSpace(swfId) && !CharacterFolderNormalize.IsVanillaRosterId(swfId)
+                ? swfId!
+                : !string.IsNullOrWhiteSpace(id) && !CharacterFolderNormalize.IsVanillaRosterId(id)
+                    ? id!
+                    : !string.IsNullOrWhiteSpace(origId) && !CharacterFolderNormalize.IsVanillaRosterId(origId)
+                        ? origId!
+                        : ShellCharacterCloneService.ExpansionGameId(folderName);
             if (string.IsNullOrWhiteSpace(targetId))
                 targetId = folderName;
             info["id"] = targetId;
+            info.Remove("originalId");
 
             try
             {

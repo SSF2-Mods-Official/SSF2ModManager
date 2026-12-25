@@ -259,6 +259,8 @@ namespace SSF2ModManager.Services
                 var n = 0;
                 foreach (var alt in group)
                 {
+                    if (string.Equals(alt.AltKind, CharacterAltsService.AltKindEcho, StringComparison.OrdinalIgnoreCase))
+                        continue;
                     n++;
                     var scopeNote = string.Equals(alt.Scope, "costume", StringComparison.OrdinalIgnoreCase)
                         ? " Tied to costume " + (alt.Costume ?? -1) + " (auto when that costume is selected)."

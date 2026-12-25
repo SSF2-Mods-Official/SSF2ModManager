@@ -1,7 +1,7 @@
 ---
 title: Stage Backgrounds
 summary: Drop any image, GIF, video, or SWF into expansions/stage_backgrounds and pick it directly from Stage Select's MEDIA button.
-order: 82
+order: 56
 ---
 
 > **Quick Launch:** [Open Stage Background Folder in Mod Manager](ssf2mm://open/make-mods/stage-background)
@@ -19,7 +19,7 @@ Adding custom stage backgrounds requires zero pairing, no Flash, and no config f
 ## Step 2: Pick Any Background In-Game
 
 1. Open **Stage Select** in SSF2 Shell and click **Choose Stage BG** (the background toggle on the Stage Select bar).
-2. Click the **MEDIA** button beside **SPACE BG**.
+2. Use **CAM BG | FULL STAGE** to choose between another stage's sky/camera layers or its full unified stage view — or click **MEDIA** beside **SPACE BG** for custom files.
 3. Pick any file from your `expansions/stage_backgrounds` folder — or click **BROWSE…** inside the popup to copy a file from anywhere on your PC straight into `stage_backgrounds`.
 4. Click **CLEAR BG** anytime (or pick **SPACE BG** / another stage) to return to normal stage backgrounds.
 

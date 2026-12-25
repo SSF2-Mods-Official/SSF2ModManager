@@ -82,8 +82,31 @@ namespace SSF2ModManager.Services.BuddyPorting
                 }
             }
 
+            // Reject genuinely unsupported script-driven / HUD-only buddies (no standard buddy sprite rendering).
+            var unsupportedReason = DetectUnsupportedBuddyReason(buddy.FolderPath, scriptsDir, allScriptText, strips);
+            if (!string.IsNullOrEmpty(unsupportedReason))
+                throw new InvalidOperationException($"Buddy '{buddy.Name}' is not supported: {unsupportedReason}");
+
             StripInfo? FindStrip(params string[] keywords)
             {
+                // 1) Exact BaseName match first (so "taunt_strip21" beats "taunt2_strip21").
+                foreach (var kw in keywords)
+                {
+                    var exact = strips.FirstOrDefault(s =>
+                        s.BaseName.Equals(kw, StringComparison.OrdinalIgnoreCase));
+                    if (exact != null)
+                        return exact;
+                }
+                // 2) Prefix with separator (e.g. "idle_right", "taunt_loop") before generic substring.
+                foreach (var kw in keywords)
+                {
+                    var pref = strips.FirstOrDefault(s =>
+                        s.BaseName.StartsWith(kw + "_", StringComparison.OrdinalIgnoreCase)
+                        || s.BaseName.EndsWith("_" + kw, StringComparison.OrdinalIgnoreCase));
+                    if (pref != null)
+                        return pref;
+                }
+                // 3) Fallback substring match.
                 foreach (var kw in keywords)
                 {
                     var match = strips.FirstOrDefault(s =>
@@ -164,6 +187,10 @@ namespace SSF2ModManager.Services.BuddyPorting
                 File.Copy(s.FilePath, Path.Combine(spritesOutDir, s.FileName), overwrite: true);
             }
 
+            var waitDisabledInScript = Regex.IsMatch(allScriptText, @"\bwaiting\s*=\s*false\b", RegexOptions.IgnoreCase);
+            if (waitDisabledInScript)
+                waitStrip = null;
+
             JObject AnimObj(StripInfo s, int start, int end, int ticks)
             {
                 CopyStrip(s);
@@ -174,6 +201,9 @@ namespace SSF2ModManager.Services.BuddyPorting
                     ox = off.Ox;
                     oy = off.Oy;
                 }
+                var clampedStart = Math.Clamp(start, 0, Math.Max(0, s.Frames - 1));
+                var clampedEnd = Math.Clamp(end, 1, s.Frames);
+                clampedEnd = TrimTrailingEmptyFrames(s, clampedStart, clampedEnd);
                 return new JObject
                 {
                     ["file"] = "sprites/" + s.FileName,
@@ -182,8 +212,8 @@ namespace SSF2ModManager.Services.BuddyPorting
                     ["fh"] = s.FrameHeight,
                     ["ox"] = ox,
                     ["oy"] = oy,
-                    ["start"] = Math.Clamp(start, 0, Math.Max(0, s.Frames - 1)),
-                    ["end"] = Math.Clamp(end, 1, s.Frames),
+                    ["start"] = clampedStart,
+                    ["end"] = clampedEnd,
                     ["ticks"] = Math.Max(1, ticks)
                 };
             }
@@ -303,6 +333,90 @@ namespace SSF2ModManager.Services.BuddyPorting
             var path = Path.Combine(userDir, "buddies.json");
             var obj = new JObject { ["active"] = buddyId };
             await File.WriteAllTextAsync(path, obj.ToString(Formatting.Indented), cancellationToken).ConfigureAwait(false);
+        }
+
+        private static string? DetectUnsupportedBuddyReason(
+            string buddyFolder,
+            string scriptsDir,
+            string allScriptText,
+            List<StripInfo> strips)
+        {
+            if (string.IsNullOrWhiteSpace(allScriptText))
+                return null;
+
+            // Strip single-line comments so commented-out template lines don't trigger false positives.
+            var activeCode = Regex.Replace(allScriptText, @"//[^\r\n]*", "");
+            activeCode = Regex.Replace(activeCode, @"/\*[\s\S]*?\*/", "");
+
+            // 1) Gameplay-altering / custom attack / hitbox buddies cannot run as cosmetic SSF2 buddies.
+            if (Regex.IsMatch(activeCode, @"\b(create_hitbox|set_attack|instance_create\s*\([^)]*oPlayer)\b", RegexOptions.IgnoreCase))
+                return "uses custom gameplay/hitbox GML scripting that cosmetic SSF2 buddies do not support.";
+
+            // 2) Buddies that hide their own sprite and draw custom procedural/HUD/shader graphics.
+            var hidesOwnSprite = Regex.IsMatch(activeCode, @"\bvisible\s*=\s*(false|0)\b", RegexOptions.IgnoreCase)
+                || Regex.IsMatch(activeCode, @"\bsprite_index\s*=\s*(asset_get\s*\(\s*[""']empty_sprite[""']\s*\)|-1)\b", RegexOptions.IgnoreCase);
+            var hasCustomDrawScript = Directory.Exists(scriptsDir)
+                && (File.Exists(Path.Combine(scriptsDir, "draw.gml"))
+                    || File.Exists(Path.Combine(scriptsDir, "post_draw.gml"))
+                    || File.Exists(Path.Combine(scriptsDir, "draw_hud.gml"))
+                    || File.Exists(Path.Combine(scriptsDir, "css_draw.gml")));
+            var hasCustomDrawCalls = Regex.IsMatch(
+                activeCode,
+                @"\b(draw_sprite_ext|draw_sprite_part|draw_surface|surface_create|shader_set|draw_text|draw_rectangle)\b",
+                RegexOptions.IgnoreCase);
+            var hasStandardAnimStrip = strips.Any(s =>
+                s.BaseName.Equals("idle", StringComparison.OrdinalIgnoreCase)
+                || s.BaseName.Equals("run", StringComparison.OrdinalIgnoreCase)
+                || s.BaseName.Equals("walk", StringComparison.OrdinalIgnoreCase)
+                || s.BaseName.Equals("wait", StringComparison.OrdinalIgnoreCase)
+                || s.BaseName.Equals("taunt", StringComparison.OrdinalIgnoreCase));
+
+            if (hidesOwnSprite && (hasCustomDrawScript || hasCustomDrawCalls))
+                return "hides its base sprite and relies on custom GML draw/HUD rendering.";
+
+            if (hasCustomDrawScript && hasCustomDrawCalls && !hasStandardAnimStrip)
+                return "relies on custom GML draw scripts without standard buddy animation strips.";
+
+            return null;
+        }
+
+        private static int TrimTrailingEmptyFrames(StripInfo s, int start, int end)
+        {
+            if (end - start <= 1)
+                return end;
+            try
+            {
+                using var bmp = new Bitmap(s.FilePath);
+                var lastNonEmpty = start;
+                for (var f = end - 1; f >= start; f--)
+                {
+                    var x0 = f * s.FrameWidth;
+                    var x1 = Math.Min(bmp.Width, x0 + s.FrameWidth);
+                    var y1 = Math.Min(bmp.Height, s.FrameHeight);
+                    var hasPixel = false;
+                    for (var y = 0; y < y1 && !hasPixel; y += 2)
+                    {
+                        for (var x = x0; x < x1; x += 2)
+                        {
+                            if (bmp.GetPixel(x, y).A > 20)
+                            {
+                                hasPixel = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (hasPixel)
+                    {
+                        lastNonEmpty = f;
+                        break;
+                    }
+                }
+                return Math.Max(start + 1, lastNonEmpty + 1);
+            }
+            catch
+            {
+                return end;
+            }
         }
 
         private static async Task<bool> TranscodeOggToMp3Async(

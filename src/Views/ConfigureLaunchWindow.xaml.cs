@@ -113,7 +113,10 @@ namespace SSF2ModManager.Views
                     continue;
                 prefs.BootCustomIntros.Add(file);
             }
-            Select(CmbMenu, prefs.StartingMenu);
+            var startMenu = ShellConfigureLaunchService.Menus.Any(m => m.Id.Equals(prefs.StartingMenu, StringComparison.OrdinalIgnoreCase))
+                ? prefs.StartingMenu
+                : "versus_css";
+            Select(CmbMenu, startMenu);
             ChkImmediate.IsChecked = prefs.LoadMatchImmediate;
             RebuildVaultChoices(prefs);
             UpdateBootSummary(prefs);
@@ -284,7 +287,7 @@ namespace SSF2ModManager.Views
 
             var prefs = new LaunchConfigurePrefs
             {
-                StartingMenu = SelectedId(CmbMenu, "home"),
+                StartingMenu = SelectedId(CmbMenu, "versus_css"),
                 UseOnEveryLaunch = ChkUseEveryLaunch.IsChecked == true,
                 KeepConfigureOpen = ChkKeepOpen.IsChecked == true,
                 OpenFullscreen = ChkOpenFullscreen.IsChecked == true,

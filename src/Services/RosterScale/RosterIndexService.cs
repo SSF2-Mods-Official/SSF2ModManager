@@ -129,7 +129,11 @@ namespace SSF2ModManager.Services.RosterScale
                     if (root.TryGetProperty("enabled", out var enabledEl)
                         && enabledEl.ValueKind == JsonValueKind.False)
                         return null;
-                    if (root.TryGetProperty("alts", out var altsEl)
+                    var isEcho = root.TryGetProperty("altKind", out var kindEl)
+                        && kindEl.ValueKind == JsonValueKind.String
+                        && string.Equals(kindEl.GetString()?.Trim(), "echo", StringComparison.OrdinalIgnoreCase);
+                    if (!isEcho
+                        && root.TryGetProperty("alts", out var altsEl)
                         && altsEl.ValueKind == JsonValueKind.String
                         && !string.IsNullOrWhiteSpace(altsEl.GetString()))
                         return null;
@@ -176,6 +180,7 @@ namespace SSF2ModManager.Services.RosterScale
 
             var fighter = Directory.EnumerateFiles(dir, "*.swf")
                 .Concat(Directory.EnumerateFiles(dir, "*.ssf"))
+                .Where(f => !Path.GetFileName(f).StartsWith('.'))
                 .OrderBy(f => f.Length)
                 .FirstOrDefault() ?? "";
 

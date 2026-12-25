@@ -97,6 +97,7 @@ namespace SSF2ModManager.Services.StagePorting
         public double OffsetX { get; init; }
         public double OffsetY { get; init; }
         public int TexScale { get; init; } = 1;
+        public string SpriteName { get; init; } = "";
     }
 
     public sealed class PortedStageSfx

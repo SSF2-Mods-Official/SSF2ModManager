@@ -16,4 +16,4 @@ order: 130
 2. Choose **Decompress (`.ssf` → `.swf`)** to inspect or edit an SSF2 data file, or **Compress (`.swf` → `.ssf`)** to repack a `.swf` into `.ssf` format.
 3. Pick one or more files (or a folder) and click **Run**.
 
-> **Build compression setting:** In **Settings**, checking **Compress data folder (.ssf)** keeps your SSF2 build's `data/` folder compressed as `.ssf`; leaving it unchecked keeps files as `.swf`.
+> **Build compression toggle:** At the very top of **Make Mods**, checking **Compress data folder (.ssf)** keeps your SSF2 build's `data/` folder compressed as `.ssf`; leaving it unchecked keeps files uncompressed as `.swf` for easy editing.

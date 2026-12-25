@@ -431,6 +431,8 @@ namespace SSF2ModManager.Views
                     continue;
                 if (details != null)
                 {
+                    if (!string.IsNullOrWhiteSpace(details.Description))
+                        mod.Description = details.Description;
                     mod.FullText = details.FullText;
                     mod.Downloads = details.Downloads;
                     mod.Files = details.Files;
@@ -812,28 +814,160 @@ namespace SSF2ModManager.Views
                 return;
             try
             {
-                int n;
+                int n = 0;
                 if (row.Archive != null)
+                {
                     n = ArchiveInstalls.Uninstall(_shell, row.Archive.Id);
+                    _installedArchiveIds.Remove(row.Archive.Id);
+                }
+                else if (row.RoaItem != null)
+                {
+                    n = UninstallRoaItem(_shell, row.RoaItem);
+                    if (row.RoaItem.IsBuddy)
+                        _installedRoaBuddyIds.Remove(row.RoaItem.WorkshopId);
+                    else
+                        _installedRoaStageIds.Remove(row.RoaItem.WorkshopId);
+                    _localPortedInstalledRows.RemoveAll(r =>
+                        r.RoaItem != null
+                        && r.RoaItem.IsBuddy == row.RoaItem.IsBuddy
+                        && string.Equals(r.RoaItem.WorkshopId, row.RoaItem.WorkshopId, StringComparison.OrdinalIgnoreCase));
+                }
                 else
+                {
                     n = GameBananaInstalls.Uninstall(_shell, row.Mod.Id);
+                    if (n == 0 && row.Mod.Id > 0)
+                        n = UninstallStageByGameBananaId(_shell, row.Mod.Id);
+                    _installedGbIds.Remove(row.Mod.Id);
+                    _installedStageGbIds.Remove(row.Mod.Id);
+                    _localPortedInstalledRows.RemoveAll(r => r.RoaItem == null && r.Mod != null && r.Mod.Id == row.Mod.Id);
+                }
+                row.Installed = false;
+                ApplyFilter();
                 TxtStatus.Text = n > 0
                     ? $"Uninstalled {row.Name} ({n} item(s))"
                     : $"No files left for {row.Name}; cleared install record";
-                if (row.Archive != null)
-                    _installedArchiveIds.Remove(row.Archive.Id);
-                else
-                {
-                    _installedGbIds.Remove(row.Mod.Id);
-                    _installedStageGbIds.Remove(row.Mod.Id);
-                }
-                ApplyFilter();
             }
             catch (Exception ex)
             {
                 DebugLogger.Error("Download Mods uninstall failed", ex);
                 MessageBox.Show(ex.Message, "Uninstall", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+        private static int UninstallRoaItem(string shell, RoaWorkshopCatalogItem item)
+        {
+            if (string.IsNullOrWhiteSpace(shell) || item == null)
+                return 0;
+            var removed = 0;
+            if (item.IsBuddy)
+            {
+                var buddiesDir = Path.Combine(ShellWorkspaceService.ExpansionsDirectory(shell), "buddies");
+                if (!string.IsNullOrWhiteSpace(item.LocalFolderPath) && Directory.Exists(item.LocalFolderPath))
+                {
+                    Directory.Delete(item.LocalFolderPath, recursive: true);
+                    removed++;
+                }
+                if (Directory.Exists(buddiesDir))
+                {
+                    foreach (var dir in Directory.GetDirectories(buddiesDir))
+                    {
+                        var bj = Path.Combine(dir, "buddy.json");
+                        if (!File.Exists(bj)) continue;
+                        try
+                        {
+                            var info = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(bj));
+                            var wid = info["roaWorkshopId"]?.ToString()?.Trim();
+                            if (string.IsNullOrWhiteSpace(wid))
+                                wid = info["workshopId"]?.ToString()?.Trim();
+                            if (string.Equals(wid, item.WorkshopId, StringComparison.OrdinalIgnoreCase))
+                            {
+                                Directory.Delete(dir, recursive: true);
+                                removed++;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                return removed;
+            }
+
+            var stagesDir = ShellWorkspaceService.StageExpansionsDirectory(shell);
+            var deletedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void DeleteStageDir(string dir)
+            {
+                if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir) || !deletedDirs.Add(dir))
+                    return;
+                var folderName = Path.GetFileName(dir);
+                ExpansionModsService.Delete(new ExpansionModEntry
+                {
+                    Section = "Stages",
+                    FolderPath = dir,
+                    FolderName = folderName,
+                    Name = folderName
+                });
+                removed++;
+            }
+
+            if (!string.IsNullOrWhiteSpace(item.LocalFolderPath) && Directory.Exists(item.LocalFolderPath))
+                DeleteStageDir(item.LocalFolderPath);
+
+            if (Directory.Exists(stagesDir))
+            {
+                foreach (var dir in Directory.GetDirectories(stagesDir))
+                {
+                    var infoPath = Path.Combine(dir, "info.json");
+                    if (!File.Exists(infoPath)) continue;
+                    try
+                    {
+                        var info = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(infoPath));
+                        var rwid = info["roaWorkshopId"]?.ToString()?.Trim();
+                        if (string.Equals(rwid, item.WorkshopId, StringComparison.OrdinalIgnoreCase))
+                            DeleteStageDir(dir);
+                    }
+                    catch { }
+                }
+            }
+            return removed;
+        }
+
+        private static int UninstallStageByGameBananaId(string shell, int modId)
+        {
+            if (string.IsNullOrWhiteSpace(shell) || modId <= 0)
+                return 0;
+            var stagesDir = ShellWorkspaceService.StageExpansionsDirectory(shell);
+            if (!Directory.Exists(stagesDir))
+                return 0;
+            var removed = 0;
+            foreach (var dir in Directory.GetDirectories(stagesDir))
+            {
+                var infoPath = Path.Combine(dir, "info.json");
+                if (!File.Exists(infoPath)) continue;
+                try
+                {
+                    var info = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(infoPath));
+                    var match = int.TryParse(info["gamebanana"]?.ToString(), out var gid) && gid == modId;
+                    if (!match)
+                    {
+                        var dl = info["download"]?.ToString() ?? "";
+                        var m = System.Text.RegularExpressions.Regex.Match(dl, @"gamebanana\.com/mods/(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                        match = m.Success && int.TryParse(m.Groups[1].Value, out var dgid) && dgid == modId;
+                    }
+                    if (match)
+                    {
+                        var folderName = Path.GetFileName(dir);
+                        ExpansionModsService.Delete(new ExpansionModEntry
+                        {
+                            Section = "Stages",
+                            FolderPath = dir,
+                            FolderName = folderName,
+                            Name = folderName
+                        });
+                        removed++;
+                    }
+                }
+                catch { }
+            }
+            return removed;
         }
 
         private void BtnShare_Click(object sender, RoutedEventArgs e)
@@ -1284,6 +1418,8 @@ namespace SSF2ModManager.Views
                     }
                     if (details == null)
                         return;
+                    if (!string.IsNullOrWhiteSpace(details.Description))
+                        row.Mod.Description = details.Description;
                     row.Mod.FullText = details.FullText;
                     row.Mod.Downloads = details.Downloads;
                     row.Mod.Files = details.Files;
@@ -1881,6 +2017,14 @@ namespace SSF2ModManager.Views
                 row.Installed = row.RoaItem != null && _installedRoaStageIds.Contains(row.RoaItem.WorkshopId);
             foreach (var row in _roaBuddyRows)
                 row.Installed = row.RoaItem != null && _installedRoaBuddyIds.Contains(row.RoaItem.WorkshopId);
+            foreach (var row in _localPortedInstalledRows)
+            {
+                row.Installed = row.RoaItem != null
+                    ? (row.RoaItem.IsBuddy
+                        ? _installedRoaBuddyIds.Contains(row.RoaItem.WorkshopId)
+                        : _installedRoaStageIds.Contains(row.RoaItem.WorkshopId))
+                    : (_installedGbIds.Contains(row.Mod.Id) || _installedStageGbIds.Contains(row.Mod.Id));
+            }
 
             var launcher = Window.GetWindow(this) as LauncherWindow;
             var queuedKeys = launcher?.SnapshotOneClickBrowseKeys();
@@ -2322,7 +2466,19 @@ namespace SSF2ModManager.Views
                         _cachedSnippet = text.Length > 220 ? text[..220] + "…" : text;
                         return _cachedSnippet;
                     }
-                    var plain = BrowseModFilter.PlainText(Mod.FullText);
+                    var subtitle = BrowseModFilter.PlainText(Mod.Description);
+                    var body = BrowseModFilter.PlainText(Mod.FullText);
+                    string plain;
+                    if (!string.IsNullOrWhiteSpace(subtitle))
+                    {
+                        plain = !string.IsNullOrWhiteSpace(body) && !body.StartsWith(subtitle, StringComparison.OrdinalIgnoreCase)
+                            ? subtitle + " — " + body
+                            : subtitle;
+                    }
+                    else
+                    {
+                        plain = body;
+                    }
                     _cachedSnippet = plain.Length > 220 ? plain[..220] + "…" : plain;
                     return _cachedSnippet;
                 }

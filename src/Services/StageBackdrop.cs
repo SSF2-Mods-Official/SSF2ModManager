@@ -131,6 +131,142 @@ namespace SSF2ModManager.Services
         public const double ClientHeight = 360;
 
         private static readonly Dictionary<string, (DateTime Write, BitmapSource? Image)> Cache = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, (DateTime Write, BitmapSource? Image)> PreviewCache = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly object MenuStagesLock = new();
+        private static string? _menuStagesPath;
+        private static DateTime _menuStagesWrite;
+        private static byte[]? _menuStagesSwf;
+
+        /// <summary>
+        /// Loads the Stage Select preview for a stage (expansion stagepreview.png first,
+        /// then stock menu_stages.ssf &lt;id&gt;_stage_select), falling back to LoadSnapshot.
+        /// </summary>
+        public static BitmapSource? LoadStagePreview(string? shell, string? stageId, string? stageFile)
+        {
+            // 1. Expansion stagepreview.png / preview.png beside the stage SWF
+            if (!string.IsNullOrWhiteSpace(stageFile))
+            {
+                var dir = Path.GetDirectoryName(stageFile);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    foreach (var name in new[] { "stagepreview.png", "preview.png", "stage.png", "thumb.png" })
+                    {
+                        var candidate = Path.Combine(dir, name);
+                        if (File.Exists(candidate) && new FileInfo(candidate).Length > 64)
+                        {
+                            var png = LoadImageFileCached(candidate);
+                            if (png != null)
+                                return png;
+                        }
+                    }
+                }
+            }
+
+            // 2. Stock / pack stage preview from data/menu/menu_stages.ssf (.swf)
+            var id = !string.IsNullOrWhiteSpace(stageId)
+                ? stageId.Trim()
+                : (!string.IsNullOrWhiteSpace(stageFile) ? Path.GetFileNameWithoutExtension(stageFile) : "");
+            if (!string.IsNullOrWhiteSpace(shell) && !string.IsNullOrWhiteSpace(id))
+            {
+                var stock = LoadMenuStagesPreview(shell, id);
+                if (stock != null)
+                    return stock;
+            }
+
+            // 3. Fallback to raw SWF snapshot
+            return LoadSnapshot(stageFile);
+        }
+
+        private static BitmapSource? LoadImageFileCached(string path)
+        {
+            var write = File.GetLastWriteTimeUtc(path);
+            if (PreviewCache.TryGetValue(path, out var hit) && hit.Write == write)
+                return hit.Image;
+            BitmapSource? img = null;
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                using var ms = new MemoryStream(bytes);
+                var bi = new BitmapImage();
+                bi.BeginInit();
+                bi.CacheOption = BitmapCacheOption.OnLoad;
+                bi.StreamSource = ms;
+                bi.EndInit();
+                bi.Freeze();
+                img = bi;
+            }
+            catch
+            {
+                img = null;
+            }
+            PreviewCache[path] = (write, img);
+            return img;
+        }
+
+        private static byte[]? GetMenuStagesSwf(string shell, out DateTime write)
+        {
+            write = DateTime.MinValue;
+            var path = Path.Combine(shell, "data", "menu", "menu_stages.ssf");
+            if (!File.Exists(path))
+                path = Path.Combine(shell, "data", "menu", "menu_stages.swf");
+            if (!File.Exists(path))
+                return null;
+            write = File.GetLastWriteTimeUtc(path);
+            lock (MenuStagesLock)
+            {
+                if (_menuStagesSwf != null
+                    && string.Equals(_menuStagesPath, path, StringComparison.OrdinalIgnoreCase)
+                    && _menuStagesWrite == write)
+                    return _menuStagesSwf;
+                try
+                {
+                    _menuStagesSwf = SwfPackage.ToSwf(File.ReadAllBytes(path));
+                    _menuStagesPath = path;
+                    _menuStagesWrite = write;
+                    return _menuStagesSwf;
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        private static BitmapSource? LoadMenuStagesPreview(string shell, string stageId)
+        {
+            var swf = GetMenuStagesSwf(shell, out var write);
+            if (swf == null)
+                return null;
+            var cacheKey = "menu_stages|" + shell + "|" + stageId;
+            if (PreviewCache.TryGetValue(cacheKey, out var hit) && hit.Write == write)
+                return hit.Image;
+
+            BitmapSource? img = null;
+            try
+            {
+                var decoded = ComposeSymbol(swf, stageId + "_stage_select")
+                    ?? ComposeSymbol(swf, stageId.ToLowerInvariant() + "_stage_select");
+                if (decoded != null && decoded.Value.Width >= 8 && decoded.Value.Height >= 8)
+                {
+                    var bmp = BitmapSource.Create(
+                        decoded.Value.Width,
+                        decoded.Value.Height,
+                        96, 96,
+                        PixelFormats.Bgra32,
+                        null,
+                        decoded.Value.Bgra,
+                        decoded.Value.Width * 4);
+                    bmp.Freeze();
+                    img = bmp;
+                }
+            }
+            catch
+            {
+                img = null;
+            }
+            PreviewCache[cacheKey] = (write, img);
+            return img;
+        }
 
         public static BitmapSource? LoadSnapshot(string? stageFile)
         {

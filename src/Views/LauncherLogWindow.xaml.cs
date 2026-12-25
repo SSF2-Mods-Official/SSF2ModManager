@@ -79,43 +79,18 @@ namespace SSF2ModManager.Views
         }
 
 
-        public event EventHandler<bool>? FollowChanged;
-        public event EventHandler<bool>? DebugModeChanged;
-        private bool _suppressFollow;
-        private bool _suppressDebugSync;
-
-        public void SetFollow(bool on)
+        public void ApplyDebugSessionFilters()
         {
-            _suppressFollow = true;
-            if (ChkFollowGame != null)
-                ChkFollowGame.IsChecked = on;
-            _suppressFollow = false;
-        }
-
-        public void SetDebugMode(bool on)
-        {
-            _suppressDebugSync = true;
-            if (ChkDebug != null)
-                ChkDebug.IsChecked = on;
-            _suppressDebugSync = false;
-            ShellConfigureLaunchService.SyncAirDebugFile(_installRoot, on);
-        }
-
-        private void Follow_Changed(object sender, RoutedEventArgs e)
-        {
-            if (_suppressFollow || ChkFollowGame == null)
-                return;
-            FollowChanged?.Invoke(this, ChkFollowGame.IsChecked == true);
+            if (ChkManager != null) ChkManager.IsChecked = false;
+            if (ChkGame != null) ChkGame.IsChecked = true;
+            if (ChkSsf2ErrorsOnly != null) ChkSsf2ErrorsOnly.IsChecked = false;
+            _lastText = "";
+            _lastStampKey = "";
+            Reload();
         }
 
         private void Filter_Changed(object sender, RoutedEventArgs e)
         {
-            if (ReferenceEquals(sender, ChkDebug) && !_suppressDebugSync && ChkDebug != null)
-            {
-                var on = ChkDebug.IsChecked == true;
-                ShellConfigureLaunchService.SyncAirDebugFile(_installRoot, on);
-                DebugModeChanged?.Invoke(this, on);
-            }
             _lastText = "";
             _lastStampKey = "";
             Reload();
@@ -133,9 +108,6 @@ namespace SSF2ModManager.Views
         {
             if (ChkSsf2ErrorsOnly?.IsChecked != true)
                 return;
-            _suppressDebugSync = true;
-            if (ChkDebug != null) ChkDebug.IsChecked = false;
-            _suppressDebugSync = false;
             if (ChkManager != null) ChkManager.IsChecked = false;
             if (ChkGame != null) ChkGame.IsChecked = true;
         }
@@ -174,12 +146,11 @@ namespace SSF2ModManager.Views
 
         private void BtnClear_Click(object sender, RoutedEventArgs e)
         {
-            if (ChkDebug.IsChecked == true)
+            if (ChkManager.IsChecked == true)
             {
                 try { File.WriteAllText(AppPaths.DebugLogFile, ""); } catch { }
-            }
-            if (ChkManager.IsChecked == true)
                 DebugLogger.Clear();
+            }
             if (ChkGame.IsChecked == true)
             {
                 foreach (var path in GameLogPaths())
@@ -199,7 +170,6 @@ namespace SSF2ModManager.Views
                 return;
             var errorsOnly = ChkSsf2ErrorsOnly?.IsChecked == true;
             var latest = ChkLatestRun?.IsChecked == true;
-            var wantDebug = !errorsOnly && ChkDebug?.IsChecked == true;
             var wantManager = !errorsOnly && ChkManager?.IsChecked == true;
             var wantGame = ChkGame?.IsChecked == true || errorsOnly;
             var gamePaths = wantGame ? GameLogPaths().ToList() : new List<string>();
@@ -213,9 +183,12 @@ namespace SSF2ModManager.Views
                 {
                     var keySb = new StringBuilder();
                     keySb.Append(errorsOnly ? '1' : '0').Append(latest ? '1' : '0')
-                         .Append(wantDebug ? '1' : '0').Append(wantManager ? '1' : '0').Append(wantGame ? '1' : '0');
-                    if (wantDebug) AppendFileStamp(keySb, AppPaths.DebugLogFile);
-                    if (wantManager) AppendFileStamp(keySb, Path.Combine(AppPaths.AppDataDir, "debug.log"));
+                         .Append(wantManager ? '1' : '0').Append(wantGame ? '1' : '0');
+                    if (wantManager)
+                    {
+                        AppendFileStamp(keySb, AppPaths.DebugLogFile);
+                        AppendFileStamp(keySb, Path.Combine(AppPaths.AppDataDir, "debug.log"));
+                    }
                     if (wantGame)
                     {
                         foreach (var gp in gamePaths)
@@ -228,10 +201,11 @@ namespace SSF2ModManager.Views
                         return (Changed: false, Stamp: newStamp, Text: "");
 
                     var sb = new StringBuilder();
-                    if (wantDebug)
-                        Append(sb, "Debug", AppPaths.DebugLogFile, false, latest);
                     if (wantManager)
+                    {
+                        Append(sb, "Debug", AppPaths.DebugLogFile, false, latest);
                         Append(sb, "Mod Manager", Path.Combine(AppPaths.AppDataDir, "debug.log"), false, latest);
+                    }
                     if (wantGame)
                     {
                         var any = false;

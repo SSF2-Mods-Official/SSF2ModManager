@@ -1,0 +1,180 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+
+namespace TesterUpdate
+{
+    public partial class MainWindow : Window
+    {
+        private readonly string _root;
+        private BuildCheckResult? _check;
+        private bool _busy;
+        private bool _completed;
+        private CancellationTokenSource? _cts;
+
+        public MainWindow(string root, BuildCheckResult? preChecked)
+        {
+            _root = root;
+            _check = preChecked;
+            InitializeComponent();
+            Loaded += OnLoaded;
+        }
+
+        private async void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            if (_check != null)
+            {
+                ApplyCheckResult(_check);
+                return;
+            }
+            await RunCheckAsync();
+        }
+
+        private async Task RunCheckAsync()
+        {
+            _busy = true;
+            TxtStatus.Text = "Checking GitHub for the latest build…";
+            TxtSubStatus.Text = "SSF2-Mods-Official/SSF2-Mod-Manager-Build";
+            BarProgress.IsIndeterminate = true;
+            BtnPrimary.Content = "Checking…";
+            BtnPrimary.IsEnabled = false;
+            BtnClose.IsEnabled = true;
+
+            _cts = new CancellationTokenSource();
+            _check = await BuildUpdater.CheckAsync(_root, _cts.Token);
+            _busy = false;
+            ApplyCheckResult(_check);
+        }
+
+        private void ApplyCheckResult(BuildCheckResult res)
+        {
+            BarProgress.IsIndeterminate = false;
+            if (!res.Ok)
+            {
+                BarProgress.Value = 0;
+                TxtStatus.Text = res.Headline;
+                TxtSubStatus.Text = "";
+                TxtLog.Text = res.Details;
+                BtnPrimary.Content = "Retry";
+                BtnPrimary.IsEnabled = true;
+                BtnClose.IsEnabled = true;
+                return;
+            }
+
+            if (!res.UpdateAvailable)
+            {
+                BarProgress.Value = 100;
+                TxtStatus.Text = "You're up to date!";
+                TxtSubStatus.Text = $"Build {res.RemoteSha[..Math.Min(7, res.RemoteSha.Length)]}";
+                TxtLog.Text = res.ChangelogText;
+                BtnPrimary.Content = "Launch Mod Manager";
+                BtnPrimary.IsEnabled = true;
+                BtnClose.IsEnabled = true;
+                return;
+            }
+
+            var running = BuildUpdater.FindRunningTargets();
+            BarProgress.Value = 0;
+            TxtStatus.Text = res.Headline;
+            TxtSubStatus.Text = running.Count > 0
+                ? $"Running: {string.Join(", ", running.Distinct())}"
+                : $"Latest build {res.RemoteSha[..Math.Min(7, res.RemoteSha.Length)]}";
+            TxtLog.Text = res.ChangelogText;
+            BtnPrimary.Content = running.Count > 0 ? "Close SSF2 & Update" : "Download & Install";
+            BtnPrimary.IsEnabled = true;
+            BtnClose.IsEnabled = true;
+        }
+
+        private async void BtnPrimary_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy) return;
+            if (_check == null || !_check.Ok)
+            {
+                await RunCheckAsync();
+                return;
+            }
+            if (_completed || !_check.UpdateAvailable)
+            {
+                LaunchModManager();
+                Close();
+                return;
+            }
+
+            _busy = true;
+            BtnPrimary.Content = "Updating…";
+            BtnPrimary.IsEnabled = false;
+            BtnClose.IsEnabled = false;
+            BarProgress.IsIndeterminate = true;
+            TxtStatus.Text = "Closing SSF2 Mod Manager and SSF2…";
+
+            _cts = new CancellationTokenSource();
+            var progress = new Progress<(string Status, string Sub, int Percent, string? LogLine)>(p =>
+            {
+                TxtStatus.Text = p.Status;
+                if (!string.IsNullOrEmpty(p.Sub)) TxtSubStatus.Text = p.Sub;
+                if (p.Percent >= 0)
+                {
+                    BarProgress.IsIndeterminate = false;
+                    BarProgress.Value = Math.Clamp(p.Percent, 0, 100);
+                }
+                if (!string.IsNullOrEmpty(p.LogLine))
+                {
+                    TxtLog.AppendText(p.LogLine + Environment.NewLine);
+                    TxtLog.ScrollToEnd();
+                }
+            });
+
+            TxtLog.Clear();
+            var result = await BuildUpdater.InstallAsync(_root, _check, progress, _cts.Token);
+            _busy = false;
+            BarProgress.IsIndeterminate = false;
+
+            if (!result.Ok)
+            {
+                BarProgress.Value = 0;
+                TxtStatus.Text = "Update failed.";
+                TxtLog.AppendText(Environment.NewLine + result.Message);
+                BtnPrimary.Content = "Retry Update";
+                BtnPrimary.IsEnabled = true;
+                BtnClose.IsEnabled = true;
+                return;
+            }
+
+            _completed = true;
+            BarProgress.Value = 100;
+            TxtStatus.Text = "Update complete!";
+            TxtSubStatus.Text = result.Message;
+            TxtLog.AppendText(Environment.NewLine + "All updated files installed cleanly. Click Launch Mod Manager to start.");
+            BtnPrimary.Content = "Launch Mod Manager";
+            BtnPrimary.IsEnabled = true;
+            BtnClose.IsEnabled = true;
+        }
+
+        private void BtnClose_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy) return;
+            Close();
+        }
+
+        private void LaunchModManager()
+        {
+            var exe = Path.Combine(_root, "SSF2ModManager.exe");
+            if (!File.Exists(exe)) return;
+            try
+            {
+                Process.Start(new ProcessStartInfo(exe)
+                {
+                    WorkingDirectory = _root,
+                    UseShellExecute = true
+                });
+            }
+            catch { }
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            try { _cts?.Cancel(); } catch { }
+            base.OnClosed(e);
+        }
+    }
+}

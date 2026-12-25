@@ -255,6 +255,13 @@ namespace SSF2ModManager.Services.StagePorting
             var roaRoomH = rows * 32.0;
             var gmlProg = RoaGmlParser.CompileStageScripts(
                 stageDir, spriteOffsets, out var refPlatSprites, out var hudMusicArticles);
+            var unsupportedHazardCalls = RoaGmlParser.FindUnsupportedHazardCalls(gmlProg);
+            var hazardsAutoDisabled = unsupportedHazardCalls.Count > 0;
+            if (hazardsAutoDisabled)
+            {
+                DebugLogger.Log($"[roa_stage] auto-disabling Aether hazards for '{rawName}' — unsupported GML: {string.Join(", ", unsupportedHazardCalls)}");
+                gmlProg = null;
+            }
             if (gmlProg != null)
             {
                 PackNamedArticleSprites(stageDir, spriteOffsets, procDir, spec);
@@ -263,7 +270,7 @@ namespace SSF2ModManager.Services.StagePorting
             }
 
             // Dual-layout: when parsing Basic mode, also pack Aether layout if present so Hazards ON swaps seamlessly
-            if (!useAetherVariant && HasAetherContent(stageDir, ini))
+            if (!useAetherVariant && !hazardsAutoDisabled && HasAetherContent(stageDir, ini))
             {
                 var hasDynamicSolidArticles = refPlatSprites.Any(s => s.StartsWith("solid", StringComparison.OrdinalIgnoreCase));
                 spec.AetherLayout = BuildAetherAlternateLayout(
@@ -657,16 +664,162 @@ namespace SSF2ModManager.Services.StagePorting
                         vars[am.Groups[1].Value.Trim()] = num;
                 }
 
-                foreach (Match m in SpriteOffsetRegex.Matches(line))
+                // Balanced-paren scan for sprite_change_offset("name", exprX, exprY) so nested calls like round(368/2)+4 work
+                int searchPos = 0;
+                while (true)
                 {
-                    var xExpr = m.Groups[2].Value.Trim();
-                    var yExpr = m.Groups[3].Value.Trim();
-                    var gotX = double.TryParse(xExpr, NumberStyles.Float, CultureInfo.InvariantCulture, out var ox) || vars.TryGetValue(xExpr, out ox);
-                    var gotY = double.TryParse(yExpr, NumberStyles.Float, CultureInfo.InvariantCulture, out var oy) || vars.TryGetValue(yExpr, out oy);
-                    if (gotX && gotY)
-                        target[m.Groups[1].Value.Trim()] = (ox, oy);
+                    int idx = line.IndexOf("sprite_change_offset", searchPos, StringComparison.OrdinalIgnoreCase);
+                    if (idx < 0) break;
+                    int openParen = line.IndexOf('(', idx + 20);
+                    if (openParen < 0) break;
+                    int depth = 1, p = openParen + 1;
+                    bool inStr = false;
+                    var args = new List<string>();
+                    int argStart = p;
+                    while (p < line.Length && depth > 0)
+                    {
+                        char c = line[p];
+                        if (c == '"') inStr = !inStr;
+                        else if (!inStr)
+                        {
+                            if (c == '(') depth++;
+                            else if (c == ')')
+                            {
+                                depth--;
+                                if (depth == 0)
+                                    args.Add(line.Substring(argStart, p - argStart).Trim());
+                            }
+                            else if (c == ',' && depth == 1)
+                            {
+                                args.Add(line.Substring(argStart, p - argStart).Trim());
+                                argStart = p + 1;
+                            }
+                        }
+                        p++;
+                    }
+                    searchPos = p;
+                    if (args.Count >= 3)
+                    {
+                        var nameMatch = Regex.Match(args[0], @"""([^""]+)""");
+                        if (nameMatch.Success
+                            && TryEvalOffsetExpr(args[1], vars, out var ox)
+                            && TryEvalOffsetExpr(args[2], vars, out var oy))
+                        {
+                            target[nameMatch.Groups[1].Value.Trim()] = (ox, oy);
+                        }
+                    }
                 }
             }
+        }
+
+        private static bool TryEvalOffsetExpr(string expr, Dictionary<string, double> vars, out double value)
+        {
+            value = 0;
+            if (string.IsNullOrWhiteSpace(expr)) return false;
+            int pos = 0;
+            if (!ParseAddSub(expr, ref pos, vars, out var res)) return false;
+            SkipWs(expr, ref pos);
+            if (pos != expr.Length || double.IsNaN(res) || double.IsInfinity(res)) return false;
+            value = res;
+            return true;
+        }
+
+        private static void SkipWs(string s, ref int pos)
+        {
+            while (pos < s.Length && char.IsWhiteSpace(s[pos])) pos++;
+        }
+
+        private static bool ParseAddSub(string s, ref int pos, Dictionary<string, double> vars, out double val)
+        {
+            if (!ParseMulDiv(s, ref pos, vars, out val)) return false;
+            while (true)
+            {
+                SkipWs(s, ref pos);
+                if (pos >= s.Length || (s[pos] != '+' && s[pos] != '-')) break;
+                char op = s[pos++];
+                if (!ParseMulDiv(s, ref pos, vars, out var rhs)) return false;
+                val = op == '+' ? val + rhs : val - rhs;
+            }
+            return true;
+        }
+
+        private static bool ParseMulDiv(string s, ref int pos, Dictionary<string, double> vars, out double val)
+        {
+            if (!ParseUnary(s, ref pos, vars, out val)) return false;
+            while (true)
+            {
+                SkipWs(s, ref pos);
+                if (pos >= s.Length || (s[pos] != '*' && s[pos] != '/')) break;
+                char op = s[pos++];
+                if (!ParseUnary(s, ref pos, vars, out var rhs)) return false;
+                if (op == '/')
+                {
+                    if (Math.Abs(rhs) < 1e-9) return false;
+                    val /= rhs;
+                }
+                else val *= rhs;
+            }
+            return true;
+        }
+
+        private static bool ParseUnary(string s, ref int pos, Dictionary<string, double> vars, out double val)
+        {
+            SkipWs(s, ref pos);
+            if (pos < s.Length && (s[pos] == '+' || s[pos] == '-'))
+            {
+                char op = s[pos++];
+                if (!ParseUnary(s, ref pos, vars, out val)) return false;
+                if (op == '-') val = -val;
+                return true;
+            }
+            return ParsePrimary(s, ref pos, vars, out val);
+        }
+
+        private static bool ParsePrimary(string s, ref int pos, Dictionary<string, double> vars, out double val)
+        {
+            val = 0;
+            SkipWs(s, ref pos);
+            if (pos >= s.Length) return false;
+            if (s[pos] == '(')
+            {
+                pos++;
+                if (!ParseAddSub(s, ref pos, vars, out val)) return false;
+                SkipWs(s, ref pos);
+                if (pos >= s.Length || s[pos] != ')') return false;
+                pos++;
+                return true;
+            }
+            if (char.IsDigit(s[pos]) || s[pos] == '.')
+            {
+                int start = pos;
+                while (pos < s.Length && (char.IsDigit(s[pos]) || s[pos] == '.')) pos++;
+                return double.TryParse(s.Substring(start, pos - start), NumberStyles.Float, CultureInfo.InvariantCulture, out val);
+            }
+            if (char.IsLetter(s[pos]) || s[pos] == '_')
+            {
+                int start = pos;
+                while (pos < s.Length && (char.IsLetterOrDigit(s[pos]) || s[pos] == '_')) pos++;
+                var ident = s.Substring(start, pos - start);
+                SkipWs(s, ref pos);
+                if (pos < s.Length && s[pos] == '(')
+                {
+                    pos++;
+                    if (!ParseAddSub(s, ref pos, vars, out var inner)) return false;
+                    SkipWs(s, ref pos);
+                    if (pos >= s.Length || s[pos] != ')') return false;
+                    pos++;
+                    switch (ident.ToLowerInvariant())
+                    {
+                        case "round": val = Math.Round(inner); return true;
+                        case "floor": val = Math.Floor(inner); return true;
+                        case "ceil": val = Math.Ceiling(inner); return true;
+                        case "abs": val = Math.Abs(inner); return true;
+                        default: return false;
+                    }
+                }
+                return vars.TryGetValue(ident, out val);
+            }
+            return false;
         }
 
         private static Dictionary<int, LayerOverride> ParseLoadGmlOverrides(
@@ -1562,7 +1715,8 @@ namespace SSF2ModManager.Services.StagePorting
                             Width = Math.Max(16, (int)Math.Round((sMeta.FrameWidth / (double)ts) * artScale * GmlToSsf2Scale)),
                             Height = objType == 2 ? Math.Max(16, (int)Math.Round((sMeta.FrameHeight / (double)ts) * artScale * GmlToSsf2Scale)) : 14,
                             OffsetX = sMeta.OffsetX * artScale * GmlToSsf2Scale,
-                            OffsetY = sMeta.OffsetY * artScale * GmlToSsf2Scale
+                            OffsetY = sMeta.OffsetY * artScale * GmlToSsf2Scale,
+                            SpriteName = sprName
                         });
                     }
                 }
@@ -1571,11 +1725,16 @@ namespace SSF2ModManager.Services.StagePorting
             gmlProg["objects"] = objects;
 
             var spriteCounts = gmlProg["dynPlatSpriteCounts"] as Newtonsoft.Json.Linq.JObject;
+            var spriteMeta = gmlProg["dynPlatSpriteMeta"] as Newtonsoft.Json.Linq.JObject;
             foreach (var sprName in refPlatSprites)
             {
                 if (!spritesByName.TryGetValue(sprName, out var sMeta))
                     continue;
-                var isSolid = sprName.StartsWith("solid", StringComparison.OrdinalIgnoreCase);
+                var metaObj = spriteMeta?[sprName] as Newtonsoft.Json.Linq.JObject;
+                var isSolid = metaObj != null
+                    ? (bool?)metaObj["isSolid"] ?? sprName.StartsWith("solid", StringComparison.OrdinalIgnoreCase)
+                    : sprName.StartsWith("solid", StringComparison.OrdinalIgnoreCase);
+                var artScale = metaObj != null ? Math.Max(0.25, (double?)metaObj["scale"] ?? 1.0) : 1.0;
                 var count = Math.Clamp((int?)spriteCounts?[sprName] ?? 2, 2, 6);
                 var baseKey = sprName.ToLowerInvariant();
                 for (var k = 0; k < count; k++)
@@ -1588,10 +1747,11 @@ namespace SSF2ModManager.Services.StagePorting
                     {
                         Key = poolKey,
                         IsSolid = isSolid,
-                        Width = Math.Max(16, (int)Math.Round((sMeta.FrameWidth / (double)ts) * GmlToSsf2Scale)),
-                        Height = isSolid ? Math.Max(16, (int)Math.Round((sMeta.FrameHeight / (double)ts) * GmlToSsf2Scale)) : 14,
-                        OffsetX = sMeta.OffsetX * GmlToSsf2Scale,
-                        OffsetY = sMeta.OffsetY * GmlToSsf2Scale
+                        Width = Math.Max(16, (int)Math.Round((sMeta.FrameWidth / (double)ts) * artScale * GmlToSsf2Scale)),
+                        Height = isSolid ? Math.Max(16, (int)Math.Round((sMeta.FrameHeight / (double)ts) * artScale * GmlToSsf2Scale)) : 14,
+                        OffsetX = sMeta.OffsetX * artScale * GmlToSsf2Scale,
+                        OffsetY = sMeta.OffsetY * artScale * GmlToSsf2Scale,
+                        SpriteName = sprName
                     });
                 }
             }
@@ -2009,6 +2169,25 @@ namespace SSF2ModManager.Services.StagePorting
                         IntroFilePath = File.Exists(intro) ? intro : null
                     });
                 }
+            }
+
+            // Drop tiny/silent placeholder .ogg stubs (many RoA stages ship 4KB silent music_loop2/3/4.ogg files)
+            if (tracks.Count > 1)
+            {
+                var nonStub = tracks.Where(t =>
+                {
+                    try
+                    {
+                        var fi = new FileInfo(t.FilePath);
+                        if (!fi.Exists || fi.Length < 16384) return false;
+                        var dur = StageAudioImporter.TryReadOggDurationMs(t.FilePath);
+                        if (dur > 0 && dur < 2000) return false;
+                        return true;
+                    }
+                    catch { return true; }
+                }).ToList();
+                if (nonStub.Count > 0)
+                    tracks = nonStub;
             }
 
             return tracks;

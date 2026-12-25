@@ -219,7 +219,7 @@ namespace SSF2ModManager.Services
 
         private static readonly HashSet<string> RootSidecarFileNames = new(StringComparer.OrdinalIgnoreCase)
         {
-            "costumes.json", "costume.json", "costume.as", "costumes.as", "Misc.as",
+            "costumes.json", "costume.json", "costume.as", "costumes.as", "metal.as", "Misc.as",
             "settings.json", "info.json", "credits.txt", "announcer.mp3",
             "stock.png", "pa.png", "select.png", "select_src.png", "icon.png",
             "README.txt", "README.md"

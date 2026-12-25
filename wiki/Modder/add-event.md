@@ -1,7 +1,7 @@
 ---
 title: Make a New Event
 summary: Copy an existing Event, customize its stage, music, rules, and fighters, compile it, and playtest immediately.
-order: 90
+order: 84
 ---
 
 > **Quick Launch:** [Open "Make a new event" in Mod Manager](ssf2mm://open/make-mods/new-event)
@@ -14,7 +14,7 @@ Custom Events let you build scripted challenge matches without writing ActionScr
 
 1. Open **Make Mods** → **Make a new event**.
 2. **Clone from:** Pick an existing event whose win/lose structure you want to start from.
-3. Fill in **Name** and **Description**, and click **Change preview** to pick a custom `.png` thumbnail if you like. *(Your **Creator name** from **Settings** is filled in automatically.)*
+3. Fill in **Name** and **Description**, and click **Change preview** to pick a custom `.png` thumbnail if you like.
 
 ## Step 2: Customize Match Settings & Fighters
 
@@ -24,6 +24,7 @@ Custom Events let you build scripted challenge matches without writing ActionScr
 ## Step 3: Build & Test
 
 1. Click **Create and test** to generate the event pack under `expansions/events/<id>/`, compile its SWF automatically, and launch straight into playing your event!
-2. If you tweak the generated source later, rebuild it anytime with [Compile an Event](compile-event.md).
+2. If your event uses custom expansion fighters, stages, or music, Mod Manager automatically detects and records those dependencies so players get a clear warning if a required mod is missing.
+3. If you tweak the generated source later, rebuild it anytime with [Compile an Event](compile-event.md).
 
 > **Event not showing up in-game?** Make sure compilation succeeded with no errors, and verify the event is checked under **Events** in [Manage Mods](manage-mods.md).

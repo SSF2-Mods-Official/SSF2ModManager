@@ -1,7 +1,7 @@
 ---
 title: Create a Stage
 summary: Clone an existing stage into an expansion pack with an editable FLA and extracted assets, then test it in-game.
-order: 80
+order: 76
 ---
 
 > **Quick Launch:** [Open "Create a stage" in Mod Manager](ssf2mm://open/make-mods/create-stage)

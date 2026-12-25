@@ -1,7 +1,7 @@
 ---
 title: Compile an Event
 summary: Rebuild an edited custom event pack under expansions/events into a playable SWF.
-order: 92
+order: 86
 ---
 
 > **Quick Launch:** [Open "Compile an event" in Mod Manager](ssf2mm://open/make-mods/compile-event)

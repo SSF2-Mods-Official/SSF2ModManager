@@ -84,7 +84,7 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public async Task ExternalCharacterCompiler_StampsWorkshopAndVanilla_WhenLocalShellExists()
         {
-            var shell = @"c:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build";
+            var shell = @"C:\Users\<you>\Documents\GitHub\SSF2 Shell Base\Build";
             if (!Directory.Exists(Path.Combine(shell, "data", "character")))
                 return;
 

@@ -99,7 +99,7 @@ namespace SSF2ModManager.Services
         public void EnsureDefaults()
         {
             StartingMenu = string.IsNullOrWhiteSpace(StartingMenu) ? "home" : StartingMenu;
-            BootIntro = string.IsNullOrWhiteSpace(BootIntro) ? "default" : BootIntro;
+            BootIntro = string.IsNullOrWhiteSpace(BootIntro) ? "random" : BootIntro;
             VaultAction = string.IsNullOrWhiteSpace(VaultAction) ? "intro" : VaultAction;
             VaultIntro = string.IsNullOrWhiteSpace(VaultIntro) ? "intro3" : VaultIntro;
             VaultPaletteChar = string.IsNullOrWhiteSpace(VaultPaletteChar) ? "mario" : VaultPaletteChar;

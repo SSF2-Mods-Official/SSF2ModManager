@@ -278,6 +278,9 @@
                           MediaEnded="VidLauncherStage_Ended" MediaFailed="VidLauncherStage_Failed"/>
             <Image x:Name="ImgLauncherStage" Stretch="UniformToFill" Visibility="Collapsed"
                    RenderTransformOrigin="0.5,0.5">
+                <Image.Effect>
+                    <BlurEffect x:Name="BannerBlur" Radius="0"/>
+                </Image.Effect>
                 <Image.RenderTransform>
                     <TransformGroup>
                         <ScaleTransform x:Name="BannerScale" ScaleX="1.08" ScaleY="1.08"/>
@@ -285,6 +288,24 @@
                     </TransformGroup>
                 </Image.RenderTransform>
             </Image>
+            <Grid x:Name="BackdropScrim" Visibility="Collapsed" IsHitTestVisible="False">
+                <Border>
+                    <Border.Background>
+                        <RadialGradientBrush Center="0.5,0.45" GradientOrigin="0.5,0.45" RadiusX="0.78" RadiusY="0.78">
+                            <GradientStop Color="#140B0D14" Offset="0"/>
+                            <GradientStop Color="#5A090B12" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Border.Background>
+                </Border>
+                <Border>
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#0D000000" Offset="0"/>
+                            <GradientStop Color="#3A0A0C14" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+            </Grid>
             <Grid x:Name="HomeTiles" Margin="6,6,4,4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
@@ -608,7 +629,7 @@
         </Canvas>
         </Grid>
         <Grid x:Name="BusyOverlay" Visibility="Collapsed" Background="#CC101018" Panel.ZIndex="50">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="32,0">
                 <TextBlock Text="&#xE1CD;" FontFamily="Segoe MDL2 Assets" FontSize="42"
                            Foreground="White" HorizontalAlignment="Center"
                            RenderTransformOrigin="0.5,0.5">
@@ -617,7 +638,8 @@
                     </TextBlock.RenderTransform>
                 </TextBlock>
                 <TextBlock x:Name="TxtBusy" Text="Working…" Margin="0,14,0,0"
-                           Foreground="White" FontSize="16" HorizontalAlignment="Center"/>
+                           Foreground="White" FontSize="15" HorizontalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" MaxWidth="540"/>
                 <ProgressBar x:Name="BusyProgress" Width="280" Height="8" Margin="0,12,0,0"
                              Minimum="0" Maximum="1" Value="0"
                              Foreground="{DynamicResource AccentBrush}" Background="#33FFFFFF"/>

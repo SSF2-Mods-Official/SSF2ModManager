@@ -17,13 +17,22 @@
   }
 
   function inline(text) {
+    var codes = [];
     var s = escapeHtml(text);
-    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
-    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/`([^`]+)`/g, function (_, c) {
+      codes.push("<code>" + c + "</code>");
+      return "\x00CODE" + (codes.length - 1) + "\x00";
+    });
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (_, label, href) {
       var target = rewriteHref(href);
       var cls = /^ssf2mm:/i.test(target) ? ' class="open-mm-btn"' : "";
       return '<a' + cls + ' href="' + target + '">' + label + "</a>";
+    });
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+    s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+    s = s.replace(/\x00CODE(\d+)\x00/g, function (_, i) {
+      return codes[Number(i)] || "";
     });
     return s;
   }

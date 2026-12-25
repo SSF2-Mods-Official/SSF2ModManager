@@ -114,10 +114,10 @@ namespace SSF2ModManager.Services
             return ParseRecordPage(response, requireModModel: false);
         }
 
-        /// <summary>Description (<c>_sText</c>), download count and files for one mod.</summary>
+        /// <summary>Subtitle (<c>_sDescription</c>), description (<c>_sText</c>), download count and files for one mod.</summary>
         public async Task<GameBananaMod?> GetModDetailsAsync(int modId)
         {
-            var url = $"{API_BASE}/Mod/{modId}?_csvProperties=_sName,_sText,_nDownloadCount,_aFiles,_aAlternateFileSources,_aPreviewMedia,_aEmbeddedMedia,_aSubmitter,_aCredits,_sProfileUrl,_aGame";
+            var url = $"{API_BASE}/Mod/{modId}?_csvProperties=_sName,_sDescription,_sText,_nDownloadCount,_aFiles,_aAlternateFileSources,_aPreviewMedia,_aEmbeddedMedia,_aSubmitter,_aCredits,_sProfileUrl,_aGame";
             var response = await _httpClient.GetStringAsync(url);
             try
             {

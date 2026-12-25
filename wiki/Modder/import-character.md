@@ -1,7 +1,7 @@
 ---
 title: Import a Character
 summary: Import loose .swf or .ssf character files into SSF2 Shell with automatic portrait extraction, naming, and CSS icon adjustment.
-order: 74
+order: 90
 ---
 
 > **Quick Launch:** [Open "Import a character" in Mod Manager](ssf2mm://open/make-mods/import-character)

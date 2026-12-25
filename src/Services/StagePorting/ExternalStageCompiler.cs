@@ -469,7 +469,8 @@ namespace SSF2ModManager.Services.StagePorting
                     ["w"] = dp.Width,
                     ["h"] = dp.Height,
                     ["ox"] = dp.OffsetX,
-                    ["oy"] = dp.OffsetY
+                    ["oy"] = dp.OffsetY,
+                    ["spr"] = dp.SpriteName
                 });
             }
 
@@ -1607,6 +1608,7 @@ namespace SSF2ModManager.Services.StagePorting
          {{
             addBoundBox(""camBoundary"", cfg.camBounds);
             addBoundBox(""smashBallBoundary"", cfg.smashBallBounds ? cfg.smashBallBounds : cfg.camBounds);
+            addDefaultItemGen(cfg.camBounds, cfg.solidMask);
          }}
          if (cfg && cfg.deathBounds)
          {{
@@ -1710,7 +1712,8 @@ namespace SSF2ModManager.Services.StagePorting
          {{
             // Platform-only stages (e.g. RoA Stage Creator layouts) still need one terrain object for the engine,
             // but it must never become an invisible floor in the middle of the stage.
-            var hasPlats:Boolean = layoutObj && layoutObj.platMasks && layoutObj.platMasks.length > 0;
+            var hasDynPlats:Boolean = Boolean(StagePackRuntime.config && StagePackRuntime.config.dynPlats && (StagePackRuntime.config.dynPlats as Array).length > 0);
+            var hasPlats:Boolean = (layoutObj && layoutObj.platMasks && layoutObj.platMasks.length > 0) || hasDynPlats;
             var isLockedRoa:Boolean = Boolean(StagePackRuntime.config && StagePackRuntime.config.camera && StagePackRuntime.config.camera.lockZoom);
             var fbOff:Number = 0;
             if (hasPlats && isLockedRoa)
@@ -1754,12 +1757,36 @@ namespace SSF2ModManager.Services.StagePorting
          container.classAPI = SSF2Platform;
          container.dynPlatKey = String(dp.key);
          var ground:MovieClip = new MovieClip();
-         ground.graphics.beginFill(0xFFFFFF, 1);
-         ground.graphics.drawRect(-Number(dp.ox || 0), -Number(dp.oy || 0), Number(dp.w || 32), Number(dp.h || 16));
-         ground.graphics.endFill();
+         var usedBitmapMask:Boolean = false;
+         if (dp.solid && dp.spr)
+         {{
+            var cfgMask:Object = StagePackRuntime.config;
+            var sprMap:Object = cfgMask ? (cfgMask.roaSprites as Object) : null;
+            var sprMeta:Object = sprMap ? (sprMap[String(dp.spr).toLowerCase()] as Object) : null;
+            if (sprMeta)
+            {{
+               var maskBmd:BitmapData = StagePackRuntime.getSpriteFrame(sprMeta, 0);
+               if (maskBmd)
+               {{
+                  var maskBmp:Bitmap = new Bitmap(maskBmd, StagePackRuntime.snapMode(), false);
+                  maskBmp.x = -Number(dp.ox || 0);
+                  maskBmp.y = -Number(dp.oy || 0);
+                  maskBmp.width = Number(dp.w || maskBmd.width);
+                  maskBmp.height = Number(dp.h || maskBmd.height);
+                  ground.addChild(maskBmp);
+                  usedBitmapMask = true;
+               }}
+            }}
+         }}
+         if (!usedBitmapMask)
+         {{
+            ground.graphics.beginFill(0xFFFFFF, 1);
+            ground.graphics.drawRect(-Number(dp.ox || 0), -Number(dp.oy || 0), Number(dp.w || 32), Number(dp.h || 16));
+            ground.graphics.endFill();
+         }}
          container.ground = ground;
          container.addChild(ground);
-         if (dp.solid)
+         if (dp.solid && !usedBitmapMask)
          {{
             container.ledgeL = addLedge(this.terrain, ""l_ledge"", 0, 30000);
             container.ledgeR = addLedge(this.terrain, ""r_ledge"", 0, 30000);
@@ -1862,6 +1889,38 @@ namespace SSF2ModManager.Services.StagePorting
          this.terrain.addChild(container);
          m_maskClips.push(ground);
          return container;
+      }}
+
+      private function addDefaultItemGen(cb:Object, sm:Object) : void
+      {{
+         if (!cb) return;
+         var cx:Number = Number(cb.x);
+         var cy:Number = Number(cb.y);
+         var cw:Number = Number(cb.w);
+         var ch:Number = Number(cb.h);
+         var igX:Number = cx + cw * 0.22;
+         var igW:Number = Math.max(80, cw * 0.56);
+         var igY:Number = cy + ch * 0.22;
+         if (sm && Number(sm.w) > 40)
+         {{
+            var sw:Number = Number(sm.w) * Number(sm.sx || 1);
+            var sx:Number = Number(sm.x);
+            if (sw > 40)
+            {{
+               var pad:Number = Math.min(24, sw * 0.1);
+               igX = sx + pad;
+               igW = Math.max(40, sw - pad * 2);
+            }}
+         }}
+         var ig:MovieClip = new MovieClip();
+         ig.type = ""itemGen"";
+         ig.x = igX;
+         ig.y = igY;
+         ig.graphics.beginFill(0x00FF00, 1);
+         ig.graphics.drawRect(0, 0, igW, 8);
+         ig.graphics.endFill();
+         ig.visible = false;
+         this.terrain.addChild(ig);
       }}
 
       private function addFallbackFloor(yOff:Number = 0) : void
@@ -2690,6 +2749,11 @@ namespace SSF2ModManager.Services.StagePorting
             // Camera / Death / SmashBall boundaries on terrain
             AppendBoundBox(sb, "camBoundary", spec.CameraBounds);
             AppendBoundBox(sb, "smashBallBoundary", spec.CameraBounds);
+            sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                "         addItemGen({0:0.##}, {1:0.##}, {2:0.##});",
+                spec.CameraBounds.X + spec.CameraBounds.Width * 0.22,
+                spec.CameraBounds.Y + spec.CameraBounds.Height * 0.22,
+                Math.Max(80.0, spec.CameraBounds.Width * 0.56)));
             AppendBoundBox(sb, "deathBoundary", spec.DeathBounds);
 
             // Solid terrain
@@ -2782,6 +2846,19 @@ namespace SSF2ModManager.Services.StagePorting
          container.addChild(ground);
          this.terrain.addChild(container);
          m_maskClips.push(ground);
+      }
+
+      private function addItemGen(px:Number, py:Number, pw:Number) : void
+      {
+         var ig:MovieClip = new MovieClip();
+         ig.type = ""itemGen"";
+         ig.x = px;
+         ig.y = py;
+         ig.graphics.beginFill(0x00FF00, 1);
+         ig.graphics.drawRect(0, 0, pw, 8);
+         ig.graphics.endFill();
+         ig.visible = false;
+         this.terrain.addChild(ig);
       }
 
       private function addFallbackFloor() : void

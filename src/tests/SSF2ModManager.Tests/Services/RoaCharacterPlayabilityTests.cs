@@ -18,8 +18,8 @@ namespace SSF2ModManager.Tests.Services
 {
     public class RoaCharacterPlayabilityTests
     {
-        private static readonly string ShellRoot = @"c:\Users\glwex\Documents\GitHub\SSF2 Shell Base\Build";
-        private static readonly string FrayBodyPath = @"c:\Users\glwex\Documents\GitHub\SSF2 Shell Base\patches\added\com.mcleodgaming.ssf2.FrayReader.FrayBody.as";
+        private static readonly string ShellRoot = @"C:\Users\<you>\Documents\GitHub\SSF2 Shell Base\Build";
+        private static readonly string FrayBodyPath = @"C:\Users\<you>\Documents\GitHub\SSF2 Shell Base\patches\added\com.mcleodgaming.ssf2.FrayReader.FrayBody.as";
         private static readonly string WorkshopSonicDir = @"C:\Program Files (x86)\Steam\steamapps\workshop\content\383980\3039831352";
 
         [Fact]

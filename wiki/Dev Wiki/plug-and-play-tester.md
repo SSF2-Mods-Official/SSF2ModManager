@@ -25,7 +25,7 @@ A tester folder keeps the exe, `SSF2 Shell`, `runtime`, and `Next2Flash` togethe
 
 ## Check
 
-`PlugAndPlay_UnsavedPath_UsesSiblingBuild_NotMachineCheckout` fails when the shell or Next2Flash path starts at `C:\Users\glwex\Documents\GitHub`, and when a missing saved path does not select sibling `SSF2 Shell`.
+`PlugAndPlay_UnsavedPath_UsesSiblingBuild_NotMachineCheckout` fails when the shell or Next2Flash path starts at `C:\Users\<you>\Documents\GitHub`, and when a missing saved path does not select sibling `SSF2 Shell`.
 
 ## References
 

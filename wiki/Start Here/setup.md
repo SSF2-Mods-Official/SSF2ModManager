@@ -1,34 +1,25 @@
 ---
 title: Start Here: Install & Setup
-summary: Get SSF2 Beta 1.4.0.1, set up Mod Manager, and build SSF2 Shell in a few minutes.
+summary: Download, unzip, and play modded Super Smash Flash 2 in under a minute.
 order: 10
 ---
 
-**SSF2 Mod Manager** builds **SSF2 Shell** — a modded copy of *Super Smash Flash 2* where you can download characters, stages, music, costumes, and events, or make your own.
+**SSF2 Mod Manager** comes ready to play with **SSF2 Shell** — a modded version of *Super Smash Flash 2* where you can easily add new characters, stages, costumes, music, and events.
 
-*(Your original SSF2 Beta folder stays untouched.)*
+> [!WARNING]
+> **Upgrading from an older version (prior to v1.0)?**
+> Delete all of your old Mod Manager files and download this fresh **v1.0** build instead — older builds cannot be updated in place to v1.0.
 
-## Step 1: Download what you need
+## How to Install
 
-1. **Mod Manager:** Download the latest `.zip` from [SSF2 Mod Manager Releases](https://github.com/SSF2-Mods-Official/SSF2ModManager/releases/latest), unzip it somewhere easy to find, and open **SSF2ModManager.exe**.
-2. **SSF2 Beta 1.4.0.1:** Download it from [Super Smash Flash 2 Downloads](https://www.supersmashflash.com/play/ssf2/downloads/) (any of the four 1.4.0.1 builds works: 64-bit or 32-bit, Installer or Portable). Install or unzip it and remember where the folder is.
+1. **Download:** Grab the latest `.zip` from [SSF2-Mod-Manager-Build Releases](https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/releases/latest).
+2. **Unzip:** Right-click the `.zip` file → **Extract All…** and put the folder somewhere easy to find (like your Desktop or Documents).
+3. **Open:** Double-click **SSF2ModManager.exe**.
+   - *If Windows shows a blue "Windows protected your PC" pop-up, click **More info** → **Run anyway**.*
+4. **Play:** Click **Play** to start the game, or click **Download Mods** to browse and install characters, stages, and music in one click.
 
-## Step 2: Run Setup
+## Keeping It Updated
 
-The first time you open Mod Manager, Setup walks you through 4 steps. Click the button on each step and wait for it to finish before hitting **Next**:
-
-1. **Tools:** Click **Download** to grab the mod tools. (This is a big download, so give it a minute.)
-2. **Your SSF2 Beta:** Click **Choose folder** and pick your **SSF2 Beta 1.4.0.1** folder. Other versions won't work.
-3. **Your game:** Click **Build**. Mod Manager creates **SSF2 Shell** from your install and prepares your characters, stages, and songs.
-4. **Editor (Optional):** **Skip this** if you just want to play or make costumes/music/events. Only install it if you plan to edit ActionScript code.
-
-When Setup finishes, click **Play** — you're ready to go!
-
-## Quick Troubleshooting
-
-- **Windows SmartScreen says "Unknown publisher":** Click **More info** → **Run anyway**.
-- **"Could not find 1.4.0.1" / Setup rejected my folder:** Make sure you picked the folder that actually contains `SSF2.exe` and `data/`, and that it is version **1.4.0.1**.
-- **Want to move folders or rebuild?** Go to **Settings** → **Run setup** (or **SSF2 Shell folder → Change** if you moved it).
-- **Updating later:** Open **News** and click **Check for updates** (or turn on **Update automatically** in **Settings**). Mod Manager updates itself, SSF2 Shell, and the tools automatically.
+- Double-click **Check for Updates.exe** inside your folder anytime to grab the latest updates — or leave **Update Mod Manager / Shell automatically** turned on in **Settings**.
 
 ![The Mod Manager window, with Play and the sidebar](../_images/Mod Manager Beta.png)

@@ -23,6 +23,11 @@ namespace SSF2ModManager.Services
         /// <summary>True from the start of <see cref="RunAsync"/> until hue, trophy, and the extract process are finished.</summary>
         public static bool IsBusy => Volatile.Read(ref _busy) > 0;
 
+        /// <summary>Test seams for running-game detection, closing, and relaunching after bake.</summary>
+        public static Func<bool> IsGameRunningCheck { get; set; } = ShellConfigureLaunchService.IsGameRunning;
+        public static Action CloseRunningGameAction { get; set; } = static () => ShellConfigureLaunchService.CloseRunningGame();
+        public static Action<string> RelaunchGameAction { get; set; } = static root => ShellDirectLaunchService.Launch(root);
+
         public static string JobPath(string installRoot) =>
             Path.Combine(ShellWorkspaceService.StateDirectory(installRoot), JobFileName);
 
@@ -38,25 +43,40 @@ namespace SSF2ModManager.Services
             if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
                 return;
 
+            var shouldRelaunch = false;
             Interlocked.Increment(ref _busy);
             try
             {
-                await RunCoreAsync(installRoot, installed, progress, cancellationToken).ConfigureAwait(false);
+                shouldRelaunch = await RunCoreAsync(installRoot, installed, progress, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
                 Interlocked.Decrement(ref _busy);
             }
+
+            if (shouldRelaunch && !cancellationToken.IsCancellationRequested)
+            {
+                DebugLogger.Log("[soft_extract] relaunching game after bake");
+                progress?.Report("CSS art and stage previews ready — restarting SSF2…");
+                try
+                {
+                    RelaunchGameAction(installRoot);
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log("[soft_extract] relaunch err " + ex.Message);
+                }
+            }
         }
 
-        private static async Task RunCoreAsync(
+        private static async Task<bool> RunCoreAsync(
             string installRoot,
             IReadOnlyList<(OneClickKind Kind, string Id)> installed,
             IProgress<string>? progress,
             CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(installRoot) || !Directory.Exists(installRoot))
-                return;
+                return false;
 
             var characters = new List<string>();
             var stageFolders = new List<string>();
@@ -159,43 +179,44 @@ namespace SSF2ModManager.Services
                     $"stages={beforeStages - stages.Count}");
             }
 
+            var wasGameRunning = false;
             var launched = false;
             if (characters.Count > 0 || stages.Count > 0)
             {
-                if (ShellConfigureLaunchService.IsGameRunning())
+                if (IsGameRunningCheck())
                 {
-                    // Do not leave extract.json — a leftover job would quit the next Play after stamp bake.
-                    DebugLogger.Log($"[soft_extract] skip running chars={characters.Count} stages={stages.Count}");
-                    progress?.Report("Game is open — CSS art and stage previews finish on the next cold boot.");
+                    wasGameRunning = true;
+                    DebugLogger.Log($"[soft_extract] closing running game before bake chars={characters.Count} stages={stages.Count}");
+                    progress?.Report("Closing SSF2 to generate CSS art and stage previews…");
+                    await Task.Run(() => CloseRunningGameAction(), cancellationToken).ConfigureAwait(false);
+                    await WaitForGameExitAsync(cancellationToken).ConfigureAwait(false);
                 }
-                else
+
+                launched = true;
+                await RunJobAsync(installRoot, characters, stages, progress, cancellationToken)
+                    .ConfigureAwait(false);
+
+                // Soft extract can exit after load-timeouts / id misses while PNGs are still absent.
+                // One retry for those folders so Keep / next Play is not a via=boot flood.
+                var missing = MissingStagePreviewIds(installRoot, stageFolders);
+                if (missing.Count > 0)
                 {
-                    launched = true;
-                    await RunJobAsync(installRoot, characters, stages, progress, cancellationToken)
+                    DebugLogger.Log($"[soft_extract] incomplete stages={missing.Count}");
+                    progress?.Report($"Retrying {missing.Count} stage preview(s)…");
+                    await RunJobAsync(installRoot, Array.Empty<string>(), missing, progress, cancellationToken)
                         .ConfigureAwait(false);
+                    var still = MissingStagePreviewIds(installRoot, stageFolders);
+                    if (still.Count > 0)
+                        DebugLogger.Log($"[soft_extract] still missing stages={still.Count}");
+                }
 
-                    // Soft extract can exit after load-timeouts / id misses while PNGs are still absent.
-                    // One retry for those folders so Keep / next Play is not a via=boot flood.
-                    var missing = MissingStagePreviewIds(installRoot, stageFolders);
-                    if (missing.Count > 0)
-                    {
-                        DebugLogger.Log($"[soft_extract] incomplete stages={missing.Count}");
-                        progress?.Report($"Retrying {missing.Count} stage preview(s)…");
-                        await RunJobAsync(installRoot, Array.Empty<string>(), missing, progress, cancellationToken)
-                            .ConfigureAwait(false);
-                        var still = MissingStagePreviewIds(installRoot, stageFolders);
-                        if (still.Count > 0)
-                            DebugLogger.Log($"[soft_extract] still missing stages={still.Count}");
-                    }
-
-                    // Load-timeout / stall leaves PNGs missing. Boot would queue those via=boot.
-                    // This job owns them: skip so Play does not continue the extract.
-                    foreach (var folder in stageFolders)
-                    {
-                        if (!StageNeedsPreviewBake(installRoot, folder))
-                            continue;
-                        MarkStagePreviewSkipped(installRoot, folder, "extract-left");
-                    }
+                // Load-timeout / stall leaves PNGs missing. Boot would queue those via=boot.
+                // This job owns them: skip so Play does not continue the extract.
+                foreach (var folder in stageFolders)
+                {
+                    if (!StageNeedsPreviewBake(installRoot, folder))
+                        continue;
+                    MarkStagePreviewSkipped(installRoot, folder, "extract-left");
                 }
             }
 
@@ -245,6 +266,7 @@ namespace SSF2ModManager.Services
             DebugLogger.Log("[soft_extract] done");
             DebugLogger.Log("[soft_extract] play allowed");
             progress?.Report("CSS art and stage previews ready.");
+            return wasGameRunning;
         }
 
         /// <summary>

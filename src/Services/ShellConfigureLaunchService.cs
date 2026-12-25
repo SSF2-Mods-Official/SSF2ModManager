@@ -13,26 +13,18 @@ namespace SSF2ModManager.Services
     {
         public static readonly (string Id, string Label)[] Menus =
         {
-            ("home", "Home"),
-            ("group", "Group"),
-            ("online", "Online"),
-            ("data", "Data"),
-            ("options", "Options"),
-            ("controls", "Controls"),
-            ("vault", "Vault"),
-            ("solo", "Solo"),
-            ("events", "Events"),
             ("versus_css", "Versus"),
             ("training_css", "Training"),
             ("classic", "Classic"),
             ("allstar", "All-Star"),
+            ("events", "Events"),
             ("btt", "Break the Targets"),
             ("hrc", "Home-Run Contest"),
             ("multiman", "Multi-Man"),
             ("crystal", "Crystal Smash"),
             ("rttf", "Race to the Finish"),
             ("arena", "Arena"),
-            ("build_info", "Build Info")
+            ("online", "Online")
         };
 
         public static readonly (string Id, string Label)[] BootIntros =
@@ -1107,7 +1099,7 @@ namespace SSF2ModManager.Services
         {
             prefs.EnsureDefaults();
             var dir = MmDir(installRoot);
-            var bootIntro = (prefs.BootIntro ?? "default").Trim().ToLowerInvariant();
+            var bootIntro = (prefs.BootIntro ?? "random").Trim().ToLowerInvariant();
             var customs = preNormalizedCustoms ?? NormalizeCustoms(installRoot, prefs);
             string bootIntroPath = "";
             string bootIntroLabel = "";

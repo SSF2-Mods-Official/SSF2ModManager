@@ -149,11 +149,61 @@ namespace SSF2ModManager.Views
         };
         public event Action? SectionChanged;
 
+        private bool _compressReady;
+
         public MakeModsWindow(string shellRoot)
         {
             _shell = shellRoot;
             InitializeComponent();
+            RefreshCompressState();
             RefreshHomeButtonStates();
+        }
+
+        private void RefreshCompressState()
+        {
+            if (ChkCompressData == null) return;
+            _compressReady = false;
+            var compressed = !string.IsNullOrWhiteSpace(_shell) && DataFolderCompression.IsCompressed(_shell);
+            ChkCompressData.IsChecked = compressed;
+            if (TxtCompress != null)
+                TxtCompress.Text = compressed ? "Data files are .ssf (compressed)." : "Data files are .swf (uncompressed for editing).";
+            _compressReady = true;
+        }
+
+        private async void ChkCompressData_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!_compressReady) return;
+            var compress = ChkCompressData.IsChecked == true;
+            if (string.IsNullOrWhiteSpace(_shell))
+            {
+                if (TxtCompress != null) TxtCompress.Text = "SSF2 Shell was not found.";
+                return;
+            }
+            ChkCompressData.IsEnabled = false;
+            var launcher = System.Windows.Application.Current?.Windows.OfType<LauncherWindow>().FirstOrDefault();
+            var busy = compress ? "Compressing data folder…" : "Uncompressing data folder…";
+            if (TxtCompress != null) TxtCompress.Text = busy;
+            launcher?.LockForWork(true, busy);
+            try
+            {
+                var count = await Task.Run(() => DataFolderCompression.Apply(_shell, compress));
+                new SettingsService().SetCompressData(compress);
+                if (TxtCompress != null)
+                {
+                    TxtCompress.Text = compress
+                        ? count + " file(s) are now .ssf (compressed)."
+                        : count + " file(s) are now .swf (uncompressed for editing).";
+                }
+            }
+            catch (Exception ex)
+            {
+                if (TxtCompress != null) TxtCompress.Text = ex.Message;
+            }
+            finally
+            {
+                launcher?.LockForWork(false, "");
+                ChkCompressData.IsEnabled = true;
+            }
         }
 
         public void RefreshHomeButtonStates()
@@ -1542,7 +1592,7 @@ namespace SSF2ModManager.Views
                 ShellDirectLaunchService.Launch(_shell, ShellDirectLaunchService.ScreenVaultCostumes,
                     new Dictionary<string, object?>
                     {
-                        ["vaultAction"] = "manage"
+                        ["vaultAction"] = "costumes"
                     });
             }
             catch (Exception ex)

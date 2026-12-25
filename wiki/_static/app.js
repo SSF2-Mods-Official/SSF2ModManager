@@ -63,29 +63,32 @@
     ["how do I set up", "Start Here/setup.md"],
     ["how do I join the discord", "Start Here/discord.md"],
     ["how do I download SSF2", "Start Here/setup.md"],
-    ["how do I download mods", "Mod Manager Features/download-mods.md"],
-    ["how do I configure a match", "Mod Manager Features/configure.md"],
-    ["how do I play Classic Plus", "Mod Manager Features/configure.md"],
-    ["how do I change how the game starts", "Mod Manager Features/configure.md"],
-    ["how do I make a mod", "Mod Manager Features/make-mods.md"],
-    ["how do I turn mods on", "Mod Manager Features/manage-mods.md"],
-    ["how do I edit a CSS icon", "Mod Manager Features/edit-css-icon.md"],
-    ["how do I add a stage background", "Mod Manager Features/stage-backgrounds.md"],
-    ["how do I make a costume recolor", "Mod Manager Features/costume-recolors.md"],
-    ["how do I upload music or use My Jukebox", "Mod Manager Features/music-player.md"],
-    ["how do I change the game intro", "Mod Manager Features/game-intros.md"],
-    ["how do I add a character", "Mod Manager Features/add-character.md"],
-    ["how do I clone a character", "Mod Manager Features/add-character.md"],
-    ["how do I import a character", "Mod Manager Features/import-character.md"],
-    ["how do I add a stage", "Mod Manager Features/add-stage.md"],
-    ["how do I clone a stage", "Mod Manager Features/add-stage.md"],
-    ["how do I import a stage", "Mod Manager Features/import-stage.md"],
-    ["how do I import a mod pack or folder", "Mod Manager Features/import-mod-pack.md"],
-    ["how do I add an event", "Mod Manager Features/add-event.md"],
-    ["how do I compile an event", "Mod Manager Features/compile-event.md"],
-    ["how do I convert a SWF to FLA", "Mod Manager Features/convert-to-fla.md"],
-    ["how do I package a mod", "Mod Manager Features/package-mods.md"],
-    ["how do I upload a mod to GameBanana", "Mod Manager Features/package-mods.md"]
+    ["how do I download mods", "Player/download-mods.md"],
+    ["how do I configure a match", "Player/configure.md"],
+    ["how do I play Classic Plus", "Player/configure.md"],
+    ["how do I change how the game starts", "Player/configure.md"],
+    ["how do I record matches", "Player/in-game-features.md"],
+    ["how do I turn on GPU fullscreen", "Player/in-game-features.md"],
+    ["how do I make a mod", "Modder/make-mods.md"],
+    ["how do I turn mods on", "Player/manage-mods.md"],
+    ["how do I edit a CSS icon", "Modder/edit-css-icon.md"],
+    ["how do I add a stage background", "Player/stage-backgrounds.md"],
+    ["how do I make a costume recolor", "Player/costume-recolors.md"],
+    ["how do I upload music or use My Jukebox", "Player/music-player.md"],
+    ["how do I change the game intro", "Player/game-intros.md"],
+    ["how do I add a character", "Modder/add-character.md"],
+    ["how do I clone a character", "Modder/add-character.md"],
+    ["how do I import a character", "Modder/import-character.md"],
+    ["how do I add a stage", "Modder/add-stage.md"],
+    ["how do I clone a stage", "Modder/add-stage.md"],
+    ["how do I import a stage", "Modder/import-stage.md"],
+    ["how do I import a mod pack or folder", "Modder/import-mod-pack.md"],
+    ["how do I add an event", "Modder/add-event.md"],
+    ["how do I compile an event", "Modder/compile-event.md"],
+    ["how do I convert a SWF to FLA", "Advanced/convert-to-fla.md"],
+    ["how do I contribute to Mod Manager", "Advanced/developer-setup.md"],
+    ["how do I package a mod", "Modder/package-mods.md"],
+    ["how do I upload a mod to GameBanana", "Modder/package-mods.md"]
   ];
 
   function localStore() {
@@ -195,7 +198,7 @@
       );
       parts.push(
         '<div class="tip"><strong>Get the build</strong> from ' +
-          '<a href="https://github.com/SSF2-Mods-Official/SSF2ModManager/releases/latest">GitHub Releases (latest)</a>.</div>'
+          '<a href="https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/releases/latest">GitHub Releases (latest)</a>.</div>'
       );
       parts.push(
         '<div class="tip"><strong>Discord.</strong> <a href="' +

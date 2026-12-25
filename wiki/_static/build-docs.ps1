@@ -178,13 +178,16 @@ Get-ChildItem -LiteralPath $docsRoot -Directory |
 				}
 			}
 		$groupRank = @{
-			"Characters" = 1
-			"Stages" = 2
-			"Palette" = 3
-			"Events" = 4
-			"Match" = 5
-			"Mods" = 6
-			"Build" = 7
+			"Player" = 1
+			"Modder" = 2
+			"Advanced" = 3
+			"Characters" = 4
+			"Stages" = 5
+			"Palette" = 6
+			"Events" = 7
+			"Match" = 8
+			"Mods" = 9
+			"Build" = 10
 		}
 		$list = @($list | Sort-Object { if ($_.group -and $groupRank.ContainsKey($_.group)) { $groupRank[$_.group] } else { 0 } }, { $_.order }, { $_.title })
 		if ($list.Count -gt 0) {
@@ -196,7 +199,7 @@ Get-ChildItem -LiteralPath $docsRoot -Directory |
 		}
 	}
 
-$preferred = @("Start Here", "Mod Manager Features")
+$preferred = @("Start Here", "Player", "Modder", "Advanced")
 $sections = @(
 	$preferred | ForEach-Object {
 		$want = $_

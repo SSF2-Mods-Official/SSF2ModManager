@@ -1,6 +1,6 @@
 {
     "version":  1,
-    "updated":  "2026-12-10T05:11:39.4875438Z",
+    "updated":  "2026-12-24T19:20:35.1199581Z",
     "articles":  [
                      {
                          "id":  "2026-06-07-v1-release",
@@ -187,10 +187,10 @@
                                     ]
                      },
                      {
-                         "id":  "2026-12-09-v0-9-6",
-                         "path":  "src/News/2026-12-09-v0-9-6",
-                         "title":  "SSF2 Beta Mod Manager \u0026 Shell v0.9.6",
-                         "date":  "2026-12-09",
+                         "id":  "2026-12-25-v1-0",
+                         "path":  "src/News/2026-12-25-v1-0",
+                         "title":  "SSF2 Beta Mod Manager \u0026 Shell v1.0",
+                         "date":  "2026-12-25",
                          "tags":  [
                                       "release",
                                       "shell"

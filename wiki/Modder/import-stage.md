@@ -1,7 +1,7 @@
 ---
 title: Import a Stage
 summary: Import loose .swf or .ssf stage files, name any unnamed stages before finishing, and capture real in-game stage previews.
-order: 86
+order: 92
 ---
 
 > **Quick Launch:** [Open "Import a stage" in Mod Manager](ssf2mm://open/make-mods/import-stage)

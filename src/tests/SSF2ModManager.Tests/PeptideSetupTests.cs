@@ -181,7 +181,7 @@ namespace SSF2ModManager.Tests
         [Fact]
         public async System.Threading.Tasks.Task ExportAsync_CompilesRealCoolVille2IfPresent()
         {
-            const string src = @"C:\Users\glwex\Documents\GitHub\SSF2 Mod Manager Test Build\SSF2 Shell\expansions\stages\Cool Ville 2";
+            const string src = @"C:\Users\<you>\Documents\GitHub\SSF2 Mod Manager Test Build\SSF2 Shell\expansions\stages\Cool Ville 2";
             if (!Directory.Exists(src) || string.IsNullOrWhiteSpace(AppPaths.Next2FlashRoot))
                 return;
 

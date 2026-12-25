@@ -250,7 +250,7 @@ namespace SSF2ModManager.Services
 
             recipe.Stage = First(source, @"levelData\.stage\s*=\s*""([^""]+)""")
                 ?? First(source, @"stageOverride\s*=\s*""([^""]+)""")
-                ?? "";
+                ?? (source.Contains("getRandomStageID()") ? "random" : "");
             recipe.StageBackground = First(source, @"""stageBackground""\s*:\s*""([^""]+)""") ?? "";
             if (recipe.StageBackground.StartsWith("pack:", StringComparison.Ordinal))
                 recipe.StageBackground = "";
@@ -335,12 +335,13 @@ namespace SSF2ModManager.Services
                 {
                     var body = push.Groups[1].Value;
                     var fromPlayer = Regex.IsMatch(body, @"""character""\s*:\s*(?:param1|initSettings)\.playerSettings");
+                    var isRandom = Regex.IsMatch(body, @"""character""\s*:\s*SSF2API\.getRandomCharacterID\(\s*\)");
                     var who = First(body, @"""character""\s*:\s*""([^""]+)""");
-                    if (who == null && !fromPlayer)
+                    if (who == null && !fromPlayer && !isRandom)
                         continue;
                     var fighter = new EventFighter
                     {
-                        Character = fromPlayer ? "(player)" : who!,
+                        Character = fromPlayer ? "(player)" : (isRandom ? "random" : who!),
                         CharacterFromPlayer = fromPlayer,
                         Human = Regex.IsMatch(body, @"""human""\s*:\s*true"),
                         Lives = int.TryParse(First(body, @"""lives""\s*:\s*(\d+)"), out var lv) ? lv : 1

@@ -1,7 +1,7 @@
 ---
 title: Import a Mod Pack
 summary: Install .ssfe, .zip, .rar, or .7z mod archives — or select an extracted mod folder directly — with alt and stage naming prompts.
-order: 96
+order: 94
 ---
 
 > **Quick Launch:** [Open "Import a mod pack" in Mod Manager](ssf2mm://open/make-mods/import-mod-pack)

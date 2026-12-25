@@ -1,7 +1,7 @@
 ---
 title: Manage Game Intros
 summary: Preview boot intros, set your startup or Random pool, and open the intros folder directly inside SSF2 Shell Mod Menu.
-order: 54
+order: 58
 ---
 
 > **Quick Launch:** [Open "Manage game intros" in Mod Manager](ssf2mm://open/make-mods/intros)
@@ -21,4 +21,4 @@ order: 54
 3. **Open intros folder:** Opens `expansions/intros/` in Explorer so you can drop in or remove custom `.flv`/`.mp4` intro videos.
 4. **Pool toggles:** Turn individual stock or custom intros **On** / **Off** for the **Random** boot pool.
 
-> **Note:** [Configure](configure.md) displays your active boot intro setting and links straight here whenever you want to change it.
+> **Note:** SSF2 Shell comes pre-loaded with custom intros set to the **Random** pool by default — you can toggle individual intros on or off anytime here.

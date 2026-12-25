@@ -1,4 +1,8 @@
-# Create a Buddy
+---
+title: Create a Buddy
+summary: Create a custom companion buddy that follows players in matches and reacts to taunts, hits, and KOs.
+order: 80
+---
 
 Buddies are small companion characters that follow Human players in matches and react to taunts, ledges, hits, and KOs.
 

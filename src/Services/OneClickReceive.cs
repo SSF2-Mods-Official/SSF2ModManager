@@ -945,20 +945,52 @@ namespace SSF2ModManager.Services
             }
 
             var pairedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var dirsScanned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var miscFilesInArchive = new List<string>();
+            var costumeFilesInArchive = new List<string>();
+            var costumeDirsInArchive = new List<string>();
             foreach (var p in Directory.GetFiles(receipt.ExtractedRoot, "*", SearchOption.AllDirectories))
             {
                 if (listed.Contains(p))
                     continue;
                 if (CheckMisc(p))
+                {
                     miscFilesInArchive.Add(p);
+                    continue;
+                }
+                var fname = Path.GetFileName(p);
+                var ext = Path.GetExtension(p);
+                if (fname.Equals("costume.as", StringComparison.OrdinalIgnoreCase)
+                    || fname.Equals("costumes.as", StringComparison.OrdinalIgnoreCase)
+                    || fname.Equals("Misc.as", StringComparison.OrdinalIgnoreCase)
+                    || fname.Equals("costumes.json", StringComparison.OrdinalIgnoreCase)
+                    || fname.Equals("costume.json", StringComparison.OrdinalIgnoreCase)
+                    || (ext.Equals(".json", StringComparison.OrdinalIgnoreCase)
+                        && (fname.Contains("costume", StringComparison.OrdinalIgnoreCase)
+                            || fname.Contains("palette", StringComparison.OrdinalIgnoreCase)))
+                    || (ext.Equals(".as", StringComparison.OrdinalIgnoreCase)
+                        && (fname.Contains("costume", StringComparison.OrdinalIgnoreCase)
+                            || p.IndexOf("char_costume", StringComparison.OrdinalIgnoreCase) >= 0)))
+                {
+                    costumeFilesInArchive.Add(p);
+                }
+            }
+            foreach (var d in Directory.GetDirectories(receipt.ExtractedRoot, "*", SearchOption.AllDirectories))
+            {
+                var dname = Path.GetFileName(d);
+                if (dname.Equals("costumes", StringComparison.OrdinalIgnoreCase)
+                    || dname.Equals("alts", StringComparison.OrdinalIgnoreCase)
+                    || dname.Equals("palettes", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (Directory.GetFiles(d, "*.json", SearchOption.TopDirectoryOnly).Length > 0)
+                        costumeDirsInArchive.Add(d);
+                }
             }
 
             foreach (var character in characters)
             {
                 var dir = Path.GetDirectoryName(character.FullPath);
                 var pairedMiscForChar = false;
+                var pairedAnyForChar = false;
                 if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
                 {
                     foreach (var path in Directory.GetFiles(dir))
@@ -991,15 +1023,98 @@ namespace SSF2ModManager.Services
                             listed.Add(path);
                         else
                             pairedMiscForChar = true;
+                        pairedAnyForChar = true;
                         DebugLogger.Log($"[oneclick] kind=costume id={character.Id} via={(isMiscSwf ? "misc-swf" : "sidecar")} file={rel} selected=1");
+                    }
+                }
+
+                // Auto-detect bundled costumes/alts in subfolders (e.g. costumes/, alts/, assets/char_costume/<id>.as)
+                // or matching character-named costume files anywhere in the archive.
+                if (!pairedAnyForChar)
+                {
+                    var swfStem = Path.GetFileNameWithoutExtension(character.FullPath);
+                    var fmcAs = BuilderImportService.FindFmcCharCostumeAs(receipt.ExtractedRoot, character.Id!, swfStem);
+                    string? matchedFile = fmcAs;
+                    if (string.IsNullOrWhiteSpace(matchedFile) && costumeFilesInArchive.Count > 0)
+                    {
+                        matchedFile = costumeFilesInArchive.FirstOrDefault(p =>
+                        {
+                            var stem = Path.GetFileNameWithoutExtension(p);
+                            return stem.Equals(character.Id, StringComparison.OrdinalIgnoreCase)
+                                || stem.StartsWith(character.Id + "_", StringComparison.OrdinalIgnoreCase)
+                                || (!string.IsNullOrWhiteSpace(swfStem) && stem.Equals(swfStem, StringComparison.OrdinalIgnoreCase));
+                        });
+                        if (matchedFile == null && !string.IsNullOrWhiteSpace(dir))
+                        {
+                            var prefix = dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                            matchedFile = costumeFilesInArchive.FirstOrDefault(p =>
+                                p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+                        }
+                        if (matchedFile == null && characters.Count == 1)
+                            matchedFile = costumeFilesInArchive[0];
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(matchedFile) && File.Exists(matchedFile))
+                    {
+                        var pairKey = character.Id + "|" + matchedFile;
+                        if (pairedKeys.Add(pairKey))
+                        {
+                            var rel = Path.GetRelativePath(receipt.ExtractedRoot, matchedFile);
+                            receipt.Items.Add(new OneClickItem
+                            {
+                                Kind = OneClickKind.Costume,
+                                RelativePath = rel,
+                                FullPath = matchedFile,
+                                Id = character.Id,
+                                Selected = true,
+                                Note = "Costumes for " + character.Id
+                            });
+                            pairedAnyForChar = true;
+                            DebugLogger.Log($"[oneclick] kind=costume id={character.Id} via=archive-costume file={rel} selected=1");
+                        }
+                    }
+                }
+
+                // Also pair a costumes/ or alts/ folder of standalone palette .json files when present.
+                if (!pairedAnyForChar && costumeDirsInArchive.Count > 0)
+                {
+                    string? matchedDir = null;
+                    if (!string.IsNullOrWhiteSpace(dir))
+                    {
+                        var prefix = dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                        matchedDir = costumeDirsInArchive.FirstOrDefault(d =>
+                            d.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+                    }
+                    if (matchedDir == null && characters.Count == 1)
+                        matchedDir = costumeDirsInArchive[0];
+                    if (!string.IsNullOrWhiteSpace(matchedDir))
+                    {
+                        var pairKey = character.Id + "|" + matchedDir;
+                        if (pairedKeys.Add(pairKey))
+                        {
+                            var rel = Path.GetRelativePath(receipt.ExtractedRoot, matchedDir);
+                            receipt.Items.Add(new OneClickItem
+                            {
+                                Kind = OneClickKind.Costume,
+                                RelativePath = rel,
+                                FullPath = matchedDir,
+                                Id = character.Id,
+                                Selected = true,
+                                Note = "Costumes for " + character.Id
+                            });
+                            pairedAnyForChar = true;
+                            DebugLogger.Log($"[oneclick] kind=costume id={character.Id} via=costume-dir dir={rel} selected=1");
+                        }
                     }
                 }
 
                 // If the character is in a different folder than the archive's registered misc SWF/SSF
                 // (e.g. uncompressed .ssf in root + DATxx.ssf in a subfolder), pair the archive's misc file too.
-                if (!pairedMiscForChar && miscFilesInArchive.Count > 0)
+                if (!pairedMiscForChar && !pairedAnyForChar && miscFilesInArchive.Count > 0)
                 {
-                    var miscPath = miscFilesInArchive[0];
+                    var miscPath = miscFilesInArchive.FirstOrDefault(p =>
+                        p.IndexOf(character.Id!, StringComparison.OrdinalIgnoreCase) >= 0)
+                        ?? miscFilesInArchive[0];
                     var pairKey = character.Id + "|" + miscPath;
                     if (pairedKeys.Add(pairKey))
                     {
@@ -1471,7 +1586,12 @@ namespace SSF2ModManager.Services
                     ApplyCharacterClassicMode(shellRoot, folder, item);
                     if (!string.IsNullOrWhiteSpace(item.AltKind) && !string.IsNullOrWhiteSpace(item.AltParentId))
                     {
-                        try
+                        if (!CharacterAltIdentity.ParentExists(shellRoot, item.AltParentId))
+                        {
+                            DebugLogger.Log($"[oneclick] skip MarkAsAlt — parent '{item.AltParentId}' does not exist; keeping standalone folder={folder}");
+                            try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
+                        }
+                        else try
                         {
                             var altKind = string.Equals(item.AltKind, CharacterAltsService.AltKindEcho, StringComparison.OrdinalIgnoreCase)
                                 ? CharacterAltsService.AltKindEcho
@@ -1569,7 +1689,20 @@ namespace SSF2ModManager.Services
                     }
                     else if (!string.IsNullOrWhiteSpace(item.AltParentId))
                     {
-                        try
+                        if (!CharacterAltIdentity.ParentExists(shellRoot, item.AltParentId))
+                        {
+                            DebugLogger.Log($"[oneclick] skip MarkAsAlt(alt) — parent '{item.AltParentId}' does not exist; converting to standalone folder={folder}");
+                            try
+                            {
+                                CharacterAltsService.ClearAlt(shellRoot, folder);
+                                try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
+                            }
+                            catch (Exception clrErr)
+                            {
+                                DebugLogger.Log($"[oneclick] ClearAlt(orphan) failed folder={folder}: {clrErr.Message}");
+                            }
+                        }
+                        else try
                         {
                             var altKind = string.Equals(item.AltKind, CharacterAltsService.AltKindEcho, StringComparison.OrdinalIgnoreCase)
                                 ? CharacterAltsService.AltKindEcho
@@ -2401,6 +2534,59 @@ namespace SSF2ModManager.Services
                 cancellationToken.ThrowIfCancellationRequested();
                 var targetId = target.Id;
                 var dest = LiveSwfPath(shellRoot, target.Kind, targetId);
+                if (target.Kind == OneClickKind.Stage && item.ExternalStageKind != null)
+                {
+                    if (string.IsNullOrWhiteSpace(dest))
+                    {
+                        result.Skipped++;
+                        continue;
+                    }
+                    var sourceRoot = item.ExternalStageRoot ?? item.FullPath;
+                    if (string.IsNullOrWhiteSpace(sourceRoot) || (!File.Exists(sourceRoot) && !Directory.Exists(sourceRoot)))
+                    {
+                        result.Skipped++;
+                        continue;
+                    }
+                    var rawDisplay = !string.IsNullOrWhiteSpace(item.DisplayName)
+                        ? item.DisplayName!.Trim()
+                        : !string.IsNullOrWhiteSpace(item.OriginalName)
+                            ? item.OriginalName!.Trim()
+                            : targetId;
+                    var work = ManagerTemp.NewJob("port-stage-update");
+                    try
+                    {
+                        progress?.Report("Updating " + target.Kind + " " + targetId + "…");
+                        var spec = item.ExternalStageKind switch
+                        {
+                            ExternalStageSourceKind.Crusade => CrusadeStageParser.Parse(sourceRoot, work, rawDisplay),
+                            ExternalStageSourceKind.RivalsOfAether when sourceRoot.StartsWith("vanilla:", StringComparison.OrdinalIgnoreCase)
+                                => RoaVanillaStageExtractor.ExtractStage(sourceRoot, work, rawDisplay),
+                            ExternalStageSourceKind.RivalsOfAether => RoaStageParser.Parse(sourceRoot, work, rawDisplay, item.UseRoaAetherVariant),
+                            _ => throw new NotSupportedException($"Unsupported external stage kind: {item.ExternalStageKind}")
+                        };
+                        var stageFolder = ExpansionInfo.FindFolderById(
+                            ShellWorkspaceService.StageExpansionsDirectory(shellRoot), targetId);
+                        var stageInfo = stageFolder != null ? ExpansionInfo.Load(stageFolder) : new JObject();
+                        var linkageId = !string.IsNullOrWhiteSpace(target.LinkageId)
+                            ? target.LinkageId
+                            : stageInfo["id"]?.ToString()?.Trim();
+                        if (string.IsNullOrWhiteSpace(linkageId))
+                            linkageId = spec.SourceId;
+                        var musicIds = await StageAudioImporter.ImportTracksAsync(
+                            shellRoot, linkageId!, spec.MusicTracks, progress, cancellationToken).ConfigureAwait(false);
+                        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                        await ExternalStageCompiler.CompileAsync(
+                            shellRoot, spec, linkageId!, musicIds, dest, progress, cancellationToken).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        try { Directory.Delete(work, true); } catch { }
+                    }
+                    result.Updated.Add((target.Kind, targetId));
+                    stages++;
+                    continue;
+                }
+
                 var source = item.Kind == OneClickKind.Alt
                     ? item.Files.FirstOrDefault(f =>
                         string.Equals(f.ResourceId, targetId, StringComparison.OrdinalIgnoreCase)).Path
@@ -2421,13 +2607,15 @@ namespace SSF2ModManager.Services
                     var targetFolder = ExpansionInfo.FindFolderById(
                         ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), targetId);
                     var infoObj = targetFolder != null ? ExpansionInfo.Load(targetFolder) : new JObject();
+                    var isAltPack = CharacterAltsService.IsAltPack(infoObj);
                     var targetLinkage = !string.IsNullOrWhiteSpace(target.LinkageId)
                         ? target.LinkageId
                         : infoObj["id"]?.ToString()?.Trim() ?? "";
                     var displayName = infoObj["name"]?.ToString()?.Trim();
                     var (sourceLinkage, _) = CharacterCloneService.ReadImportIdentity(bytes);
 
-                    if (!string.IsNullOrWhiteSpace(targetLinkage)
+                    if (!isAltPack
+                        && !string.IsNullOrWhiteSpace(targetLinkage)
                         && CharacterCloneService.IsPlainLinkage(sourceLinkage)
                         && !targetLinkage.Equals(sourceLinkage, StringComparison.OrdinalIgnoreCase))
                     {
@@ -2498,36 +2686,38 @@ namespace SSF2ModManager.Services
             return result;
         }
 
-        /// <summary>Live expansion SWF path for an installed id, or null.</summary>
+        /// <summary>Live expansion SWF (or SSF for full-alt characters) path for an installed id, or null.</summary>
         public static string? LiveSwfPath(string shellRoot, OneClickKind kind, string id)
         {
             if (string.IsNullOrWhiteSpace(shellRoot) || string.IsNullOrWhiteSpace(id))
                 return null;
+            static string? FindFolderMedia(string folder, string id)
+            {
+                var folderName = Path.GetFileName(folder);
+                foreach (var ext in new[] { ".swf", ".ssf" })
+                {
+                    var named = Path.Combine(folder, folderName + ext);
+                    if (File.Exists(named)) return named;
+                    var byId = Path.Combine(folder, id + ext);
+                    if (File.Exists(byId)) return byId;
+                    var any = Directory.GetFiles(folder, "*" + ext).FirstOrDefault();
+                    if (any != null) return any;
+                }
+                return null;
+            }
             switch (kind)
             {
                 case OneClickKind.Character:
                 {
                     var folder = ExpansionInfo.FindFolderById(
                         ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot), id);
-                    if (folder == null)
-                        return null;
-                    var named = Path.Combine(folder, Path.GetFileName(folder) + ".swf");
-                    if (File.Exists(named)) return named;
-                    var byId = Path.Combine(folder, id + ".swf");
-                    if (File.Exists(byId)) return byId;
-                    return Directory.GetFiles(folder, "*.swf").FirstOrDefault();
+                    return folder == null ? null : FindFolderMedia(folder, id);
                 }
                 case OneClickKind.Stage:
                 {
                     var folder = ExpansionInfo.FindFolderById(
                         ShellWorkspaceService.StageExpansionsDirectory(shellRoot), id);
-                    if (folder == null)
-                        return null;
-                    var named = Path.Combine(folder, Path.GetFileName(folder) + ".swf");
-                    if (File.Exists(named)) return named;
-                    var byId = Path.Combine(folder, id + ".swf");
-                    if (File.Exists(byId)) return byId;
-                    return Directory.GetFiles(folder, "*.swf").FirstOrDefault();
+                    return folder == null ? null : FindFolderMedia(folder, id);
                 }
                 case OneClickKind.Song:
                     return Path.Combine(shellRoot, "data", "sound", id + ".swf");
@@ -2536,9 +2726,7 @@ namespace SSF2ModManager.Services
                     var folder = Path.Combine(
                         ShellWorkspaceService.ExpansionsRoot(shellRoot),
                         id.Replace('/', Path.DirectorySeparatorChar));
-                    return Directory.Exists(folder)
-                        ? Directory.GetFiles(folder, "*.swf").FirstOrDefault()
-                        : null;
+                    return Directory.Exists(folder) ? FindFolderMedia(folder, id) : null;
                 }
                 default:
                     return null;
@@ -3249,8 +3437,11 @@ namespace SSF2ModManager.Services
                 var previewSrc = !string.IsNullOrWhiteSpace(stage.PreviewPath) && File.Exists(stage.PreviewPath)
                     ? stage.PreviewPath
                     : spec.PreviewImagePath;
+                var hasStaticStageVisuals = spec.Ledges.Count > 0
+                    || spec.SoftPlatformMasks.Count > 0
+                    || spec.WorldSprites.Any(ws => ws.RoaLayerIndex != 7 && !ws.ManagedByGml);
                 if (stage.ExternalStageKind == ExternalStageSourceKind.RivalsOfAether
-                    && (spec.WorldSprites.Any(ws => ws.RoaLayerIndex == 7)
+                    && ((spec.WorldSprites.Any(ws => ws.RoaLayerIndex == 7) && hasStaticStageVisuals)
                         || string.IsNullOrWhiteSpace(previewSrc)
                         || !File.Exists(previewSrc)))
                 {
@@ -3379,7 +3570,7 @@ namespace SSF2ModManager.Services
             return null;
         }
 
-        /// <summary>Writes <c>costumes.json</c> on an expansion pack from a misc SWF or costume.as / json sidecar.</summary>
+        /// <summary>Writes <c>costumes.json</c> on an expansion pack from a misc SWF, costume.as, json sidecar, or folder of costume json files.</summary>
         public static async Task PlaceCostumeAsync(
             string packDir,
             string sourcePath,
@@ -3389,10 +3580,72 @@ namespace SSF2ModManager.Services
         {
             Directory.CreateDirectory(packDir);
             var dest = Path.Combine(packDir, "costumes.json");
+            if (Directory.Exists(sourcePath))
+            {
+                var merged = new JArray();
+                foreach (var jf in Directory.GetFiles(sourcePath, "*.json", SearchOption.TopDirectoryOnly)
+                             .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var tok = JToken.Parse(await File.ReadAllTextAsync(jf, cancellationToken));
+                        if (tok is JArray arr)
+                        {
+                            foreach (var el in arr)
+                                if (el is JObject) merged.Add(el);
+                        }
+                        else if (tok is JObject jo)
+                        {
+                            var nested = jo["costumes"] as JArray ?? jo["costume_data"] as JArray;
+                            if (nested != null)
+                            {
+                                foreach (var el in nested)
+                                    if (el is JObject) merged.Add(el);
+                            }
+                            else if (jo["paletteSwap"] != null || jo["colors"] != null || jo["type"] != null)
+                            {
+                                merged.Add(jo);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+                if (merged.Count > 0)
+                {
+                    BuilderImportService.StripCostumeVaultLabels(merged);
+                    await File.WriteAllTextAsync(dest, merged.ToString(Newtonsoft.Json.Formatting.Indented), Encoding.UTF8, cancellationToken);
+                    progress?.Report($"Wrote costumes.json ({merged.Count} costumes) from folder.");
+                    DebugLogger.Log($"[oneclick] costume place id={characterId} via=dir count={merged.Count}");
+                }
+                return;
+            }
             var ext = Path.GetExtension(sourcePath);
             if (ext.Equals(".json", StringComparison.OrdinalIgnoreCase))
             {
-                File.Copy(sourcePath, dest, overwrite: true);
+                try
+                {
+                    var raw = await File.ReadAllTextAsync(sourcePath, cancellationToken);
+                    var tok = JToken.Parse(raw);
+                    if (tok is JObject jo && jo["costumes"] == null && jo["costume_data"] == null
+                        && (jo["paletteSwap"] != null || jo["colors"] != null))
+                    {
+                        var arr = new JArray { jo };
+                        BuilderImportService.StripCostumeVaultLabels(arr);
+                        await File.WriteAllTextAsync(dest, arr.ToString(Newtonsoft.Json.Formatting.Indented), Encoding.UTF8, cancellationToken);
+                    }
+                    else
+                    {
+                        if (tok is JArray arr)
+                            BuilderImportService.StripCostumeVaultLabels(arr);
+                        else if (tok is JObject obj)
+                            BuilderImportService.StripCostumeVaultLabels(obj["costumes"] as JArray ?? obj["costume_data"] as JArray);
+                        await File.WriteAllTextAsync(dest, tok.ToString(Newtonsoft.Json.Formatting.Indented), Encoding.UTF8, cancellationToken);
+                    }
+                }
+                catch
+                {
+                    File.Copy(sourcePath, dest, overwrite: true);
+                }
                 progress?.Report("Wrote costumes.json from sidecar.");
                 DebugLogger.Log($"[oneclick] costume place id={characterId} via=json");
                 return;
@@ -3400,12 +3653,39 @@ namespace SSF2ModManager.Services
 
             if (ext.Equals(".as", StringComparison.OrdinalIgnoreCase))
             {
+                var srcDir = Path.GetDirectoryName(sourcePath);
+                var metalPath = string.IsNullOrWhiteSpace(srcDir)
+                    ? null
+                    : new[] { Path.Combine(srcDir, "metal.as"), Path.Combine(srcDir, "!MetalPalette.as") }
+                        .FirstOrDefault(File.Exists);
                 var text = await File.ReadAllTextAsync(sourcePath, cancellationToken);
                 var block = CharacterCloneService.ExtractCostumeBlock(text, characterId, characterId)
                     ?? text;
                 var json = LivePackRuntimeService.CostumeBlockToJsonArray(block);
                 if (json == "[]")
                     json = CharacterCloneService.ToCostumesJson(block, characterId);
+                try
+                {
+                    var list = JArray.Parse(json);
+                    BuilderImportService.StripCostumeVaultLabels(list);
+                    JObject? metalObj = null;
+                    if (!string.IsNullOrWhiteSpace(metalPath))
+                    {
+                        var mRaw = (await File.ReadAllTextAsync(metalPath, cancellationToken)).Trim();
+                        if (mRaw.StartsWith("{", StringComparison.Ordinal))
+                            metalObj = JObject.Parse(mRaw);
+                    }
+                    if (metalObj != null)
+                    {
+                        var wrapped = new JObject { ["costumes"] = list, ["metal"] = metalObj };
+                        json = wrapped.ToString(Newtonsoft.Json.Formatting.Indented);
+                    }
+                    else
+                    {
+                        json = list.ToString(Newtonsoft.Json.Formatting.Indented);
+                    }
+                }
+                catch { }
                 await File.WriteAllTextAsync(dest, json, Encoding.UTF8, cancellationToken);
                 progress?.Report("Wrote costumes.json from " + Path.GetFileName(sourcePath) + ".");
                 DebugLogger.Log($"[oneclick] costume place id={characterId} via=as");

@@ -48,6 +48,10 @@ namespace SSF2ModManager.Services
         public bool CompressData { get; set; } = true;
         /// <summary>Folder that contains Next2Flash. Empty uses the folder next to SSF2 Shell.</summary>
         public string? Next2FlashFolder { get; set; }
+        public string? DevWorkspaceFolder { get; set; }
+        public string? DevModManagerFolder { get; set; }
+        public string? DevShellBaseFolder { get; set; }
+        public string? DevNext2FlashFolder { get; set; }
         public string? VanillaSsf2Folder { get; set; }
         /// <summary>Vanilla folder whose hash miss the user chose to continue past. Asked once.</summary>
         public string? VanillaMismatchFolder { get; set; }
@@ -449,6 +453,38 @@ namespace SSF2ModManager.Services
         {
             lock (Gate) ModelLocked(_path).Next2FlashFolder = AppPaths.StorePath(path);
             Save(notify: true, key: nameof(SettingsModel.Next2FlashFolder));
+        }
+
+        public string? GetDevWorkspaceFolder()
+        {
+            lock (Gate) return ModelLocked(_path).DevWorkspaceFolder;
+        }
+
+        public void SetDevWorkspaceFolder(string? path)
+        {
+            lock (Gate) ModelLocked(_path).DevWorkspaceFolder = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+            Save(notify: true, key: nameof(SettingsModel.DevWorkspaceFolder));
+        }
+
+        public string? GetDevModManagerFolder() { lock (Gate) return ModelLocked(_path).DevModManagerFolder; }
+        public void SetDevModManagerFolder(string? path)
+        {
+            lock (Gate) ModelLocked(_path).DevModManagerFolder = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+            Save(notify: true, key: nameof(SettingsModel.DevModManagerFolder));
+        }
+
+        public string? GetDevShellBaseFolder() { lock (Gate) return ModelLocked(_path).DevShellBaseFolder; }
+        public void SetDevShellBaseFolder(string? path)
+        {
+            lock (Gate) ModelLocked(_path).DevShellBaseFolder = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+            Save(notify: true, key: nameof(SettingsModel.DevShellBaseFolder));
+        }
+
+        public string? GetDevNext2FlashFolder() { lock (Gate) return ModelLocked(_path).DevNext2FlashFolder; }
+        public void SetDevNext2FlashFolder(string? path)
+        {
+            lock (Gate) ModelLocked(_path).DevNext2FlashFolder = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+            Save(notify: true, key: nameof(SettingsModel.DevNext2FlashFolder));
         }
 
         public string? GetVanillaSsf2Folder() { lock (Gate) return ModelLocked(_path).VanillaSsf2Folder; }

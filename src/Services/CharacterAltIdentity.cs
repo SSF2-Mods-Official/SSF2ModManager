@@ -171,6 +171,22 @@ namespace SSF2ModManager.Services
         public static List<(string Id, string DisplayName)> ListParentChoices(string shellRoot) =>
             LoadKnownCharacters(shellRoot).Select(x => (x.Id, x.DisplayName)).ToList();
 
+        /// <summary>True when <paramref name="parentId"/> resolves to a vanilla roster fighter or an existing non-alt expansion folder.</summary>
+        public static bool ParentExists(string shellRoot, string? parentId)
+        {
+            if (string.IsNullOrWhiteSpace(parentId))
+                return false;
+            var target = parentId!.Trim();
+            if (CharacterFolderNormalize.IsVanillaRosterId(target))
+                return true;
+            var known = LoadKnownCharacters(shellRoot);
+            return known.Any(c =>
+                c.Id.Equals(target, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(c.FileStem) && c.FileStem!.Equals(target, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(c.PubStem) && c.PubStem!.Equals(target, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(c.FolderName) && c.FolderName!.Equals(target, StringComparison.OrdinalIgnoreCase)));
+        }
+
         /// <summary>
         /// Suggests a parent character and alt kind (<c>full</c> for matching vanilla/expansion linkage,
         /// <c>echo</c> for matching display name) when reviewing an imported character.

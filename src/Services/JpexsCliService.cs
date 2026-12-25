@@ -340,6 +340,7 @@ namespace SSF2ModManager.Services
                 CopyFlattenedFlaOutput(flaWork, outputDirectory);
                 PruneEmptyFlaSidecars(outputDirectory);
                 RelocateFlaScriptsToCommon(outputDirectory);
+                FixDecompiledClassThisInitializers(outputDirectory);
                 PruneEmptyDirectories(outputDirectory);
                 var flaFile = Path.Combine(outputDirectory, baseName + ".fla");
                 if (!File.Exists(flaFile))
@@ -760,6 +761,224 @@ namespace SSF2ModManager.Services
             }
 
             return 1;
+        }
+
+        /// <summary>
+        /// Moves class-level instance field initializers that reference <c>this.</c> into the
+        /// class constructor. JPEXS FFDec hoists these out of the constructor, which triggers
+        /// Adobe Animate error 1119 ("Access of possibly undefined property ... through a reference
+        /// with static type Class") because <c>this</c> at class scope is the <c>Class</c> object.
+        /// </summary>
+        public static int FixDecompiledClassThisInitializers(string outputDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(outputDirectory) || !Directory.Exists(outputDirectory))
+                return 0;
+
+            var fixedFiles = 0;
+            foreach (var asFile in Directory.GetFiles(outputDirectory, "*.as", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    var text = File.ReadAllText(asFile);
+                    if (!text.Contains("this.", StringComparison.Ordinal))
+                        continue;
+                    var updated = FixClassFieldThisInitializersInSource(text);
+                    if (!ReferenceEquals(updated, text) && !string.Equals(updated, text, StringComparison.Ordinal))
+                    {
+                        File.WriteAllText(asFile, updated);
+                        fixedFiles++;
+                    }
+                }
+                catch { /* keep original file on parse edge case */ }
+            }
+            if (fixedFiles > 0)
+                DebugLogger.Log($"[JPEXS] fixed class-scope this. field initializers in {fixedFiles} .as file(s)");
+            return fixedFiles;
+        }
+
+        private static readonly Regex ClassDeclRegex = new(
+            @"\bclass\s+([A-Za-z_$][A-Za-z0-9_$]*)\b",
+            RegexOptions.Compiled);
+
+        private static readonly Regex ClassFieldThisInitRegex = new(
+            @"^([ \t]*(?:(?:public|private|protected|internal)\s+)?var\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*:\s*[^=;]+)?)\s*=\s*([^;]*\bthis\.[A-Za-z_$][A-Za-z0-9_$]*[^;]*);[ \t]*$",
+            RegexOptions.Compiled);
+
+        public static string FixClassFieldThisInitializersInSource(string source)
+        {
+            if (string.IsNullOrEmpty(source) || !source.Contains("this.", StringComparison.Ordinal))
+                return source;
+
+            var classMatch = ClassDeclRegex.Match(source);
+            if (!classMatch.Success)
+                return source;
+            var className = classMatch.Groups[1].Value;
+
+            var eol = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+            var lines = source.Replace("\r\n", "\n").Split('\n');
+
+            // Locate class body start line (first '{' at or after the class declaration).
+            var classLineIdx = -1;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (Regex.IsMatch(lines[i], $@"\bclass\s+{Regex.Escape(className)}\b"))
+                {
+                    classLineIdx = i;
+                    break;
+                }
+            }
+            if (classLineIdx < 0)
+                return source;
+
+            var classOpenLine = -1;
+            var depth = 0;
+            for (var i = classLineIdx; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                if (classOpenLine < 0 && line.Contains('{'))
+                {
+                    classOpenLine = i;
+                    depth = CountBraces(line);
+                    break;
+                }
+            }
+            if (classOpenLine < 0)
+                return source;
+
+            var moved = new List<(string FieldName, string Expr)>();
+            var ctorLineIdx = -1;
+            var ctorRegex = new Regex($@"\bfunction\s+{Regex.Escape(className)}\s*\(", RegexOptions.Compiled);
+            var curDepth = depth;
+            var classCloseLine = -1;
+
+            for (var i = classOpenLine + 1; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                if (curDepth == 1)
+                {
+                    if (ctorLineIdx < 0 && ctorRegex.IsMatch(line))
+                    {
+                        ctorLineIdx = i;
+                    }
+                    else if (!Regex.IsMatch(line, @"\b(static|const|function)\b"))
+                    {
+                        var fm = ClassFieldThisInitRegex.Match(line);
+                        if (fm.Success)
+                        {
+                            var decl = fm.Groups[1].Value.TrimEnd();
+                            var fieldName = fm.Groups[2].Value;
+                            var expr = fm.Groups[3].Value.Trim();
+                            lines[i] = decl + ";";
+                            moved.Add((fieldName, expr));
+                        }
+                    }
+                }
+                curDepth += CountBraces(line);
+                if (curDepth <= 0)
+                {
+                    classCloseLine = i;
+                    break;
+                }
+            }
+
+            if (moved.Count == 0)
+                return source;
+
+            var outLines = new List<string>(lines);
+            if (ctorLineIdx >= 0)
+            {
+                // Find constructor opening '{' and optional super(...); line.
+                var ctorOpen = -1;
+                for (var i = ctorLineIdx; i < outLines.Count; i++)
+                {
+                    if (outLines[i].Contains('{'))
+                    {
+                        ctorOpen = i;
+                        break;
+                    }
+                }
+                if (ctorOpen < 0)
+                    return source;
+
+                var insertAfter = ctorOpen;
+                var bodyIndent = "         ";
+                var cDepth = CountBraces(outLines[ctorOpen]);
+                for (var i = ctorOpen + 1; i < outLines.Count && cDepth > 0; i++)
+                {
+                    var trimmed = outLines[i].Trim();
+                    if (trimmed.StartsWith("super(", StringComparison.Ordinal))
+                    {
+                        insertAfter = i;
+                        bodyIndent = LeadingWhitespace(outLines[i]);
+                        break;
+                    }
+                    if (trimmed.Length > 0 && trimmed != "}")
+                    {
+                        bodyIndent = LeadingWhitespace(outLines[i]);
+                        break;
+                    }
+                    cDepth += CountBraces(outLines[i]);
+                }
+
+                var toInsert = moved.Select(m => $"{bodyIndent}this.{m.FieldName} = {m.Expr};").ToList();
+                outLines.InsertRange(insertAfter + 1, toInsert);
+            }
+            else if (classCloseLine >= 0)
+            {
+                // No constructor present — synthesize one at the end of the class body.
+                var indent = "      ";
+                var synth = new List<string>
+                {
+                    "",
+                    $"{indent}public function {className}()",
+                    $"{indent}{{",
+                    $"{indent}   super();"
+                };
+                foreach (var m in moved)
+                    synth.Add($"{indent}   this.{m.FieldName} = {m.Expr};");
+                synth.Add($"{indent}}}");
+                outLines.InsertRange(classCloseLine, synth);
+            }
+            else
+            {
+                return source;
+            }
+
+            return string.Join(eol, outLines);
+        }
+
+        private static int CountBraces(string line)
+        {
+            var delta = 0;
+            var inStr = '\0';
+            for (var i = 0; i < line.Length; i++)
+            {
+                var ch = line[i];
+                if (inStr != '\0')
+                {
+                    if (ch == '\\' && i + 1 < line.Length) { i++; continue; }
+                    if (ch == inStr) inStr = '\0';
+                    continue;
+                }
+                if (ch == '/' && i + 1 < line.Length && line[i + 1] == '/')
+                    break;
+                if (ch is '"' or '\'')
+                {
+                    inStr = ch;
+                    continue;
+                }
+                if (ch == '{') delta++;
+                else if (ch == '}') delta--;
+            }
+            return delta;
+        }
+
+        private static string LeadingWhitespace(string line)
+        {
+            var i = 0;
+            while (i < line.Length && (line[i] == ' ' || line[i] == '\t'))
+                i++;
+            return line[..i];
         }
 
         /// <summary>

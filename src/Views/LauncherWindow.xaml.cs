@@ -41,6 +41,8 @@ namespace SSF2ModManager.Views
         private string? _lastAlertStamp;
         private bool _sawGame;
         private bool _logOpenedByFollow;
+        private bool _debugSessionActive;
+        private bool _debugSawGame;
         private readonly List<Window> _hostedWindows = new();
         private readonly List<Crumb> _crumbs = new();
         private MakeModsWindow? _makeMods;
@@ -263,15 +265,34 @@ namespace SSF2ModManager.Views
         {
             if (_busy)
                 return;
-            // Tester builds update the manager, Next2Flash and SSF2 Shell together through
-            // Check for Updates.exe (git). Updating in place would download public builds over the
-            // tester files and break the next git pull.
+            // Unified updater: hand off to Check for Updates.exe (individual-file public HTTPS updater)
+            var updaterExe = Path.Combine(InstallRoot, "Check for Updates.exe");
+            if (File.Exists(updaterExe))
+            {
+                try
+                {
+                    var psi = new ProcessStartInfo(updaterExe)
+                    {
+                        WorkingDirectory = InstallRoot,
+                        UseShellExecute = true
+                    };
+                    if (!reportCurrent)
+                        psi.Arguments = "--if-available";
+                    Process.Start(psi);
+                }
+                catch (Exception ex)
+                {
+                    if (reportCurrent)
+                        MessageBox.Show(this, "Could not launch Check for Updates.exe:\n" + ex.Message,
+                            "Updates", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                return;
+            }
             if (AppPaths.IsTesterBuild)
             {
-                DebugLogger.Log("[update] tester build; in-app updates off");
                 if (reportCurrent)
                     MessageBox.Show(this,
-                        "This test build updates through Check for Updates.exe in its folder.\n\nClose SSF2 Mod Manager, then double-click Check for Updates.exe.",
+                        "Check for Updates.exe was not found in the Mod Manager folder.",
                         "Updates", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -760,11 +781,11 @@ namespace SSF2ModManager.Views
             if (save)
                 _settings.SetLauncherInstallFolder(path);
             ApplyLauncherBanner();
-            if (_settings.GetAirDebugEnabled() is bool airDbg)
+            if (!_debugSessionActive)
             {
                 var shell = ResolveShellRoot();
                 if (!string.IsNullOrWhiteSpace(shell))
-                    ShellConfigureLaunchService.SyncAirDebugFile(shell, airDbg);
+                    ShellConfigureLaunchService.SyncAirDebugFile(shell, false);
             }
         }
 
@@ -826,7 +847,7 @@ namespace SSF2ModManager.Views
                 {
                     var stageId = matchesMenu ? MenuBackgroundStore.ReadStageId(shell) : stagePref;
                     var file = string.IsNullOrWhiteSpace(stageId) ? null : MenuBackgroundStore.FindStageFile(shell, stageId);
-                    return StageBackdrop.LoadSnapshot(file);
+                    return StageBackdrop.LoadStagePreview(shell, stageId, file);
                 });
             }
             if (gen != _bannerGen)
@@ -835,11 +856,14 @@ namespace SSF2ModManager.Views
             {
                 ImgLauncherStage.Source = null;
                 ImgLauncherStage.Visibility = Visibility.Collapsed;
+                if (BackdropScrim != null) BackdropScrim.Visibility = Visibility.Collapsed;
                 StopBannerDrift();
                 return;
             }
+            if (BannerBlur != null) BannerBlur.Radius = 4;
             ImgLauncherStage.Source = shot;
             ImgLauncherStage.Visibility = Visibility.Visible;
+            if (BackdropScrim != null) BackdropScrim.Visibility = Visibility.Visible;
             if (BannerScale != null)
             {
                 BannerScale.ScaleX = 1.08;
@@ -876,9 +900,11 @@ namespace SSF2ModManager.Views
             if (kind == ManagerBackgroundKind.Video)
             {
                 if (gen != _bannerGen) return;
+                if (BannerBlur != null) BannerBlur.Radius = 0;
                 _hasVideoBackground = true;
                 ImgLauncherStage.Visibility = Visibility.Collapsed;
                 VidLauncherStage.Visibility = Visibility.Visible;
+                if (BackdropScrim != null) BackdropScrim.Visibility = Visibility.Visible;
                 VidLauncherStage.Source = new Uri(path);
                 if (IsLauncherHomeActive())
                     VidLauncherStage.Play();
@@ -891,10 +917,12 @@ namespace SSF2ModManager.Views
                 if (gen != _bannerGen) return;
                 if (frames.Count > 0)
                 {
+                    if (BannerBlur != null) BannerBlur.Radius = 0;
                     _gifFrames = frames;
                     _gifIndex = 0;
                     ImgLauncherStage.Source = frames[0].Image;
                     ImgLauncherStage.Visibility = Visibility.Visible;
+                    if (BackdropScrim != null) BackdropScrim.Visibility = Visibility.Visible;
                     _gifTimer ??= new DispatcherTimer();
                     _gifTimer.Interval = TimeSpan.FromMilliseconds(frames[0].DelayMs);
                     _gifTimer.Tick -= AdvanceGif;
@@ -927,8 +955,10 @@ namespace SSF2ModManager.Views
             });
             if (gen != _bannerGen || bmp == null)
                 return;
+            if (BannerBlur != null) BannerBlur.Radius = 0;
             ImgLauncherStage.Source = bmp;
             ImgLauncherStage.Visibility = Visibility.Visible;
+            if (BackdropScrim != null) BackdropScrim.Visibility = Visibility.Visible;
             if (BannerScale != null)
             {
                 BannerScale.ScaleX = 1.08;
@@ -959,6 +989,8 @@ namespace SSF2ModManager.Views
             VidLauncherStage.Stop();
             VidLauncherStage.Source = null;
             VidLauncherStage.Visibility = Visibility.Collapsed;
+            if (BackdropScrim != null)
+                BackdropScrim.Visibility = Visibility.Collapsed;
             _ = Dispatcher.BeginInvoke(DeleteOldBackgrounds, DispatcherPriority.Background);
         }
 
@@ -2641,6 +2673,12 @@ namespace SSF2ModManager.Views
 
         private void BtnPlay_Click(object sender, RoutedEventArgs e)
         {
+            if (!_debugSessionActive)
+            {
+                var shell = ResolveShellRoot();
+                if (!string.IsNullOrWhiteSpace(shell))
+                    ShellConfigureLaunchService.SyncAirDebugFile(shell, false);
+            }
             try
             {
                 var shell = ResolveShellRoot();
@@ -2745,6 +2783,14 @@ namespace SSF2ModManager.Views
                 case "settings":
                     BtnSettings_Click(this, new RoutedEventArgs());
                     return;
+                case "settings/developer-setup":
+                case "developer-setup":
+                    BtnSettings_Click(this, new RoutedEventArgs());
+                    {
+                        var devWin = new DeveloperWorkspaceWindow(ResolveShellRoot()) { Owner = this };
+                        devWin.ShowDialog();
+                    }
+                    return;
                 case "news":
                     BtnNews_Click(this, new RoutedEventArgs());
                     return;
@@ -2842,8 +2888,17 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private async void BtnDebug_Click(object sender, RoutedEventArgs e) =>
-            await RunStreamCommandAsync("ssf2Stream.launchDebug", "Debug");
+        private void BtnDebug_Click(object sender, RoutedEventArgs e)
+        {
+            var shell = ResolveShellRoot();
+            _debugSessionActive = true;
+            _debugSawGame = false;
+            _logOpenedByFollow = true;
+            if (!string.IsNullOrWhiteSpace(shell))
+                ShellConfigureLaunchService.SyncAirDebugFile(shell, true);
+            OpenLogWindow(ssf2ErrorsOnly: false, activate: true, debugSession: true);
+            BtnPlay_Click(sender, e);
+        }
 
         private async Task RunStreamCommandAsync(string command, string label)
         {
@@ -3835,34 +3890,28 @@ namespace SSF2ModManager.Views
             _sawGame = true;
         }
 
-        private void OpenLogWindow(bool ssf2ErrorsOnly = false, bool activate = true)
+        private void OpenLogWindow(bool ssf2ErrorsOnly = false, bool activate = true, bool debugSession = false)
         {
             try
             {
                 DevFileLog.SetEnabled(true);
                 var shell = ResolveShellRoot();
-                var airDebug = _settings.GetAirDebugEnabled()
-                               ?? ShellConfigureLaunchService.HasAirDebugFile(shell);
                 if (_logWindow != null)
                 {
                     if (_logWindow.WindowState == WindowState.Minimized)
                         _logWindow.WindowState = WindowState.Normal;
                     if (ssf2ErrorsOnly)
                         _logWindow.ShowSsf2ErrorsOnly();
-                    else
-                        _logWindow.SetDebugMode(airDebug);
-                    _logWindow.SetFollow(_settings.GetOpenLogWithGame());
+                    else if (debugSession)
+                        _logWindow.ApplyDebugSessionFilters();
                     if (activate)
                         _logWindow.Activate();
                     return;
                 }
                 _logWindow = new LauncherLogWindow(shell, ssf2ErrorsOnly);
                 _logWindow.ShowActivated = activate;
-                if (!ssf2ErrorsOnly)
-                    _logWindow.SetDebugMode(airDebug);
-                _logWindow.SetFollow(_settings.GetOpenLogWithGame());
-                _logWindow.FollowChanged += (_, on) => _settings.SetOpenLogWithGame(on);
-                _logWindow.DebugModeChanged += (_, on) => _settings.SetAirDebugEnabled(on);
+                if (debugSession && !ssf2ErrorsOnly)
+                    _logWindow.ApplyDebugSessionFilters();
                 _logWindow.Closed += (_, _) =>
                 {
                     _logWindow = null;
@@ -3879,30 +3928,27 @@ namespace SSF2ModManager.Views
 
         private void HandleGameRunningChanged(bool running)
         {
-            if (!_settings.GetOpenLogWithGame())
+            if (_debugSessionActive)
             {
-                _sawGame = false;
-                return;
-            }
-            if (running && !_sawGame)
-            {
-                _sawGame = true;
-                if (_logWindow == null)
+                if (running)
                 {
-                    OpenLogWindow(activate: false);
-                    _logOpenedByFollow = true;
-                    RaiseGameWindow();
+                    _debugSawGame = true;
+                }
+                else if (_debugSawGame)
+                {
+                    _debugSessionActive = false;
+                    _debugSawGame = false;
+                    var shell = ResolveShellRoot();
+                    if (!string.IsNullOrWhiteSpace(shell))
+                        ShellConfigureLaunchService.SyncAirDebugFile(shell, false);
+                    if (_logOpenedByFollow)
+                    {
+                        _logOpenedByFollow = false;
+                        try { _logWindow?.Close(); } catch { }
+                    }
                 }
             }
-            else if (!running && _sawGame)
-            {
-                _sawGame = false;
-                if (_logOpenedByFollow)
-                {
-                    _logOpenedByFollow = false;
-                    try { _logWindow?.Close(); } catch { }
-                }
-            }
+            _sawGame = running;
         }
 
         private static void RaiseGameWindow()

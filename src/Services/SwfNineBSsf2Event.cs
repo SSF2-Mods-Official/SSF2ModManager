@@ -86,26 +86,37 @@ namespace SSF2ModManager.Services
             if (abcTags.Count == 0)
                 return false;
 
-            var endAt = FindEndTagOffset(body);
-            if (endAt < 0)
+            if (body.AsSpan().IndexOf("com.mcleodgaming.ssf2api.core"u8) >= 0
+                && body.AsSpan().IndexOf("SSF2API"u8) >= 0)
+            {
+                // SWF already defines packaged com.mcleodgaming.ssf2api.core.SSF2API;
+                // merging default-package SSF2API before ShowFrame causes AVM2 Multiname #1065 collision.
+                DeleteMergeFiles(Path.GetDirectoryName(swfPath));
+                return false;
+            }
+
+            var insertAt = FindFirstShowFrameOffset(body);
+            if (insertAt < 0)
+                insertAt = FindEndTagOffset(body);
+            if (insertAt < 0)
                 return false;
 
             var dir = Path.GetDirectoryName(swfPath)!;
             if (body.AsSpan().IndexOf("StubMain"u8) >= 0)
             {
                 DeleteMergeFiles(dir);
-                return true;
+                return ClearLazySsf2EventAbc(swfPath);
             }
 
-            var merged = new byte[endAt + abcTags.Sum(t => t.Length) + (body.Length - endAt)];
-            Buffer.BlockCopy(body, 0, merged, 0, endAt);
-            var at = endAt;
+            var merged = new byte[insertAt + abcTags.Sum(t => t.Length) + (body.Length - insertAt)];
+            Buffer.BlockCopy(body, 0, merged, 0, insertAt);
+            var at = insertAt;
             foreach (var tag in abcTags)
             {
                 Buffer.BlockCopy(tag, 0, merged, at, tag.Length);
                 at += tag.Length;
             }
-            Buffer.BlockCopy(body, endAt, merged, at, body.Length - endAt);
+            Buffer.BlockCopy(body, insertAt, merged, at, body.Length - insertAt);
             if (sig0 == (byte)'C')
                 WriteCws(swfPath, ver, merged);
             else
@@ -135,17 +146,26 @@ namespace SSF2ModManager.Services
         }
 
         /// <summary>
-        /// Clears kDoAbcLazyInitializeFlag on DoABC2 tags that define SSF2Event.
+        /// Clears kDoAbcLazyInitializeFlag on DoABC2 tags that define SSF2Event, and relocates
+        /// any merged stub DoABC tag sitting after the first ShowFrame so Flash actually runs it.
         /// </summary>
         public static bool ClearLazySsf2EventAbc(string swfPath)
         {
             if (string.IsNullOrWhiteSpace(swfPath) || !File.Exists(swfPath))
                 return false;
-            var (_, ver, body) = ReadSwf(swfPath);
+            var (sig0, ver, body) = ReadSwf(swfPath);
             var changed = false;
+            var firstShowFrame = FindFirstShowFrameOffset(body);
+            var postFrameStubs = new List<(int Start, int Len)>();
             foreach (var (type, start, totalLen) in EnumTags(body))
             {
                 if (type != 82 || totalLen < 8)
+                    continue;
+                // Only the merged stub ABC (has StubMain). Do not touch the
+                // character's own DoABC2 — that also contains packaged SSF2Event.
+                var probe = Encoding.Latin1.GetString(body, start, totalLen);
+                if (!probe.Contains("StubMain", StringComparison.Ordinal)
+                    || !probe.Contains("SSF2Event", StringComparison.Ordinal))
                     continue;
                 // header: short form 2 bytes, or long form 6 bytes
                 var code = body[start] | (body[start + 1] << 8);
@@ -155,20 +175,40 @@ namespace SSF2ModManager.Services
                     | (body[flagsAt + 1] << 8)
                     | (body[flagsAt + 2] << 16)
                     | (body[flagsAt + 3] << 24);
-                if ((flags & 1) == 0)
-                    continue;
-                // Only the merged stub ABC (has StubMain). Do not clear lazy on the
-                // character's own DoABC2 — that also contains packaged SSF2Event.
-                var probe = Encoding.Latin1.GetString(body, start, totalLen);
-                if (!probe.Contains("StubMain", StringComparison.Ordinal)
-                    || !probe.Contains("SSF2Event", StringComparison.Ordinal))
-                    continue;
-                body[flagsAt] = (byte)(body[flagsAt] & ~1);
-                changed = true;
+                if ((flags & 1) != 0)
+                {
+                    body[flagsAt] = (byte)(body[flagsAt] & ~1);
+                    changed = true;
+                }
+                if (firstShowFrame >= 0 && start > firstShowFrame)
+                {
+                    postFrameStubs.Add((start, totalLen));
+                    changed = true;
+                }
             }
             if (!changed)
                 return false;
-            WriteCws(swfPath, ver, body);
+            if (postFrameStubs.Count > 0 && firstShowFrame >= 0)
+            {
+                using var ms = new MemoryStream(body.Length);
+                ms.Write(body, 0, firstShowFrame);
+                foreach (var (s, l) in postFrameStubs)
+                    ms.Write(body, s, l);
+                var cursor = firstShowFrame;
+                foreach (var (s, l) in postFrameStubs)
+                {
+                    if (s > cursor)
+                        ms.Write(body, cursor, s - cursor);
+                    cursor = s + l;
+                }
+                if (cursor < body.Length)
+                    ms.Write(body, cursor, body.Length - cursor);
+                body = ms.ToArray();
+            }
+            if (sig0 == (byte)'C')
+                WriteCws(swfPath, ver, body);
+            else
+                WriteFws(swfPath, ver, body);
             DeleteMergeFiles(Path.GetDirectoryName(swfPath));
             return true;
         }
@@ -250,6 +290,16 @@ namespace SSF2ModManager.Services
                 }
             }
             return list;
+        }
+
+        private static int FindFirstShowFrameOffset(byte[] body)
+        {
+            foreach (var (type, start, _) in EnumTags(body))
+            {
+                if (type == 1)
+                    return start;
+            }
+            return -1;
         }
 
         private static int FindEndTagOffset(byte[] body)

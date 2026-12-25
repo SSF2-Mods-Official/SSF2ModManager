@@ -13,7 +13,7 @@ namespace SSF2ModManager.Tests.Services
         [Fact]
         public void PlugAndPlay_UnsavedPath_UsesSiblingBuild_NotMachineCheckout()
         {
-            const string machineCheckout = @"C:\Users\glwex\Documents\GitHub";
+            const string machineCheckout = @"C:\Users\<you>\Documents\GitHub";
             var root = Path.Combine(Path.GetTempPath(), "plug-play-" + Guid.NewGuid().ToString("N"));
             var exeDir = Path.Combine(root, "manager");
             var shell = Path.Combine(exeDir, "SSF2 Shell");

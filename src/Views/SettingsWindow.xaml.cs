@@ -1,4 +1,5 @@
-using System.Diagnostics;
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -18,17 +19,6 @@ namespace SSF2ModManager.Views
         public SettingsWindow()
         {
             InitializeComponent();
-            CmbLanguage.Items.Add(new ComboBoxItem { Content = "English", Tag = "en" });
-            CmbLanguage.Items.Add(new ComboBoxItem { Content = "Español", Tag = "es" });
-            var lang = _settings.GetLanguage() ?? "en";
-            foreach (ComboBoxItem item in CmbLanguage.Items)
-            {
-                if ((string?)item.Tag == lang)
-                    CmbLanguage.SelectedItem = item;
-            }
-            if (CmbLanguage.SelectedIndex < 0)
-                CmbLanguage.SelectedIndex = 0;
-
             foreach (var theme in LauncherWindow.Themes.GetAvailableThemes())
                 CmbTheme.Items.Add(new ComboBoxItem { Content = theme, Tag = theme });
             var current = _settings.GetTheme();
@@ -37,61 +27,26 @@ namespace SSF2ModManager.Views
                 if ((string?)item.Tag == current)
                     CmbTheme.SelectedItem = item;
             }
-            TxtEventCreator.Text = _settings.GetEventCreator();
             ChkUpdateAuto.IsChecked = _settings.GetUpdateAutomatically();
             ChkAutoUpdateMods.IsChecked = _settings.GetAutoUpdateInstalledMods();
-            ChkExperimentalBranch.IsChecked = _settings.GetExperimentalBranch();
             ChkClockAmPm.IsChecked = _settings.GetClockUseAmPm();
             ChkPauseMusic.IsChecked = _settings.GetPauseMusicOnLaunch();
             ChkSyncMusic.IsChecked = _settings.GetSyncMusicWithGame();
-            ChkBlurPaths.IsChecked = _settings.GetBlurFilePaths();
-            RefreshShellFolderText();
-            CmbIde.Items.Add(new ComboBoxItem { Content = "Visual Studio Code", Tag = "vscode" });
-            CmbIde.Items.Add(new ComboBoxItem { Content = "Cursor", Tag = "cursor" });
-            var ide = _settings.GetDebugIde();
-            if (string.IsNullOrWhiteSpace(ide))
-                ide = ModdingToolchainService.FindVsCodeCli() != null ? "vscode" : "cursor";
-            foreach (ComboBoxItem item in CmbIde.Items)
-            {
-                if (string.Equals(item.Tag as string, ide, StringComparison.OrdinalIgnoreCase))
-                    CmbIde.SelectedItem = item;
-            }
-            if (CmbIde.SelectedIndex < 0)
-                CmbIde.SelectedIndex = 0;
-            var shell = ResolveShell();
-            ChkCompressData.IsChecked = !string.IsNullOrWhiteSpace(shell) && DataFolderCompression.IsCompressed(shell);
-            TxtCompress.Text = ChkCompressData.IsChecked == true
-                ? "Data files are .ssf."
-                : "Data files are .swf.";
             RefreshPathBoxes();
+            RefreshDevSetupStatus();
             LoadMenuBackgrounds();
             ChkManagerBgMatch.IsChecked = _settings.GetManagerBackgroundMatchesMenu();
             ApplyManagerBgMatchUi();
             _ready = true;
         }
 
-        private void TxtEventCreator_LostFocus(object sender, RoutedEventArgs e)
-        {
-            if (!_ready)
-                return;
-            _settings.SetEventCreator(TxtEventCreator.Text);
-        }
-
-        private void RefreshShellFolderText() => RefreshPathBoxes();
-
         private void RefreshPathBoxes()
         {
             var path = _settings.GetLauncherInstallFolder();
             if (string.IsNullOrWhiteSpace(path))
                 path = ResolveShell() ?? "";
-            var hide = _settings.GetBlurFilePaths();
-            TxtShellFolder.Text = hide
-                ? (string.IsNullOrWhiteSpace(path) ? "" : "SSF2 Shell")
-                : path;
-            var n2f = CurrentNext2FlashFolder();
-            TxtNext2Flash.Text = hide
-                ? (string.IsNullOrWhiteSpace(n2f) ? "" : "Next2Flash")
-                : n2f ?? "";
+            TxtShellFolder.Text = path;
+            TxtNext2Flash.Text = CurrentNext2FlashFolder() ?? "";
         }
 
         private string? ResolveShell()
@@ -172,21 +127,6 @@ namespace SSF2ModManager.Views
             return ids.ToList();
         }
 
-        private void CmbLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (!_ready) return;
-            if (CmbLanguage.SelectedItem is not ComboBoxItem item || item.Tag is not string lang)
-                return;
-            if (lang == _settings.GetLanguage())
-                return;
-            _settings.SetLanguage(lang);
-            var exe = Process.GetCurrentProcess().MainModule?.FileName;
-            if (string.IsNullOrWhiteSpace(exe))
-                return;
-            Process.Start(new ProcessStartInfo(exe, "--lang=" + lang) { UseShellExecute = true });
-            App.RequestFullExit();
-        }
-
         private void CmbTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!_ready) return;
@@ -208,12 +148,6 @@ namespace SSF2ModManager.Views
             _settings.SetAutoUpdateInstalledMods(ChkAutoUpdateMods.IsChecked == true);
         }
 
-        private void ChkExperimentalBranch_Changed(object sender, RoutedEventArgs e)
-        {
-            if (!_ready) return;
-            _settings.SetExperimentalBranch(ChkExperimentalBranch.IsChecked == true);
-        }
-
         private void ChkPauseMusic_Changed(object sender, RoutedEventArgs e)
         {
             if (!_ready) return;
@@ -232,14 +166,6 @@ namespace SSF2ModManager.Views
             _settings.SetClockUseAmPm(ChkClockAmPm.IsChecked == true);
         }
 
-        private void ChkBlurPaths_Changed(object sender, RoutedEventArgs e)
-        {
-            if (!_ready) return;
-            _settings.SetBlurFilePaths(ChkBlurPaths.IsChecked == true);
-            RefreshPathBoxes();
-            RefreshShellFolderText();
-        }
-
         private void BtnShellFolder_Click(object sender, RoutedEventArgs e)
         {
             using var dlg = new Forms.FolderBrowserDialog
@@ -253,69 +179,11 @@ namespace SSF2ModManager.Views
             if (dlg.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dlg.SelectedPath))
                 return;
             _settings.SetLauncherInstallFolder(dlg.SelectedPath);
-            RefreshShellFolderText();
+            RefreshPathBoxes();
             var wasReady = _ready;
             _ready = false;
             LoadMenuBackgrounds();
             _ready = wasReady;
-        }
-
-        private async void ChkCompressData_Changed(object sender, RoutedEventArgs e)
-        {
-            if (!_ready) return;
-            var compress = ChkCompressData.IsChecked == true;
-            var shell = ResolveShell();
-            if (string.IsNullOrWhiteSpace(shell))
-            {
-                TxtCompress.Text = "SSF2 Shell was not found.";
-                return;
-            }
-            ChkCompressData.IsEnabled = false;
-            var launcher = System.Windows.Application.Current?.Windows.OfType<LauncherWindow>().FirstOrDefault();
-            var busy = compress ? "Compressing data folder…" : "Uncompressing data folder…";
-            TxtCompress.Text = busy;
-            launcher?.LockForWork(true, busy);
-            try
-            {
-                var count = await Task.Run(() => DataFolderCompression.Apply(shell, compress));
-                _settings.SetCompressData(compress);
-                TxtCompress.Text = compress
-                    ? count + " file(s) are now .ssf."
-                    : count + " file(s) are now .swf.";
-            }
-            catch (Exception ex)
-            {
-                TxtCompress.Text = ex.Message;
-            }
-            finally
-            {
-                launcher?.LockForWork(false, "");
-                ChkCompressData.IsEnabled = true;
-            }
-        }
-
-        private async void CmbIde_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (!_ready) return;
-            if (CmbIde.SelectedItem is not ComboBoxItem item || item.Tag is not string ide)
-                return;
-            _settings.SetDebugIde(ide);
-            if (ide == "vscode" && ModdingToolchainService.FindVsCodeCli() == null)
-            {
-                var install = MessageBox.Show(
-                    "Visual Studio Code is not installed. Install it now?",
-                    "Debug editor", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (install != MessageBoxResult.Yes)
-                    return;
-                var (ok, msg) = await ModdingToolchainService.InstallVsCodeAsync();
-                MessageBox.Show(msg, "Debug editor", MessageBoxButton.OK,
-                    ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
-            }
-            else if (ide == "cursor" && ModdingToolchainService.FindCursorCli() == null)
-            {
-                MessageBox.Show("Cursor is not installed.", "Debug editor",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-            }
         }
 
         /// <summary>Next2Flash folder shown in Settings. Tester builds always show the bundled copy.</summary>
@@ -360,13 +228,31 @@ namespace SSF2ModManager.Views
             }
         }
 
-        private void BtnSetup_Click(object sender, RoutedEventArgs e)
+        private void RefreshDevSetupStatus()
         {
-            if (Owner is LauncherWindow launcher)
-                launcher.OpenSetup();
-            else
-                new SetupWindow { Owner = this }.ShowDialog();
-            TxtNext2Flash.Text = CurrentNext2FlashFolder();
+            var mm = DeveloperWorkspaceWindow.ResolveModManagerDir(_settings);
+            var sb = DeveloperWorkspaceWindow.ResolveShellBaseDir(_settings);
+            var n2f = DeveloperWorkspaceWindow.ResolveNext2FlashDir(_settings);
+            var ready = DeveloperWorkspaceWindow.IsReady(mm, sb, n2f);
+            BtnDevSetup.Content = ready ? "Manage" : "Developer Setup";
+            TxtDevSetupStatus.Text = ready
+                ? $"Mod Manager: {mm}\nShell Base: {sb}"
+                : "Clone the Mod Manager, SSF2 Shell Base, and Next2Flash repos and decompile engine2 to contribute.";
+        }
+
+        private void BtnDevSetup_Click(object sender, RoutedEventArgs e)
+        {
+            var owner = Window.GetWindow(BtnDevSetup) ?? System.Windows.Application.Current?.MainWindow;
+            var win = new DeveloperWorkspaceWindow(ResolveShell());
+            if (owner != null && owner.IsLoaded)
+                win.Owner = owner;
+            win.ShowDialog();
+            RefreshDevSetupStatus();
+        }
+
+        private void BtnDevWiki_Click(object sender, RoutedEventArgs e)
+        {
+            DeveloperWorkspaceWindow.OpenWikiGuide();
         }
 
         private void CmbMenuBg_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -440,7 +326,7 @@ namespace SSF2ModManager.Views
             var path = _settings.GetManagerBackgroundCustomPath();
             LblManagerBgHint.Text = !string.IsNullOrWhiteSpace(path) && File.Exists(path)
                 ? "Custom: " + Path.GetFileName(path) + ". Pick a stage to use the dropdown again."
-                : "None is the SSF2 logo. A stage shows that backdrop with the logo peeking up.";
+                : "None is the SSF2 logo. A stage shows its Stage Select preview.";
         }
     }
 }

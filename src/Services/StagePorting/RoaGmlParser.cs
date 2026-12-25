@@ -340,14 +340,50 @@ namespace SSF2ModManager.Services.StagePorting
                 }
             }
 
-            // Detect sprites assigned to obj_stage_article_platform / obj_stage_article_solid in GML (e.g. Windy Valley)
+            // Detect sprites assigned to obj_stage_article_platform / obj_stage_article_solid in GML (e.g. Windy Valley, Poke Floats)
             var platSpriteCounts = new JObject();
+            var platSpriteMeta = new JObject();
             bool hasDynPlatObject = rawFiles.Any(rf =>
                 rf.Text.Contains("obj_stage_article_platform", StringComparison.OrdinalIgnoreCase)
                 || rf.Text.Contains("obj_stage_article_solid", StringComparison.OrdinalIgnoreCase));
             if (hasDynPlatObject)
             {
                 var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                var metaSolid = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+                var metaScale = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+
+                // Determine which article numbers are spawned as obj_stage_article_solid vs obj_stage_article_platform
+                var solidArtNums = new HashSet<int>();
+                var platArtNums = new HashSet<int>();
+                var spawnRx = new Regex(
+                    @"instance_create\s*\([^,]+,[^,]+,\s*""(obj_stage_article_(?:solid|platform))""\s*,\s*(\d+)\s*\)",
+                    RegexOptions.IgnoreCase);
+                foreach (var (_, txt) in rawFiles)
+                {
+                    foreach (Match m in spawnRx.Matches(txt))
+                    {
+                        if (int.TryParse(m.Groups[2].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var aNum))
+                        {
+                            if (m.Groups[1].Value.EndsWith("_solid", StringComparison.OrdinalIgnoreCase))
+                                solidArtNums.Add(aNum);
+                            else
+                                platArtNums.Add(aNum);
+                        }
+                    }
+                }
+
+                // Helper to detect image_xscale = 2 on a solid/platform article
+                var artScales = new Dictionary<int, double>();
+                foreach (var (num, evs) in articleRaw)
+                {
+                    if (evs.TryGetValue("init", out var it)
+                        && Regex.IsMatch(it, @"\bimage_xscale\s*=\s*2(?:\.0)?\b", RegexOptions.IgnoreCase))
+                    {
+                        artScales[num] = 2.0;
+                    }
+                }
+
+                // 1. Static literal sprite_get("plat..." / "solid...")
                 foreach (var (_, txt) in rawFiles)
                 {
                     foreach (Match sm in Regex.Matches(txt, @"sprite_get\s*\(\s*""([^""]+)""\s*\)", RegexOptions.IgnoreCase))
@@ -358,11 +394,72 @@ namespace SSF2ModManager.Services.StagePorting
                         {
                             referencedPlatformSprites.Add(sname);
                             counts[sname] = counts.TryGetValue(sname, out var c) ? c + 1 : 1;
+                            metaSolid[sname] = sname.StartsWith("solid", StringComparison.OrdinalIgnoreCase);
+                            metaScale.TryAdd(sname, 1.0);
                         }
                     }
                 }
+
+                // 2. Dynamic prefix concatenation: sprite_get("prefix_" + var) / sprite_change_collision_mask("prefix_" + var)
+                //    Expand matched prefixes against sprites/articles/*.png
+                var dynPrefixes = new Dictionary<string, (bool IsSolid, double Scale)>(StringComparer.OrdinalIgnoreCase);
+                var prefixRx = new Regex(
+                    @"(?:sprite_get|sprite_change_collision_mask)\s*\(\s*""([A-Za-z0-9_]+)""\s*\+",
+                    RegexOptions.IgnoreCase);
+                foreach (var (num, evs) in articleRaw)
+                {
+                    bool isSolidArt = solidArtNums.Contains(num);
+                    bool isPlatArt = platArtNums.Contains(num);
+                    if (!isSolidArt && !isPlatArt)
+                        continue;
+                    double sc = artScales.TryGetValue(num, out var s) ? s : 1.0;
+                    foreach (var evTxt in evs.Values)
+                    {
+                        foreach (Match pm in prefixRx.Matches(evTxt))
+                        {
+                            var pfx = pm.Groups[1].Value.Trim();
+                            if (pfx.Length >= 2)
+                                dynPrefixes[pfx] = (isSolidArt, sc);
+                        }
+                    }
+                }
+
+                if (dynPrefixes.Count > 0)
+                {
+                    var artSpritesDir = Path.Combine(stageDir, "sprites", "articles");
+                    if (Directory.Exists(artSpritesDir))
+                    {
+                        var stripRx = new Regex(@"_strip\d+$", RegexOptions.IgnoreCase);
+                        foreach (var png in Directory.GetFiles(artSpritesDir, "*.png", SearchOption.TopDirectoryOnly))
+                        {
+                            var stem = stripRx.Replace(Path.GetFileNameWithoutExtension(png), "");
+                            foreach (var kv in dynPrefixes)
+                            {
+                                if (stem.StartsWith(kv.Key, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    referencedPlatformSprites.Add(stem);
+                                    counts[stem] = counts.TryGetValue(stem, out var c) ? c + 1 : 2;
+                                    // Sprites containing "_plat" or starting with "plat" are pass-through platforms; others follow spawning article type
+                                    bool sprIsPlat = stem.Contains("_plat", StringComparison.OrdinalIgnoreCase)
+                                        || stem.StartsWith("plat", StringComparison.OrdinalIgnoreCase);
+                                    metaSolid[stem] = kv.Value.IsSolid && !sprIsPlat;
+                                    metaScale[stem] = kv.Value.Scale;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
                 foreach (var kv in counts)
+                {
                     platSpriteCounts[kv.Key] = Math.Clamp(kv.Value, 2, 6);
+                    platSpriteMeta[kv.Key] = new JObject
+                    {
+                        ["isSolid"] = metaSolid.TryGetValue(kv.Key, out var sol) && sol,
+                        ["scale"] = metaScale.TryGetValue(kv.Key, out var sc) ? sc : 1.0
+                    };
+                }
             }
 
             var hspArticles = new JArray();
@@ -383,6 +480,7 @@ namespace SSF2ModManager.Services.StagePorting
                 ["scripts"] = scriptsObj,
                 ["functions"] = funcsObj,
                 ["dynPlatSpriteCounts"] = platSpriteCounts,
+                ["dynPlatSpriteMeta"] = platSpriteMeta,
                 ["hspArticles"] = hspArticles
             };
         }
@@ -1182,6 +1280,68 @@ namespace SSF2ModManager.Services.StagePorting
                 Advance();
                 return JValue.CreateNull();
             }
+        }
+
+        private static readonly string[] UnsupportedGmlPrefixes =
+        {
+            "shader_", "surface_", "draw_surface", "draw_primitive_", "draw_vertex",
+            "vertex_", "gpu_", "d3d_", "matrix_",
+            "ds_grid_", "ds_priority_", "ds_queue_", "ds_stack_",
+            "physics_", "mp_grid_", "mp_potential_", "path_", "timeline_",
+            "part_system_", "part_type_", "part_emitter_", "part_particles_",
+            "layer_tilemap_", "tilemap_", "camera_set_", "view_set_"
+        };
+
+        /// <summary>
+        /// Walks compiled GML AST scripts/functions and returns any distinct unsupported
+        /// GameMaker rendering/physics/data-structure calls that <c>RoaVm</c> cannot emulate.
+        /// Used to auto-disable hazards on stages whose scripts rely on unsupported subsystems.
+        /// </summary>
+        public static List<string> FindUnsupportedHazardCalls(JObject? gmlProgram)
+        {
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (gmlProgram == null)
+                return new List<string>();
+
+            var definedFns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (gmlProgram["functions"] is JObject fnObj)
+            {
+                foreach (var prop in fnObj.Properties())
+                    definedFns.Add(prop.Name);
+            }
+
+            void Walk(JToken? tok)
+            {
+                if (tok is JArray arr)
+                {
+                    if (arr.Count >= 2 && arr[0]?.ToString() == "call")
+                    {
+                        var fn = arr[1]?.ToString() ?? "";
+                        if (fn.Length > 0 && !definedFns.Contains(fn))
+                        {
+                            for (int p = 0; p < UnsupportedGmlPrefixes.Length; p++)
+                            {
+                                if (fn.StartsWith(UnsupportedGmlPrefixes[p], StringComparison.OrdinalIgnoreCase))
+                                {
+                                    found.Add(fn);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    foreach (var child in arr)
+                        Walk(child);
+                }
+                else if (tok is JObject obj)
+                {
+                    foreach (var prop in obj.Properties())
+                        Walk(prop.Value);
+                }
+            }
+
+            Walk(gmlProgram["scripts"]);
+            Walk(gmlProgram["functions"]);
+            return found.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
         }
     }
 }
