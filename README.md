@@ -1,3 +1,5 @@
+SOURCE CODE ONLY
+
 # SSF2 Mod Manager
 
 A Windows launcher and mod manager for **Super Smash Flash 2**. It builds **SSF2 Shell**, a moddable copy of SSF2 Beta 1.4.0.1, then lets you download, make and manage mods for it.
