@@ -164,6 +164,7 @@ namespace SSF2ModManager.Services
                 var stages = 0;
                 var songs = 0;
                 var placedChars = new List<string>();
+                var charMappingIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 var placedStages = new List<string>();
                 var stageMappingIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 var placedAlts = new List<string>();
@@ -208,10 +209,13 @@ namespace SSF2ModManager.Services
                     }
                     else
                     {
-                        var dest = PlaceNewCharacter(shellRoot, row.Id, swf, shown);
+                        var dest = await PlaceNewCharacterAsync(
+                            shellRoot, row.Id, swf, shown, progress, cancellationToken).ConfigureAwait(false);
                         BuilderImportService.InstallFmcCharCostume(workRoot, row.Id, dest, swf);
-                        placedChars.Add(Path.GetFileName(dest));
-                        DebugLogger.Log($"[pack_install] char id={row.Id} name={shown}");
+                        var charLeaf = Path.GetFileName(dest);
+                        placedChars.Add(charLeaf);
+                        charMappingIds[charLeaf] = row.Id;
+                        DebugLogger.Log($"[pack_install] char id={row.Id} name={shown} folder={charLeaf}");
                     }
                     chars++;
                 }
@@ -304,13 +308,14 @@ namespace SSF2ModManager.Services
                         $"[pack_install] map save stages={stageNames} songs={songs}");
                 }
 
-                var treeChars = InstallTreeCharacters(shellRoot, workRoot, progress, placedChars, placedAlts);
+                var treeChars = await InstallTreeCharactersAsync(
+                    shellRoot, workRoot, progress, placedChars, placedAlts, charMappingIds, cancellationToken).ConfigureAwait(false);
                 chars += treeChars;
                 stages += InstallTreeStages(shellRoot, workRoot, shellMap, packMap.Document, progress, placedStages);
                 songs += InstallWorkshopMusic(shellRoot, workRoot, shellMap, progress);
 
                 var loose = await InstallLooseDataSwfs(
-                    shellRoot, workRoot, shellMap, progress, cancellationToken);
+                    shellRoot, workRoot, shellMap, progress, charMappingIds, cancellationToken);
                 chars += loose.Chars;
                 stages += loose.Stages;
                 songs += loose.Songs;
@@ -327,11 +332,11 @@ namespace SSF2ModManager.Services
                 {
                     progress?.Report("Stamping FMC misc art…");
                     FmcMiscArt.StampFromPack(
-                        workRoot, shellRoot, placedChars.Concat(placedAlts).ToList(), placedStages, progress, stageMappingIds);
+                        workRoot, shellRoot, placedChars.Concat(placedAlts).ToList(), placedStages, progress, stageMappingIds, charMappingIds);
                 }
 
                 await InstallMiscCostumesAsync(
-                    workRoot, shellRoot, packMap.Document, placedChars, placedAlts, progress, cancellationToken)
+                    workRoot, shellRoot, packMap.Document, placedChars, placedAlts, charMappingIds, progress, cancellationToken)
                     .ConfigureAwait(false);
 
                 sw.Stop();
@@ -621,7 +626,13 @@ namespace SSF2ModManager.Services
             return outPath;
         }
 
-        private static string PlaceNewCharacter(string shellRoot, string id, string swfPath, string? displayName = null)
+        private static async Task<string> PlaceNewCharacterAsync(
+            string shellRoot,
+            string id,
+            string swfPath,
+            string? displayName = null,
+            IProgress<string>? progress = null,
+            CancellationToken ct = default)
         {
             var root = ShellWorkspaceService.CharacterExpansionsDirectory(shellRoot);
             Directory.CreateDirectory(root);
@@ -640,21 +651,141 @@ namespace SSF2ModManager.Services
             }
             if (string.IsNullOrWhiteSpace(shown))
                 shown = id;
-            var folderName = CharacterCloneService.SanitizeExpansionFolderName(shown);
-            if (string.IsNullOrWhiteSpace(folderName))
-                folderName = CharacterCloneService.SanitizeExpansionFolderName(id);
-            if (string.IsNullOrWhiteSpace(folderName))
-                folderName = id;
+            var baseFolder = CharacterCloneService.SanitizeExpansionFolderName(shown);
+            if (string.IsNullOrWhiteSpace(baseFolder))
+                baseFolder = CharacterCloneService.SanitizeExpansionFolderName(id);
+            if (string.IsNullOrWhiteSpace(baseFolder))
+                baseFolder = id;
+
+            // Never clobber an existing different character mod that shares this folder or id.
+            // If an existing folder already has the exact same SWF bytes, reuse it in place.
+            var inHash = FileSha256Hex(swfPath);
+            var existingSameHash = FindExistingCharacterBySwfHash(root, inHash);
+            if (existingSameHash != null)
+            {
+                return existingSameHash;
+            }
+
+            var folderName = baseFolder;
+            var targetId = id;
+            var needsClone = HasDifferentCharacterCollision(root, folderName, targetId);
+            if (needsClone)
+            {
+                var n = 2;
+                while (Directory.Exists(Path.Combine(root, baseFolder + " " + n))
+                    || HasCharacterWithId(root, id + "_" + n))
+                {
+                    n++;
+                }
+                folderName = baseFolder + " " + n;
+                targetId = id + "_" + n;
+            }
+
             var dest = Path.Combine(root, folderName);
             Directory.CreateDirectory(dest);
             var target = Path.Combine(dest, folderName + ".swf");
-            File.Copy(swfPath, target, overwrite: true);
+
+            if (needsClone)
+            {
+                progress?.Report($"Cloning {shown} → {folderName} ({targetId})…");
+                var cloneWork = ManagerTemp.NewJob("pack-char-clone");
+                Directory.CreateDirectory(cloneWork);
+                try
+                {
+                    var cloner = new CharacterCloneService();
+                    var res = await cloner.CloneAsync(new CharacterCloneRequest
+                    {
+                        SourcePath = swfPath,
+                        OldName = id,
+                        NewName = targetId,
+                        DisplayName = shown,
+                        OutputDirectory = cloneWork
+                    }, progress, ct).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(res.OutputSwfPath) && File.Exists(res.OutputSwfPath))
+                    {
+                        File.Copy(res.OutputSwfPath, target, overwrite: true);
+                        DebugLogger.Log($"[pack_install] char clone {id} -> {targetId} folder={folderName}");
+                    }
+                    else
+                    {
+                        File.Copy(swfPath, target, overwrite: true);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    DebugLogger.Log($"[pack_install] char clone fallback {id}->{targetId}: {ex.Message}");
+                    File.Copy(swfPath, target, overwrite: true);
+                }
+                finally
+                {
+                    try { Directory.Delete(cloneWork, recursive: true); } catch { /* ignore */ }
+                }
+            }
+            else
+            {
+                File.Copy(swfPath, target, overwrite: true);
+            }
+
             var info = ExpansionInfo.Load(dest);
-            info["id"] = id;
+            info["id"] = targetId;
             info["name"] = shown;
             info.Remove("displayName");
             ExpansionInfo.Save(dest, info);
             return dest;
+        }
+
+        private static string FileSha256Hex(string path)
+        {
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            using var fs = File.OpenRead(path);
+            return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "");
+        }
+
+        private static string? FindExistingCharacterBySwfHash(string charRoot, string shaHex)
+        {
+            if (string.IsNullOrWhiteSpace(shaHex) || !Directory.Exists(charRoot))
+                return null;
+            foreach (var dir in Directory.GetDirectories(charRoot))
+            {
+                var info = ExpansionInfo.Load(dir);
+                if (!string.IsNullOrWhiteSpace(info["alts"]?.ToString()))
+                    continue;
+                var swf = ExpansionInfo.FindPrimarySwf(dir);
+                if (swf == null || !File.Exists(swf))
+                    continue;
+                try
+                {
+                    if (string.Equals(FileSha256Hex(swf), shaHex, StringComparison.OrdinalIgnoreCase))
+                        return dir;
+                }
+                catch { /* ignore */ }
+            }
+            return null;
+        }
+
+        private static bool HasDifferentCharacterCollision(string charRoot, string folderName, string id)
+        {
+            var exactDir = Path.Combine(charRoot, folderName);
+            if (Directory.Exists(exactDir) && ExpansionInfo.FindPrimarySwf(exactDir) != null)
+                return true;
+            return HasCharacterWithId(charRoot, id);
+        }
+
+        private static bool HasCharacterWithId(string charRoot, string id)
+        {
+            if (string.IsNullOrWhiteSpace(id) || !Directory.Exists(charRoot))
+                return false;
+            foreach (var dir in Directory.GetDirectories(charRoot))
+            {
+                var info = ExpansionInfo.Load(dir);
+                if (!string.IsNullOrWhiteSpace(info["alts"]?.ToString()))
+                    continue;
+                var existingId = info["id"]?.ToString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(existingId)
+                    && existingId.Equals(id, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -875,9 +1006,11 @@ namespace SSF2ModManager.Services
             }
         }
 
-        private static int InstallTreeCharacters(
+        private static async Task<int> InstallTreeCharactersAsync(
             string shellRoot, string workRoot, IProgress<string>? progress,
-            List<string> placedChars, List<string> placedAlts)
+            List<string> placedChars, List<string> placedAlts,
+            Dictionary<string, string> charMappingIds,
+            CancellationToken ct)
         {
             var n = 0;
             foreach (var tree in new[]
@@ -890,6 +1023,7 @@ namespace SSF2ModManager.Services
                     continue;
                 foreach (var dir in Directory.GetDirectories(tree))
                 {
+                    ct.ThrowIfCancellationRequested();
                     var name = Path.GetFileName(dir);
                     if (name.StartsWith("_", StringComparison.Ordinal) || name.StartsWith("!", StringComparison.Ordinal)
                         || name.Equals("template", StringComparison.OrdinalIgnoreCase))
@@ -915,9 +1049,12 @@ namespace SSF2ModManager.Services
                     }
                     else
                     {
-                        dest = PlaceNewCharacter(shellRoot, id, swf, name);
-                        placedChars.Add(Path.GetFileName(dest));
-                        DebugLogger.Log($"[pack_install] char id={id} via=tree");
+                        dest = await PlaceNewCharacterAsync(
+                            shellRoot, id, swf, name, progress, ct).ConfigureAwait(false);
+                        var charLeaf = Path.GetFileName(dest);
+                        placedChars.Add(charLeaf);
+                        charMappingIds[charLeaf] = id;
+                        DebugLogger.Log($"[pack_install] char id={id} via=tree folder={charLeaf}");
                     }
                     var sidecars = BuilderImportService.InstallUsableCharacterSidecars(dir, dest);
                     // FMC Beta: assets/char_costume wins over missing/empty workshop costumes.as.
@@ -1275,24 +1412,25 @@ namespace SSF2ModManager.Services
                    || parent.Equals("data", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static Task<(int Chars, int Stages, int Songs, int Skipped, List<string> PlacedCharacters, List<string> PlacedStages, List<string> PlacedAlts)> InstallLooseDataSwfs(
+        private static async Task<(int Chars, int Stages, int Songs, int Skipped, List<string> PlacedCharacters, List<string> PlacedStages, List<string> PlacedAlts)> InstallLooseDataSwfs(
             string shellRoot,
             string workRoot,
             JObject shellMap,
             IProgress<string>? progress,
+            Dictionary<string, string> charMappingIds,
             CancellationToken ct)
         {
             var empty = (0, 0, 0, 0, new List<string>(), new List<string>(), new List<string>());
             var data = FindDataDir(workRoot);
             if (string.IsNullOrWhiteSpace(data) || !Directory.Exists(data))
-                return Task.FromResult(empty);
+                return empty;
 
             var files = Directory.EnumerateFiles(data)
                 .Where(p => IsLooseDataSwfName("data/" + Path.GetFileName(p), Path.GetFileName(p)))
                 .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
                 .ToList();
             if (files.Count == 0)
-                return Task.FromResult(empty);
+                return empty;
 
             DebugLogger.Log($"[pack_install] loose scan n={files.Count}");
             var chars = 0;
@@ -1356,10 +1494,13 @@ namespace SSF2ModManager.Services
                         }
                         else
                         {
-                            var dest = PlaceNewCharacter(shellRoot, id, path, display);
+                            var dest = await PlaceNewCharacterAsync(
+                                shellRoot, id, path, display, progress, ct).ConfigureAwait(false);
                             BuilderImportService.InstallFmcCharCostume(workRoot, id, dest, path);
-                            placedChars.Add(Path.GetFileName(dest));
-                            DebugLogger.Log($"[pack_install] loose kind=Character id={id}");
+                            var charLeaf = Path.GetFileName(dest);
+                            placedChars.Add(charLeaf);
+                            charMappingIds[charLeaf] = id;
+                            DebugLogger.Log($"[pack_install] loose kind=Character id={id} folder={charLeaf}");
                         }
                         chars++;
                     }
@@ -1403,7 +1544,7 @@ namespace SSF2ModManager.Services
                 }
             }
 
-            return Task.FromResult((chars, stages, songs, skipped, placedChars, placedStages, placedAlts));
+            return (chars, stages, songs, skipped, placedChars, placedStages, placedAlts);
         }
 
         private static bool IsMacOsJunkEntry(string entryPath)
@@ -1527,6 +1668,7 @@ namespace SSF2ModManager.Services
             JObject packDoc,
             IReadOnlyList<string> placedChars,
             IReadOnlyList<string> placedAlts,
+            IReadOnlyDictionary<string, string>? charMappingIds,
             IProgress<string>? progress,
             CancellationToken ct)
         {
@@ -1587,6 +1729,14 @@ namespace SSF2ModManager.Services
                 {
                     ct.ThrowIfCancellationRequested();
                     var candidateIds = CandidateCostumeIds(dest);
+                    var leaf = Path.GetFileName(dest);
+                    if (charMappingIds != null
+                        && charMappingIds.TryGetValue(leaf, out var mappedId)
+                        && !string.IsNullOrWhiteSpace(mappedId)
+                        && !candidateIds.Contains(mappedId, StringComparer.OrdinalIgnoreCase))
+                    {
+                        candidateIds.Insert(0, mappedId);
+                    }
                     foreach (var cid in candidateIds)
                     {
                         var block = CharacterCloneService.ExtractCostumeBlock(miscText, cid, cid);
