@@ -78,6 +78,8 @@ o.sprite_index = spr_floor;
 
                 using (var bmp = new Bitmap(20 * 32, 32))
                 {
+                    for (var f = 0; f < 20; f++)
+                        bmp.SetPixel(f * 32 + 16, 16, Color.White);
                     bmp.Save(Path.Combine(spritesDir, "neutral_strip20.png"));
                 }
 

@@ -395,7 +395,7 @@ namespace SSF2ModManager.Services
             if (!string.IsNullOrEmpty(swf))
             {
                 var baseName = Path.GetFileNameWithoutExtension(swf)!;
-                if (!baseName.Equals(wantFolder, StringComparison.OrdinalIgnoreCase))
+                if (!baseName.Equals(wantFolder, StringComparison.Ordinal))
                 {
                     var dest = Path.Combine(characterFolder, wantFolder + ".swf");
                     var samePathIgnoreCase = string.Equals(swf, dest, StringComparison.OrdinalIgnoreCase);

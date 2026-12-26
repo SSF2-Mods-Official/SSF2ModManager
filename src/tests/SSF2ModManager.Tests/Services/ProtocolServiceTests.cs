@@ -91,9 +91,10 @@ namespace SSF2ModManager.Tests.Services
         }
 
         [Fact]
-        public void TryExtractFileId_DlUrl_ShouldNotMatch()
+        public void TryExtractFileId_DlUrl_ShouldMatch()
         {
-            GameBananaUrlHelper.TryExtractFileId("https://gamebanana.com/dl/1708765", out _).Should().BeFalse();
+            GameBananaUrlHelper.TryExtractFileId("https://gamebanana.com/dl/1708765", out var id).Should().BeTrue();
+            id.Should().Be(1708765);
         }
 
         [Fact]

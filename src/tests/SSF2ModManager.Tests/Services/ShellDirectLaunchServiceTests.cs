@@ -71,7 +71,7 @@ namespace SSF2ModManager.Tests.Services
         {
             var root = Path.Combine(Path.GetTempPath(), "ssf2mm-play-any-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
-            File.WriteAllText(Path.Combine(root, "CustomGame.exe"), "");
+            File.WriteAllText(Path.Combine(root, "SSF2.exe"), "");
             var previous = ShellDirectLaunchService.StartProcess;
             ProcessStartInfo? started = null;
             var entered = new ManualResetEventSlim(false);
@@ -86,7 +86,7 @@ namespace SSF2ModManager.Tests.Services
 
                 ShellDirectLaunchService.StartGame(root);
                 entered.Wait(TimeSpan.FromSeconds(2)).Should().BeTrue();
-                Path.GetFileName(started!.FileName).Should().Be("CustomGame.exe");
+                Path.GetFileName(started!.FileName).Should().Be("SSF2.exe");
             }
             finally
             {

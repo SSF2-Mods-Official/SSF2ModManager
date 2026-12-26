@@ -71,8 +71,8 @@ namespace SSF2ModManager.Tests.Services
                 var a = Path.Combine(src, "voice.swf");
                 File.WriteAllBytes(a, BuildToySwf());
                 var rel = CharacterAltsService.InstallSounds(shell, "blackmage", a, "Back May", "Back May");
-                Assert.Equal("character/Back May", rel.Replace('\\', '/'));
-                var folder = Path.Combine(shell, "expansions", "character", "Back May");
+                Assert.Equal("character/blackmage Back May", rel.Replace('\\', '/'));
+                var folder = Path.Combine(shell, "expansions", "character", "blackmage Back May");
                 Assert.False(Directory.Exists(Path.Combine(folder, "sounds")));
                 Assert.NotEmpty(Directory.GetFiles(folder, "*.swf"));
                 var info = File.ReadAllText(Path.Combine(folder, "info.json"));

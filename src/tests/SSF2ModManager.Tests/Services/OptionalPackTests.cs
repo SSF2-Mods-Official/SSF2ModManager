@@ -37,8 +37,12 @@ namespace SSF2ModManager.Tests.Services
             }
             finally
             {
-                if (Directory.Exists(root))
-                    Directory.Delete(root, recursive: true);
+                try
+                {
+                    if (Directory.Exists(root))
+                        Directory.Delete(root, recursive: true);
+                }
+                catch { /* ignore transient file lock during temp cleanup */ }
             }
         }
 
