@@ -214,8 +214,19 @@ namespace SSF2ModManager.Views
                                     try
                                     {
                                         var swfDisp = ExpansionArtIdentity.ResolveFile(swf, item.Id).DisplayName?.Trim();
-                                        if (!string.IsNullOrWhiteSpace(swfDisp))
+                                        // Guard against characters cloned from a vanilla fighter (e.g. Hollow Knight
+                                        // cloned from Mr. Game & Watch): never replace a clean pack name like "Knight"
+                                        // with an unrelated vanilla character's leftover displayName.
+                                        var swfNorm = System.Text.RegularExpressions.Regex.Replace(swfDisp ?? "", @"[^a-zA-Z0-9]", "").ToLowerInvariant();
+                                        var idNorm = System.Text.RegularExpressions.Regex.Replace(item.Id ?? "", @"[^a-zA-Z0-9]", "").ToLowerInvariant();
+                                        var looksLikeStaleCloneBase = !string.IsNullOrWhiteSpace(swfNorm)
+                                            && !string.IsNullOrWhiteSpace(idNorm)
+                                            && !swfNorm.Contains(idNorm) && !idNorm.Contains(swfNorm)
+                                            && !string.IsNullOrWhiteSpace(infoName);
+                                        if (!string.IsNullOrWhiteSpace(swfDisp) && !looksLikeStaleCloneBase)
                                             nameText = swfDisp;
+                                        else if (!string.IsNullOrWhiteSpace(infoName))
+                                            nameText = infoName;
                                     }
                                     catch { }
                                 }

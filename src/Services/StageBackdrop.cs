@@ -801,10 +801,12 @@ namespace SSF2ModManager.Services
             depth = swf[pos + q] | (swf[pos + q + 1] << 8);
             q += 2;
             mask = (flags & 0x40) != 0;
-            if ((flags2 & 0x08) != 0 || ((flags2 & 0x10) != 0 && (flags & 0x02) != 0))
+            // SWF spec (PlaceObject3): ClassName string is present only if HasClassName (0x08)
+            // or (HasImage (0x10) && !HasCharacter (0x02)). When HasImage && HasCharacter, the
+            // next bytes are the UI16 CharacterId directly.
+            if ((flags2 & 0x08) != 0 || ((flags2 & 0x10) != 0 && (flags & 0x02) == 0))
             {
-                var end = pos + len;
-                while (q < end && swf[pos + q] != 0) q++;
+                while (q < len && swf[pos + q] != 0) q++;
                 q++;
             }
             if ((flags & 0x02) != 0)
