@@ -165,6 +165,7 @@ namespace SSF2ModManager.Services
                 var songs = 0;
                 var placedChars = new List<string>();
                 var placedStages = new List<string>();
+                var stageMappingIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 var placedAlts = new List<string>();
                 var pressor = new PressorService();
 
@@ -249,9 +250,11 @@ namespace SSF2ModManager.Services
                         stageDest = PlaceNewStage(shellRoot, swf, packName);
                         if (stageDest != null)
                         {
-                            placedStages.Add(Path.GetFileName(stageDest));
+                            var stageLeaf = Path.GetFileName(stageDest);
+                            placedStages.Add(stageLeaf);
+                            stageMappingIds[stageLeaf] = row.Id;
                             DebugLogger.Log(
-                                $"[pack_install] stage id={row.Id} name={packName} via=place folder={Path.GetFileName(stageDest)}");
+                                $"[pack_install] stage id={row.Id} name={packName} via=place folder={stageLeaf}");
                             stages++;
                         }
                     }
@@ -303,7 +306,7 @@ namespace SSF2ModManager.Services
 
                 var treeChars = InstallTreeCharacters(shellRoot, workRoot, progress, placedChars, placedAlts);
                 chars += treeChars;
-                stages += InstallTreeStages(shellRoot, workRoot, shellMap, progress, placedStages);
+                stages += InstallTreeStages(shellRoot, workRoot, shellMap, packMap.Document, progress, placedStages);
                 songs += InstallWorkshopMusic(shellRoot, workRoot, shellMap, progress);
 
                 var loose = await InstallLooseDataSwfs(
@@ -324,7 +327,7 @@ namespace SSF2ModManager.Services
                 {
                     progress?.Report("Stamping FMC misc art…");
                     FmcMiscArt.StampFromPack(
-                        workRoot, shellRoot, placedChars.Concat(placedAlts).ToList(), placedStages, progress);
+                        workRoot, shellRoot, placedChars.Concat(placedAlts).ToList(), placedStages, progress, stageMappingIds);
                 }
 
                 await InstallMiscCostumesAsync(
@@ -1021,11 +1024,29 @@ namespace SSF2ModManager.Services
         }
 
         private static int InstallTreeStages(
-            string shellRoot, string workRoot, JObject shellMap, IProgress<string>? progress, List<string> placedStages)
+            string shellRoot, string workRoot, JObject shellMap, JObject packDoc, IProgress<string>? progress, List<string> placedStages)
         {
             var n = 0;
             var shellStages = shellMap["stage"] as JObject ?? new JObject();
             var seenStems = new HashSet<string>(placedStages, StringComparer.OrdinalIgnoreCase);
+            // Exclude stages already declared in the pack's mappings so we don't re-install
+            // them as loose files and overwrite their display names / info.json ids.
+            if (packDoc["stage"] is JObject packStages)
+            {
+                foreach (var prop in packStages.Properties())
+                {
+                    seenStems.Add(prop.Name);
+                    if (prop.Value is JObject row)
+                    {
+                        foreach (var fKey in new[] { "file", "file_pub" })
+                        {
+                            var f = row[fKey]?.ToString();
+                            if (!string.IsNullOrWhiteSpace(f))
+                                seenStems.Add(Path.GetFileNameWithoutExtension(f));
+                        }
+                    }
+                }
+            }
             foreach (var tree in new[]
                      {
                          Path.Combine(workRoot, "workshop", "stage"),
@@ -1605,7 +1626,31 @@ namespace SSF2ModManager.Services
             try
             {
                 var raw = File.ReadAllText(p).Trim();
-                return raw.Length > 2 && raw != "[]";
+                if (raw.Length <= 2 || raw == "[]")
+                    return false;
+                // Auto-generated hue-shift stubs have empty paletteSwap.colors/replacements on
+                // every entry — treat them as missing so real misc.ssf costumes overwrite them.
+                var arr = JArray.Parse(raw);
+                foreach (var item in arr)
+                {
+                    if (item is not JObject obj)
+                        continue;
+                    if (obj["paletteSwap"] is JObject ps)
+                    {
+                        if (ps["colors"] is JArray cols && cols.Count > 0)
+                            return true;
+                        if (ps["replacements"] is JArray reps && reps.Count > 0)
+                            return true;
+                    }
+                    if (obj["paletteSwapPA"] is JObject ppa)
+                    {
+                        if (ppa["colors"] is JArray pcols && pcols.Count > 0)
+                            return true;
+                        if (ppa["replacements"] is JArray preps && preps.Count > 0)
+                            return true;
+                    }
+                }
+                return false;
             }
             catch { return false; }
         }

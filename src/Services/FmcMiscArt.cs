@@ -22,13 +22,15 @@ namespace SSF2ModManager.Services
             string shellRoot,
             IReadOnlyList<string> placedCharFolders,
             IReadOnlyList<string> placedStageFolders,
-            IProgress<string>? progress = null)
+            IProgress<string>? progress = null,
+            IReadOnlyDictionary<string, string>? stageMappingIds = null)
         {
             if (string.IsNullOrWhiteSpace(workRoot) || string.IsNullOrWhiteSpace(shellRoot))
                 return (0, 0);
 
             var charMisc = FindFirstExisting(workRoot,
                 Path.Combine("data", "misc", "misc_fmc_character.ssf"),
+                Path.Combine("data", "menu", "menu_characters.ssf"),
                 Path.Combine("data", "misc", "misc_fmc.ssf"));
             var stageMisc = FindFirstExisting(workRoot,
                 Path.Combine("data", "misc", "misc_fmc_stage.ssf"),
@@ -93,11 +95,9 @@ namespace SSF2ModManager.Services
                             else if (SoftExtractService.IsCssSelectChip(selectPath))
                                 wrote++;
                         }
-                        if (!File.Exists(charselectPath) || new FileInfo(charselectPath).Length < 500)
-                        {
-                            if (TryWriteSymbol(charBytes, id + "_charselect", charselectPath))
-                                wrote++;
-                        }
+                        // Overwrite stale PA from an older mod when the pack provides a fresh charselect portrait.
+                        if (TryWriteSymbol(charBytes, id + "_charselect", charselectPath))
+                            wrote++;
                         if (File.Exists(selectPath) && new FileInfo(selectPath).Length >= 500
                             && File.Exists(charselectPath) && new FileInfo(charselectPath).Length >= 500)
                             break;
@@ -129,9 +129,19 @@ namespace SSF2ModManager.Services
                         continue;
                     var outPng = Path.Combine(dest, "stagepreview.png");
                     var stamped = false;
-                    foreach (var id in CandidateIds(dest, folder))
+                    var stageIds = CandidateIds(dest, folder);
+                    if (stageMappingIds != null
+                        && stageMappingIds.TryGetValue(folder, out var mappedId)
+                        && !string.IsNullOrWhiteSpace(mappedId)
+                        && !stageIds.Contains(mappedId, StringComparer.OrdinalIgnoreCase))
                     {
-                        if (TryWriteSymbol(stageBytes, id + "_stage_select", outPng))
+                        stageIds.Insert(0, mappedId);
+                    }
+                    foreach (var id in stageIds)
+                    {
+                        if (TryWriteSymbol(stageBytes, id + "_stage_select", outPng)
+                            || TryWriteSymbol(stageBytes, id + "_select", outPng)
+                            || TryWriteSymbol(stageBytes, id + "_preview", outPng))
                         {
                             stagesHit++;
                             stamped = true;
