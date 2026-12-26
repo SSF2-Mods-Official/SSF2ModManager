@@ -564,6 +564,19 @@ namespace SSF2ModManager.Services
                     if (File.Exists(path))
                     {
                         var doc = JObject.Parse(File.ReadAllText(path));
+                        // Also match any mapped entry whose "file" points inside this deleted folder
+                        // (e.g. when the mapped key differs from FolderName and info.json lacked "id").
+                        var folderToken = "/" + entry.FolderName + "/";
+                        foreach (var secName in new[] { "character", "character_9b", "stage" })
+                        {
+                            if (doc[secName] is not JObject sec) continue;
+                            foreach (var prop in sec.Properties())
+                            {
+                                var fileVal = (prop.Value as JObject)?["file"]?.ToString()?.Replace('\\', '/') ?? "";
+                                if (fileVal.IndexOf(folderToken, StringComparison.OrdinalIgnoreCase) >= 0)
+                                    ids.Add(prop.Name);
+                            }
+                        }
                         MappingsEditService.RemoveMappedIds(doc, ids);
                         File.Copy(path, path + ".bak", overwrite: true);
                         File.WriteAllText(path, doc.ToString(Newtonsoft.Json.Formatting.Indented));

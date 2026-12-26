@@ -50,10 +50,21 @@ namespace SSF2ModManager.Services
         public static string SanitizeTrackId(string stageId, string trackId)
         {
             var safeId = MenuSlotService.SanitizeId(trackId);
+            var safeStage = MenuSlotService.SanitizeId(stageId);
             if (string.IsNullOrWhiteSpace(safeId))
                 safeId = TrackId(stageId);
             if (!safeId.StartsWith("bgm_", StringComparison.OrdinalIgnoreCase))
                 safeId = "bgm_" + safeId;
+            // Scope generic track IDs (e.g. bgm_music, bgm_theme, bgm_01) by stageId so
+            // two imported stages never overwrite each other's MP3 or songcache entry.
+            var compactId = safeId.Replace("_", "");
+            var compactStage = safeStage.Replace("_", "");
+            if (!string.IsNullOrWhiteSpace(compactStage)
+                && compactId.IndexOf(compactStage, StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                var tail = safeId.Substring(4); // after "bgm_"
+                safeId = "bgm_" + safeStage + "_" + tail;
+            }
             return safeId;
         }
 

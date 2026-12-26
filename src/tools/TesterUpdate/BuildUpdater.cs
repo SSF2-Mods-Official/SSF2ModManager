@@ -42,6 +42,14 @@ namespace TesterUpdate
             "Ssf2DebugHost"
         };
 
+        // Bundled first-party echo fighters that ship with the build (exempt from PreservedPrefixes).
+        private static readonly string[] BundledExpansionPrefixes =
+        {
+            "SSF2 Shell/expansions/character/sandbag Command Bag/",
+            "SSF2 Shell/expansions/character/sandbag Milk Bag/",
+            "SSF2 Shell/expansions/character/sandbag Perhaps Sandbag/"
+        };
+
         // Never overwrite or delete user-installed mods, saves, or local state
         private static readonly string[] PreservedPrefixes =
         {
@@ -300,7 +308,12 @@ namespace TesterUpdate
                     }
                 }
 
-                if (toDownload.Count == 0 && toDelete.Count == 0)
+                // Backfill bundled expansion fighters (e.g. Sandbag alts) for users who installed
+                // an early build before they were added or whose older updater skipped expansions/character/.
+                var missingBundled = BundledExpansionPrefixes.Any(prefix =>
+                    !Directory.Exists(Path.Combine(root, prefix.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar))));
+
+                if ((toDownload.Count == 0 && toDelete.Count == 0) || missingBundled)
                 {
                     progress.Report(("Scanning build files…", "", 5, "Scanning repository file tree for changed files…"));
                     var treeUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/git/trees/{check.RemoteSha}?recursive=1";
@@ -308,6 +321,7 @@ namespace TesterUpdate
                     treeResp.EnsureSuccessStatusCode();
                     var treeRoot = ParseJson(await treeResp.Content.ReadAsStringAsync());
                     var treeEl = treeRoot.Element("tree");
+                    var onlyBundled = toDownload.Count > 0 || toDelete.Count > 0;
                     if (treeEl != null)
                     {
                         foreach (var node in treeEl.Elements("item"))
@@ -317,8 +331,10 @@ namespace TesterUpdate
                             var path = GetStr(node, "path");
                             var blobSha = GetStr(node, "sha");
                             if (string.IsNullOrWhiteSpace(path) || IsPreserved(path)) continue;
+                            if (onlyBundled && !IsBundledExpansion(path)) continue;
                             var localPath = Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
-                            if (!File.Exists(localPath) || !string.Equals(GitBlobSha1(localPath), blobSha, StringComparison.OrdinalIgnoreCase))
+                            if ((!File.Exists(localPath) || !string.Equals(GitBlobSha1(localPath), blobSha, StringComparison.OrdinalIgnoreCase))
+                                && !toDownload.Contains(path, StringComparer.OrdinalIgnoreCase))
                                 toDownload.Add(path);
                         }
                     }
@@ -390,11 +406,24 @@ namespace TesterUpdate
             File.Move(tmp, dest);
         }
 
+        private static bool IsBundledExpansion(string repoRelPath)
+        {
+            var norm = repoRelPath.Replace('\\', '/').TrimStart('/');
+            foreach (var prefix in BundledExpansionPrefixes)
+            {
+                if (norm.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         private static bool IsPreserved(string repoRelPath)
         {
             var norm = repoRelPath.Replace('\\', '/').TrimStart('/');
             if (norm.StartsWith(".git/", StringComparison.OrdinalIgnoreCase) || norm.Equals(".gitignore", StringComparison.OrdinalIgnoreCase))
                 return true;
+            if (IsBundledExpansion(norm))
+                return false;
             foreach (var prefix in PreservedPrefixes)
             {
                 if (norm.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
