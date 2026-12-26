@@ -55,6 +55,7 @@ namespace SSF2ModManager.Views
         }
 
         private readonly List<Row> _rows = new();
+        private readonly List<(CheckBox Box, SandboxFmcPackService.VanillaCharacterOption Option)> _vanillaRows = new();
         private readonly List<PackageJob> _jobs = new();
         private readonly string _shellRoot;
         private readonly bool _keepMode;
@@ -429,6 +430,52 @@ namespace SSF2ModManager.Views
                 ListHost.Children.Add(panel);
                 _rows.Add(row);
             }
+
+            if (_keepMode)
+            {
+                var vanillaAll = _jobs
+                    .SelectMany(j => j.Receipt.VanillaCharacterOptions)
+                    .GroupBy(v => v.Id, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.First())
+                    .OrderBy(v => v.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (vanillaAll.Count > 0)
+                {
+                    var expander = new Expander
+                    {
+                        Header = $"Show vanilla characters in pack ({vanillaAll.Count}) — install as Alts",
+                        IsExpanded = false,
+                        Margin = new Thickness(0, 14, 0, 4),
+                        Foreground = text,
+                        FontWeight = FontWeights.SemiBold
+                    };
+                    var inner = new StackPanel { Margin = new Thickness(16, 6, 0, 4) };
+                    inner.Children.Add(new TextBlock
+                    {
+                        Text = "Check any vanilla character below to install this pack's version as an Alt under that fighter.",
+                        Foreground = text,
+                        Opacity = 0.78,
+                        FontWeight = FontWeights.Normal,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 0, 0, 8)
+                    });
+                    foreach (var v in vanillaAll)
+                    {
+                        var cb = new CheckBox
+                        {
+                            Content = $"{v.DisplayName}  (Alt under {v.DisplayName} — \"{v.PackLabel}\")",
+                            IsChecked = false,
+                            Foreground = text,
+                            FontWeight = FontWeights.Normal,
+                            Margin = new Thickness(0, 2, 0, 2)
+                        };
+                        inner.Children.Add(cb);
+                        _vanillaRows.Add((cb, v));
+                    }
+                    expander.Content = inner;
+                    ListHost.Children.Add(expander);
+                }
+            }
         }
 
         private void AddClassicPickers(
@@ -527,6 +574,9 @@ namespace SSF2ModManager.Views
 
         public IReadOnlyList<OneClickItem> Chosen =>
             CollectChoices().SelectMany(c => c.Chosen).ToList();
+
+        public IReadOnlyList<SandboxFmcPackService.VanillaCharacterOption> SelectedVanillaAlts =>
+            _vanillaRows.Where(r => r.Box.IsChecked == true).Select(r => r.Option).ToList();
 
         public IReadOnlyList<PackageChoice> CollectChoices()
         {

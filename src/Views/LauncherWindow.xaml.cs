@@ -1145,6 +1145,8 @@ namespace SSF2ModManager.Views
 
                 LockForWork(true, "Applying choices…");
                 var choices = dlg.Chosen;
+                if (dlg.SelectedVanillaAlts.Count > 0)
+                    await Task.Run(() => OneClickReceive.InstallSelectedVanillaAlts(shell, dlg.SelectedVanillaAlts));
                 var drop = chooseKeep ? choices.Where(c => !c.Selected).ToList() : new List<OneClickItem>();
                 var keep = choices.Where(c => c.Selected).ToList();
                 OneClickReceive.RemoveInstalled(shell, drop);
@@ -1520,6 +1522,8 @@ namespace SSF2ModManager.Views
 
                 LockForWork(true, "Applying choices…");
                 var packageChoices = dlg.CollectChoices();
+                if (dlg.SelectedVanillaAlts.Count > 0)
+                    await Task.Run(() => OneClickReceive.InstallSelectedVanillaAlts(shell, dlg.SelectedVanillaAlts));
                 var drop = chooseKeep
                     ? packageChoices.SelectMany(c => c.Chosen).Where(c => !c.Selected).ToList()
                     : new List<OneClickItem>();
@@ -1984,6 +1988,8 @@ namespace SSF2ModManager.Views
 
                 LockForWork(true, "Applying choices…");
                 var packageChoices = dlg.CollectChoices();
+                if (dlg.SelectedVanillaAlts.Count > 0)
+                    await Task.Run(() => OneClickReceive.InstallSelectedVanillaAlts(shell, dlg.SelectedVanillaAlts));
                 var drop = chooseKeep
                     ? packageChoices.SelectMany(c => c.Chosen).Where(c => !c.Selected).ToList()
                     : new List<OneClickItem>();

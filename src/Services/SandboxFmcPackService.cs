@@ -21,6 +21,12 @@ namespace SSF2ModManager.Services
             FmcBeta
         }
 
+        public sealed record VanillaCharacterOption(
+            string Id,
+            string DisplayName,
+            string SourcePath,
+            string PackLabel);
+
         public sealed class InstallResult
         {
             public PackKind Kind { get; init; }
@@ -35,6 +41,8 @@ namespace SSF2ModManager.Services
             public IReadOnlyList<string> PlacedStages { get; init; } = Array.Empty<string>();
             /// <summary>Alt pack paths relative to expansions/ (Keep + uninstall).</summary>
             public IReadOnlyList<string> PlacedAlts { get; init; } = Array.Empty<string>();
+            /// <summary>Vanilla-ID characters in the pack that the user may optionally install as Alts.</summary>
+            public IReadOnlyList<VanillaCharacterOption> VanillaCharacterOptions { get; init; } = Array.Empty<VanillaCharacterOption>();
         }
 
         public static bool IsPackItemId(string? id) =>
@@ -168,6 +176,34 @@ namespace SSF2ModManager.Services
                 var placedStages = new List<string>();
                 var stageMappingIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 var placedAlts = new List<string>();
+                var vanillaOptions = new List<VanillaCharacterOption>();
+                var packLabel = Path.GetFileNameWithoutExtension(packPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (string.IsNullOrWhiteSpace(packLabel))
+                    packLabel = "Modpack";
+                string? vanillaStageDir = null;
+                foreach (var row in charDelta.Where(r => r.Same))
+                {
+                    if (IsNonRosterCharacter(row.Id) || IsMarkerId(row.Id))
+                        continue;
+                    var existingSwf = FindPackCharacterFile(workRoot, dataDir, row);
+                    if (string.IsNullOrWhiteSpace(existingSwf) || !File.Exists(existingSwf))
+                        continue;
+                    var srcPath = existingSwf;
+                    if (tempJob != null)
+                    {
+                        vanillaStageDir ??= ManagerTemp.NewJob("pack-vanilla-alts");
+                        Directory.CreateDirectory(vanillaStageDir);
+                        var staged = Path.Combine(vanillaStageDir, row.Id + Path.GetExtension(existingSwf));
+                        try
+                        {
+                            File.Copy(existingSwf, staged, overwrite: true);
+                            srcPath = staged;
+                        }
+                        catch { continue; }
+                    }
+                    var shown = PackRowDisplayName(row.PackRow, row.Id);
+                    vanillaOptions.Add(new VanillaCharacterOption(row.Id, shown, srcPath, packLabel));
+                }
                 var pressor = new PressorService();
 
                 foreach (var row in charDelta.Where(r => !r.Same))
@@ -355,7 +391,8 @@ namespace SSF2ModManager.Services
                     ElapsedMs = sw.ElapsedMilliseconds,
                     PlacedCharacters = placedChars,
                     PlacedStages = placedStages,
-                    PlacedAlts = placedAlts
+                    PlacedAlts = placedAlts,
+                    VanillaCharacterOptions = vanillaOptions
                 };
             }
             finally
@@ -600,6 +637,33 @@ namespace SSF2ModManager.Services
                 yield return Path.Combine(root, b, stem, leaf);
                 yield return Path.Combine(root, b, stem, stem + ".swf");
             }
+        }
+
+        private static string? FindPackCharacterFile(string workRoot, string? dataDir, DeltaRow row)
+        {
+            var rel = row.PackRow["file"]?.ToString() ?? row.PackRow["file_pub"]?.ToString() ?? "";
+            var leaf = string.IsNullOrWhiteSpace(rel) ? row.Id + ".ssf" : Path.GetFileName(rel);
+            var stem = Path.GetFileNameWithoutExtension(leaf);
+            var candidates = new List<string>
+            {
+                Path.Combine(workRoot, "data", "character", leaf),
+                Path.Combine(workRoot, "data", "character", stem + ".swf"),
+                Path.Combine(workRoot, "data", "character", stem + ".ssf"),
+                Path.Combine(workRoot, "workshop", "character", stem, leaf),
+                Path.Combine(workRoot, "workshop", "character", stem, stem + ".swf"),
+                Path.Combine(workRoot, "character", leaf)
+            };
+            if (!string.IsNullOrWhiteSpace(dataDir))
+            {
+                candidates.Add(Path.Combine(dataDir!, "character", row.Id + ".swf"));
+                candidates.Add(Path.Combine(dataDir!, "character", row.Id + ".ssf"));
+            }
+            foreach (var cand in candidates)
+            {
+                if (!string.IsNullOrWhiteSpace(cand) && File.Exists(cand))
+                    return cand;
+            }
+            return null;
         }
 
         private static async Task<string> EnsurePlainSwfAsync(
