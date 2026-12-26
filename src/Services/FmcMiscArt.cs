@@ -23,53 +23,33 @@ namespace SSF2ModManager.Services
             IReadOnlyList<string> placedCharFolders,
             IReadOnlyList<string> placedStageFolders,
             IProgress<string>? progress = null,
-            IReadOnlyDictionary<string, string>? stageMappingIds = null,
-            IReadOnlyDictionary<string, string>? charMappingIds = null)
+            IReadOnlyDictionary<string, string>? stageMappingIds = null)
         {
             if (string.IsNullOrWhiteSpace(workRoot) || string.IsNullOrWhiteSpace(shellRoot))
                 return (0, 0);
 
-            var charSelectMisc = FindFirstExisting(workRoot,
+            var charMisc = FindFirstExisting(workRoot,
                 Path.Combine("data", "misc", "misc_fmc_character.ssf"),
                 Path.Combine("data", "menu", "menu_characters.ssf"),
-                Path.Combine("data", "misc", "misc_fmc.ssf"));
-            // SSF2 Beta modpacks store full CSS PAs (*_charselect) in data/misc/misc2.ssf,
-            // while data/menu/menu_characters.ssf stores the small *_select head chips.
-            var charPaMisc = FindFirstExisting(workRoot,
-                Path.Combine("data", "misc", "misc2.ssf"),
-                Path.Combine("data", "misc", "misc_fmc_character.ssf"),
                 Path.Combine("data", "misc", "misc_fmc.ssf"));
             var stageMisc = FindFirstExisting(workRoot,
                 Path.Combine("data", "misc", "misc_fmc_stage.ssf"),
                 Path.Combine("data", "menu", "menu_stages.ssf"),
                 Path.Combine("data", "misc", "misc_fmc.ssf"));
 
-            byte[]? charSelectBytes = null;
-            byte[]? charPaBytes = null;
+            byte[]? charBytes = null;
             byte[]? stageBytes = null;
-            if (!string.IsNullOrWhiteSpace(charSelectMisc) && File.Exists(charSelectMisc))
+            if (!string.IsNullOrWhiteSpace(charMisc) && File.Exists(charMisc))
             {
-                progress?.Report("Reading FMC character chips…");
-                charSelectBytes = File.ReadAllBytes(charSelectMisc!);
-            }
-            if (!string.IsNullOrWhiteSpace(charPaMisc) && File.Exists(charPaMisc))
-            {
-                if (string.Equals(charPaMisc, charSelectMisc, StringComparison.OrdinalIgnoreCase))
-                {
-                    charPaBytes = charSelectBytes;
-                }
-                else
-                {
-                    progress?.Report("Reading character PAs…");
-                    charPaBytes = File.ReadAllBytes(charPaMisc!);
-                }
+                progress?.Report("Reading FMC character art…");
+                charBytes = File.ReadAllBytes(charMisc!);
             }
             if (!string.IsNullOrWhiteSpace(stageMisc) && File.Exists(stageMisc))
             {
                 progress?.Report("Reading FMC stage art…");
                 stageBytes = File.ReadAllBytes(stageMisc!);
             }
-            if (charSelectBytes == null && charPaBytes == null && stageBytes == null)
+            if (charBytes == null && stageBytes == null)
             {
                 DebugLogger.Log("[pack_install] fmc_art miss misc");
                 return (0, 0);
@@ -80,7 +60,7 @@ namespace SSF2ModManager.Services
             var charsHit = 0;
             var stagesHit = 0;
 
-            if ((charSelectBytes != null || charPaBytes != null) && placedCharFolders != null)
+            if (charBytes != null && placedCharFolders != null)
             {
                 foreach (var folder in placedCharFolders.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
@@ -90,13 +70,6 @@ namespace SSF2ModManager.Services
                     if (!Directory.Exists(dest))
                         continue;
                     var ids = CandidateIds(dest, folder);
-                    if (charMappingIds != null
-                        && charMappingIds.TryGetValue(folder, out var mappedCharId)
-                        && !string.IsNullOrWhiteSpace(mappedCharId)
-                        && !ids.Contains(mappedCharId, StringComparer.OrdinalIgnoreCase))
-                    {
-                        ids.Insert(0, mappedCharId);
-                    }
                     if (ids.Count == 0)
                         continue;
                     var wrote = 0;
@@ -104,16 +77,15 @@ namespace SSF2ModManager.Services
                     Directory.CreateDirectory(assets);
                     var selectPath = Path.Combine(assets, "select.png");
                     var charselectPath = Path.Combine(assets, "charselect.png");
-                    var stampedPa = false;
                     foreach (var id in ids)
                     {
-                        if (charSelectBytes != null && !SoftExtractService.IsCssSelectChip(selectPath))
+                        if (!SoftExtractService.IsCssSelectChip(selectPath))
                         {
                             if (File.Exists(selectPath))
                             {
                                 try { File.Delete(selectPath); } catch { /* rewrite */ }
                             }
-                            if (TryWriteSymbol(charSelectBytes, id + "_select", selectPath)
+                            if (TryWriteSymbol(charBytes, id + "_select", selectPath)
                                 && !SoftExtractService.IsCssSelectChip(selectPath))
                             {
                                 // Full-body FMC symbol — keep charselect, let soft extract bake the plate.
@@ -123,12 +95,11 @@ namespace SSF2ModManager.Services
                             else if (SoftExtractService.IsCssSelectChip(selectPath))
                                 wrote++;
                         }
-                        if (!stampedPa && charPaBytes != null && TryWriteSymbol(charPaBytes, id + "_charselect", charselectPath))
-                        {
-                            stampedPa = true;
+                        // Overwrite stale PA from an older mod when the pack provides a fresh charselect portrait.
+                        if (TryWriteSymbol(charBytes, id + "_charselect", charselectPath))
                             wrote++;
-                        }
-                        if (SoftExtractService.IsCssSelectChip(selectPath) && stampedPa)
+                        if (File.Exists(selectPath) && new FileInfo(selectPath).Length >= 500
+                            && File.Exists(charselectPath) && new FileInfo(charselectPath).Length >= 500)
                             break;
                     }
                     // Prefer assets PA; drop unused root leftover from sidecars.

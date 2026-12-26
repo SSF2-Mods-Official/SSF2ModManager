@@ -73,40 +73,5 @@ namespace SSF2ModManager.Tests.Services
                 try { Directory.Delete(shell, recursive: true); } catch { /* ignore */ }
             }
         }
-
-        [Fact]
-        public void StampFromPack_SmashFanCut_Extracts_Knuckles_And_Knight_PA_From_Misc2()
-        {
-            const string sfcRoot = @"C:\Users\glwex\Home\SSF2\Builds\Smash Fan Cut";
-            if (!Directory.Exists(sfcRoot))
-                return;
-            var shell = Path.Combine(Path.GetTempPath(), "ssf2mm-sfc-pa-" + Guid.NewGuid().ToString("N"));
-            var knuxDir = Path.Combine(shell, "expansions", "character", "Knuckles 2");
-            var knightDir = Path.Combine(shell, "expansions", "character", "Knight");
-            Directory.CreateDirectory(knuxDir);
-            Directory.CreateDirectory(knightDir);
-            File.WriteAllText(Path.Combine(knuxDir, "info.json"), """{"id":"knuckles_2","name":"Knuckles","type":"Character"}""");
-            File.WriteAllText(Path.Combine(knightDir, "info.json"), """{"id":"knight","name":"Knight","type":"Character"}""");
-            var charMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["Knuckles 2"] = "knuckles",
-                ["Knight"] = "knight"
-            };
-            try
-            {
-                FmcMiscArt.StampFromPack(
-                    sfcRoot, shell, new[] { "Knuckles 2", "Knight" }, Array.Empty<string>(), null, null, charMap);
-                var knuxPa = Path.Combine(knuxDir, "assets", "charselect.png");
-                var knightPa = Path.Combine(knightDir, "assets", "charselect.png");
-                File.Exists(knuxPa).Should().BeTrue("knuckles_charselect should be extracted from misc2.ssf");
-                File.Exists(knightPa).Should().BeTrue("knight_charselect should be extracted from misc2.ssf");
-                new FileInfo(knuxPa).Length.Should().BeGreaterThan(500);
-                new FileInfo(knightPa).Length.Should().BeGreaterThan(500);
-            }
-            finally
-            {
-                try { Directory.Delete(shell, recursive: true); } catch { /* ignore */ }
-            }
-        }
     }
 }

@@ -114,8 +114,6 @@ namespace SSF2ModManager.Services
         public int LeftOutVanilla { get; set; }
         /// <summary>Files under an <c>Announcer</c> folder (global sounds, not a character).</summary>
         public int LeftOutAnnouncer { get; set; }
-        /// <summary>Vanilla-ID characters bundled in a modpack that the user may optionally install as Alts.</summary>
-        public List<SandboxFmcPackService.VanillaCharacterOption> VanillaCharacterOptions { get; set; } = new();
 
         public void Cleanup()
         {
@@ -130,50 +128,6 @@ namespace SSF2ModManager.Services
     /// </summary>
     public static class OneClickReceive
     {
-        public static int InstallSelectedVanillaAlts(
-            string shellRoot,
-            IReadOnlyList<SandboxFmcPackService.VanillaCharacterOption> selected)
-        {
-            if (string.IsNullOrWhiteSpace(shellRoot) || selected == null || selected.Count == 0)
-                return 0;
-            var installed = 0;
-            var pressor = new PressorService();
-            foreach (var opt in selected)
-            {
-                if (string.IsNullOrWhiteSpace(opt.Id) || string.IsNullOrWhiteSpace(opt.SourcePath) || !File.Exists(opt.SourcePath))
-                    continue;
-                try
-                {
-                    var swfPath = opt.SourcePath;
-                    // Ensure plain SWF if the pack stored an encrypted/compressed .ssf
-                    if (swfPath.EndsWith(".ssf", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var raw = File.ReadAllBytes(swfPath);
-                        byte[] plain;
-                        try { plain = SwfPackage.ToSwf(raw); }
-                        catch { plain = pressor.Decompress(raw, out _); }
-                        var tmp = Path.Combine(ManagerTemp.NewJob("vanilla-alt-swf"), opt.Id + ".swf");
-                        Directory.CreateDirectory(Path.GetDirectoryName(tmp)!);
-                        File.WriteAllBytes(tmp, plain);
-                        swfPath = tmp;
-                    }
-                    CharacterAltsService.Install(
-                        shellRoot,
-                        0,
-                        opt.Id,
-                        opt.PackLabel,
-                        new[] { (opt.Id, swfPath) },
-                        sourceFolderName: opt.PackLabel);
-                    DebugLogger.Log($"[oneclick] vanilla_alt installed id={opt.Id} label={opt.PackLabel}");
-                    installed++;
-                }
-                catch (Exception ex)
-                {
-                    DebugLogger.Log($"[oneclick] vanilla_alt fail id={opt.Id} {ex.Message}");
-                }
-            }
-            return installed;
-        }
         public readonly struct DownloadProgress
         {
             public long Received { get; init; }
@@ -2840,8 +2794,6 @@ namespace SSF2ModManager.Services
                             installed.Add((OneClickKind.Stage, folder));
                         foreach (var folder in result.PlacedAlts)
                             installed.Add((OneClickKind.Alt, folder));
-                        if (result.VanillaCharacterOptions.Count > 0)
-                            receipt.VanillaCharacterOptions.AddRange(result.VanillaCharacterOptions);
                         DebugLogger.Log(
                             $"[oneclick] pack kind={result.Kind} chars={result.Characters} stages={result.Stages} " +
                             $"songs={result.Songs} skip={result.SkippedVanilla} ms={result.ElapsedMs} " +
