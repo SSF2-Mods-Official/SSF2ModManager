@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using SSF2ModManager.Models;
 
@@ -9,6 +12,10 @@ namespace SSF2ModManager.Services
 {
     public static class ArchiveModsCatalog
     {
+        private static readonly Regex UpdatedFieldRegex = new(
+            "\"updated\"\\s*:\\s*\"([^\"]+)\"",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
         private static readonly object CacheLock = new();
         private static string? _cachedPath;
         private static long _cachedLength;
@@ -44,22 +51,9 @@ namespace SSF2ModManager.Services
                     catch { }
                 }
 
-                // Prefer the largest non-empty candidate so we deserialize at most one 2+ MB JSON file.
-                var candidates = CandidatePaths()
-                    .Where(p => !string.IsNullOrWhiteSpace(p))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Select(p =>
-                    {
-                        try
-                        {
-                            var fi = new FileInfo(p);
-                            return fi.Exists && fi.Length > 32 ? fi : null;
-                        }
-                        catch { return null; }
-                    })
-                    .Where(fi => fi != null)
-                    .OrderByDescending(fi => fi!.Length)
-                    .ToList();
+                // Prefer the newest "updated" timestamp (not file byte length, since CRLF
+                // bundled files can be larger in bytes than a newer LF remote-synced cache).
+                var candidates = SelectBestCandidates(CandidatePaths(), AppPaths.ArchiveModsCacheIndex);
 
                 foreach (var fi in candidates)
                 {
@@ -120,6 +114,63 @@ namespace SSF2ModManager.Services
                 Load();
                 return _cachedPath;
             }
+        }
+
+        public static List<FileInfo> SelectBestCandidates(IEnumerable<string> candidatePaths, string? preferredPath = null)
+        {
+            return candidatePaths
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(p =>
+                {
+                    try
+                    {
+                        var fi = new FileInfo(p);
+                        if (!fi.Exists || fi.Length <= 32)
+                            return null;
+                        return new
+                        {
+                            File = fi,
+                            UpdatedUtc = TryReadUpdatedUtc(fi.FullName),
+                            IsPreferred = !string.IsNullOrWhiteSpace(preferredPath)
+                                && string.Equals(fi.FullName, preferredPath, StringComparison.OrdinalIgnoreCase)
+                        };
+                    }
+                    catch { return null; }
+                })
+                .Where(x => x != null)
+                .OrderByDescending(x => x!.UpdatedUtc)
+                .ThenByDescending(x => x!.IsPreferred)
+                .ThenByDescending(x => x!.File.Length)
+                .Select(x => x!.File)
+                .ToList();
+        }
+
+        public static DateTimeOffset TryReadUpdatedUtc(string path)
+        {
+            try
+            {
+                var buffer = new byte[512];
+                int read;
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    read = fs.Read(buffer, 0, buffer.Length);
+                }
+                if (read <= 0)
+                    return DateTimeOffset.MinValue;
+                var head = Encoding.UTF8.GetString(buffer, 0, read);
+                var m = UpdatedFieldRegex.Match(head);
+                if (m.Success && DateTimeOffset.TryParse(
+                    m.Groups[1].Value.Trim(),
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                    out var parsed))
+                {
+                    return parsed;
+                }
+            }
+            catch { /* ignore */ }
+            return DateTimeOffset.MinValue;
         }
 
         private static IEnumerable<string> CandidatePaths()
