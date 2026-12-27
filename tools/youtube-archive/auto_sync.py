@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Daily unattended YouTube Archive sync: scrape -> publish -> verify -> git push -> Discord embed."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+from paths_util import PUBLISH, ROOT, WORK, ensure_dirs
+
+HERE = Path(__file__).resolve().parent
+LOG_PATH = WORK / "auto_sync.log"
+WEBHOOK_FILE = Path(os.environ.get("APPDATA", "")) / "SSF2ModManager" / "archive_sync_webhook.txt"
+
+
+def log(msg: str) -> None:
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    line = f"[{ts}] {msg}"
+    print(line, flush=True)
+    try:
+        LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with LOG_PATH.open("a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def load_entries(path: Path) -> dict[str, dict]:
+    if not path.exists():
+        return {}
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    out: dict[str, dict] = {}
+    for e in doc.get("entries") or []:
+        eid = str(e.get("id") or e.get("youtubeId") or "").strip()
+        if eid:
+            out[eid] = e
+    return out
+
+
+def run_step(cmd: list[str], cwd: Path, label: str) -> bool:
+    log(f"run {label}: {' '.join(cmd)}")
+    proc = subprocess.run(
+        cmd,
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if proc.stdout:
+        for ln in proc.stdout.strip().splitlines()[-15:]:
+            log(f"  [{label}] {ln}")
+    if proc.returncode != 0:
+        err_tail = "\n".join((proc.stderr or "").strip().splitlines()[-15:])
+        log(f"FAIL {label} rc={proc.returncode}\n{err_tail}")
+        return False
+    return True
+
+
+def read_webhook_url() -> str:
+    env_url = os.environ.get("SSF2_ARCHIVE_DISCORD_WEBHOOK", "").strip()
+    if env_url:
+        return env_url
+    if WEBHOOK_FILE.exists():
+        return WEBHOOK_FILE.read_text(encoding="utf-8").strip()
+    return ""
+
+
+def post_discord(added: list[dict], updated_count: int, total: int, commit_sha: str) -> None:
+    url = read_webhook_url()
+    if not url:
+        log("Discord webhook not configured; skipping embed.")
+        return
+
+    lines: list[str] = []
+    if added:
+        lines.append(f"**+{len(added)} new mod(s) added to the YouTube Archive:**")
+        for e in added[:12]:
+            name = str(e.get("name") or e.get("id") or "Unknown").strip()
+            if len(name) > 80:
+                name = name[:77] + "..."
+            mtype = str(e.get("modType") or "mod").capitalize()
+            yt = str(e.get("youtubeUrl") or "").strip()
+            if yt:
+                lines.append(f"• [{name}]({yt}) *({mtype})*")
+            else:
+                lines.append(f"• {name} *({mtype})*")
+        if len(added) > 12:
+            lines.append(f"• *…and {len(added) - 12} more*")
+    elif updated_count > 0:
+        lines.append(f"Updated metadata/links for **{updated_count}** existing YouTube Archive mod(s).")
+
+    lines.append("")
+    lines.append("> *Automatically synced inside Download Mods → YouTube Archive — no need to run **`Check for Updates.exe`**.*")
+    desc = "\n".join(lines)
+    if len(desc) > 4000:
+        desc = desc[:3990] + "…"
+
+    embed = {
+        "title": f"YouTube Archive Sync (+{len(added)} new · {total} total)",
+        "url": f"https://github.com/SSF2-Mods-Official/SSF2ModManager/commit/{commit_sha}" if commit_sha else "https://github.com/SSF2-Mods-Official/SSF2ModManager",
+        "description": desc,
+        "color": 0x5865F2,
+        "fields": [
+            {"name": "Total Mods", "value": str(total), "inline": True},
+            {"name": "New", "value": f"+{len(added)}", "inline": True},
+        ],
+        "footer": {"text": "Daily YouTube Archive Sync · SSF2ModManager"},
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+    payload = json.dumps({"username": "SSF2 Mod Manager Updates", "embeds": [embed]}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "SSF2ModManager-ArchiveSync/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            log(f"Discord embed posted (HTTP {resp.status}).")
+    except Exception as ex:
+        log(f"Discord embed failed: {ex}")
+
+
+def restore_index() -> None:
+    subprocess.run(
+        ["git", "checkout", "--", "src/ArchiveMods/archive-mods-index.json"],
+        cwd=str(ROOT),
+        capture_output=True,
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Daily unattended YouTube Archive sync")
+    parser.add_argument("--no-push", action="store_true", help="Run scrape & publish without committing/pushing")
+    parser.add_argument("--search-limit", type=int, default=40, help="Results per YouTube search query")
+    args = parser.parse_args()
+
+    ensure_dirs()
+    log("=== YouTube Archive Auto-Sync started ===")
+
+    before_map = load_entries(PUBLISH)
+    before_count = len(before_map)
+    log(f"Existing published entries: {before_count}")
+
+    py = sys.executable
+    if not run_step(
+        [py, str(HERE / "build_archive_index.py"), "--search-limit", str(args.search_limit)],
+        HERE,
+        "build_archive_index",
+    ):
+        return 1
+
+    if not run_step([py, str(HERE / "publish_index.py")], HERE, "publish_index"):
+        restore_index()
+        return 1
+
+    hist_script = HERE / "publish_historical_merge.py"
+    if hist_script.exists():
+        if not run_step([py, str(hist_script)], HERE, "publish_historical_merge"):
+            restore_index()
+            return 1
+
+    try:
+        after_map = load_entries(PUBLISH)
+    except Exception as ex:
+        log(f"ABORT: Published JSON invalid ({ex}); restoring previous index.")
+        restore_index()
+        return 1
+
+    after_count = len(after_map)
+    log(f"New published entries: {after_count}")
+
+    # Safety gate: never wipe the archive if YouTube temporarily errors out.
+    if before_count > 50 and after_count < int(before_count * 0.95):
+        log(f"ABORT: Entry count dropped too far ({before_count} -> {after_count}); restoring previous index.")
+        restore_index()
+        return 1
+
+    added_ids = [eid for eid in after_map if eid not in before_map]
+    added_entries = [after_map[eid] for eid in added_ids]
+    removed_ids = [eid for eid in before_map if eid not in after_map]
+    updated_count = sum(
+        1 for eid in after_map
+        if eid in before_map and after_map[eid] != before_map[eid]
+    )
+    log(f"Diff: +{len(added_entries)} added, ~{updated_count} updated, -{len(removed_ids)} removed")
+
+    if not added_entries and updated_count == 0 and not removed_ids:
+        log("No real entry changes (timestamp only); restoring index and exiting cleanly.")
+        restore_index()
+        return 0
+
+    if args.no_push:
+        log("--no-push set; skipping git commit/push and Discord embed.")
+        return 0
+
+    commit_msg = f"Sync YouTube Archive index (+{len(added_entries)} new, {after_count} total)"
+    if not run_step(["git", "add", "src/ArchiveMods/archive-mods-index.json"], ROOT, "git-add"):
+        return 1
+    if not run_step(["git", "commit", "-m", commit_msg], ROOT, "git-commit"):
+        return 1
+    if not run_step(["git", "push", "origin", "main"], ROOT, "git-push"):
+        return 1
+
+    sha_proc = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+    )
+    short_sha = (sha_proc.stdout or "").strip()
+    log(f"Pushed {short_sha} cleanly.")
+
+    if added_entries or updated_count > 0:
+        post_discord(added_entries, updated_count, after_count, short_sha)
+
+    log("=== YouTube Archive Auto-Sync finished ===")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
