@@ -207,6 +207,7 @@ namespace SSF2ModManager.Views
             {
                 _ = OfferProductUpdatesAsync(reportCurrent: false);
                 _ = OfferInstalledModUpdatesAsync(reportCurrent: false);
+                StartBackgroundBuildUpdatePoll();
             }
         }
 
@@ -301,6 +302,164 @@ namespace SSF2ModManager.Views
         {
             await OfferProductUpdatesAsync(reportCurrent: true);
             await OfferInstalledModUpdatesAsync(reportCurrent: true);
+        }
+
+        private System.Windows.Threading.DispatcherTimer? _buildUpdateTimer;
+        private string? _buildUpdateEtag;
+        private string? _notifiedBuildSha;
+        private bool _buildUpdatePollRunning;
+
+        private void StartBackgroundBuildUpdatePoll()
+        {
+            if (_buildUpdateTimer != null)
+                return;
+            _buildUpdateTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMinutes(30)
+            };
+            _buildUpdateTimer.Tick += async (_, _) => await PollForLiveBuildUpdateAsync();
+            _buildUpdateTimer.Start();
+        }
+
+        private static string ReadLocalBuildSha(string root)
+        {
+            try
+            {
+                var vf = Path.Combine(root, ".ssf2-build-version");
+                if (File.Exists(vf))
+                {
+                    var sha = File.ReadAllText(vf).Trim();
+                    if (sha.Length >= 7) return sha;
+                }
+                var headPath = Path.Combine(root, ".git", "HEAD");
+                if (File.Exists(headPath))
+                {
+                    var head = File.ReadAllText(headPath).Trim();
+                    if (head.StartsWith("ref:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var refRel = head.Substring(4).Trim().Replace('/', Path.DirectorySeparatorChar);
+                        var refFile = Path.Combine(root, ".git", refRel);
+                        if (File.Exists(refFile))
+                            return File.ReadAllText(refFile).Trim();
+                    }
+                    else if (head.Length >= 7)
+                    {
+                        return head;
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        private static bool IsRepoMetaOnlyPath(string rel)
+        {
+            var norm = rel.Replace('\\', '/').TrimStart('/');
+            return norm.StartsWith(".git/", StringComparison.OrdinalIgnoreCase)
+                || norm.StartsWith(".github/", StringComparison.OrdinalIgnoreCase)
+                || norm.Equals(".gitignore", StringComparison.OrdinalIgnoreCase)
+                || norm.Equals("LICENSE", StringComparison.OrdinalIgnoreCase)
+                || norm.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task PollForLiveBuildUpdateAsync()
+        {
+            if (_buildUpdatePollRunning || _busy)
+                return;
+            try
+            {
+                // Don't interrupt while the user is actively playing SSF2.
+                if (Process.GetProcessesByName("SSF2").Length > 0)
+                    return;
+
+                var root = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var localSha = ReadLocalBuildSha(root);
+                if (string.IsNullOrWhiteSpace(localSha))
+                {
+                    localSha = ReadLocalBuildSha(InstallRoot);
+                    if (!string.IsNullOrWhiteSpace(localSha))
+                        root = InstallRoot;
+                }
+                if (string.IsNullOrWhiteSpace(localSha))
+                    return;
+
+                _buildUpdatePollRunning = true;
+                using var req = new System.Net.Http.HttpRequestMessage(
+                    System.Net.Http.HttpMethod.Get,
+                    "https://api.github.com/repos/SSF2-Mods-Official/SSF2-Mod-Manager-Build/commits/master");
+                req.Headers.UserAgent.ParseAdd(AppInfo.UserAgent);
+                req.Headers.Accept.ParseAdd("application/vnd.github+json");
+                if (!string.IsNullOrWhiteSpace(_buildUpdateEtag)
+                    && System.Net.Http.Headers.EntityTagHeaderValue.TryParse(_buildUpdateEtag, out var etagVal))
+                {
+                    req.Headers.IfNoneMatch.Add(etagVal);
+                }
+
+                using var resp = await SharedHttp.Client.SendAsync(req).ConfigureAwait(false);
+                if (resp.StatusCode == System.Net.HttpStatusCode.NotModified || !resp.IsSuccessStatusCode)
+                    return;
+                if (resp.Headers.ETag != null)
+                    _buildUpdateEtag = resp.Headers.ETag.ToString();
+
+                var doc = JObject.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                var remoteSha = doc["sha"]?.ToString()?.Trim() ?? "";
+                if (string.IsNullOrWhiteSpace(remoteSha)
+                    || remoteSha.StartsWith(localSha, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(remoteSha, _notifiedBuildSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                // Ignore repo/docs-only pushes (.github/, *.md, LICENSE).
+                using var cmpReq = new System.Net.Http.HttpRequestMessage(
+                    System.Net.Http.HttpMethod.Get,
+                    $"https://api.github.com/repos/SSF2-Mods-Official/SSF2-Mod-Manager-Build/compare/{localSha}...{remoteSha}");
+                cmpReq.Headers.UserAgent.ParseAdd(AppInfo.UserAgent);
+                cmpReq.Headers.Accept.ParseAdd("application/vnd.github+json");
+                using var cmpResp = await SharedHttp.Client.SendAsync(cmpReq).ConfigureAwait(false);
+                if (cmpResp.IsSuccessStatusCode)
+                {
+                    var cmpDoc = JObject.Parse(await cmpResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                    if (cmpDoc["files"] is JArray files && files.Count > 0)
+                    {
+                        var hasBuildFile = files.Any(f =>
+                        {
+                            var fn = f["filename"]?.ToString() ?? "";
+                            return !string.IsNullOrWhiteSpace(fn) && !IsRepoMetaOnlyPath(fn);
+                        });
+                        if (!hasBuildFile)
+                        {
+                            _notifiedBuildSha = remoteSha;
+                            return;
+                        }
+                    }
+                }
+
+                _notifiedBuildSha = remoteSha;
+                var headline = (doc["commit"]?["message"]?.ToString() ?? "")
+                    .Replace("\r\n", "\n").Split('\n')[0].Trim();
+                var shortSha = remoteSha.Length >= 7 ? remoteSha.Substring(0, 7) : remoteSha;
+
+                await Dispatcher.InvokeAsync(async () =>
+                {
+                    if (_busy || Process.GetProcessesByName("SSF2").Length > 0)
+                        return;
+                    var msg = string.IsNullOrWhiteSpace(headline)
+                        ? $"A new SSF2 Beta Mod Manager update ({shortSha}) is available!\n\nLaunch Check for Updates now?"
+                        : $"A new SSF2 Beta Mod Manager update ({shortSha}) is available:\n\n{headline}\n\nLaunch Check for Updates now?";
+                    var ask = MessageBox.Show(this, msg, "Update Available", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                    if (ask == MessageBoxResult.Yes)
+                        await OfferProductUpdatesAsync(reportCurrent: true);
+                });
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.Log("[build-poll] " + ex.Message);
+            }
+            finally
+            {
+                _buildUpdatePollRunning = false;
+            }
         }
 
         /// <summary>

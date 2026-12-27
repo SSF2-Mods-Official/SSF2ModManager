@@ -66,6 +66,7 @@ namespace SSF2ModManager.Views
         private bool _loading;
         private bool _ready;
         private bool _archiveLoaded;
+        private bool _archiveSyncedRemote;
         private bool _gbIndexComplete;
         private bool _painted;
         private bool _left;
@@ -1098,7 +1099,7 @@ namespace SSF2ModManager.Views
             try
             {
                 _addedNew = 0;
-                if (!_archiveLoaded || refresh)
+                if (!_archiveLoaded || !_archiveSyncedRemote || refresh)
                     await LoadArchiveAsync(allowNetwork: true);
 
                 var priorIds = new HashSet<int>(_gbById.Keys);
@@ -1252,6 +1253,8 @@ namespace SSF2ModManager.Views
             if (priorIds.Count > 0)
                 _addedNew += archiveNew;
             _archiveLoaded = true;
+            if (allowNetwork)
+                _archiveSyncedRemote = true;
             ApplyFilter();
             DebugLogger.Log(
                 $"[browse] archive rows={_archiveRows.Count} new={archiveNew} suppress={_suppressYoutubeIds.Count} source={sync.Source}");
