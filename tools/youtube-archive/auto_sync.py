@@ -185,11 +185,11 @@ def post_video_messages(entries: list[dict], max_posts: int = 25) -> int:
 
         lines = [
             f"**{title}**",
-            mtype,
-            yt_url,
+            f"Type: {mtype}",
+            f"Link to video: {yt_url}",
         ]
         if dl_url:
-            lines.append(f"<{dl_url}>")
+            lines.append(f"Link to download: <{dl_url}>")
         content = "\n".join(lines)
 
         payload = json.dumps({
