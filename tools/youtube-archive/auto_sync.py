@@ -7,6 +7,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +18,8 @@ from paths_util import PUBLISH, ROOT, WORK, ensure_dirs
 HERE = Path(__file__).resolve().parent
 LOG_PATH = WORK / "auto_sync.log"
 WEBHOOK_FILE = Path(os.environ.get("APPDATA", "")) / "SSF2ModManager" / "archive_sync_webhook.txt"
+VIDEOS_WEBHOOK_FILE = Path(os.environ.get("APPDATA", "")) / "SSF2ModManager" / "archive_videos_webhook.txt"
+POSTED_IDS_FILE = WORK / "discord_posted_ids.json"
 
 
 def log(msg: str) -> None:
@@ -131,6 +135,108 @@ def post_discord(added: list[dict], updated_count: int, total: int, commit_sha: 
         log(f"Discord embed failed: {ex}")
 
 
+def read_videos_webhook_url() -> str:
+    env_url = os.environ.get("SSF2_ARCHIVE_VIDEOS_WEBHOOK", "").strip()
+    if env_url:
+        return env_url
+    if VIDEOS_WEBHOOK_FILE.exists():
+        return VIDEOS_WEBHOOK_FILE.read_text(encoding="utf-8-sig").strip()
+    return ""
+
+
+def load_posted_ids() -> set[str]:
+    if not POSTED_IDS_FILE.exists():
+        return set()
+    try:
+        data = json.loads(POSTED_IDS_FILE.read_text(encoding="utf-8-sig"))
+        if isinstance(data, list):
+            return {str(x) for x in data if x}
+    except Exception:
+        pass
+    return set()
+
+
+def save_posted_ids(ids: set[str]) -> None:
+    POSTED_IDS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    POSTED_IDS_FILE.write_text(json.dumps(sorted(ids), indent=2) + "\n", encoding="utf-8")
+
+
+def post_video_messages(entries: list[dict], max_posts: int = 25) -> int:
+    url = read_videos_webhook_url()
+    if not url or not entries:
+        return 0
+
+    posted_ids = load_posted_ids()
+    to_post = []
+    for e in entries:
+        eid = str(e.get("id") or e.get("youtubeId") or "").strip()
+        if eid and eid not in posted_ids:
+            to_post.append((eid, e))
+
+    if not to_post:
+        return 0
+
+    sent = 0
+    for eid, e in to_post[:max_posts]:
+        title = str(e.get("name") or eid).strip()
+        mtype = str(e.get("modType") or "mod").strip().capitalize()
+        yt_url = str(e.get("youtubeUrl") or f"https://www.youtube.com/watch?v={eid}").strip()
+        dl_url = str(e.get("downloadUrl") or "").strip()
+
+        lines = [
+            f"**{title}**",
+            mtype,
+            yt_url,
+        ]
+        if dl_url:
+            lines.append(f"<{dl_url}>")
+        content = "\n".join(lines)
+
+        payload = json.dumps({
+            "username": "SSF2 YouTube Archive",
+            "content": content,
+        }).encode("utf-8")
+
+        for attempt in range(3):
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "SSF2ModManager-ArchiveSync/1.0",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    if resp.status in (200, 204):
+                        posted_ids.add(eid)
+                        save_posted_ids(posted_ids)
+                        sent += 1
+                        break
+            except urllib.error.HTTPError as he:
+                if he.code == 429:
+                    retry = 3.0
+                    try:
+                        body = json.loads(he.read().decode("utf-8", errors="ignore"))
+                        retry = float(body.get("retry_after", 3.0)) + 0.5
+                    except Exception:
+                        pass
+                    log(f"Rate limited on {eid}; sleeping {retry:.1f}s…")
+                    time.sleep(retry)
+                    continue
+                log(f"Video post failed for {eid}: HTTP {he.code}")
+                break
+            except Exception as ex:
+                log(f"Video post failed for {eid}: {ex}")
+                break
+
+        time.sleep(1.5)
+
+    log(f"Posted {sent}/{len(to_post[:max_posts])} new video message(s) to Discord videos channel.")
+    return sent
+
+
 def restore_index() -> None:
     subprocess.run(
         ["git", "checkout", "--", "src/ArchiveMods/archive-mods-index.json"],
@@ -143,9 +249,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Daily unattended YouTube Archive sync")
     parser.add_argument("--no-push", action="store_true", help="Run scrape & publish without committing/pushing")
     parser.add_argument("--search-limit", type=int, default=40, help="Results per YouTube search query")
+    parser.add_argument("--post-recent", type=int, default=0, help="Post up to N unposted entries from current index without scraping")
     args = parser.parse_args()
 
     ensure_dirs()
+    if args.post_recent > 0:
+        cur_map = load_entries(PUBLISH)
+        posted = load_posted_ids()
+        unposted = [e for eid, e in cur_map.items() if eid not in posted]
+        post_video_messages(unposted, max_posts=args.post_recent)
+        return 0
     log("=== YouTube Archive Auto-Sync started ===")
 
     before_map = load_entries(PUBLISH)
@@ -223,6 +336,8 @@ def main() -> int:
 
     if added_entries or updated_count > 0:
         post_discord(added_entries, updated_count, after_count, short_sha)
+    if added_entries:
+        post_video_messages(added_entries)
 
     log("=== YouTube Archive Auto-Sync finished ===")
     return 0
