@@ -205,6 +205,35 @@ namespace TesterUpdate
                 var upToDate = !string.IsNullOrWhiteSpace(localSha)
                                && remoteSha.StartsWith(localSha, StringComparison.OrdinalIgnoreCase);
 
+                // If only repo-metadata files (.github/*, *.md, LICENSE) changed since localSha
+                // and no bundled expansion fighters are missing, treat the build as up to date.
+                var missingBundled = BundledExpansionPrefixes.Any(prefix =>
+                    !Directory.Exists(Path.Combine(root, prefix.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar))));
+                if (!upToDate && !missingBundled && !string.IsNullOrWhiteSpace(localSha))
+                {
+                    try
+                    {
+                        var cmpUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/compare/{localSha}...{remoteSha}";
+                        using var cmpResp = await Http.GetAsync(cmpUrl, ct);
+                        if (cmpResp.IsSuccessStatusCode)
+                        {
+                            var cmpRoot = ParseJson(await cmpResp.Content.ReadAsStringAsync());
+                            var filesEl = cmpRoot.Element("files");
+                            if (filesEl != null)
+                            {
+                                var hasBuildChange = filesEl.Elements("item").Any(f =>
+                                {
+                                    var fn = GetStr(f, "filename");
+                                    return !string.IsNullOrWhiteSpace(fn) && !IsPreserved(fn);
+                                });
+                                if (!hasBuildChange)
+                                    upToDate = true;
+                            }
+                        }
+                    }
+                    catch { /* fall back to commit SHA comparison */ }
+                }
+
                 var sb = new StringBuilder();
                 var incomingCount = 0;
                 foreach (var item in items)
@@ -420,7 +449,11 @@ namespace TesterUpdate
         private static bool IsPreserved(string repoRelPath)
         {
             var norm = repoRelPath.Replace('\\', '/').TrimStart('/');
-            if (norm.StartsWith(".git/", StringComparison.OrdinalIgnoreCase) || norm.Equals(".gitignore", StringComparison.OrdinalIgnoreCase))
+            if (norm.StartsWith(".git/", StringComparison.OrdinalIgnoreCase)
+                || norm.StartsWith(".github/", StringComparison.OrdinalIgnoreCase)
+                || norm.Equals(".gitignore", StringComparison.OrdinalIgnoreCase)
+                || norm.Equals("LICENSE", StringComparison.OrdinalIgnoreCase)
+                || norm.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
                 return true;
             if (IsBundledExpansion(norm))
                 return false;
