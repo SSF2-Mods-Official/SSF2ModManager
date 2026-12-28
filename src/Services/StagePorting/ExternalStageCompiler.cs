@@ -236,24 +236,28 @@ namespace SSF2ModManager.Services.StagePorting
                 ? musicIds
                 : new[] { "bgm_battlefield" };
 
-            var packBytes = BuildStagePackBlob(spec, linkageId, effectiveMusic);
-            var stampedCws = StampTemplateSwf(tplFws, packBytes, linkageId);
-
             var outDir = Path.GetDirectoryName(outputSwfPath)!;
             Directory.CreateDirectory(outDir);
-            await File.WriteAllBytesAsync(outputSwfPath, stampedCws, cancellationToken).ConfigureAwait(false);
+            string? glbRelPath = null;
             if (spec.GlbModel != null && File.Exists(spec.GlbModel.SourcePath))
             {
                 var glbDest = Path.Combine(outDir, "stage_model.glb");
                 File.Copy(spec.GlbModel.SourcePath, glbDest, overwrite: true);
+                glbRelPath = Path.GetRelativePath(shellRoot, glbDest).Replace('\\', '/');
             }
+
+            var packBytes = BuildStagePackBlob(spec, linkageId, effectiveMusic, glbRelPath);
+            var stampedCws = StampTemplateSwf(tplFws, packBytes, linkageId);
+
+            await File.WriteAllBytesAsync(outputSwfPath, stampedCws, cancellationToken).ConfigureAwait(false);
             DebugLogger.Log($"[stage_port] stamped id={linkageId} swf={outputSwfPath} size={stampedCws.Length}");
         }
 
         private static byte[] BuildStagePackBlob(
             PortedStageSpec spec,
             string linkageId,
-            IReadOnlyList<string> musicIds)
+            IReadOnlyList<string> musicIds,
+            string? glbRelPath = null)
         {
             var imagePaths = new List<string>();
             var imageIndexByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -578,6 +582,7 @@ namespace SSF2ModManager.Services.StagePorting
                 ["glbModel"] = spec.GlbModel != null ? new JObject
                 {
                     ["file"] = "stage_model.glb",
+                    ["relPath"] = glbRelPath ?? "",
                     ["offX"] = spec.GlbModel.OffsetX,
                     ["offY"] = spec.GlbModel.OffsetY,
                     ["offZ"] = spec.GlbModel.OffsetZ,
@@ -2451,10 +2456,17 @@ namespace SSF2ModManager.Services.StagePorting
             var extCls:Class = flash.utils.getDefinitionByName(""flash.external.ExtensionContext"") as Class;
             var fileCls:Class = flash.utils.getDefinitionByName(""flash.filesystem.File"") as Class;
             if (!extCls || !fileCls) return;
-            var swfUrl:String = (root.loaderInfo && root.loaderInfo.url) ? String(root.loaderInfo.url) : """";
-            if (!swfUrl) return;
-            var swfFile:* = new fileCls(swfUrl);
-            var glbFile:* = swfFile.parent.resolvePath(String(cfg.glbModel.file || ""stage_model.glb""));
+            var glbFile:* = null;
+            var relPath:String = String(cfg.glbModel.relPath || """");
+            if (relPath)
+            {{
+               glbFile = fileCls.applicationDirectory.resolvePath(relPath);
+            }}
+            if ((!glbFile || !glbFile.exists) && root.loaderInfo && root.loaderInfo.url)
+            {{
+               var swfFile:* = new fileCls(String(root.loaderInfo.url));
+               glbFile = swfFile.parent.resolvePath(String(cfg.glbModel.file || ""stage_model.glb""));
+            }}
             if (!glbFile || !glbFile.exists) return;
 
             m_glbCtx = extCls.createExtensionContext(""com.masterwex.ane.stage3d"", null);
@@ -2494,16 +2506,17 @@ namespace SSF2ModManager.Services.StagePorting
             if (camMC.width > 10) camW = camMC.width;
             if (camMC.height > 10) camH = camMC.height;
          }}
-         var zoomFactor:Number = camH / Math.max(1.0, Number(gm.baseH || 195.0));
-         var panX3d:Number = camX * 0.0045;
-         var panY3d:Number = -camY * 0.0045;
-         var camZ3d:Number = Number(gm.camZ || 3.2) * zoomFactor;
-         var camY3d:Number = Number(gm.camY || 0.25) + panY3d;
+         var baseW:Number = Math.max(1.0, Number(gm.baseW || 346.67));
+         var baseH:Number = Math.max(1.0, Number(gm.baseH || 195.0));
+         var zoomFactor:Number = camH / baseH;
+         var normPanX:Number = camX / (baseW * 0.5);
+         var normPanY:Number = -camY / (baseH * 0.5);
          try
          {{
+            // camZ = 0 enables AABB auto-framing in Stage3DANE (camX/camY = normalized pan, lookZ = zoomFactor)
             m_glbCtx.call(""render"", m_glbHandle, m_glbBmd,
-               panX3d, camY3d, camZ3d,
-               panX3d * 0.75, panY3d * 0.75, 0.0,
+               normPanX, normPanY, 0.0,
+               0.0, 0.0, zoomFactor,
                Number(gm.fov || 55.0),
                Number(gm.offX || 0.0), Number(gm.offY || 0.0), Number(gm.offZ || 0.0),
                Number(gm.scX || 1.0), Number(gm.scY || 1.0), Number(gm.scZ || 1.0));
@@ -3570,10 +3583,17 @@ namespace SSF2ModManager.Services.StagePorting
             var extCls:Class = flash.utils.getDefinitionByName(""flash.external.ExtensionContext"") as Class;
             var fileCls:Class = flash.utils.getDefinitionByName(""flash.filesystem.File"") as Class;
             if (!extCls || !fileCls) return;
-            var swfUrl:String = (root.loaderInfo && root.loaderInfo.url) ? String(root.loaderInfo.url) : """";
-            if (!swfUrl) return;
-            var swfFile:* = new fileCls(swfUrl);
-            var glbFile:* = swfFile.parent.resolvePath(String(cfg.glbModel.file || ""stage_model.glb""));
+            var glbFile:* = null;
+            var relPath:String = String(cfg.glbModel.relPath || """");
+            if (relPath)
+            {{
+               glbFile = fileCls.applicationDirectory.resolvePath(relPath);
+            }}
+            if ((!glbFile || !glbFile.exists) && root.loaderInfo && root.loaderInfo.url)
+            {{
+               var swfFile:* = new fileCls(String(root.loaderInfo.url));
+               glbFile = swfFile.parent.resolvePath(String(cfg.glbModel.file || ""stage_model.glb""));
+            }}
             if (!glbFile || !glbFile.exists) return;
 
             m_glbCtx = extCls.createExtensionContext(""com.masterwex.ane.stage3d"", null);
@@ -3613,16 +3633,17 @@ namespace SSF2ModManager.Services.StagePorting
             if (camMC.width > 10) camW = camMC.width;
             if (camMC.height > 10) camH = camMC.height;
          }}
-         var zoomFactor:Number = camH / Math.max(1.0, Number(gm.baseH || 195.0));
-         var panX3d:Number = camX * 0.0045;
-         var panY3d:Number = -camY * 0.0045;
-         var camZ3d:Number = Number(gm.camZ || 3.2) * zoomFactor;
-         var camY3d:Number = Number(gm.camY || 0.25) + panY3d;
+         var baseW:Number = Math.max(1.0, Number(gm.baseW || 346.67));
+         var baseH:Number = Math.max(1.0, Number(gm.baseH || 195.0));
+         var zoomFactor:Number = camH / baseH;
+         var normPanX:Number = camX / (baseW * 0.5);
+         var normPanY:Number = -camY / (baseH * 0.5);
          try
          {{
+            // camZ = 0 enables AABB auto-framing in Stage3DANE (camX/camY = normalized pan, lookZ = zoomFactor)
             m_glbCtx.call(""render"", m_glbHandle, m_glbBmd,
-               panX3d, camY3d, camZ3d,
-               panX3d * 0.75, panY3d * 0.75, 0.0,
+               normPanX, normPanY, 0.0,
+               0.0, 0.0, zoomFactor,
                Number(gm.fov || 55.0),
                Number(gm.offX || 0.0), Number(gm.offY || 0.0), Number(gm.offZ || 0.0),
                Number(gm.scX || 1.0), Number(gm.scY || 1.0), Number(gm.scZ || 1.0));

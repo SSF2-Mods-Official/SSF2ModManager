@@ -496,7 +496,7 @@ namespace SSF2ModManager.Services.StagePorting
                                 FrameWidth = vidStrip.FrameWidth,
                                 FrameHeight = vidStrip.FrameHeight,
                                 FramesPerChunk = vidStrip.FramesPerChunk,
-                                TicksPerFrame = 6,
+                                TicksPerFrame = 15,
                                 X = -baseCamW * 0.5,
                                 Y = -baseCamH * 0.5,
                                 ScaleX = baseCamW / Math.Max(1, vidStrip.FrameWidth),
@@ -1025,11 +1025,11 @@ namespace SSF2ModManager.Services.StagePorting
                 Directory.CreateDirectory(framesDir);
                 var pattern = Path.Combine(framesDir, "f_%03d.png");
 
-                // Extract up to 40 looping backdrop frames at 480x270 starting at t=2s (skips black fade-in; 5 fps matches TicksPerFrame=6 at 30fps)
+                // Extract up to 36 looping backdrop frames at 480x270 starting at t=2s (2 fps = 18s loop; matches TicksPerFrame=15 at 30fps)
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = ffmpeg,
-                    Arguments = $"-y -v error -ss 2 -i \"{videoPath}\" -vf \"fps=5,scale=480:270:force_original_aspect_ratio=increase,crop=480:270\" -frames:v 40 \"{pattern}\"",
+                    Arguments = $"-y -v error -ss 2 -i \"{videoPath}\" -vf \"fps=2,scale=480:270:force_original_aspect_ratio=increase,crop=480:270\" -frames:v 36 \"{pattern}\"",
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardError = true
@@ -1037,7 +1037,7 @@ namespace SSF2ModManager.Services.StagePorting
                 using (var proc = System.Diagnostics.Process.Start(psi))
                 {
                     if (proc == null) return null;
-                    proc.WaitForExit(15000);
+                    proc.WaitForExit(30000);
                 }
 
                 var frameFiles = Directory.GetFiles(framesDir, "f_*.png").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
