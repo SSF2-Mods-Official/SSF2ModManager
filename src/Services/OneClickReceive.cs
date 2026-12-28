@@ -679,7 +679,8 @@ namespace SSF2ModManager.Services
             if (receipt.Items.Count == 0)
             {
                 foreach (var extStage in CrusadeStageParser.DetectStages(extractedRoot)
-                             .Concat(RoaStageParser.DetectStages(extractedRoot)))
+                             .Concat(RoaStageParser.DetectStages(extractedRoot))
+                             .Concat(MugenStageParser.DetectStages(extractedRoot)))
                 {
                     receipt.Items.Add(new OneClickItem
                     {
@@ -694,9 +695,12 @@ namespace SSF2ModManager.Services
                         HasExplicitName = extStage.HasExplicitName,
                         PreviewPath = extStage.PreviewPath,
                         Selected = true,
-                        Note = extStage.Kind == ExternalStageSourceKind.Crusade
-                            ? "Ported from Super Smash Bros. Crusade (Hazards OFF)"
-                            : "Ported from Rivals of Aether (No Hazards)"
+                        Note = extStage.Kind switch
+                        {
+                            ExternalStageSourceKind.Crusade => "Ported from Super Smash Bros. Crusade (Hazards OFF)",
+                            ExternalStageSourceKind.Mugen => "Ported from M.U.G.E.N (Walk-off Stage)",
+                            _ => "Ported from Rivals of Aether (No Hazards)"
+                        }
                     });
                     DebugLogger.Log($"[oneclick] kind={extStage.Kind} id={extStage.SourceId} name={extStage.DisplayName}");
                 }
@@ -2573,6 +2577,7 @@ namespace SSF2ModManager.Services
                         var spec = item.ExternalStageKind switch
                         {
                             ExternalStageSourceKind.Crusade => CrusadeStageParser.Parse(sourceRoot, work, rawDisplay),
+                            ExternalStageSourceKind.Mugen => MugenStageParser.Parse(sourceRoot, work, rawDisplay),
                             ExternalStageSourceKind.RivalsOfAether when sourceRoot.StartsWith("vanilla:", StringComparison.OrdinalIgnoreCase)
                                 => RoaVanillaStageExtractor.ExtractStage(sourceRoot, work, rawDisplay),
                             ExternalStageSourceKind.RivalsOfAether => RoaStageParser.Parse(sourceRoot, work, rawDisplay, item.UseRoaAetherVariant),
@@ -3381,6 +3386,7 @@ namespace SSF2ModManager.Services
                 var spec = stage.ExternalStageKind switch
                 {
                     ExternalStageSourceKind.Crusade => CrusadeStageParser.Parse(sourceRoot, work, rawDisplay),
+                    ExternalStageSourceKind.Mugen => MugenStageParser.Parse(sourceRoot, work, rawDisplay),
                     ExternalStageSourceKind.RivalsOfAether when sourceRoot.StartsWith("vanilla:", StringComparison.OrdinalIgnoreCase)
                         => RoaVanillaStageExtractor.ExtractStage(sourceRoot, work, rawDisplay),
                     ExternalStageSourceKind.RivalsOfAether => RoaStageParser.Parse(sourceRoot, work, rawDisplay, stage.UseRoaAetherVariant),

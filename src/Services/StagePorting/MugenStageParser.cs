@@ -1,0 +1,1233 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SSF2ModManager.Services.StagePorting
+{
+    /// <summary>
+    /// Detects and parses M.U.G.E.N / IKEMEN GO stages (<c>.def</c> + <c>.sff</c>) into
+    /// <see cref="PortedStageSpec"/> walk-off stages for SSF2.
+    /// </summary>
+    public static class MugenStageParser
+    {
+        private static readonly string[] AudioExts = { ".mp3", ".ogg", ".wav", ".flac" };
+        private static readonly Regex BeginActionRegex = new(@"^begin\s+action\s+(-?\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private sealed class MugenActionFrame
+        {
+            public int Group { get; init; }
+            public int Item { get; init; }
+            public int OffsetX { get; init; }
+            public int OffsetY { get; init; }
+            public int Ticks { get; init; } = 1;
+            public bool FlipH { get; init; }
+            public bool FlipV { get; init; }
+        }
+
+        private sealed class MugenBgElement
+        {
+            public string Name { get; init; } = "";
+            public string Type { get; set; } = "normal";
+            public int SpriteGroup { get; set; }
+            public int SpriteItem { get; set; }
+            public bool HasSpriteNo { get; set; }
+            public int ActionNo { get; set; } = -1;
+            public double StartX { get; set; }
+            public double StartY { get; set; }
+            public double DeltaX { get; set; } = 1.0;
+            public double DeltaY { get; set; } = 1.0;
+            public double VelocityX { get; set; }
+            public double VelocityY { get; set; }
+            public double ScaleX { get; set; } = 1.0;
+            public double ScaleY { get; set; } = 1.0;
+            public int LayerNo { get; set; }
+            public bool? MaskExplicit { get; set; }
+            public string Trans { get; set; } = "none";
+            public double AlphaSrc { get; set; } = 256.0;
+            public int TileX { get; set; }
+            public int TileY { get; set; }
+            public int TileSpacingX { get; set; }
+            public int TileSpacingY { get; set; }
+            public bool PositionLink { get; set; }
+            public int? Id { get; set; }
+        }
+
+        private sealed class ParsedDef
+        {
+            public string DefPath { get; init; } = "";
+            public string Name { get; set; } = "";
+            public string DisplayName { get; set; } = "";
+            public string Author { get; set; } = "";
+            public double LocalCoordW { get; set; } = 320.0;
+            public double LocalCoordH { get; set; } = 240.0;
+            public double ZOffset { get; set; } = 200.0;
+            public bool HasZOffset { get; set; }
+            public double StageXScale { get; set; } = 1.0;
+            public double StageYScale { get; set; } = 1.0;
+            public double BoundLeft { get; set; } = -150.0;
+            public double BoundRight { get; set; } = 150.0;
+            public double BoundHigh { get; set; } = -25.0;
+            public double BoundLow { get; set; } = 0.0;
+            public double CameraStartX { get; set; }
+            public double CameraStartY { get; set; }
+            public string? SprPathRaw { get; set; }
+            public string? BgMusicRaw { get; set; }
+            public uint? BgClearColor { get; set; }
+            public List<MugenBgElement> BgElements { get; } = new();
+            public Dictionary<int, List<MugenActionFrame>> Actions { get; } = new();
+            public HashSet<int> InitiallyHiddenBgIds { get; } = new();
+        }
+
+        /// <summary>
+        /// Scans an extracted folder for MUGEN/IKEMEN stage <c>.def</c> files (those containing <c>[BGdef]</c> and a resolvable <c>.sff</c>).
+        /// </summary>
+        public static List<DetectedExternalStage> DetectStages(string extractedRoot)
+        {
+            var results = new List<DetectedExternalStage>();
+            if (string.IsNullOrWhiteSpace(extractedRoot) || !Directory.Exists(extractedRoot))
+                return results;
+
+            var defFiles = Directory.GetFiles(extractedRoot, "*.def", SearchOption.AllDirectories)
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var defPath in defFiles)
+            {
+                if (!seen.Add(defPath))
+                    continue;
+
+                if (!LooksLikeStageDef(defPath, out var parsed))
+                    continue;
+
+                var sffPath = ResolveSffPath(defPath, parsed.SprPathRaw, extractedRoot);
+                if (sffPath == null)
+                    continue;
+
+                var rawId = Path.GetFileNameWithoutExtension(defPath);
+                var id = CrusadeStageParser.SanitizeId(rawId);
+                var displayName = !string.IsNullOrWhiteSpace(parsed.DisplayName)
+                    ? parsed.DisplayName
+                    : !string.IsNullOrWhiteSpace(parsed.Name)
+                        ? parsed.Name
+                        : rawId.Replace('_', ' ').Replace('-', ' ').Trim();
+
+                var preview = FindCompanionPreview(Path.GetDirectoryName(defPath)!, rawId);
+
+                results.Add(new DetectedExternalStage
+                {
+                    Kind = ExternalStageSourceKind.Mugen,
+                    SourceId = id,
+                    DisplayName = displayName,
+                    HasExplicitName = !string.IsNullOrWhiteSpace(parsed.DisplayName) || !string.IsNullOrWhiteSpace(parsed.Name),
+                    RootPath = defPath,
+                    PreviewPath = preview,
+                    Author = string.IsNullOrWhiteSpace(parsed.Author) ? null : parsed.Author,
+                    Description = "M.U.G.E.N Stage"
+                });
+            }
+
+            return results;
+        }
+
+        public static PortedStageSpec Parse(string defOrDirPath, string workDir, string? displayNameOverride = null)
+        {
+            Directory.CreateDirectory(workDir);
+
+            string defPath;
+            if (File.Exists(defOrDirPath) && defOrDirPath.EndsWith(".def", StringComparison.OrdinalIgnoreCase))
+            {
+                defPath = defOrDirPath;
+            }
+            else if (Directory.Exists(defOrDirPath))
+            {
+                var detected = DetectStages(defOrDirPath);
+                if (detected.Count == 0)
+                    throw new InvalidDataException($"No M.U.G.E.N stage .def + .sff found in '{defOrDirPath}'.");
+                defPath = detected[0].RootPath;
+            }
+            else
+            {
+                throw new FileNotFoundException("M.U.G.E.N stage path was not found.", defOrDirPath);
+            }
+
+            var parsed = ParseDefFile(defPath);
+            var stageDir = Path.GetDirectoryName(defPath) ?? ".";
+            var searchRoot = FindArchiveSearchRoot(stageDir);
+            var sffPath = ResolveSffPath(defPath, parsed.SprPathRaw, searchRoot)
+                ?? throw new FileNotFoundException($"Could not locate SFF sprite file '{parsed.SprPathRaw}' for M.U.G.E.N stage '{Path.GetFileName(defPath)}'.");
+
+            var sff = MugenSffArchive.Load(sffPath);
+
+            var rawId = Path.GetFileNameWithoutExtension(defPath);
+            var sourceId = CrusadeStageParser.SanitizeId(rawId);
+            var displayName = !string.IsNullOrWhiteSpace(displayNameOverride)
+                ? displayNameOverride.Trim()
+                : !string.IsNullOrWhiteSpace(parsed.DisplayName)
+                    ? parsed.DisplayName
+                    : !string.IsNullOrWhiteSpace(parsed.Name)
+                        ? parsed.Name
+                        : rawId.Replace('_', ' ').Replace('-', ' ').Trim();
+
+            var coordW = parsed.LocalCoordW > 16 ? parsed.LocalCoordW : 320.0;
+            var coordH = parsed.LocalCoordH > 16 ? parsed.LocalCoordH : 240.0;
+            var zOffset = parsed.HasZOffset ? parsed.ZOffset : coordH * 0.8333;
+
+            // Scale MUGEN stage so viewport height fits 1:1 into SSF2's 360px camera (1.5x for 240p, 0.75x for 480p, 0.5x for 720p).
+            var scale = 360.0 / coordH;
+            var stageSx = scale * (parsed.StageXScale > 0.01 ? parsed.StageXScale : 1.0);
+            var stageSy = scale * (parsed.StageYScale > 0.01 ? parsed.StageYScale : 1.0);
+
+            // SSF2 world (0,0) = MUGEN camera center (0, coordH / 2)
+            double MapX(double mx) => mx * scale;
+            double MapY(double my) => (my - coordH * 0.5) * scale;
+
+            var floorY = MapY(zOffset);
+
+            var boundLeft = Math.Min(parsed.BoundLeft, -coordW * 0.25);
+            var boundRight = Math.Max(parsed.BoundRight, coordW * 0.25);
+            var camLeft = (boundLeft - coordW * 0.5) * scale;
+            var camRight = (boundRight + coordW * 0.5) * scale;
+            var camWidth = Math.Max(640.0, camRight - camLeft);
+            if (camRight - camLeft < 640.0)
+            {
+                var cx = (camLeft + camRight) * 0.5;
+                camLeft = cx - 320.0;
+                camRight = cx + 320.0;
+                camWidth = 640.0;
+            }
+
+            var camTop = Math.Min((parsed.BoundHigh - coordH * 0.5) * scale, floorY - 380.0);
+            var camBottom = Math.Max((parsed.BoundLow + coordH * 0.5) * scale, floorY + 60.0);
+            var camHeight = Math.Max(360.0, camBottom - camTop);
+
+            // Walk-off blast zones
+            var deathLeft = camLeft - 110.0;
+            var deathRight = camRight + 110.0;
+            var deathTop = camTop - 220.0;
+            var deathBottom = camBottom + 160.0;
+
+            var spec = new PortedStageSpec
+            {
+                SourceId = sourceId,
+                DisplayName = displayName,
+                Author = string.IsNullOrWhiteSpace(parsed.Author) ? null : parsed.Author,
+                Description = "Ported from M.U.G.E.N",
+                SourceKind = ExternalStageSourceKind.Mugen,
+                CameraBounds = new RectD(camLeft, camTop, camWidth, camHeight),
+                DeathBounds = new RectD(deathLeft, deathTop, deathRight - deathLeft, deathBottom - deathTop),
+                CameraCenterY = 0.0,
+                MinZoomHeight = 360.0,
+                BackdropColorRgb = parsed.BgClearColor ?? 0x000000u
+            };
+
+            // Generate flat walk-off solid terrain mask spanning full death width at floorY
+            var maskPng = Path.Combine(workDir, "solid_floor.png");
+            CreateSolidRectPng(maskPng, 64, 64);
+            var floorLeft = deathLeft - 60.0;
+            var floorWidth = (deathRight - deathLeft) + 120.0;
+            var floorThickness = 140.0;
+            spec.SolidTerrainMask = new PortedMaskImage
+            {
+                PngPath = maskPng,
+                X = floorLeft,
+                Y = floorY,
+                ScaleX = floorWidth / 64.0,
+                ScaleY = floorThickness / 64.0
+            };
+
+            // 4 spawns on the walk-off floor + 4 respawns above center
+            var spawnSpan = Math.Min(160.0, camWidth * 0.24);
+            var innerSpan = spawnSpan * 0.38;
+            spec.Spawns.Add(new PortedSpawnPoint(-spawnSpan, floorY - 4.0, FaceLeft: false));
+            spec.Spawns.Add(new PortedSpawnPoint(spawnSpan, floorY - 4.0, FaceLeft: true));
+            spec.Spawns.Add(new PortedSpawnPoint(-innerSpan, floorY - 4.0, FaceLeft: false));
+            spec.Spawns.Add(new PortedSpawnPoint(innerSpan, floorY - 4.0, FaceLeft: true));
+
+            spec.Respawns.Add(new PortedSpawnPoint(-innerSpan, floorY - 120.0));
+            spec.Respawns.Add(new PortedSpawnPoint(innerSpan, floorY - 120.0));
+            spec.Respawns.Add(new PortedSpawnPoint(-spawnSpan * 0.65, floorY - 120.0));
+            spec.Respawns.Add(new PortedSpawnPoint(spawnSpan * 0.65, floorY - 120.0));
+
+            // Render BG elements into PortedWorldSprites
+            var spritesDir = Path.Combine(workDir, "sprites");
+            Directory.CreateDirectory(spritesDir);
+
+            // Preview compositor canvas (at camera center 0, 0)
+            using var previewBmp = new Bitmap(480, 270, PixelFormat.Format32bppArgb);
+            using (var pg = Graphics.FromImage(previewBmp))
+            {
+                var bgRgb = spec.BackdropColorRgb ?? 0u;
+                pg.Clear(Color.FromArgb(255, (int)((bgRgb >> 16) & 0xFF), (int)((bgRgb >> 8) & 0xFF), (int)(bgRgb & 0xFF)));
+                pg.InterpolationMode = InterpolationMode.NearestNeighbor;
+                pg.PixelOffsetMode = PixelOffsetMode.Half;
+            }
+
+            var bgIndex = 0;
+            var previewScaleX = 480.0 / 640.0;
+            var previewScaleY = 270.0 / 360.0;
+
+            foreach (var bg in parsed.BgElements)
+            {
+                if (bg.Type.Equals("dummy", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (bg.Id.HasValue && parsed.InitiallyHiddenBgIds.Contains(bg.Id.Value))
+                    continue;
+
+                var isAnim = bg.Type.Equals("anim", StringComparison.OrdinalIgnoreCase);
+                var mask = bg.MaskExplicit ?? isAnim;
+                var alpha = ComputeAlpha(bg);
+                if (alpha <= 0.001)
+                    continue;
+
+                var worldScaleX = stageSx * bg.ScaleX;
+                var worldScaleY = stageSy * bg.ScaleY;
+                var parX = 1.0 - bg.DeltaX;
+                var parY = 1.0 - bg.DeltaY;
+                // MUGEN velocity is pixels per 60fps tick; SSF2 runs at 30fps
+                var autoX = bg.VelocityX * scale * 2.0;
+                var autoY = bg.VelocityY * scale * 2.0;
+                var isFg = bg.LayerNo > 0;
+                var depth = bgIndex++;
+
+                if (isAnim)
+                {
+                    if (!parsed.Actions.TryGetValue(bg.ActionNo, out var frames) || frames.Count == 0)
+                        continue;
+
+                    var built = BuildAnimatedSpriteStrip(
+                        sff, frames, mask, bg.TileSpacingX, bg.TileSpacingY,
+                        spritesDir, $"bg_{depth:D3}",
+                        out var anchorOffsetX, out var anchorOffsetY, out var ticksPerFrame, out var firstFrameBmp);
+
+                    if (built == null)
+                        continue;
+
+                    // Position in MUGEN: sprite top-left is (startX - anchorOffsetX, startY - anchorOffsetY)
+                    var wx = MapX(bg.StartX) - anchorOffsetX * worldScaleX;
+                    var wy = MapY(bg.StartY) - anchorOffsetY * worldScaleY;
+
+                    spec.WorldSprites.Add(new PortedWorldSprite
+                    {
+                        PngPath = built.PngPath,
+                        ExtraStripPngPaths = built.ExtraStripPngPaths,
+                        FrameCount = built.FrameCount,
+                        FrameWidth = built.FrameWidth,
+                        FrameHeight = built.FrameHeight,
+                        FramesPerChunk = built.FramesPerChunk,
+                        TicksPerFrame = ticksPerFrame,
+                        X = wx,
+                        Y = wy,
+                        ScaleX = worldScaleX / built.PixelScale,
+                        ScaleY = worldScaleY / built.PixelScale,
+                        Alpha = alpha,
+                        ParallaxX = parX,
+                        ParallaxY = parY,
+                        AutoScrollX = autoX,
+                        AutoScrollY = autoY,
+                        TileX = bg.TileX != 0,
+                        TileY = bg.TileY != 0,
+                        Foreground = isFg,
+                        DepthOrder = depth
+                    });
+
+                    if (firstFrameBmp != null)
+                    {
+                        DrawLayerOnPreview(previewBmp, firstFrameBmp, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, floorY, previewScaleX, previewScaleY);
+                        firstFrameBmp.Dispose();
+                    }
+                }
+                else
+                {
+                    if (!bg.HasSpriteNo)
+                        continue;
+
+                    var entry = sff.GetSprite(bg.SpriteGroup, bg.SpriteItem);
+                    if (entry == null)
+                        continue;
+
+                    using var rawBmp = entry.ToBitmap(mask);
+                    if (rawBmp == null)
+                        continue;
+
+                    Bitmap? paddedBmp = null;
+                    var bmpToSave = rawBmp;
+                    if ((bg.TileX != 0 && bg.TileSpacingX > 0) || (bg.TileY != 0 && bg.TileSpacingY > 0))
+                    {
+                        var pw = rawBmp.Width + (bg.TileX != 0 ? Math.Max(0, bg.TileSpacingX) : 0);
+                        var ph = rawBmp.Height + (bg.TileY != 0 ? Math.Max(0, bg.TileSpacingY) : 0);
+                        paddedBmp = new Bitmap(pw, ph, PixelFormat.Format32bppArgb);
+                        using (var g = Graphics.FromImage(paddedBmp))
+                        {
+                            g.CompositingMode = CompositingMode.SourceCopy;
+                            g.DrawImage(rawBmp, 0, 0, rawBmp.Width, rawBmp.Height);
+                        }
+                        bmpToSave = paddedBmp;
+                    }
+
+                    try
+                    {
+                        var rawPng = Path.Combine(spritesDir, $"bg_{depth:D3}_raw.png");
+                        bmpToSave.Save(rawPng, ImageFormat.Png);
+                        var norm = StageImageProcessor.NormalizeSprite(rawPng, spritesDir, $"bg_{depth:D3}", requestedFrames: 1);
+
+                        var wx = MapX(bg.StartX) - entry.AxisX * worldScaleX;
+                        var wy = MapY(bg.StartY) - entry.AxisY * worldScaleY;
+
+                        spec.WorldSprites.Add(new PortedWorldSprite
+                        {
+                            PngPath = norm.PngPath,
+                            ExtraStripPngPaths = norm.ExtraStripPngPaths,
+                            FrameCount = norm.FrameCount,
+                            FrameWidth = norm.FrameWidth,
+                            FrameHeight = norm.FrameHeight,
+                            FramesPerChunk = norm.FramesPerChunk,
+                            TicksPerFrame = 4,
+                            X = wx,
+                            Y = wy,
+                            ScaleX = worldScaleX / norm.PixelScale,
+                            ScaleY = worldScaleY / norm.PixelScale,
+                            Alpha = alpha,
+                            ParallaxX = parX,
+                            ParallaxY = parY,
+                            AutoScrollX = autoX,
+                            AutoScrollY = autoY,
+                            TileX = bg.TileX != 0,
+                            TileY = bg.TileY != 0,
+                            Foreground = isFg,
+                            DepthOrder = depth
+                        });
+
+                        DrawLayerOnPreview(previewBmp, bmpToSave, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, floorY, previewScaleX, previewScaleY);
+                    }
+                    finally
+                    {
+                        paddedBmp?.Dispose();
+                    }
+                }
+            }
+
+            // Save preview image (prefer companion preview if present, otherwise rendered stage preview)
+            var companionPreview = FindCompanionPreview(stageDir, rawId);
+            if (companionPreview != null)
+            {
+                spec.PreviewImagePath = companionPreview;
+            }
+            else
+            {
+                var renderedPreview = Path.Combine(workDir, "preview.png");
+                previewBmp.Save(renderedPreview, ImageFormat.Png);
+                spec.PreviewImagePath = renderedPreview;
+            }
+
+            // Music tracks
+            var musicPath = ResolveMusicPath(defPath, parsed.BgMusicRaw, searchRoot);
+            if (musicPath != null)
+            {
+                spec.MusicTracks.Add(new PortedAudioTrack
+                {
+                    FilePath = musicPath,
+                    Title = displayName
+                });
+            }
+
+            return spec;
+        }
+
+        // =========================================================================
+        // Animation Strip Builder
+        // =========================================================================
+
+        private static StageImageProcessor.NormalizedSprite? BuildAnimatedSpriteStrip(
+            MugenSffArchive sff,
+            List<MugenActionFrame> frames,
+            bool mask,
+            int tileSpacingX,
+            int tileSpacingY,
+            string workDir,
+            string baseName,
+            out double anchorOffsetX,
+            out double anchorOffsetY,
+            out int ticksPerFrame,
+            out Bitmap? firstFrameOut)
+        {
+            anchorOffsetX = 0;
+            anchorOffsetY = 0;
+            ticksPerFrame = 4;
+            firstFrameOut = null;
+
+            // Resolve valid sprite entries & compute common bounding box around (0,0) origin
+            var resolved = new List<(MugenActionFrame Frame, MugenSffArchive.SpriteEntry Sprite)>();
+            var minX = int.MaxValue;
+            var minY = int.MaxValue;
+            var maxX = int.MinValue;
+            var maxY = int.MinValue;
+
+            foreach (var f in frames)
+            {
+                var sp = sff.GetSprite(f.Group, f.Item);
+                if (sp == null || sp.Width <= 0 || sp.Height <= 0)
+                    continue;
+
+                var left = f.FlipH ? (f.OffsetX - (sp.Width - sp.AxisX)) : (f.OffsetX - sp.AxisX);
+                var top = f.FlipV ? (f.OffsetY - (sp.Height - sp.AxisY)) : (f.OffsetY - sp.AxisY);
+                var right = left + sp.Width;
+                var bottom = top + sp.Height;
+
+                if (left < minX) minX = left;
+                if (top < minY) minY = top;
+                if (right > maxX) maxX = right;
+                if (bottom > maxY) maxY = bottom;
+                resolved.Add((f, sp));
+            }
+
+            if (resolved.Count == 0)
+                return null;
+
+            var canvasW = Math.Max(1, (maxX - minX) + Math.Max(0, tileSpacingX));
+            var canvasH = Math.Max(1, (maxY - minY) + Math.Max(0, tileSpacingY));
+            anchorOffsetX = -minX;
+            anchorOffsetY = -minY;
+
+            // Compute frame timing (MUGEN is 60fps, SSF2 is 30fps)
+            var positiveTicks = resolved.Select(r => r.Frame.Ticks <= 0 ? 60 : r.Frame.Ticks).ToList();
+            var gcd = positiveTicks[0];
+            for (var i = 1; i < positiveTicks.Count; i++)
+                gcd = Gcd(gcd, positiveTicks[i]);
+            gcd = Math.Max(1, gcd);
+
+            var expanded = new List<(MugenActionFrame Frame, MugenSffArchive.SpriteEntry Sprite)>();
+            var totalExpanded = positiveTicks.Sum(t => Math.Max(1, t / gcd));
+            if (totalExpanded <= 96)
+            {
+                for (var i = 0; i < resolved.Count; i++)
+                {
+                    var repeats = Math.Max(1, positiveTicks[i] / gcd);
+                    for (var r = 0; r < repeats; r++)
+                        expanded.Add(resolved[i]);
+                }
+                ticksPerFrame = Math.Max(1, (int)Math.Round(gcd * 0.5));
+            }
+            else
+            {
+                expanded.AddRange(resolved);
+                var avgTicks = positiveTicks.Average();
+                ticksPerFrame = Math.Max(1, (int)Math.Round(avgTicks * 0.5));
+            }
+
+            // Cap frame count so huge animations don't blow memory
+            if (expanded.Count > 120)
+                expanded = expanded.Take(120).ToList();
+
+            // Render unique frame bitmaps once
+            var renderedFrames = new Dictionary<int, Bitmap>();
+            try
+            {
+                for (var i = 0; i < resolved.Count; i++)
+                {
+                    var (f, sp) = resolved[i];
+                    using var spBmp = sp.ToBitmap(mask);
+                    if (spBmp == null) continue;
+                    if (f.FlipH && f.FlipV) spBmp.RotateFlip(RotateFlipType.RotateNoneFlipXY);
+                    else if (f.FlipH) spBmp.RotateFlip(RotateFlipType.RotateNoneFlipX);
+                    else if (f.FlipV) spBmp.RotateFlip(RotateFlipType.RotateNoneFlipY);
+
+                    var frameBmp = new Bitmap(canvasW, canvasH, PixelFormat.Format32bppArgb);
+                    var left = f.FlipH ? (f.OffsetX - (sp.Width - sp.AxisX)) : (f.OffsetX - sp.AxisX);
+                    var top = f.FlipV ? (f.OffsetY - (sp.Height - sp.AxisY)) : (f.OffsetY - sp.AxisY);
+                    using (var g = Graphics.FromImage(frameBmp))
+                    {
+                        g.CompositingMode = CompositingMode.SourceCopy;
+                        g.DrawImage(spBmp, left - minX, top - minY, sp.Width, sp.Height);
+                    }
+                    renderedFrames[i] = frameBmp;
+                }
+
+                // Map expanded list back to resolved indices
+                var frameIndexMap = new Dictionary<(MugenActionFrame, MugenSffArchive.SpriteEntry), int>();
+                for (var i = 0; i < resolved.Count; i++)
+                    frameIndexMap[resolved[i]] = i;
+
+                var maxFramesPerChunk = Math.Max(1, StageImageProcessor.MaxFlashBitmapDimension / canvasW);
+                var perChunk = Math.Min(expanded.Count, maxFramesPerChunk);
+                var chunkCount = (expanded.Count + perChunk - 1) / perChunk;
+                var extraPaths = new List<string>();
+                string firstPng = "";
+
+                for (var c = 0; c < chunkCount; c++)
+                {
+                    var start = c * perChunk;
+                    var count = Math.Min(perChunk, expanded.Count - start);
+                    using var strip = new Bitmap(canvasW * count, canvasH, PixelFormat.Format32bppArgb);
+                    using (var g = Graphics.FromImage(strip))
+                    {
+                        g.CompositingMode = CompositingMode.SourceCopy;
+                        for (var fIdx = 0; fIdx < count; fIdx++)
+                        {
+                            var rIdx = frameIndexMap[expanded[start + fIdx]];
+                            if (renderedFrames.TryGetValue(rIdx, out var fb))
+                                g.DrawImage(fb, fIdx * canvasW, 0, canvasW, canvasH);
+                        }
+                    }
+
+                    var outPath = c == 0
+                        ? Path.Combine(workDir, baseName + ".png")
+                        : Path.Combine(workDir, $"{baseName}_c{c}.png");
+                    strip.Save(outPath, ImageFormat.Png);
+                    if (c == 0)
+                        firstPng = outPath;
+                    else
+                        extraPaths.Add(outPath);
+                }
+
+                if (renderedFrames.TryGetValue(0, out var f0))
+                    firstFrameOut = new Bitmap(f0);
+
+                return new StageImageProcessor.NormalizedSprite(
+                    firstPng, extraPaths, expanded.Count, canvasW, canvasH, perChunk, PixelScale: 1);
+            }
+            finally
+            {
+                foreach (var bmp in renderedFrames.Values)
+                    bmp.Dispose();
+            }
+        }
+
+        // =========================================================================
+        // .DEF Parsing
+        // =========================================================================
+
+        private static bool LooksLikeStageDef(string defPath, out ParsedDef parsed)
+        {
+            parsed = new ParsedDef { DefPath = defPath };
+            try
+            {
+                var info = new FileInfo(defPath);
+                if (!info.Exists || info.Length == 0 || info.Length > 4 * 1024 * 1024)
+                    return false;
+
+                var text = File.ReadAllText(defPath, Encoding.Latin1);
+                if (!text.Contains("[BGdef]", StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                parsed = ParseDefText(defPath, text);
+                return !string.IsNullOrWhiteSpace(parsed.SprPathRaw) || parsed.BgElements.Count > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static ParsedDef ParseDefFile(string defPath)
+        {
+            var text = File.ReadAllText(defPath, Encoding.Latin1);
+            return ParseDefText(defPath, text);
+        }
+
+        private static ParsedDef ParseDefText(string defPath, string text)
+        {
+            var def = new ParsedDef { DefPath = defPath };
+            string currentSection = "";
+            MugenBgElement? currentBg = null;
+            MugenBgElement? prevBg = null;
+            List<MugenActionFrame>? currentAction = null;
+            List<int>? currentCtrlDefIds = null;
+            bool inBgCtrlDef = false;
+            bool inBgCtrl = false;
+            string ctrlType = "";
+            int? ctrlTime = null;
+            int? ctrlValue = null;
+            List<int>? ctrlOverrideIds = null;
+
+            void FlushBgCtrl()
+            {
+                if (inBgCtrl
+                    && ctrlType.Equals("visible", StringComparison.OrdinalIgnoreCase)
+                    && ctrlTime == 0
+                    && ctrlValue.HasValue)
+                {
+                    var ids = ctrlOverrideIds ?? currentCtrlDefIds;
+                    if (ids != null)
+                    {
+                        foreach (var id in ids)
+                        {
+                            if (ctrlValue.Value == 0)
+                                def.InitiallyHiddenBgIds.Add(id);
+                            else
+                                def.InitiallyHiddenBgIds.Remove(id);
+                        }
+                    }
+                }
+                inBgCtrl = false;
+                ctrlType = "";
+                ctrlTime = null;
+                ctrlValue = null;
+                ctrlOverrideIds = null;
+            }
+
+            using var reader = new StringReader(text);
+            string? rawLine;
+            while ((rawLine = reader.ReadLine()) != null)
+            {
+                var semi = rawLine.IndexOf(';');
+                var line = (semi >= 0 ? rawLine[..semi] : rawLine).Trim();
+                if (line.Length == 0)
+                    continue;
+
+                if (line.StartsWith('[') && line.EndsWith(']'))
+                {
+                    FlushBgCtrl();
+                    if (currentBg != null)
+                    {
+                        FinalizeBgLink(currentBg, prevBg);
+                        def.BgElements.Add(currentBg);
+                        prevBg = currentBg;
+                        currentBg = null;
+                    }
+                    currentAction = null;
+                    inBgCtrlDef = false;
+
+                    var sec = line[1..^1].Trim();
+                    currentSection = sec;
+
+                    if (sec.StartsWith("BG ", StringComparison.OrdinalIgnoreCase)
+                        || sec.Equals("BG", StringComparison.OrdinalIgnoreCase))
+                    {
+                        currentBg = new MugenBgElement { Name = sec.Length > 2 ? sec[2..].Trim() : "" };
+                    }
+                    else if (sec.StartsWith("BGCtrlDef", StringComparison.OrdinalIgnoreCase))
+                    {
+                        inBgCtrlDef = true;
+                        currentCtrlDefIds = new List<int>();
+                    }
+                    else if (sec.StartsWith("BGCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        inBgCtrl = true;
+                    }
+                    else
+                    {
+                        var m = BeginActionRegex.Match(sec);
+                        if (m.Success && int.TryParse(m.Groups[1].Value, out var actionNo))
+                        {
+                            currentAction = new List<MugenActionFrame>();
+                            def.Actions[actionNo] = currentAction;
+                        }
+                    }
+                    continue;
+                }
+
+                // Inside [Begin Action N]
+                if (currentAction != null)
+                {
+                    if (line.StartsWith("Loopstart", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var parts = line.Split(',');
+                    if (parts.Length >= 5
+                        && TryParseInt(parts[0], out var grp)
+                        && TryParseInt(parts[1], out var itm)
+                        && TryParseInt(parts[2], out var ox)
+                        && TryParseInt(parts[3], out var oy)
+                        && TryParseInt(parts[4], out var ticks))
+                    {
+                        var flip = parts.Length >= 6 ? parts[5].Trim().ToUpperInvariant() : "";
+                        currentAction.Add(new MugenActionFrame
+                        {
+                            Group = grp,
+                            Item = itm,
+                            OffsetX = ox,
+                            OffsetY = oy,
+                            Ticks = ticks,
+                            FlipH = flip.Contains('H'),
+                            FlipV = flip.Contains('V')
+                        });
+                    }
+                    continue;
+                }
+
+                var eq = line.IndexOf('=');
+                if (eq <= 0)
+                    continue;
+
+                var key = line[..eq].Trim().ToLowerInvariant();
+                var val = line[(eq + 1)..].Trim();
+
+                if (currentBg != null)
+                {
+                    ApplyBgProperty(currentBg, key, val);
+                    continue;
+                }
+
+                if (inBgCtrlDef)
+                {
+                    if (key == "ctrlid")
+                    {
+                        currentCtrlDefIds ??= new List<int>();
+                        foreach (var tok in val.Split(','))
+                            if (TryParseInt(tok, out var cid))
+                                currentCtrlDefIds.Add(cid);
+                    }
+                    continue;
+                }
+
+                if (inBgCtrl)
+                {
+                    if (key == "type") ctrlType = val;
+                    else if (key == "time")
+                    {
+                        var firstTok = val.Split(',')[0];
+                        if (TryParseInt(firstTok, out var t))
+                            ctrlTime = t;
+                    }
+                    else if (key == "value" && TryParseInt(val, out var v))
+                    {
+                        ctrlValue = v;
+                    }
+                    else if (key == "ctrlid")
+                    {
+                        ctrlOverrideIds ??= new List<int>();
+                        foreach (var tok in val.Split(','))
+                            if (TryParseInt(tok, out var cid))
+                                ctrlOverrideIds.Add(cid);
+                    }
+                    continue;
+                }
+
+                if (currentSection.Equals("Info", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (key == "name") def.Name = Unquote(val);
+                    else if (key == "displayname") def.DisplayName = Unquote(val);
+                    else if (key == "author") def.Author = Unquote(val);
+                }
+                else if (currentSection.Equals("StageInfo", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (key == "localcoord" && TryParseDoublePair(val, out var cw, out var ch))
+                    {
+                        def.LocalCoordW = cw;
+                        def.LocalCoordH = ch;
+                    }
+                    else if (key == "zoffset" && TryParseDouble(val, out var zo))
+                    {
+                        def.ZOffset = zo;
+                        def.HasZOffset = true;
+                    }
+                    else if (key == "xscale" && TryParseDouble(val, out var xs))
+                    {
+                        def.StageXScale = xs;
+                    }
+                    else if (key == "yscale" && TryParseDouble(val, out var ys))
+                    {
+                        def.StageYScale = ys;
+                    }
+                }
+                else if (currentSection.Equals("Camera", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (key == "startx" && TryParseDouble(val, out var sx)) def.CameraStartX = sx;
+                    else if (key == "starty" && TryParseDouble(val, out var sy)) def.CameraStartY = sy;
+                    else if (key == "boundleft" && TryParseDouble(val, out var bl)) def.BoundLeft = bl;
+                    else if (key == "boundright" && TryParseDouble(val, out var br)) def.BoundRight = br;
+                    else if (key == "boundhigh" && TryParseDouble(val, out var bh)) def.BoundHigh = bh;
+                    else if (key == "boundlow" && TryParseDouble(val, out var bw)) def.BoundLow = bw;
+                }
+                else if (currentSection.Equals("BGdef", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (key == "spr") def.SprPathRaw = Unquote(val);
+                    else if (key == "bgclearcolor")
+                    {
+                        var rgb = val.Split(',');
+                        if (rgb.Length >= 3
+                            && TryParseInt(rgb[0], out var r)
+                            && TryParseInt(rgb[1], out var g)
+                            && TryParseInt(rgb[2], out var b))
+                        {
+                            def.BgClearColor = ((uint)Math.Clamp(r, 0, 255) << 16)
+                                             | ((uint)Math.Clamp(g, 0, 255) << 8)
+                                             | (uint)Math.Clamp(b, 0, 255);
+                        }
+                    }
+                }
+                else if (currentSection.Equals("Music", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (key == "bgmusic" && !string.IsNullOrWhiteSpace(val))
+                        def.BgMusicRaw = Unquote(val);
+                }
+            }
+
+            FlushBgCtrl();
+            if (currentBg != null)
+            {
+                FinalizeBgLink(currentBg, prevBg);
+                def.BgElements.Add(currentBg);
+            }
+
+            return def;
+        }
+
+        private static void FinalizeBgLink(MugenBgElement bg, MugenBgElement? prev)
+        {
+            if (bg.PositionLink && prev != null)
+            {
+                bg.StartX += prev.StartX;
+                bg.StartY += prev.StartY;
+                bg.DeltaX = prev.DeltaX;
+                bg.DeltaY = prev.DeltaY;
+                bg.VelocityX = prev.VelocityX;
+                bg.VelocityY = prev.VelocityY;
+            }
+        }
+
+        private static void ApplyBgProperty(MugenBgElement bg, string key, string val)
+        {
+            switch (key)
+            {
+                case "type":
+                    bg.Type = val.ToLowerInvariant();
+                    break;
+                case "spriteno":
+                    if (TryParseIntPair(val, out var g, out var it))
+                    {
+                        bg.SpriteGroup = g;
+                        bg.SpriteItem = it;
+                        bg.HasSpriteNo = true;
+                    }
+                    break;
+                case "actionno":
+                    if (TryParseInt(val, out var act))
+                        bg.ActionNo = act;
+                    break;
+                case "start":
+                    if (TryParseDoublePair(val, out var sx, out var sy))
+                    {
+                        bg.StartX = sx;
+                        bg.StartY = sy;
+                    }
+                    break;
+                case "delta":
+                    if (TryParseDoublePair(val, out var dx, out var dy))
+                    {
+                        bg.DeltaX = dx;
+                        bg.DeltaY = dy;
+                    }
+                    break;
+                case "velocity":
+                    if (TryParseDoublePair(val, out var vx, out var vy))
+                    {
+                        bg.VelocityX = vx;
+                        bg.VelocityY = vy;
+                    }
+                    break;
+                case "scalestart":
+                case "xscale":
+                    if (TryParseDoublePair(val, out var scx, out var scy))
+                    {
+                        bg.ScaleX = scx;
+                        bg.ScaleY = scy;
+                    }
+                    else if (TryParseDouble(val, out var sc))
+                    {
+                        bg.ScaleX = sc;
+                    }
+                    break;
+                case "layerno":
+                    if (TryParseInt(val, out var ln))
+                        bg.LayerNo = ln;
+                    break;
+                case "mask":
+                    if (TryParseInt(val, out var m))
+                        bg.MaskExplicit = m != 0;
+                    break;
+                case "trans":
+                    bg.Trans = val.ToLowerInvariant();
+                    break;
+                case "alpha":
+                    if (TryParseDoublePair(val, out var aSrc, out _))
+                        bg.AlphaSrc = aSrc;
+                    else if (TryParseDouble(val, out var aSingle))
+                        bg.AlphaSrc = aSingle;
+                    break;
+                case "tile":
+                    if (TryParseIntPair(val, out var tx, out var ty))
+                    {
+                        bg.TileX = tx;
+                        bg.TileY = ty;
+                    }
+                    else if (TryParseInt(val, out var txOnly))
+                    {
+                        bg.TileX = txOnly;
+                    }
+                    break;
+                case "tilespacing":
+                    if (TryParseIntPair(val, out var tsx, out var tsy))
+                    {
+                        bg.TileSpacingX = tsx;
+                        bg.TileSpacingY = tsy;
+                    }
+                    break;
+                case "positionlink":
+                    if (TryParseInt(val, out var pl))
+                        bg.PositionLink = pl != 0;
+                    break;
+                case "id":
+                    if (TryParseInt(val, out var bgId))
+                        bg.Id = bgId;
+                    break;
+            }
+        }
+
+        // =========================================================================
+        // File & Asset Resolution Helpers
+        // =========================================================================
+
+        private static string? ResolveSffPath(string defPath, string? rawSpr, string searchRoot)
+        {
+            var defDir = Path.GetDirectoryName(defPath) ?? ".";
+            if (!string.IsNullOrWhiteSpace(rawSpr))
+            {
+                var rel = rawSpr.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).Trim();
+                var candidates = new List<string>
+                {
+                    Path.Combine(defDir, rel),
+                    Path.Combine(defDir, Path.GetFileName(rel))
+                };
+                var parent = Directory.GetParent(defDir)?.FullName;
+                if (!string.IsNullOrWhiteSpace(parent))
+                    candidates.Add(Path.Combine(parent, rel));
+
+                foreach (var c in candidates)
+                {
+                    if (File.Exists(c))
+                        return c;
+                }
+
+                // Case-insensitive filename search within searchRoot
+                var fileName = Path.GetFileName(rel);
+                if (!string.IsNullOrWhiteSpace(fileName) && Directory.Exists(searchRoot))
+                {
+                    var match = Directory.GetFiles(searchRoot, "*.sff", SearchOption.AllDirectories)
+                        .FirstOrDefault(p => string.Equals(Path.GetFileName(p), fileName, StringComparison.OrdinalIgnoreCase));
+                    if (match != null)
+                        return match;
+                }
+            }
+
+            // Fallback: same basename .sff next to .def
+            var sameBase = Path.ChangeExtension(defPath, ".sff");
+            if (File.Exists(sameBase))
+                return sameBase;
+
+            // Last resort: single .sff in the same folder
+            var inDir = Directory.GetFiles(defDir, "*.sff", SearchOption.TopDirectoryOnly);
+            if (inDir.Length == 1)
+                return inDir[0];
+
+            return null;
+        }
+
+        private static string? ResolveMusicPath(string defPath, string? rawMusic, string searchRoot)
+        {
+            var defDir = Path.GetDirectoryName(defPath) ?? ".";
+            if (!string.IsNullOrWhiteSpace(rawMusic))
+            {
+                var rel = rawMusic.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).Trim();
+                var candidates = new List<string>
+                {
+                    Path.Combine(defDir, rel),
+                    Path.Combine(defDir, Path.GetFileName(rel))
+                };
+                var parent = Directory.GetParent(defDir)?.FullName;
+                if (!string.IsNullOrWhiteSpace(parent))
+                {
+                    candidates.Add(Path.Combine(parent, rel));
+                    candidates.Add(Path.Combine(parent, "sound", Path.GetFileName(rel)));
+                }
+
+                foreach (var c in candidates)
+                {
+                    if (File.Exists(c))
+                        return c;
+                }
+
+                var fileName = Path.GetFileName(rel);
+                if (!string.IsNullOrWhiteSpace(fileName) && Directory.Exists(searchRoot))
+                {
+                    var match = Directory.GetFiles(searchRoot, "*.*", SearchOption.AllDirectories)
+                        .FirstOrDefault(p => string.Equals(Path.GetFileName(p), fileName, StringComparison.OrdinalIgnoreCase));
+                    if (match != null)
+                        return match;
+                }
+            }
+
+            // Fallback: any single audio file in stageDir or sibling sound/ folder
+            var audioFiles = Directory.GetFiles(defDir, "*.*", SearchOption.TopDirectoryOnly)
+                .Where(p => AudioExts.Contains(Path.GetExtension(p), StringComparer.OrdinalIgnoreCase))
+                .ToList();
+            if (audioFiles.Count > 0)
+                return audioFiles[0];
+
+            var soundSub = Path.Combine(defDir, "sound");
+            if (Directory.Exists(soundSub))
+            {
+                var subAudio = Directory.GetFiles(soundSub, "*.*", SearchOption.TopDirectoryOnly)
+                    .Where(p => AudioExts.Contains(Path.GetExtension(p), StringComparer.OrdinalIgnoreCase))
+                    .ToList();
+                if (subAudio.Count > 0)
+                    return subAudio[0];
+            }
+
+            return null;
+        }
+
+        private static string FindArchiveSearchRoot(string stageDir)
+        {
+            var parent = Directory.GetParent(stageDir);
+            if (parent != null && string.Equals(Path.GetFileName(stageDir), "stages", StringComparison.OrdinalIgnoreCase))
+                return parent.FullName;
+            return stageDir;
+        }
+
+        private static string? FindCompanionPreview(string stageDir, string rawId)
+        {
+            var names = new[] { rawId + ".png", rawId + ".jpg", "preview.png", "preview.jpg", "icon.png", "thumb.png" };
+            foreach (var name in names)
+            {
+                var p = Path.Combine(stageDir, name);
+                if (File.Exists(p))
+                    return p;
+            }
+            return null;
+        }
+
+        private static void CreateSolidRectPng(string path, int w, int h)
+        {
+            using var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+                g.Clear(Color.FromArgb(255, 255, 0, 255));
+            bmp.Save(path, ImageFormat.Png);
+        }
+
+        private static void DrawLayerOnPreview(
+            Bitmap preview,
+            Bitmap layer,
+            double wx,
+            double wy,
+            double scaleX,
+            double scaleY,
+            double alpha,
+            bool tileX,
+            bool tileY,
+            double floorY,
+            double pvScaleX,
+            double pvScaleY)
+        {
+            try
+            {
+                // Center preview camera at (0, 0) matching MUGEN default camera
+                var drawW = layer.Width * scaleX * pvScaleX;
+                var drawH = layer.Height * scaleY * pvScaleY;
+                if (drawW < 1 || drawH < 1 || drawW > 8000 || drawH > 8000)
+                    return;
+
+                var baseX = (wx + 320.0) * pvScaleX;
+                var baseY = (wy + 180.0) * pvScaleY;
+
+                using var g = Graphics.FromImage(preview);
+                g.InterpolationMode = InterpolationMode.Bilinear;
+                using var attrs = new ImageAttributes();
+                if (alpha < 0.999)
+                {
+                    var cm = new ColorMatrix { Matrix33 = (float)Math.Clamp(alpha, 0.0, 1.0) };
+                    attrs.SetColorMatrix(cm, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
+                }
+
+                var startX = baseX;
+                var endX = baseX + drawW;
+                if (tileX && drawW >= 4)
+                {
+                    while (startX > 0) startX -= drawW;
+                    endX = preview.Width + drawW;
+                }
+
+                var startY = baseY;
+                var endY = baseY + drawH;
+                if (tileY && drawH >= 4)
+                {
+                    while (startY > 0) startY -= drawH;
+                    endY = preview.Height + drawH;
+                }
+
+                for (var y = startY; y < endY; y += Math.Max(drawH, 1))
+                {
+                    for (var x = startX; x < endX; x += Math.Max(drawW, 1))
+                    {
+                        var dest = new Rectangle((int)Math.Round(x), (int)Math.Round(y), (int)Math.Ceiling(drawW), (int)Math.Ceiling(drawH));
+                        g.DrawImage(layer, dest, 0, 0, layer.Width, layer.Height, GraphicsUnit.Pixel, attrs);
+                        if (!tileX) break;
+                    }
+                    if (!tileY) break;
+                }
+            }
+            catch { }
+        }
+
+        private static double ComputeAlpha(MugenBgElement bg)
+        {
+            return bg.Trans switch
+            {
+                "addalpha" => Math.Clamp(bg.AlphaSrc / 256.0, 0.0, 1.0),
+                "add" => 0.78,
+                "add1" => 0.65,
+                "sub" => 0.55,
+                _ => 1.0
+            };
+        }
+
+        private static int Gcd(int a, int b)
+        {
+            a = Math.Abs(a);
+            b = Math.Abs(b);
+            while (b != 0)
+            {
+                var t = a % b;
+                a = b;
+                b = t;
+            }
+            return a == 0 ? 1 : a;
+        }
+
+        private static string Unquote(string s)
+        {
+            s = s.Trim();
+            if (s.Length >= 2 && s[0] == '"' && s[^1] == '"')
+                return s[1..^1].Trim();
+            return s;
+        }
+
+        private static bool TryParseInt(string s, out int v) =>
+            int.TryParse(s.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
+
+        private static bool TryParseDouble(string s, out double v) =>
+            double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
+
+        private static bool TryParseIntPair(string s, out int a, out int b)
+        {
+            a = b = 0;
+            var parts = s.Split(',');
+            return parts.Length >= 2 && TryParseInt(parts[0], out a) && TryParseInt(parts[1], out b);
+        }
+
+        private static bool TryParseDoublePair(string s, out double a, out double b)
+        {
+            a = b = 0;
+            var parts = s.Split(',');
+            return parts.Length >= 2 && TryParseDouble(parts[0], out a) && TryParseDouble(parts[1], out b);
+        }
+    }
+}

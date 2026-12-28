@@ -5,7 +5,8 @@ namespace SSF2ModManager.Services.StagePorting
     public enum ExternalStageSourceKind
     {
         Crusade,
-        RivalsOfAether
+        RivalsOfAether,
+        Mugen
     }
 
     public readonly record struct RectD(double X, double Y, double Width, double Height);

@@ -20,6 +20,9 @@ namespace SSF2ModManager.Services
         // Super Smash Bros. Crusade GameBanana Game ID & Stages Category
         public const int SSBC_GAME_ID = 6137;
         public const int SSBC_STAGES_CATEGORY_ID = 6711;
+        // M.U.G.E.N GameBanana Game ID & Maps (Stages) Category
+        public const int MUGEN_GAME_ID = 5694;
+        public const int MUGEN_STAGES_CATEGORY_ID = 6415;
         private const string API_BASE = "https://gamebanana.com/apiv11";
 
         public GameBananaApiClient()
@@ -101,6 +104,27 @@ namespace SSF2ModManager.Services
             else
             {
                 url = $"{API_BASE}/Mod/Index?_nPage={page}&_nPerpage={perPage}&_aFilters%5BGeneric_Category%5D={SSBC_STAGES_CATEGORY_ID}";
+            }
+            var response = await _httpClient.GetStringAsync(url, cancellationToken);
+            return ParseRecordPage(response, requireModModel: false);
+        }
+
+        /// <summary>Search M.U.G.E.N (Game 5694) Maps/Stages (Category 6415) on GameBanana.</summary>
+        public async Task<(List<GameBananaMod> Mods, bool HasMore, int TotalCount)> SearchMugenStagesAsync(
+            string query = "", int page = 1, int perPage = 30, CancellationToken cancellationToken = default)
+        {
+            string url;
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                url = $"{API_BASE}/Util/Search/Results" +
+                      $"?_sSearchString={HttpUtility.UrlEncode(query.Trim())}" +
+                      $"&_nPage={page}&_nPerpage={perPage}" +
+                      $"&_idGameRow={MUGEN_GAME_ID}" +
+                      $"&_sModelName=Mod";
+            }
+            else
+            {
+                url = $"{API_BASE}/Mod/Index?_nPage={page}&_nPerpage={perPage}&_aFilters%5BGeneric_Category%5D={MUGEN_STAGES_CATEGORY_ID}";
             }
             var response = await _httpClient.GetStringAsync(url, cancellationToken);
             return ParseRecordPage(response, requireModModel: false);

@@ -14,7 +14,7 @@ namespace SSF2ModManager.Services
         public static string[] TypeOptionsFor(string? section)
         {
             if (string.Equals(section, "Stages", StringComparison.OrdinalIgnoreCase))
-                return new[] { "All types", "SSF2", "Rivals of Aether", "Crusade", "Disabled" };
+                return new[] { "All types", "SSF2", "Rivals of Aether", "Crusade", "MUGEN", "Disabled" };
             if (string.Equals(section, "Characters", StringComparison.OrdinalIgnoreCase))
                 return new[] { "All types", "Characters", "Echoes", "Disabled" };
             return new[] { "All types", "Disabled" };
@@ -63,6 +63,8 @@ namespace SSF2ModManager.Services
                         seq = seq.Where(m => m.PortedFrom.Contains("Rivals", StringComparison.OrdinalIgnoreCase));
                     else if (filter.Equals("Crusade", StringComparison.OrdinalIgnoreCase))
                         seq = seq.Where(m => m.PortedFrom.Equals("Crusade", StringComparison.OrdinalIgnoreCase));
+                    else if (filter.Equals("MUGEN", StringComparison.OrdinalIgnoreCase))
+                        seq = seq.Where(m => m.PortedFrom.Equals("Mugen", StringComparison.OrdinalIgnoreCase));
                 }
                 else if (isChars)
                 {

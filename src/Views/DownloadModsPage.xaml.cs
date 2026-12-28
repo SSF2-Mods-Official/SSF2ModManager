@@ -44,6 +44,7 @@ namespace SSF2ModManager.Views
         private HashSet<string> _installedRoaBuddyIds = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _activeRoaDownloads = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<BrowseRow> _crusadeRows = new();
+        private readonly List<BrowseRow> _mugenRows = new();
         private readonly List<BrowseRow> _roaStageRows = new();
         private readonly List<BrowseRow> _roaBuddyRows = new();
         private readonly List<BrowseRow> _localPortedInstalledRows = new();
@@ -91,6 +92,7 @@ namespace SSF2ModManager.Views
             CmbCategory.Items.Add("All");
             CmbCategory.Items.Add("Installed");
             CmbCategory.Items.Add("Crusade Stages");
+            CmbCategory.Items.Add("MUGEN Stages");
             CmbCategory.Items.Add("RoA Stages");
             CmbCategory.Items.Add("RoA Buddies");
             CmbCategory.SelectedIndex = 0;
@@ -186,7 +188,7 @@ namespace SSF2ModManager.Views
             _installedRoaBuddyIds = roaBuddies;
             _localPortedInstalledRows.Clear();
             _localPortedInstalledRows.AddRange(localPorted);
-            if (_gbRows.Count > 0 || _archiveRows.Count > 0 || _externalRows.Count > 0 || _crusadeRows.Count > 0 || _roaStageRows.Count > 0 || _roaBuddyRows.Count > 0 || _painted)
+            if (_gbRows.Count > 0 || _archiveRows.Count > 0 || _externalRows.Count > 0 || _crusadeRows.Count > 0 || _mugenRows.Count > 0 || _roaStageRows.Count > 0 || _roaBuddyRows.Count > 0 || _painted)
                 ApplyFilter();
         }
 
@@ -195,12 +197,13 @@ namespace SSF2ModManager.Views
             if (_externalCachesLoaded)
                 return;
             _externalCachesLoaded = true;
-            var (crusade, roaS, roaB) = await Task.Run(() =>
+            var (crusade, mugen, roaS, roaB) = await Task.Run(() =>
             {
                 var c = ExternalCatalogStore.LoadCrusadeStagesCatalog();
+                var mg = ExternalCatalogStore.LoadMugenStagesCatalog();
                 var rs = ExternalCatalogStore.LoadRoaCatalog(false);
                 var rb = ExternalCatalogStore.LoadRoaCatalog(true);
-                return (c, rs, rb);
+                return (c, mg, rs, rb);
             });
             _crusadeRows.Clear();
             foreach (var m in crusade)
@@ -211,6 +214,18 @@ namespace SSF2ModManager.Views
                     CategoryLabel = "Crusade Stage",
                     CategoryName = "Crusade Stages",
                     Kind = "crusadeStages",
+                    Checked = true
+                });
+            }
+            _mugenRows.Clear();
+            foreach (var m in mugen)
+            {
+                _mugenRows.Add(new BrowseRow
+                {
+                    Mod = m,
+                    CategoryLabel = "MUGEN Stage",
+                    CategoryName = "MUGEN Stages",
+                    Kind = "mugenStages",
                     Checked = true
                 });
             }
@@ -301,8 +316,10 @@ namespace SSF2ModManager.Views
                                     Installed = true
                                 });
                             }
-                            else if (portedFrom.Contains("Crusade", StringComparison.OrdinalIgnoreCase))
+                            else if (portedFrom.Contains("Crusade", StringComparison.OrdinalIgnoreCase)
+                                     || portedFrom.Contains("Mugen", StringComparison.OrdinalIgnoreCase))
                             {
+                                var isMugen = portedFrom.Contains("Mugen", StringComparison.OrdinalIgnoreCase);
                                 var gbId = int.TryParse(info["gamebanana"]?.ToString(), out var gid) && gid > 0 ? gid : 0;
                                 if (gbId == 0 && m.Success && int.TryParse(m.Groups[1].Value, out var dgid))
                                     gbId = dgid;
@@ -317,9 +334,9 @@ namespace SSF2ModManager.Views
                                             Submitter = new GameBananaSubmitter { Name = author },
                                             ProfileUrl = $"https://gamebanana.com/mods/{gbId}"
                                         },
-                                        CategoryLabel = "Crusade Stage",
-                                        CategoryName = "Crusade Stages",
-                                        Kind = "crusadeStages",
+                                        CategoryLabel = isMugen ? "MUGEN Stage" : "Crusade Stage",
+                                        CategoryName = isMugen ? "MUGEN Stages" : "Crusade Stages",
+                                        Kind = isMugen ? "mugenStages" : "crusadeStages",
                                         Checked = true,
                                         Installed = true
                                     });
@@ -594,9 +611,12 @@ namespace SSF2ModManager.Views
                 }
 
                 var gameId = details.Game?.Id ?? 0;
-                if (gameId != 0 && gameId != GameBananaApiClient.SSBC_GAME_ID && gameId != 5789)
+                if (gameId != 0
+                    && gameId != GameBananaApiClient.SSBC_GAME_ID
+                    && gameId != GameBananaApiClient.MUGEN_GAME_ID
+                    && gameId != 5789)
                 {
-                    TxtStatus.Text = $"Mod #{modId} is for {details.Game?.Name ?? "another game"}, not SSF2 or SSBC.";
+                    TxtStatus.Text = $"Mod #{modId} is for {details.Game?.Name ?? "another game"}, not SSF2, SSBC, or M.U.G.E.N.";
                     return;
                 }
 
@@ -633,7 +653,9 @@ namespace SSF2ModManager.Views
                 TxtSearch.Text = "";
                 TxtStatus.Text = gameId == GameBananaApiClient.SSBC_GAME_ID
                     ? $"Downloading & porting Crusade stage \"{details.Name}\"…"
-                    : $"Downloading \"{details.Name}\"…";
+                    : gameId == GameBananaApiClient.MUGEN_GAME_ID
+                        ? $"Downloading & porting MUGEN stage \"{details.Name}\"…"
+                        : $"Downloading \"{details.Name}\"…";
 
                 if (picked.Count == 1)
                 {
@@ -1343,6 +1365,11 @@ namespace SSF2ModManager.Views
                 if (seen.Add(r.BrowseKey))
                     yield return r;
             }
+            foreach (var r in _mugenRows)
+            {
+                if (seen.Add(r.BrowseKey))
+                    yield return r;
+            }
             foreach (var r in _roaStageRows)
             {
                 if (seen.Add(r.BrowseKey))
@@ -1477,7 +1504,7 @@ namespace SSF2ModManager.Views
         private bool _externalIsLive;
 
         private static bool IsExternalCatalogFilter(string filter) =>
-            filter is "crusadeStages" or "roaStages" or "roaBuddies";
+            filter is "crusadeStages" or "mugenStages" or "roaStages" or "roaBuddies";
 
         private void BtnLoadMore_Click(object sender, RoutedEventArgs e)
         {
@@ -1518,6 +1545,30 @@ namespace SSF2ModManager.Views
                                 CategoryLabel = "Crusade Stage",
                                 CategoryName = "Crusade Stages",
                                 Kind = "crusadeStages",
+                                Checked = true
+                            });
+                        }
+                        _externalTotal = _externalRows.Count;
+                        ApplyFilter();
+                        return;
+                    }
+                }
+                else if (filter == "mugenStages")
+                {
+                    var localMugen = await Task.Run(() => ExternalCatalogStore.LoadMugenStagesCatalog(), ct);
+                    if (ct.IsCancellationRequested) return;
+                    if (localMugen.Count > 0)
+                    {
+                        _externalIsLive = false;
+                        _externalRows.Clear();
+                        foreach (var m in localMugen)
+                        {
+                            _externalRows.Add(new BrowseRow
+                            {
+                                Mod = m,
+                                CategoryLabel = "MUGEN Stage",
+                                CategoryName = "MUGEN Stages",
+                                Kind = "mugenStages",
                                 Checked = true
                             });
                         }
@@ -1580,6 +1631,7 @@ namespace SSF2ModManager.Views
             TxtStatus.Text = filter switch
             {
                 "crusadeStages" => append ? $"Loading page {targetPage} of Crusade stages…" : "Searching Smash Bros. Crusade stages on GameBanana…",
+                "mugenStages" => append ? $"Loading page {targetPage} of MUGEN stages…" : "Searching M.U.G.E.N stages on GameBanana…",
                 "roaStages" => append ? $"Loading page {targetPage} of RoA stages…" : "Searching Rivals of Aether stages on Steam Workshop…",
                 "roaBuddies" => append ? $"Loading page {targetPage} of RoA buddies…" : "Searching Rivals of Aether buddies on Steam Workshop…",
                 _ => "Searching…"
@@ -1603,6 +1655,23 @@ namespace SSF2ModManager.Views
                             CategoryLabel = "Crusade Stage",
                             CategoryName = "Crusade Stages",
                             Kind = "crusadeStages",
+                            Checked = true
+                        });
+                    }
+                }
+                else if (filter == "mugenStages")
+                {
+                    var (mods, more, total) = await _api.SearchMugenStagesAsync(queryText, page: targetPage, perPage: 30, ct);
+                    hasMore = more;
+                    totalCount = total;
+                    foreach (var m in mods)
+                    {
+                        rows.Add(new BrowseRow
+                        {
+                            Mod = m,
+                            CategoryLabel = "MUGEN Stage",
+                            CategoryName = "MUGEN Stages",
+                            Kind = "mugenStages",
                             Checked = true
                         });
                     }
@@ -1986,6 +2055,7 @@ namespace SSF2ModManager.Views
                     row.Installed = filter switch
                     {
                         "crusadeStages" => _installedGbIds.Contains(row.Mod.Id) || _installedStageGbIds.Contains(row.Mod.Id),
+                        "mugenStages" => _installedGbIds.Contains(row.Mod.Id) || _installedStageGbIds.Contains(row.Mod.Id),
                         "roaStages" => row.RoaItem != null && _installedRoaStageIds.Contains(row.RoaItem.WorkshopId),
                         "roaBuddies" => row.RoaItem != null && _installedRoaBuddyIds.Contains(row.RoaItem.WorkshopId),
                         _ => false
@@ -2014,6 +2084,8 @@ namespace SSF2ModManager.Views
             foreach (var row in _gbRows)
                 row.Installed = gbInstalled.Contains(row.Mod.Id);
             foreach (var row in _crusadeRows)
+                row.Installed = _installedGbIds.Contains(row.Mod.Id) || _installedStageGbIds.Contains(row.Mod.Id);
+            foreach (var row in _mugenRows)
                 row.Installed = _installedGbIds.Contains(row.Mod.Id) || _installedStageGbIds.Contains(row.Mod.Id);
             foreach (var row in _roaStageRows)
                 row.Installed = row.RoaItem != null && _installedRoaStageIds.Contains(row.RoaItem.WorkshopId);
@@ -2139,6 +2211,8 @@ namespace SSF2ModManager.Views
                 return "installed";
             if (text.Equals("Crusade Stages", StringComparison.OrdinalIgnoreCase))
                 return "crusadeStages";
+            if (text.Equals("MUGEN Stages", StringComparison.OrdinalIgnoreCase))
+                return "mugenStages";
             if (text.Equals("RoA Stages", StringComparison.OrdinalIgnoreCase))
                 return "roaStages";
             if (text.Equals("RoA Buddies", StringComparison.OrdinalIgnoreCase))

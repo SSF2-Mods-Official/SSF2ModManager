@@ -19,6 +19,7 @@ namespace SSF2ModManager.Services
         private static List<RoaWorkshopCatalogItem>? _roaStages;
         private static List<RoaWorkshopCatalogItem>? _roaBuddies;
         private static List<GameBananaMod>? _crusadeStages;
+        private static List<GameBananaMod>? _mugenStages;
 
         public static string? ResolveCatalogPath(string fileName)
         {
@@ -123,6 +124,33 @@ namespace SSF2ModManager.Services
                     }
                 }
                 _crusadeStages = list;
+                return list;
+            }
+        }
+
+        public static List<GameBananaMod> LoadMugenStagesCatalog()
+        {
+            lock (Gate)
+            {
+                if (_mugenStages != null)
+                    return _mugenStages;
+
+                var path = ResolveCatalogPath("mugen-stages-index.json.gz");
+                var list = new List<GameBananaMod>();
+                if (path != null)
+                {
+                    try
+                    {
+                        var json = ReadGzipUtf8(path);
+                        list = JsonConvert.DeserializeObject<List<GameBananaMod>>(json) ?? new List<GameBananaMod>();
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLogger.Error("Failed reading mugen-stages-index.json.gz", ex);
+                    }
+                }
+
+                _mugenStages = list;
                 return list;
             }
         }

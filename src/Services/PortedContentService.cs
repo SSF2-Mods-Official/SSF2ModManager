@@ -30,6 +30,7 @@ namespace SSF2ModManager.Services
         {
             "roa_workshop" => "Rivals of Aether Workshop",
             "crusade" => "SSB Crusade",
+            "mugen" => "M.U.G.E.N",
             _ => Source
         };
     }
@@ -57,6 +58,8 @@ namespace SSF2ModManager.Services
                 return "roa_workshop";
             if (portedFrom.Contains("Crusade", StringComparison.OrdinalIgnoreCase))
                 return "crusade";
+            if (portedFrom.Contains("Mugen", StringComparison.OrdinalIgnoreCase))
+                return "mugen";
             return "";
         }
 

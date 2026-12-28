@@ -6,12 +6,12 @@
             <DockPanel>
                 <ComboBox x:Name="CmbCategory" Width="135" Margin="0,0,8,0"
                           Style="{StaticResource DarkComboBox}" SelectionChanged="Filter_Changed"
-                          ToolTip="All / Installed / Characters / Stages / Crusade Stages / RoA Stages / RoA Buddies"/>
+                          ToolTip="All / Installed / Characters / Stages / Crusade Stages / MUGEN Stages / RoA Stages / RoA Buddies"/>
                 <ComboBox x:Name="CmbSort" Width="130" Margin="0,0,8,0"
                           Style="{StaticResource DarkComboBox}" SelectionChanged="Filter_Changed"
                           ToolTip="Sort by"/>
                 <TextBox x:Name="TxtSearch" Style="{StaticResource ModernTextBox}"
-                         ToolTip="Search: text, from:A,B, after:, before:, date range; paste GameBanana (SSF2 or Crusade stage), YouTube, Drive, MediaFire, or archive.org link"
+                         ToolTip="Search: text, from:A,B, after:, before:, date range; paste GameBanana (SSF2, Crusade, or MUGEN stage), YouTube, Drive, MediaFire, or archive.org link"
                          TextChanged="Search_TextChanged"/>
             </DockPanel>
             <DockPanel Margin="0,8,0,0">
