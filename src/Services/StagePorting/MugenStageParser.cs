@@ -409,14 +409,14 @@ namespace SSF2ModManager.Services.StagePorting
                     OffsetZ = parsed.ModelOffZ,
                     ScaleX = parsed.ModelScaleX,
                     ScaleY = parsed.ModelScaleY,
-                    ScaleZ = parsed.ModelScaleZ,
-                    FovDeg = Math.Clamp(parsed.CameraFov, 25.0, 75.0),
+                    ScaleZ = parsed.ModelScaleZ * 0.55,
+                    FovDeg = 24.0,
                     CamY = 0.25,
                     CamZ = 3.2,
                     FloorY = glbFloorY,
                     PlatformCenterX = 0.0,
                     PlatformWidth = platWidth,
-                    EyeLiftFactor = 0.65
+                    EyeLiftFactor = 0.25
                 };
 
                 var glbFloorPng = Path.Combine(workDir, "solid_floor.png");

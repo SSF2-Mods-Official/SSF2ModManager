@@ -276,7 +276,7 @@ namespace SSF2ModManager.Services.StagePorting
                 var psi = new ProcessStartInfo
                 {
                     FileName = ffmpeg,
-                    Arguments = $"-y -v error -ss 2 -i \"{srcVideo}\" -an -c:v libx264 -profile:v baseline -level 3.1 -pix_fmt yuv420p -preset veryfast -crf 24 -vf \"scale=854:480:force_original_aspect_ratio=increase,crop=854:480\" -movflags +faststart \"{dstMp4}\"",
+                    Arguments = $"-y -v error -ss 2 -i \"{srcVideo}\" -an -c:v libx264 -profile:v baseline -level 3.1 -pix_fmt yuv420p -preset veryfast -crf 24 -vf \"scale=640:360:force_original_aspect_ratio=increase,crop=640:360\" -movflags +faststart \"{dstMp4}\"",
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
@@ -2571,8 +2571,8 @@ namespace SSF2ModManager.Services.StagePorting
                   m_vidNs = new nsCls(m_vidNc);
                   m_vidNs.client = {{ onMetaData: function(info:Object):void {{}} }};
                   m_vidNs.addEventListener(nseCls.NET_STATUS, onBgVideoNetStatus);
-                  m_vidObj = new vidCls(854, 480);
-                  m_vidObj.smoothing = true;
+                  m_vidObj = new vidCls(640, 360);
+                  m_vidObj.smoothing = false;
                   m_vidObj.attachNetStream(m_vidNs);
                   root.background.addChild(m_vidObj);
                   m_vidNs.play(vidUrl);
@@ -2595,7 +2595,7 @@ namespace SSF2ModManager.Services.StagePorting
                if (m_glbHandle > 0)
                {{
                   m_glbBmd = new BitmapData(960, 540, true, 0);
-                  m_glbBmp = new Bitmap(m_glbBmd, ""auto"", true);
+                  m_glbBmp = new Bitmap(m_glbBmd, ""auto"", false);
                   root.background.addChild(m_glbBmp);
                   m_lastGlbCamX = NaN;
                   renderGlb3D();
@@ -2930,7 +2930,6 @@ namespace SSF2ModManager.Services.StagePorting
          updateMugenCornerWalls();
          enforceLockedCameraZoom();
          syncWorldLayers(true);
-         renderGlb3D();
          if (m_gml)
          {{
             var camX:Number = 0;
@@ -3818,8 +3817,8 @@ namespace SSF2ModManager.Services.StagePorting
                   m_vidNs = new nsCls(m_vidNc);
                   m_vidNs.client = {{ onMetaData: function(info:Object):void {{}} }};
                   m_vidNs.addEventListener(nseCls.NET_STATUS, onBgVideoNetStatus);
-                  m_vidObj = new vidCls(854, 480);
-                  m_vidObj.smoothing = true;
+                  m_vidObj = new vidCls(640, 360);
+                  m_vidObj.smoothing = false;
                   m_vidObj.attachNetStream(m_vidNs);
                   root.background.addChild(m_vidObj);
                   m_vidNs.play(vidUrl);
@@ -3842,7 +3841,7 @@ namespace SSF2ModManager.Services.StagePorting
                if (m_glbHandle > 0)
                {{
                   m_glbBmd = new BitmapData(960, 540, true, 0);
-                  m_glbBmp = new Bitmap(m_glbBmd, ""auto"", true);
+                  m_glbBmp = new Bitmap(m_glbBmd, ""auto"", false);
                   root.background.addChild(m_glbBmp);
                   m_lastGlbCamX = NaN;
                   renderGlb3D();
@@ -4177,7 +4176,6 @@ namespace SSF2ModManager.Services.StagePorting
          updateMugenCornerWalls();
          enforceLockedCameraZoom();
          syncWorldLayers(true);
-         renderGlb3D();
          if (m_gml)
          {{
             var camX:Number = 0;
