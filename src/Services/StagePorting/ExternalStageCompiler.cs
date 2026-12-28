@@ -518,7 +518,7 @@ namespace SSF2ModManager.Services.StagePorting
                 ["height"] = camH,
                 ["minZoomHeight"] = spec.MinZoomHeight,
                 ["lockZoom"] = spec.LockCameraZoom,
-                ["roaCamera"] = spec.LockCameraZoom,
+                ["roaCamera"] = spec.LockCameraZoom && spec.MugenCamera == null,
                 ["roaHomeX"] = 0,
                 ["roaHomeY"] = camYStart,
                 ["roaDeadzoneX"] = Math.Max(260.0, camW * 0.44),
