@@ -1882,7 +1882,8 @@ namespace SSF2ModManager.Services.StagePorting
             for (i = 0; i < pms.length; i++)
             {{
                var pm:Object = pms[i];
-               addMaskClip(""platform"", int(pm.img), pm.x, pm.y, pm.sx, pm.sy, tag, useMovingPlat);
+               var pmc:MovieClip = addMaskClip(""platform"", int(pm.img), pm.x, pm.y, pm.sx, pm.sy, tag, useMovingPlat);
+               if (pmc) pmc.glbPlatIdx = i;
             }}
          }}
 
@@ -3098,6 +3099,7 @@ namespace SSF2ModManager.Services.StagePorting
             var mps:Array = cfg.glbModel.movingPlats as Array;
             if (mps && mps.length > 0 && (""setNodeOffset"" in m_s3dCls))
             {{
+               var hazardsOn:Boolean = safeIsHazardsOn();
                var plats:Array = safeGetPlatforms();
                if (!m_glbPlatBaseYs && plats && plats.length > 0)
                {{
@@ -3112,13 +3114,23 @@ namespace SSF2ModManager.Services.StagePorting
                for (mi = 0; mi < mps.length; mi++)
                {{
                   var mp:Object = mps[mi];
-                  var dySsf2:Number = Math.sin(m_glbAnimTime * Number(mp.speed || 0.65) + Number(mp.phase || 0)) * Number(mp.amp || 0);
+                  var dySsf2:Number = hazardsOn ? (Math.sin(m_glbAnimTime * Number(mp.speed || 0.65) + Number(mp.phase || 0)) * Number(mp.amp || 0)) : 0.0;
                   var dy3d:Number = -dySsf2 * Number(mp.uPerPx || 0.031895);
                   m_s3dCls.setNodeOffset(m_glbHandle, int(mp.nodeIdx), 0.0, dy3d, 0.0);
-                  var pIdx:int = int(mp.platIdx);
-                  if (plats && m_glbPlatBaseYs && pIdx >= 0 && pIdx < plats.length && plats[pIdx])
+                  var wantIdx:int = int(mp.platIdx);
+                  if (plats && m_glbPlatBaseYs)
                   {{
-                     plats[pIdx].setY(Number(m_glbPlatBaseYs[pIdx]) + dySsf2);
+                     var pi:int = 0;
+                     for (pi = 0; pi < plats.length; pi++)
+                     {{
+                        var pl:* = plats[pi];
+                        var pmc:* = pl ? pl.getMC() : null;
+                        if (pmc && pmc.hasOwnProperty(""glbPlatIdx"") && int(pmc.glbPlatIdx) == wantIdx)
+                        {{
+                           pl.setY(Number(m_glbPlatBaseYs[pi]) + dySsf2);
+                           break;
+                        }}
+                     }}
                   }}
                }}
             }}
@@ -4510,6 +4522,7 @@ namespace SSF2ModManager.Services.StagePorting
             var mps:Array = cfg.glbModel.movingPlats as Array;
             if (mps && mps.length > 0 && (""setNodeOffset"" in m_s3dCls))
             {{
+               var hazardsOn:Boolean = safeIsHazardsOn();
                var plats:Array = safeGetPlatforms();
                if (!m_glbPlatBaseYs && plats && plats.length > 0)
                {{
@@ -4524,13 +4537,23 @@ namespace SSF2ModManager.Services.StagePorting
                for (mi = 0; mi < mps.length; mi++)
                {{
                   var mp:Object = mps[mi];
-                  var dySsf2:Number = Math.sin(m_glbAnimTime * Number(mp.speed || 0.65) + Number(mp.phase || 0)) * Number(mp.amp || 0);
+                  var dySsf2:Number = hazardsOn ? (Math.sin(m_glbAnimTime * Number(mp.speed || 0.65) + Number(mp.phase || 0)) * Number(mp.amp || 0)) : 0.0;
                   var dy3d:Number = -dySsf2 * Number(mp.uPerPx || 0.031895);
                   m_s3dCls.setNodeOffset(m_glbHandle, int(mp.nodeIdx), 0.0, dy3d, 0.0);
-                  var pIdx:int = int(mp.platIdx);
-                  if (plats && m_glbPlatBaseYs && pIdx >= 0 && pIdx < plats.length && plats[pIdx])
+                  var wantIdx:int = int(mp.platIdx);
+                  if (plats && m_glbPlatBaseYs)
                   {{
-                     plats[pIdx].setY(Number(m_glbPlatBaseYs[pIdx]) + dySsf2);
+                     var pi:int = 0;
+                     for (pi = 0; pi < plats.length; pi++)
+                     {{
+                        var pl:* = plats[pi];
+                        var pmc:* = pl ? pl.getMC() : null;
+                        if (pmc && pmc.hasOwnProperty(""glbPlatIdx"") && int(pmc.glbPlatIdx) == wantIdx)
+                        {{
+                           pl.setY(Number(m_glbPlatBaseYs[pi]) + dySsf2);
+                           break;
+                        }}
+                     }}
                   }}
                }}
             }}
