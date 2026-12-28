@@ -155,6 +155,8 @@ namespace SSF2ModManager.Services.StagePorting
         public double ZoomOut { get; init; } = 1.0;
         public double BaseWidth { get; init; } = 640.0;
         public double BaseHeight { get; init; } = 360.0;
+        public double WallLeft { get; init; }
+        public double WallRight { get; init; }
     }
 
     public sealed class PortedStageSpec

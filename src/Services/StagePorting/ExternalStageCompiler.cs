@@ -91,7 +91,7 @@ namespace SSF2ModManager.Services.StagePorting
 
             // Keyed by this build's module id so AS3 runtime/VM template edits always invalidate the cached template
             var buildKey = typeof(ExternalStageCompiler).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
-            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v23-{buildKey}.swf");
+            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v24-{buildKey}.swf");
             if (File.Exists(cachePath))
             {
                 try
@@ -565,7 +565,9 @@ namespace SSF2ModManager.Services.StagePorting
                     ["zoomIn"] = spec.MugenCamera.ZoomIn,
                     ["zoomOut"] = spec.MugenCamera.ZoomOut,
                     ["baseW"] = spec.MugenCamera.BaseWidth,
-                    ["baseH"] = spec.MugenCamera.BaseHeight
+                    ["baseH"] = spec.MugenCamera.BaseHeight,
+                    ["wallLeft"] = spec.MugenCamera.WallLeft,
+                    ["wallRight"] = spec.MugenCamera.WallRight
                 } : null,
                 ["cameraLayers"] = camLayers,
                 ["visualVariants"] = visualVariantsArr,
@@ -2249,6 +2251,7 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_mugenCamH:Number = 360;
       private var m_lowQuality:Boolean = false;
       private var m_qualityTick:int = 0;
+      private var m_useAether:Boolean = false;
 
       public function {scriptClassName}(api:*) : void
       {{
@@ -2327,6 +2330,7 @@ namespace SSF2ModManager.Services.StagePorting
          refreshQualitySetting();
          var cfg:Object = StagePackRuntime.config;
          var useAether:Boolean = Boolean(cfg && cfg.forceAether) || safeIsHazardsOn();
+         m_useAether = useAether;
          if (root && root.activateLayout is Function && cfg && cfg.aetherLayout)
          {{
             root.activateLayout(useAether);
@@ -2423,6 +2427,82 @@ namespace SSF2ModManager.Services.StagePorting
       private function updateMugenCamera(snap:Boolean) : void
       {{
          // Handled natively by Vcam via minZoomHeight, width/height, lockZoom, and camBounds so we never fight Vcam.followTargets().
+      }}
+
+      private function updateMugenCornerWalls() : void
+      {{
+         if (m_useAether) return;
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.mugenCamera) return;
+         var mc:Object = cfg.mugenCamera;
+         var wallL:Number = Number(mc.wallLeft);
+         var wallR:Number = Number(mc.wallRight);
+         if (isNaN(wallL) || isNaN(wallR) || wallL >= wallR) return;
+
+         var chars:Array = safeGetCharacters();
+         var i:int = 0;
+         for (i = 0; i < chars.length; i++)
+         {{
+            var ch:* = chars[i];
+            if (!ch) continue;
+            var cx:Number = 0;
+            var vx:Number = 0;
+            var dmg:Number = 0;
+            try
+            {{
+               cx = Number(ch.getX());
+               vx = Number(ch.getXSpeed());
+               dmg = Number(ch.getDamage());
+            }}
+            catch (e:*)
+            {{
+               continue;
+            }}
+            if (isNaN(cx) || isNaN(vx)) continue;
+
+            // Left invisible MUGEN corner barrier (KoF Stadium style: normal hits bounce, huge KO hits break through)
+            if (cx < wallL && cx > wallL - 55)
+            {{
+               var breakL:Boolean = (vx <= -17.5) || (vx <= -13.0 && dmg >= 90);
+               if (breakL)
+               {{
+                  try
+                  {{
+                     var camL:* = safeGetCamera();
+                     if (camL && camL.shake is Function) camL.shake(4);
+                  }}
+                  catch (e2:*) {{}}
+                  ch.setX(wallL - 60);
+               }}
+               else
+               {{
+                  ch.setX(wallL);
+                  if (vx < -4.5) ch.setXSpeed(-vx * 0.55, true);
+                  else if (vx < 0) ch.setXSpeed(0, true);
+               }}
+            }}
+            // Right invisible MUGEN corner barrier
+            else if (cx > wallR && cx < wallR + 55)
+            {{
+               var breakR:Boolean = (vx >= 17.5) || (vx >= 13.0 && dmg >= 90);
+               if (breakR)
+               {{
+                  try
+                  {{
+                     var camR:* = safeGetCamera();
+                     if (camR && camR.shake is Function) camR.shake(4);
+                  }}
+                  catch (e3:*) {{}}
+                  ch.setX(wallR + 60);
+               }}
+               else
+               {{
+                  ch.setX(wallR);
+                  if (vx > 4.5) ch.setXSpeed(-vx * 0.55, true);
+                  else if (vx > 0) ch.setXSpeed(0, true);
+               }}
+            }}
+         }}
       }}
 
       private function enforceLockedCameraZoom() : void
@@ -2522,6 +2602,7 @@ namespace SSF2ModManager.Services.StagePorting
          m_qualityTick++;
          if (m_qualityTick % 30 == 0) refreshQualitySetting();
          updateMugenCamera(false);
+         updateMugenCornerWalls();
          enforceLockedCameraZoom();
          syncWorldLayers(true);
          if (m_gml)
@@ -3174,6 +3255,7 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_mugenCamH:Number = 360;
       private var m_lowQuality:Boolean = false;
       private var m_qualityTick:int = 0;
+      private var m_useAether:Boolean = false;
 
       public function {scriptClassName}(api:*) : void
       {{
@@ -3252,6 +3334,7 @@ namespace SSF2ModManager.Services.StagePorting
          refreshQualitySetting();
          var cfg:Object = StagePackRuntime.config;
          var useAether:Boolean = Boolean(cfg && cfg.forceAether) || safeIsHazardsOn();
+         m_useAether = useAether;
          if (root && root.activateLayout is Function && cfg && cfg.aetherLayout)
          {{
             root.activateLayout(useAether);
@@ -3348,6 +3431,82 @@ namespace SSF2ModManager.Services.StagePorting
       private function updateMugenCamera(snap:Boolean) : void
       {{
          // Handled natively by Vcam via minZoomHeight, width/height, lockZoom, and camBounds so we never fight Vcam.followTargets().
+      }}
+
+      private function updateMugenCornerWalls() : void
+      {{
+         if (m_useAether) return;
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.mugenCamera) return;
+         var mc:Object = cfg.mugenCamera;
+         var wallL:Number = Number(mc.wallLeft);
+         var wallR:Number = Number(mc.wallRight);
+         if (isNaN(wallL) || isNaN(wallR) || wallL >= wallR) return;
+
+         var chars:Array = safeGetCharacters();
+         var i:int = 0;
+         for (i = 0; i < chars.length; i++)
+         {{
+            var ch:* = chars[i];
+            if (!ch) continue;
+            var cx:Number = 0;
+            var vx:Number = 0;
+            var dmg:Number = 0;
+            try
+            {{
+               cx = Number(ch.getX());
+               vx = Number(ch.getXSpeed());
+               dmg = Number(ch.getDamage());
+            }}
+            catch (e:*)
+            {{
+               continue;
+            }}
+            if (isNaN(cx) || isNaN(vx)) continue;
+
+            // Left invisible MUGEN corner barrier (KoF Stadium style: normal hits bounce, huge KO hits break through)
+            if (cx < wallL && cx > wallL - 55)
+            {{
+               var breakL:Boolean = (vx <= -17.5) || (vx <= -13.0 && dmg >= 90);
+               if (breakL)
+               {{
+                  try
+                  {{
+                     var camL:* = safeGetCamera();
+                     if (camL && camL.shake is Function) camL.shake(4);
+                  }}
+                  catch (e2:*) {{}}
+                  ch.setX(wallL - 60);
+               }}
+               else
+               {{
+                  ch.setX(wallL);
+                  if (vx < -4.5) ch.setXSpeed(-vx * 0.55, true);
+                  else if (vx < 0) ch.setXSpeed(0, true);
+               }}
+            }}
+            // Right invisible MUGEN corner barrier
+            else if (cx > wallR && cx < wallR + 55)
+            {{
+               var breakR:Boolean = (vx >= 17.5) || (vx >= 13.0 && dmg >= 90);
+               if (breakR)
+               {{
+                  try
+                  {{
+                     var camR:* = safeGetCamera();
+                     if (camR && camR.shake is Function) camR.shake(4);
+                  }}
+                  catch (e3:*) {{}}
+                  ch.setX(wallR + 60);
+               }}
+               else
+               {{
+                  ch.setX(wallR);
+                  if (vx > 4.5) ch.setXSpeed(-vx * 0.55, true);
+                  else if (vx > 0) ch.setXSpeed(0, true);
+               }}
+            }}
+         }}
       }}
 
       private function enforceLockedCameraZoom() : void
@@ -3447,6 +3606,7 @@ namespace SSF2ModManager.Services.StagePorting
          m_qualityTick++;
          if (m_qualityTick % 30 == 0) refreshQualitySetting();
          updateMugenCamera(false);
+         updateMugenCornerWalls();
          enforceLockedCameraZoom();
          syncWorldLayers(true);
          if (m_gml)

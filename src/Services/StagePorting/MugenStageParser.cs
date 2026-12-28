@@ -305,31 +305,25 @@ namespace SSF2ModManager.Services.StagePorting
                     ZoomIn = zoomIn,
                     ZoomOut = zoomOut,
                     BaseWidth = baseCamW,
-                    BaseHeight = baseCamH
+                    BaseHeight = baseCamH,
+                    WallLeft = camLeft + 14.0,
+                    WallRight = camRight - 14.0
                 },
                 BackdropColorRgb = parsed.BgClearColor ?? 0x000000u
             };
 
-            // Hazards OFF (Basic layout): MUGEN Corner Walls (KoF Stadium style) —
-            // solid floor + invisible left/right corner walls at camLeft/camRight so grounded/mid hits bounce
-            // instead of cheesing walk-offs, while huge launches can still KO off the top or over the walls.
-            const double wallThickness = 36.0;
-            const double wallHeightAboveFloor = 145.0;
+            // Hazards OFF (Basic layout): Flat solid floor + scripted invisible MUGEN corner walls (KoF Stadium style)
+            // No physical wall tops to stand on; normal hits bounce in the corner, huge KO launches break through!
             const double floorThickness = 110.0;
-            var uLeft = camLeft - wallThickness;
-            var uTop = floorY - wallHeightAboveFloor;
-            var uWidth = (camRight - camLeft) + wallThickness * 2.0;
-            var uHeight = wallHeightAboveFloor + floorThickness;
-            var wallMaskPng = Path.Combine(workDir, "solid_corner_walls.png");
-            CreateCornerWallMaskPng(wallMaskPng, (int)Math.Ceiling(uWidth), (int)Math.Ceiling(uHeight),
-                (int)Math.Round(wallThickness), (int)Math.Round(wallHeightAboveFloor));
+            var basicFloorPng = Path.Combine(workDir, "solid_floor.png");
+            CreateSolidRectPng(basicFloorPng, 64, 64);
             spec.SolidTerrainMask = new PortedMaskImage
             {
-                PngPath = wallMaskPng,
-                X = uLeft,
-                Y = uTop,
-                ScaleX = uWidth / Math.Ceiling(uWidth),
-                ScaleY = uHeight / Math.Ceiling(uHeight)
+                PngPath = basicFloorPng,
+                X = camLeft - 16.0,
+                Y = floorY,
+                ScaleX = ((camRight - camLeft) + 32.0) / 64.0,
+                ScaleY = floorThickness / 64.0
             };
 
             // 4 spawns on the floor + 4 respawns above center
