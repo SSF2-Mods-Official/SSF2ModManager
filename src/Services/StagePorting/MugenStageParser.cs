@@ -45,6 +45,12 @@ namespace SSF2ModManager.Services.StagePorting
             public double DeltaY { get; set; } = 1.0;
             public double VelocityX { get; set; }
             public double VelocityY { get; set; }
+            public double SinAmpX { get; set; }
+            public double SinPeriodX { get; set; }
+            public double SinPhaseX { get; set; }
+            public double SinAmpY { get; set; }
+            public double SinPeriodY { get; set; }
+            public double SinPhaseY { get; set; }
             public double ScaleX { get; set; } = 1.0;
             public double ScaleY { get; set; } = 1.0;
             public int LayerNo { get; set; }
@@ -222,8 +228,11 @@ namespace SSF2ModManager.Services.StagePorting
             var coordH = parsed.LocalCoordH > 16 ? parsed.LocalCoordH : 240.0;
             var zOffset = parsed.HasZOffset ? parsed.ZOffset : coordH * 0.8333;
 
-            // Scale MUGEN stage so viewport height fits 1:1 into SSF2's 360px camera (1.5x for 240p, 0.75x for 480p, 0.5x for 720p).
-            var scale = 360.0 / coordH;
+            // Scale MUGEN stage to ~195px viewport height (16:9 -> 346.67x195) so SSF2's ~65px fighters
+            // occupy ~33-38% of the screen height — matching classic MUGEN / 2D fighter proportions.
+            const double baseCamH = 195.0;
+            const double baseCamW = baseCamH * (16.0 / 9.0);
+            var scale = baseCamH / coordH;
             var stageSx = scale * (parsed.StageXScale > 0.01 ? parsed.StageXScale : 1.0);
             var stageSy = scale * (parsed.StageYScale > 0.01 ? parsed.StageYScale : 1.0);
 
@@ -233,28 +242,31 @@ namespace SSF2ModManager.Services.StagePorting
 
             var floorY = MapY(zOffset);
 
+            var zoomIn = Math.Clamp(parsed.ZoomIn, 0.5, 2.0);
+            var zoomOut = Math.Clamp(parsed.ZoomOut, 0.5, zoomIn);
+            var lockZoom = zoomOut >= zoomIn - 0.001;
+
             var boundLeft = Math.Min(parsed.BoundLeft, -coordW * 0.25);
             var boundRight = Math.Max(parsed.BoundRight, coordW * 0.25);
             var camLeft = (boundLeft - coordW * 0.5) * scale;
             var camRight = (boundRight + coordW * 0.5) * scale;
-            var camWidth = Math.Max(640.0, camRight - camLeft);
-            if (camRight - camLeft < 640.0)
+            if (camRight - camLeft < baseCamW)
             {
                 var cx = (camLeft + camRight) * 0.5;
-                camLeft = cx - 320.0;
-                camRight = cx + 320.0;
-                camWidth = 640.0;
+                camLeft = cx - baseCamW * 0.5;
+                camRight = cx + baseCamW * 0.5;
             }
+            var camWidth = camRight - camLeft;
 
-            var camTop = Math.Min((parsed.BoundHigh - coordH * 0.5) * scale, floorY - 380.0);
-            var camBottom = Math.Max((parsed.BoundLow + coordH * 0.5) * scale, floorY + 60.0);
-            var camHeight = Math.Max(360.0, camBottom - camTop);
+            var camTop = Math.Min((parsed.BoundHigh - coordH * 0.5) * scale, -baseCamH * 0.5);
+            var camBottom = Math.Max((parsed.BoundLow + coordH * 0.5) * scale, baseCamH * 0.5);
+            var camHeight = Math.Max(baseCamH, camBottom - camTop);
 
             // Walk-off blast zones
-            var deathLeft = camLeft - 110.0;
-            var deathRight = camRight + 110.0;
-            var deathTop = camTop - 220.0;
-            var deathBottom = camBottom + 160.0;
+            var deathLeft = camLeft - 85.0;
+            var deathRight = camRight + 85.0;
+            var deathTop = camTop - 160.0;
+            var deathBottom = camBottom + 110.0;
 
             var spec = new PortedStageSpec
             {
@@ -266,7 +278,10 @@ namespace SSF2ModManager.Services.StagePorting
                 CameraBounds = new RectD(camLeft, camTop, camWidth, camHeight),
                 DeathBounds = new RectD(deathLeft, deathTop, deathRight - deathLeft, deathBottom - deathTop),
                 CameraCenterY = 0.0,
-                MinZoomHeight = 360.0,
+                MinZoomHeight = baseCamH / zoomIn,
+                LockCameraZoom = lockZoom,
+                FixedCameraWidth = baseCamW,
+                FixedCameraHeight = baseCamH,
                 MugenCamera = new PortedMugenCamera
                 {
                     BoundLeft = parsed.BoundLeft * scale,
@@ -274,12 +289,12 @@ namespace SSF2ModManager.Services.StagePorting
                     BoundHigh = parsed.BoundHigh * scale,
                     BoundLow = parsed.BoundLow * scale,
                     FloorY = floorY,
-                    FloorTension = Math.Max(20.0, parsed.FloorTension * scale),
+                    FloorTension = Math.Max(15.0, parsed.FloorTension * scale),
                     VerticalFollow = Math.Clamp(parsed.VerticalFollow, 0.0, 1.0),
-                    ZoomIn = Math.Clamp(parsed.ZoomIn, 0.5, 2.0),
-                    ZoomOut = Math.Clamp(parsed.ZoomOut, 0.5, Math.Clamp(parsed.ZoomIn, 0.5, 2.0)),
-                    BaseWidth = 640.0,
-                    BaseHeight = 360.0
+                    ZoomIn = zoomIn,
+                    ZoomOut = zoomOut,
+                    BaseWidth = baseCamW,
+                    BaseHeight = baseCamH
                 },
                 BackdropColorRgb = parsed.BgClearColor ?? 0x000000u
             };
@@ -300,17 +315,17 @@ namespace SSF2ModManager.Services.StagePorting
             };
 
             // 4 spawns on the walk-off floor + 4 respawns above center
-            var spawnSpan = Math.Min(160.0, camWidth * 0.24);
-            var innerSpan = spawnSpan * 0.38;
+            var spawnSpan = Math.Min(85.0, camWidth * 0.22);
+            var innerSpan = spawnSpan * 0.40;
             spec.Spawns.Add(new PortedSpawnPoint(-spawnSpan, floorY - 4.0, FaceLeft: false));
             spec.Spawns.Add(new PortedSpawnPoint(spawnSpan, floorY - 4.0, FaceLeft: true));
             spec.Spawns.Add(new PortedSpawnPoint(-innerSpan, floorY - 4.0, FaceLeft: false));
             spec.Spawns.Add(new PortedSpawnPoint(innerSpan, floorY - 4.0, FaceLeft: true));
 
-            spec.Respawns.Add(new PortedSpawnPoint(-innerSpan, floorY - 120.0));
-            spec.Respawns.Add(new PortedSpawnPoint(innerSpan, floorY - 120.0));
-            spec.Respawns.Add(new PortedSpawnPoint(-spawnSpan * 0.65, floorY - 120.0));
-            spec.Respawns.Add(new PortedSpawnPoint(spawnSpan * 0.65, floorY - 120.0));
+            spec.Respawns.Add(new PortedSpawnPoint(-innerSpan, floorY - 85.0));
+            spec.Respawns.Add(new PortedSpawnPoint(innerSpan, floorY - 85.0));
+            spec.Respawns.Add(new PortedSpawnPoint(-spawnSpan * 0.65, floorY - 85.0));
+            spec.Respawns.Add(new PortedSpawnPoint(spawnSpan * 0.65, floorY - 85.0));
 
             // Render BG elements into PortedWorldSprites
             var spritesDir = Path.Combine(workDir, "sprites");
@@ -327,8 +342,8 @@ namespace SSF2ModManager.Services.StagePorting
             }
 
             var bgIndex = 0;
-            var previewScaleX = 480.0 / 640.0;
-            var previewScaleY = 270.0 / 360.0;
+            var previewScaleX = 480.0 / baseCamW;
+            var previewScaleY = 270.0 / baseCamH;
 
             foreach (var bg in parsed.BgElements)
             {
@@ -389,6 +404,12 @@ namespace SSF2ModManager.Services.StagePorting
                         ParallaxY = parY,
                         AutoScrollX = autoX,
                         AutoScrollY = autoY,
+                        SinAmpX = bg.SinAmpX * scale,
+                        SinPeriodX = bg.SinPeriodX,
+                        SinPhaseX = bg.SinPhaseX,
+                        SinAmpY = bg.SinAmpY * scale,
+                        SinPeriodY = bg.SinPeriodY,
+                        SinPhaseY = bg.SinPhaseY,
                         TileX = bg.TileX != 0,
                         TileY = bg.TileY != 0,
                         Foreground = isFg,
@@ -398,7 +419,7 @@ namespace SSF2ModManager.Services.StagePorting
                     if (firstFrameBmp != null)
                     {
                         if (blendMode == "normal")
-                            DrawLayerOnPreview(previewBmp, firstFrameBmp, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, floorY, previewScaleX, previewScaleY);
+                            DrawLayerOnPreview(previewBmp, firstFrameBmp, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, baseCamW, baseCamH, previewScaleX, previewScaleY);
                         firstFrameBmp.Dispose();
                     }
                 }
@@ -417,10 +438,10 @@ namespace SSF2ModManager.Services.StagePorting
 
                     Bitmap? paddedBmp = null;
                     var bmpToSave = rawBmp;
-                    if ((bg.TileX != 0 && bg.TileSpacingX > 0) || (bg.TileY != 0 && bg.TileSpacingY > 0))
+                    if ((bg.TileX != 0 && bg.TileSpacingX > rawBmp.Width) || (bg.TileY != 0 && bg.TileSpacingY > rawBmp.Height))
                     {
-                        var pw = rawBmp.Width + (bg.TileX != 0 ? Math.Max(0, bg.TileSpacingX) : 0);
-                        var ph = rawBmp.Height + (bg.TileY != 0 ? Math.Max(0, bg.TileSpacingY) : 0);
+                        var pw = bg.TileX != 0 ? Math.Max(rawBmp.Width, bg.TileSpacingX) : rawBmp.Width;
+                        var ph = bg.TileY != 0 ? Math.Max(rawBmp.Height, bg.TileSpacingY) : rawBmp.Height;
                         paddedBmp = new Bitmap(pw, ph, PixelFormat.Format32bppArgb);
                         using (var g = Graphics.FromImage(paddedBmp))
                         {
@@ -458,6 +479,12 @@ namespace SSF2ModManager.Services.StagePorting
                             ParallaxY = parY,
                             AutoScrollX = autoX,
                             AutoScrollY = autoY,
+                            SinAmpX = bg.SinAmpX * scale,
+                            SinPeriodX = bg.SinPeriodX,
+                            SinPhaseX = bg.SinPhaseX,
+                            SinAmpY = bg.SinAmpY * scale,
+                            SinPeriodY = bg.SinPeriodY,
+                            SinPhaseY = bg.SinPhaseY,
                             TileX = bg.TileX != 0,
                             TileY = bg.TileY != 0,
                             Foreground = isFg,
@@ -465,7 +492,7 @@ namespace SSF2ModManager.Services.StagePorting
                         });
 
                         if (blendMode == "normal")
-                            DrawLayerOnPreview(previewBmp, bmpToSave, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, floorY, previewScaleX, previewScaleY);
+                            DrawLayerOnPreview(previewBmp, bmpToSave, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, baseCamW, baseCamH, previewScaleX, previewScaleY);
                     }
                     finally
                     {
@@ -551,8 +578,10 @@ namespace SSF2ModManager.Services.StagePorting
             if (resolved.Count == 0)
                 return null;
 
-            var canvasW = Math.Max(1, (maxX - minX) + Math.Max(0, tileSpacingX));
-            var canvasH = Math.Max(1, (maxY - minY) + Math.Max(0, tileSpacingY));
+            var rawW = Math.Max(1, maxX - minX);
+            var rawH = Math.Max(1, maxY - minY);
+            var canvasW = tileSpacingX > rawW ? tileSpacingX : rawW;
+            var canvasH = tileSpacingY > rawH ? tileSpacingY : rawH;
             anchorOffsetX = -minX;
             anchorOffsetY = -minY;
 
@@ -993,6 +1022,22 @@ namespace SSF2ModManager.Services.StagePorting
                         bg.VelocityY = vy;
                     }
                     break;
+                case "sin.x":
+                    if (TryParseSinTriple(val, out var sax, out var spx, out var sphx))
+                    {
+                        bg.SinAmpX = sax;
+                        bg.SinPeriodX = spx;
+                        bg.SinPhaseX = sphx;
+                    }
+                    break;
+                case "sin.y":
+                    if (TryParseSinTriple(val, out var say, out var spy, out var sphy))
+                    {
+                        bg.SinAmpY = say;
+                        bg.SinPeriodY = spy;
+                        bg.SinPhaseY = sphy;
+                    }
+                    break;
                 case "scalestart":
                 case "xscale":
                     if (TryParseDoublePair(val, out var scx, out var scy))
@@ -1198,7 +1243,8 @@ namespace SSF2ModManager.Services.StagePorting
             double alpha,
             bool tileX,
             bool tileY,
-            double floorY,
+            double baseCamW,
+            double baseCamH,
             double pvScaleX,
             double pvScaleY)
         {
@@ -1210,8 +1256,8 @@ namespace SSF2ModManager.Services.StagePorting
                 if (drawW < 1 || drawH < 1 || drawW > 8000 || drawH > 8000)
                     return;
 
-                var baseX = (wx + 320.0) * pvScaleX;
-                var baseY = (wy + 180.0) * pvScaleY;
+                var baseX = (wx + baseCamW * 0.5) * pvScaleX;
+                var baseY = (wy + baseCamH * 0.5) * pvScaleY;
 
                 using var g = Graphics.FromImage(preview);
                 g.InterpolationMode = InterpolationMode.Bilinear;
@@ -1305,6 +1351,19 @@ namespace SSF2ModManager.Services.StagePorting
             a = b = 0;
             var parts = s.Split(',');
             return parts.Length >= 2 && TryParseDouble(parts[0], out a) && TryParseDouble(parts[1], out b);
+        }
+
+        private static bool TryParseSinTriple(string s, out double amp, out double period, out double phase)
+        {
+            amp = period = phase = 0;
+            var parts = s.Split(',');
+            if (parts.Length < 2)
+                return false;
+            if (!TryParseDouble(parts[0], out amp) || !TryParseDouble(parts[1], out period))
+                return false;
+            if (parts.Length >= 3)
+                TryParseDouble(parts[2], out phase);
+            return true;
         }
     }
 }

@@ -66,6 +66,12 @@ namespace SSF2ModManager.Services.StagePorting
         public double ParallaxY { get; init; }
         public double AutoScrollX { get; init; }
         public double AutoScrollY { get; init; }
+        public double SinAmpX { get; init; }
+        public double SinPeriodX { get; init; }
+        public double SinPhaseX { get; init; }
+        public double SinAmpY { get; init; }
+        public double SinPeriodY { get; init; }
+        public double SinPhaseY { get; init; }
         public bool TileX { get; init; }
         public bool TileY { get; init; }
         public bool Foreground { get; init; }
