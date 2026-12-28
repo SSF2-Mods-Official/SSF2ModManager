@@ -66,6 +66,14 @@ namespace SSF2ModManager.Services.StagePorting
             public int? Id { get; set; }
         }
 
+        private sealed class MugenBgVisEvent
+        {
+            public int Time { get; init; }
+            public int LoopTime { get; init; }
+            public List<int> CtrlIds { get; init; } = new();
+            public bool Visible { get; init; }
+        }
+
         private sealed class ParsedDef
         {
             public string DefPath { get; init; } = "";
@@ -94,6 +102,7 @@ namespace SSF2ModManager.Services.StagePorting
             public List<MugenBgElement> BgElements { get; } = new();
             public Dictionary<int, List<MugenActionFrame>> Actions { get; } = new();
             public HashSet<int> InitiallyHiddenBgIds { get; } = new();
+            public List<MugenBgVisEvent> BgVisEvents { get; } = new();
         }
 
         /// <summary>
@@ -347,12 +356,42 @@ namespace SSF2ModManager.Services.StagePorting
             var previewScaleX = 480.0 / baseCamW;
             var previewScaleY = 270.0 / baseCamH;
 
+            // Detect multi-scene BGCtrl visibility cycles (e.g. stages that swap between distinct scenes)
+            var sceneHiddenSets = ExtractBGCtrlSceneHiddenSets(parsed);
+            var primaryHidden = sceneHiddenSets.Count > 0 ? sceneHiddenSets[0] : parsed.InitiallyHiddenBgIds;
+            var allRequiredVisibleIds = new HashSet<int>();
+            if (sceneHiddenSets.Count > 1)
+            {
+                var allBgIds = parsed.BgElements.Where(b => b.Id.HasValue).Select(b => b.Id!.Value).ToHashSet();
+                foreach (var hiddenSet in sceneHiddenSets)
+                {
+                    foreach (var id in allBgIds)
+                    {
+                        if (!hiddenSet.Contains(id))
+                            allRequiredVisibleIds.Add(id);
+                    }
+                }
+            }
+
+            var builtEntries = new List<(MugenBgElement Bg, PortedWorldSprite Sprite)>();
+
             foreach (var bg in parsed.BgElements)
             {
                 if (bg.Type.Equals("dummy", StringComparison.OrdinalIgnoreCase))
                     continue;
-                if (bg.Id.HasValue && parsed.InitiallyHiddenBgIds.Contains(bg.Id.Value))
-                    continue;
+                if (bg.Id.HasValue)
+                {
+                    if (sceneHiddenSets.Count > 1)
+                    {
+                        if (!allRequiredVisibleIds.Contains(bg.Id.Value))
+                            continue;
+                    }
+                    else if (primaryHidden.Contains(bg.Id.Value))
+                    {
+                        continue;
+                    }
+                }
+                var visibleInPrimary = !bg.Id.HasValue || !primaryHidden.Contains(bg.Id.Value);
 
                 var isAnim = bg.Type.Equals("anim", StringComparison.OrdinalIgnoreCase);
                 var mask = bg.MaskExplicit ?? isAnim;
@@ -387,7 +426,7 @@ namespace SSF2ModManager.Services.StagePorting
                     var wx = MapBgX(bg.StartX) - anchorOffsetX * worldScaleX;
                     var wy = MapBgY(bg.StartY) - anchorOffsetY * worldScaleY;
 
-                    spec.WorldSprites.Add(new PortedWorldSprite
+                    var wsAnim = new PortedWorldSprite
                     {
                         PngPath = built.PngPath,
                         ExtraStripPngPaths = built.ExtraStripPngPaths,
@@ -416,11 +455,14 @@ namespace SSF2ModManager.Services.StagePorting
                         TileY = bg.TileY != 0,
                         Foreground = isFg,
                         DepthOrder = depth
-                    });
+                    };
+                    builtEntries.Add((bg, wsAnim));
+                    if (visibleInPrimary)
+                        spec.WorldSprites.Add(wsAnim);
 
                     if (firstFrameBmp != null)
                     {
-                        if (blendMode == "normal")
+                        if (visibleInPrimary && blendMode == "normal")
                             DrawLayerOnPreview(previewBmp, firstFrameBmp, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, baseCamW, baseCamH, previewScaleX, previewScaleY);
                         firstFrameBmp.Dispose();
                     }
@@ -462,7 +504,7 @@ namespace SSF2ModManager.Services.StagePorting
                         var wx = MapBgX(bg.StartX) - entry.AxisX * worldScaleX;
                         var wy = MapBgY(bg.StartY) - entry.AxisY * worldScaleY;
 
-                        spec.WorldSprites.Add(new PortedWorldSprite
+                        var wsStatic = new PortedWorldSprite
                         {
                             PngPath = norm.PngPath,
                             ExtraStripPngPaths = norm.ExtraStripPngPaths,
@@ -491,15 +533,34 @@ namespace SSF2ModManager.Services.StagePorting
                             TileY = bg.TileY != 0,
                             Foreground = isFg,
                             DepthOrder = depth
-                        });
+                        };
+                        builtEntries.Add((bg, wsStatic));
+                        if (visibleInPrimary)
+                            spec.WorldSprites.Add(wsStatic);
 
-                        if (blendMode == "normal")
+                        if (visibleInPrimary && blendMode == "normal")
                             DrawLayerOnPreview(previewBmp, bmpToSave, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, baseCamW, baseCamH, previewScaleX, previewScaleY);
                     }
                     finally
                     {
                         paddedBmp?.Dispose();
                     }
+                }
+            }
+
+            // Populate random visual variants when BGCtrl cycles between 2+ distinct scenes
+            if (sceneHiddenSets.Count > 1)
+            {
+                foreach (var hiddenSet in sceneHiddenSets)
+                {
+                    var variant = new PortedStageVisualVariant();
+                    foreach (var (bg, ws) in builtEntries)
+                    {
+                        if (!bg.Id.HasValue || !hiddenSet.Contains(bg.Id.Value))
+                            variant.WorldSprites.Add(ws);
+                    }
+                    if (variant.WorldSprites.Count > 0)
+                        spec.VisualVariants.Add(variant);
                 }
             }
 
@@ -731,6 +792,7 @@ namespace SSF2ModManager.Services.StagePorting
             MugenBgElement? prevBg = null;
             List<MugenActionFrame>? currentAction = null;
             List<int>? currentCtrlDefIds = null;
+            int currentCtrlDefLoopTime = 0;
             bool inBgCtrlDef = false;
             bool inBgCtrl = false;
             string ctrlType = "";
@@ -742,18 +804,29 @@ namespace SSF2ModManager.Services.StagePorting
             {
                 if (inBgCtrl
                     && ctrlType.Equals("visible", StringComparison.OrdinalIgnoreCase)
-                    && ctrlTime == 0
+                    && ctrlTime.HasValue
                     && ctrlValue.HasValue)
                 {
                     var ids = ctrlOverrideIds ?? currentCtrlDefIds;
-                    if (ids != null)
+                    if (ids != null && ids.Count > 0)
                     {
-                        foreach (var id in ids)
+                        def.BgVisEvents.Add(new MugenBgVisEvent
                         {
-                            if (ctrlValue.Value == 0)
-                                def.InitiallyHiddenBgIds.Add(id);
-                            else
-                                def.InitiallyHiddenBgIds.Remove(id);
+                            Time = ctrlTime.Value,
+                            LoopTime = currentCtrlDefLoopTime,
+                            CtrlIds = new List<int>(ids),
+                            Visible = ctrlValue.Value != 0
+                        });
+
+                        if (ctrlTime.Value == 0)
+                        {
+                            foreach (var id in ids)
+                            {
+                                if (ctrlValue.Value == 0)
+                                    def.InitiallyHiddenBgIds.Add(id);
+                                else
+                                    def.InitiallyHiddenBgIds.Remove(id);
+                            }
                         }
                     }
                 }
@@ -798,6 +871,7 @@ namespace SSF2ModManager.Services.StagePorting
                     {
                         inBgCtrlDef = true;
                         currentCtrlDefIds = new List<int>();
+                        currentCtrlDefLoopTime = 0;
                     }
                     else if (sec.StartsWith("BGCtrl", StringComparison.OrdinalIgnoreCase))
                     {
@@ -865,6 +939,10 @@ namespace SSF2ModManager.Services.StagePorting
                         foreach (var tok in val.Split(','))
                             if (TryParseInt(tok, out var cid))
                                 currentCtrlDefIds.Add(cid);
+                    }
+                    else if (key == "looptime" && TryParseInt(val, out var lt))
+                    {
+                        currentCtrlDefLoopTime = lt;
                     }
                     continue;
                 }
@@ -1322,6 +1400,63 @@ namespace SSF2ModManager.Services.StagePorting
                 "sub" => ("sub", 1.0),
                 _ => ("normal", 1.0)
             };
+        }
+
+        /// <summary>
+        /// Simulates <c>[BGCtrl]</c> <c>Type = Visible</c> timeline events to detect distinct long-lived scenes
+        /// (e.g. stages that cycle through 2-4 visual themes) while filtering out brief transition flashes (&lt; 60 ticks).
+        /// Returns a list of hidden-BG-ID sets, one per scene, or empty when the stage has only one static scene.
+        /// </summary>
+        private static List<HashSet<int>> ExtractBGCtrlSceneHiddenSets(ParsedDef parsed)
+        {
+            if (parsed.BgVisEvents.Count == 0)
+                return new List<HashSet<int>>();
+
+            var controlledIds = parsed.BgVisEvents.SelectMany(e => e.CtrlIds).Distinct().OrderBy(x => x).ToList();
+            if (controlledIds.Count < 2)
+                return new List<HashSet<int>>();
+
+            var maxLoop = parsed.BgVisEvents.Max(e => Math.Max(e.LoopTime, e.Time));
+            if (maxLoop <= 0)
+                return new List<HashSet<int>>();
+
+            var keyTimes = parsed.BgVisEvents
+                .Select(e => e.Time)
+                .Append(0)
+                .Distinct()
+                .OrderBy(t => t)
+                .ToList();
+
+            var hidden = new HashSet<int>();
+            var scenes = new List<HashSet<int>>();
+            var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+
+            for (var i = 0; i < keyTimes.Count; i++)
+            {
+                var t = keyTimes[i];
+                foreach (var ev in parsed.BgVisEvents)
+                {
+                    if (ev.Time != t)
+                        continue;
+                    foreach (var id in ev.CtrlIds)
+                    {
+                        if (ev.Visible) hidden.Remove(id);
+                        else hidden.Add(id);
+                    }
+                }
+
+                var nextT = i + 1 < keyTimes.Count ? keyTimes[i + 1] : maxLoop;
+                var duration = nextT - t;
+                // Ignore brief transition overlays (like a 20-tick TV static flash between scenes)
+                if (duration < 60)
+                    continue;
+
+                var key = string.Join(",", hidden.OrderBy(x => x));
+                if (seenKeys.Add(key))
+                    scenes.Add(new HashSet<int>(hidden));
+            }
+
+            return scenes.Count > 1 ? scenes : new List<HashSet<int>>();
         }
 
         private static int Gcd(int a, int b)
