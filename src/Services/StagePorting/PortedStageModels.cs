@@ -168,9 +168,13 @@ namespace SSF2ModManager.Services.StagePorting
         public double ScaleX { get; init; } = 1.0;
         public double ScaleY { get; init; } = 1.0;
         public double ScaleZ { get; init; } = 1.0;
-        public double FovDeg { get; init; } = 55.0;
+        public double FovDeg { get; init; } = 45.0;
         public double CamY { get; init; } = 0.25;
         public double CamZ { get; init; } = 3.2;
+        public double FloorY { get; set; }
+        public double PlatformCenterX { get; set; }
+        public double PlatformWidth { get; set; }
+        public double EyeLiftFactor { get; set; } = 0.65;
     }
 
     public sealed class PortedStageSpec
