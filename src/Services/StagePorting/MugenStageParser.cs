@@ -29,6 +29,7 @@ namespace SSF2ModManager.Services.StagePorting
             public int Ticks { get; init; } = 1;
             public bool FlipH { get; init; }
             public bool FlipV { get; init; }
+            public string Trans { get; init; } = "";
         }
 
         private sealed class MugenBgElement
@@ -54,6 +55,7 @@ namespace SSF2ModManager.Services.StagePorting
             public double SinPhaseY { get; set; }
             public double ScaleX { get; set; } = 1.0;
             public double ScaleY { get; set; } = 1.0;
+            public double ParallaxWidthTop { get; set; }
             public int LayerNo { get; set; }
             public bool? MaskExplicit { get; set; }
             public string Trans { get; set; } = "none";
@@ -83,8 +85,11 @@ namespace SSF2ModManager.Services.StagePorting
             public string Author { get; set; } = "";
             public double LocalCoordW { get; set; } = 320.0;
             public double LocalCoordH { get; set; } = 240.0;
+            public bool HasLocalCoord { get; set; }
+            public bool HiRes { get; set; }
             public double ZOffset { get; set; } = 200.0;
             public bool HasZOffset { get; set; }
+            public int? ZOffsetLink { get; set; }
             public double StageXScale { get; set; } = 1.0;
             public double StageYScale { get; set; } = 1.0;
             public double BoundLeft { get; set; } = -150.0;
@@ -236,21 +241,34 @@ namespace SSF2ModManager.Services.StagePorting
 
             var coordW = parsed.LocalCoordW > 16 ? parsed.LocalCoordW : 320.0;
             var coordH = parsed.LocalCoordH > 16 ? parsed.LocalCoordH : 240.0;
+
+            // WinMUGEN legacy hires=1 (without explicit localcoord) scales 640x480 sprites by 0.5 into 320x240 space
+            var hiResFactor = (parsed.HiRes && !parsed.HasLocalCoord) ? 0.5 : 1.0;
+            var rawStageXScale = (parsed.StageXScale > 0.01 ? parsed.StageXScale : 1.0) * hiResFactor;
+            var rawStageYScale = (parsed.StageYScale > 0.01 ? parsed.StageYScale : 1.0) * hiResFactor;
+
             var zOffset = parsed.HasZOffset ? parsed.ZOffset : coordH * 0.8333;
+            if (parsed.ZOffsetLink.HasValue)
+            {
+                var linkedBg = parsed.BgElements.FirstOrDefault(b =>
+                    b.Id == parsed.ZOffsetLink.Value && !b.Type.Equals("dummy", StringComparison.OrdinalIgnoreCase));
+                if (linkedBg != null)
+                    zOffset = (parsed.HasZOffset ? parsed.ZOffset : 0.0) + linkedBg.StartY * rawStageYScale;
+            }
 
             // Scale MUGEN stage to ~195px viewport height (16:9 -> 346.67x195) so SSF2's ~65px fighters
             // occupy ~33-38% of the screen height — matching classic MUGEN / 2D fighter proportions.
             const double baseCamH = 195.0;
             const double baseCamW = baseCamH * (16.0 / 9.0);
             var scale = baseCamH / coordH;
-            var stageSx = scale * (parsed.StageXScale > 0.01 ? parsed.StageXScale : 1.0);
-            var stageSy = scale * (parsed.StageYScale > 0.01 ? parsed.StageYScale : 1.0);
+            var stageSx = scale * rawStageXScale;
+            var stageSy = scale * rawStageYScale;
 
             // SSF2 world (0,0) = MUGEN camera center (0, coordH / 2)
             double MapY(double my) => (my - coordH * 0.5) * scale;
             // In MUGEN, [StageInfo] xscale/yscale scale [BG] start positions and velocities along with sprites.
             double MapBgX(double mx) => mx * stageSx;
-            double MapBgY(double my) => (my * (parsed.StageYScale > 0.01 ? parsed.StageYScale : 1.0) - coordH * 0.5) * scale;
+            double MapBgY(double my) => (my * rawStageYScale - coordH * 0.5) * scale;
 
             var floorY = MapY(zOffset);
 
@@ -406,9 +424,9 @@ namespace SSF2ModManager.Services.StagePorting
             }
 
             var builtEntries = new List<(MugenBgElement Bg, PortedWorldSprite Sprite)>();
-            // Track total pixel budget across all animated layers so huge 60MB+ video-sprite MUGEN stages
-            // (e.g. 90+ BG layers / 80+ animations) compile in seconds and never OOM Flash/AIR.
-            long remainingAnimPixelBudget = 16_000_000L;
+            // Track total pixel budget across all animated layers so huge 60MB+ or 1280x720 HD MUGEN stages
+            // stay lagless in Flash/AIR CPU compositing and compile in seconds.
+            long remainingAnimPixelBudget = 12_000_000L;
 
             foreach (var bg in parsed.BgElements)
             {
@@ -446,7 +464,7 @@ namespace SSF2ModManager.Services.StagePorting
                                 FrameWidth = vidStrip.FrameWidth,
                                 FrameHeight = vidStrip.FrameHeight,
                                 FramesPerChunk = vidStrip.FramesPerChunk,
-                                TicksPerFrame = 3,
+                                TicksPerFrame = 6,
                                 X = -baseCamW * 0.5,
                                 Y = -baseCamH * 0.5,
                                 ScaleX = baseCamW / Math.Max(1, vidStrip.FrameWidth),
@@ -487,11 +505,27 @@ namespace SSF2ModManager.Services.StagePorting
                 var autoY = bg.VelocityY * stageSy * 2.0;
                 var isFg = bg.LayerNo > 0;
                 var depth = bgIndex++;
+                // Don't bob the zoffsetlink floor visual vertically away from the static solid collision floor
+                var lockFloorSinY = parsed.ZOffsetLink.HasValue && bg.Id == parsed.ZOffsetLink.Value;
+                var effSinAmpY = lockFloorSinY ? 0.0 : bg.SinAmpY * stageSy;
 
                 if (isAnim)
                 {
                     if (!parsed.Actions.TryGetValue(bg.ActionNo, out var frames) || frames.Count == 0)
                         continue;
+
+                    // Honor per-frame [Begin Action] column-7 transparency (A, A1, S, AS<src>D<dst>) when BG trans is none
+                    if (blendMode == "normal" && bg.Trans == "none")
+                    {
+                        var (actBlend, actAlpha) = ResolveActionTrans(frames);
+                        if (actBlend != "normal" || actAlpha < 0.999)
+                        {
+                            blendMode = actBlend;
+                            alpha = actAlpha;
+                            if (alpha <= 0.001)
+                                continue;
+                        }
+                    }
 
                     var built = BuildAnimatedSpriteStrip(
                         sff, frames, mask, bg.TileSpacingX, bg.TileSpacingY,
@@ -528,7 +562,7 @@ namespace SSF2ModManager.Services.StagePorting
                         SinAmpX = bg.SinAmpX * stageSx,
                         SinPeriodX = bg.SinPeriodX,
                         SinPhaseX = bg.SinPhaseX,
-                        SinAmpY = bg.SinAmpY * stageSy,
+                        SinAmpY = effSinAmpY,
                         SinPeriodY = bg.SinPeriodY,
                         SinPhaseY = bg.SinPhaseY,
                         TileX = bg.TileX != 0,
@@ -556,12 +590,20 @@ namespace SSF2ModManager.Services.StagePorting
                     if (entry == null)
                         continue;
 
+                    if (bg.Type.Equals("parallax", StringComparison.OrdinalIgnoreCase) && bg.ParallaxWidthTop > 0 && entry.Width > 0)
+                    {
+                        worldScaleX = stageSx * (bg.ParallaxWidthTop / entry.Width);
+                    }
+
                     using var rawBmp = entry.ToBitmap(mask);
                     if (rawBmp == null)
                         continue;
 
                     Bitmap? paddedBmp = null;
+                    Bitmap? scaledBmp = null;
                     var bmpToSave = rawBmp;
+                    double staticDownscale = 1.0;
+
                     if ((bg.TileX != 0 && bg.TileSpacingX > rawBmp.Width) || (bg.TileY != 0 && bg.TileSpacingY > rawBmp.Height))
                     {
                         var pw = bg.TileX != 0 ? Math.Max(rawBmp.Width, bg.TileSpacingX) : rawBmp.Width;
@@ -573,6 +615,25 @@ namespace SSF2ModManager.Services.StagePorting
                             g.DrawImage(rawBmp, 0, 0, rawBmp.Width, rawBmp.Height);
                         }
                         bmpToSave = paddedBmp;
+                    }
+
+                    // Downscale oversized HD static layers (> 1024x576) with high-quality bicubic filtering
+                    // so Flash/AIR CPU compositing stays lagless without visible quality loss.
+                    if (bmpToSave.Width > 1024 || bmpToSave.Height > 576)
+                    {
+                        var f = Math.Max(bmpToSave.Width / 1024.0, bmpToSave.Height / 576.0);
+                        var nw = Math.Max(1, (int)Math.Round(bmpToSave.Width / f));
+                        var nh = Math.Max(1, (int)Math.Round(bmpToSave.Height / f));
+                        staticDownscale = (double)bmpToSave.Width / nw;
+                        scaledBmp = new Bitmap(nw, nh, PixelFormat.Format32bppArgb);
+                        using (var g = Graphics.FromImage(scaledBmp))
+                        {
+                            g.CompositingMode = CompositingMode.SourceCopy;
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                            g.DrawImage(bmpToSave, 0, 0, nw, nh);
+                        }
+                        bmpToSave = scaledBmp;
                     }
 
                     try
@@ -595,8 +656,8 @@ namespace SSF2ModManager.Services.StagePorting
                             TicksPerFrame = 4,
                             X = wx,
                             Y = wy,
-                            ScaleX = worldScaleX / norm.PixelScale,
-                            ScaleY = worldScaleY / norm.PixelScale,
+                            ScaleX = (worldScaleX * staticDownscale) / norm.PixelScale,
+                            ScaleY = (worldScaleY * staticDownscale) / norm.PixelScale,
                             Alpha = alpha,
                             BlendMode = blendMode,
                             ParallaxX = parX,
@@ -606,7 +667,7 @@ namespace SSF2ModManager.Services.StagePorting
                             SinAmpX = bg.SinAmpX * stageSx,
                             SinPeriodX = bg.SinPeriodX,
                             SinPhaseX = bg.SinPhaseX,
-                            SinAmpY = bg.SinAmpY * stageSy,
+                            SinAmpY = effSinAmpY,
                             SinPeriodY = bg.SinPeriodY,
                             SinPhaseY = bg.SinPhaseY,
                             TileX = bg.TileX != 0,
@@ -619,10 +680,11 @@ namespace SSF2ModManager.Services.StagePorting
                             spec.WorldSprites.Add(wsStatic);
 
                         if (visibleInPrimary && blendMode == "normal")
-                            DrawLayerOnPreview(previewBmp, bmpToSave, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, baseCamW, baseCamH, previewScaleX, previewScaleY);
+                            DrawLayerOnPreview(previewBmp, bmpToSave, wx, wy, worldScaleX * staticDownscale, worldScaleY * staticDownscale, alpha, bg.TileX != 0, bg.TileY != 0, baseCamW, baseCamH, previewScaleX, previewScaleY);
                     }
                     finally
                     {
+                        scaledBmp?.Dispose();
                         paddedBmp?.Dispose();
                     }
                 }
@@ -644,7 +706,7 @@ namespace SSF2ModManager.Services.StagePorting
                 }
             }
 
-            // Save preview image (prefer companion preview if present, otherwise rendered stage preview)
+            // Save preview image (prefer companion preview, then rendered stage, with SFF 9000,1 portrait fallback if rendered is dark)
             var companionPreview = FindCompanionPreview(stageDir, rawId);
             if (companionPreview != null)
             {
@@ -653,7 +715,19 @@ namespace SSF2ModManager.Services.StagePorting
             else
             {
                 var renderedPreview = Path.Combine(workDir, "preview.png");
-                previewBmp.Save(renderedPreview, ImageFormat.Png);
+                if (IsMostlyBlack(previewBmp))
+                {
+                    var portrait = sff.GetSprite(9000, 1) ?? sff.GetSprite(9000, 0);
+                    using var portBmp = portrait?.ToBitmap(mask: false);
+                    if (portBmp != null)
+                        portBmp.Save(renderedPreview, ImageFormat.Png);
+                    else
+                        previewBmp.Save(renderedPreview, ImageFormat.Png);
+                }
+                else
+                {
+                    previewBmp.Save(renderedPreview, ImageFormat.Png);
+                }
                 spec.PreviewImagePath = renderedPreview;
             }
 
@@ -879,11 +953,11 @@ namespace SSF2ModManager.Services.StagePorting
                 Directory.CreateDirectory(framesDir);
                 var pattern = Path.Combine(framesDir, "f_%03d.png");
 
-                // Extract up to 24 looping backdrop frames at 480x270 (fast, lean SWF size)
+                // Extract up to 40 looping backdrop frames at 480x270 starting at t=2s (skips black fade-in; 5 fps matches TicksPerFrame=6 at 30fps)
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = ffmpeg,
-                    Arguments = $"-y -v error -i \"{videoPath}\" -vf \"fps=4,scale=480:270:force_original_aspect_ratio=increase,crop=480:270\" -frames:v 24 \"{pattern}\"",
+                    Arguments = $"-y -v error -ss 2 -i \"{videoPath}\" -vf \"fps=5,scale=480:270:force_original_aspect_ratio=increase,crop=480:270\" -frames:v 40 \"{pattern}\"",
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardError = true
@@ -1090,6 +1164,7 @@ namespace SSF2ModManager.Services.StagePorting
                         && TryParseInt(parts[4], out var ticks))
                     {
                         var flip = parts.Length >= 6 ? parts[5].Trim().ToUpperInvariant() : "";
+                        var transTok = parts.Length >= 7 ? parts[6].Trim().ToUpperInvariant() : "";
                         currentAction.Add(new MugenActionFrame
                         {
                             Group = grp,
@@ -1098,7 +1173,8 @@ namespace SSF2ModManager.Services.StagePorting
                             OffsetY = oy,
                             Ticks = ticks,
                             FlipH = flip.Contains('H'),
-                            FlipV = flip.Contains('V')
+                            FlipV = flip.Contains('V'),
+                            Trans = transTok
                         });
                     }
                     continue;
@@ -1168,11 +1244,20 @@ namespace SSF2ModManager.Services.StagePorting
                     {
                         def.LocalCoordW = cw;
                         def.LocalCoordH = ch;
+                        def.HasLocalCoord = true;
+                    }
+                    else if (key == "hires" && TryParseInt(val, out var hr))
+                    {
+                        def.HiRes = hr != 0;
                     }
                     else if (key == "zoffset" && TryParseDouble(val, out var zo))
                     {
                         def.ZOffset = zo;
                         def.HasZOffset = true;
+                    }
+                    else if (key == "zoffsetlink" && TryParseInt(val, out var zol))
+                    {
+                        def.ZOffsetLink = zol;
                     }
                     else if (key == "xscale" && TryParseDouble(val, out var xs))
                     {
@@ -1278,7 +1363,7 @@ namespace SSF2ModManager.Services.StagePorting
                         bg.DeltaX = dx;
                         bg.DeltaY = dy;
                     }
-                    else if (TryParseDouble(val, out var dxOnly))
+                    else if (TryParseDouble(val.Trim().TrimEnd(','), out var dxOnly))
                     {
                         bg.DeltaX = dxOnly;
                         bg.DeltaY = 1.0;
@@ -1363,11 +1448,21 @@ namespace SSF2ModManager.Services.StagePorting
                         bg.TileX = txOnly;
                     }
                     break;
+                case "width":
+                    if (TryParseDoublePair(val, out var wt, out _))
+                        bg.ParallaxWidthTop = wt;
+                    else if (TryParseDouble(val.Trim().TrimEnd(','), out var wSingle))
+                        bg.ParallaxWidthTop = wSingle;
+                    break;
                 case "tilespacing":
                     if (TryParseIntPair(val, out var tsx, out var tsy))
                     {
                         bg.TileSpacingX = tsx;
                         bg.TileSpacingY = tsy;
+                    }
+                    else if (TryParseInt(val.Trim().TrimEnd(','), out var tsxOnly))
+                    {
+                        bg.TileSpacingX = tsxOnly;
                     }
                     break;
                 case "positionlink":
@@ -1626,6 +1721,60 @@ namespace SSF2ModManager.Services.StagePorting
             catch { }
         }
 
+        private static readonly Regex ActionAlphaRegex = new(@"^AS(\d+)D(\d+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static (string BlendMode, double Alpha) ResolveActionTrans(List<MugenActionFrame> frames)
+        {
+            var hasAdd = false;
+            var hasSub = false;
+            var hasAny = false;
+            double maxAlpha = 0.0;
+            bool additiveDst = false;
+
+            foreach (var f in frames)
+            {
+                var t = f.Trans;
+                if (string.IsNullOrEmpty(t))
+                    continue;
+                hasAny = true;
+                if (t == "A")
+                {
+                    hasAdd = true;
+                    maxAlpha = Math.Max(maxAlpha, 1.0);
+                }
+                else if (t == "A1")
+                {
+                    hasAdd = true;
+                    maxAlpha = Math.Max(maxAlpha, 0.85);
+                }
+                else if (t == "S")
+                {
+                    hasSub = true;
+                    maxAlpha = Math.Max(maxAlpha, 1.0);
+                }
+                else
+                {
+                    var m = ActionAlphaRegex.Match(t);
+                    if (m.Success
+                        && int.TryParse(m.Groups[1].Value, out var srcA)
+                        && int.TryParse(m.Groups[2].Value, out var dstA))
+                    {
+                        maxAlpha = Math.Max(maxAlpha, Math.Clamp(srcA / 256.0, 0.0, 1.0));
+                        if (dstA >= 128)
+                            additiveDst = true;
+                    }
+                }
+            }
+
+            if (!hasAny)
+                return ("normal", 1.0);
+            if (hasAdd || additiveDst)
+                return ("add", maxAlpha > 0 ? maxAlpha : 0.85);
+            if (hasSub)
+                return ("sub", maxAlpha > 0 ? maxAlpha : 1.0);
+            return ("normal", maxAlpha > 0 ? maxAlpha : 1.0);
+        }
+
         private static (string BlendMode, double Alpha) ComputeBlendAndAlpha(MugenBgElement bg)
         {
             return bg.Trans switch
@@ -1695,6 +1844,23 @@ namespace SSF2ModManager.Services.StagePorting
             }
 
             return scenes.Count > 1 ? scenes : new List<HashSet<int>>();
+        }
+
+        private static bool IsMostlyBlack(Bitmap bmp)
+        {
+            var bright = 0;
+            var total = 0;
+            for (var y = 0; y < bmp.Height; y += 16)
+            {
+                for (var x = 0; x < bmp.Width; x += 16)
+                {
+                    var c = bmp.GetPixel(x, y);
+                    if (c.R > 12 || c.G > 12 || c.B > 12)
+                        bright++;
+                    total++;
+                }
+            }
+            return total > 0 && bright * 20 < total;
         }
 
         private static int Gcd(int a, int b)
