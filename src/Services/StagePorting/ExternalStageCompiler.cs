@@ -2773,7 +2773,8 @@ namespace SSF2ModManager.Services.StagePorting
             }}
             if (!m_midOrbitActive && m_s3dCls && m_glbHandle > 0 && (""setSpritePlane"" in m_s3dCls))
             {{
-               var b:Rectangle = mid.getBounds(mid);
+               var refSpace:* = m_glbRoot ? m_glbRoot : (mid.parent ? mid.parent : mid);
+               var b:Rectangle = mid.getBounds(refSpace);
                if (b && b.width > 1 && b.height > 1)
                {{
                   var pad:Number = 8;
@@ -2785,15 +2786,18 @@ namespace SSF2ModManager.Services.StagePorting
                   scale = Math.max(1.0, scale);
                   var tw:int = Math.max(16, Math.min(2048, int(Math.ceil(bw * scale))));
                   var th:int = Math.max(16, Math.min(2048, int(Math.ceil(bh * scale))));
+                  var exactBw:Number = tw / scale;
+                  var exactBh:Number = th / scale;
                   var snap:BitmapData = new BitmapData(tw, th, true, 0);
                   var matCls:Class = flash.utils.getDefinitionByName(""flash.geom.Matrix"") as Class;
-                  var mat:* = new matCls();
+                  var mat:* = (mid != refSpace && mid.transform && mid.transform.matrix) ? mid.transform.matrix.clone() : new matCls();
                   mat.translate(-bx, -by);
                   mat.scale(scale, scale);
                   var prevVis:Boolean = mid.visible;
                   mid.visible = true;
                   snap.draw(mid, mat, null, null, null, false);
-                  var ok:Boolean = Boolean(m_s3dCls.setSpritePlane(m_glbHandle, snap, bx, by, bx + bw, by + bh, platCenterX, floorY, platWidth));
+                  log3d(""spritePlane refBounds="" + bx.toFixed(1) + "","" + by.toFixed(1) + "" "" + exactBw.toFixed(1) + ""x"" + exactBh.toFixed(1) + "" midXY="" + mid.x + "","" + mid.y);
+                  var ok:Boolean = Boolean(m_s3dCls.setSpritePlane(m_glbHandle, snap, bx, by, bx + exactBw, by + exactBh, platCenterX, floorY, platWidth));
                   snap.dispose();
                   if (ok)
                   {{
@@ -4132,7 +4136,8 @@ namespace SSF2ModManager.Services.StagePorting
             }}
             if (!m_midOrbitActive && m_s3dCls && m_glbHandle > 0 && (""setSpritePlane"" in m_s3dCls))
             {{
-               var b:Rectangle = mid.getBounds(mid);
+               var refSpace:* = m_glbRoot ? m_glbRoot : (mid.parent ? mid.parent : mid);
+               var b:Rectangle = mid.getBounds(refSpace);
                if (b && b.width > 1 && b.height > 1)
                {{
                   var pad:Number = 8;
@@ -4144,15 +4149,18 @@ namespace SSF2ModManager.Services.StagePorting
                   scale = Math.max(1.0, scale);
                   var tw:int = Math.max(16, Math.min(2048, int(Math.ceil(bw * scale))));
                   var th:int = Math.max(16, Math.min(2048, int(Math.ceil(bh * scale))));
+                  var exactBw:Number = tw / scale;
+                  var exactBh:Number = th / scale;
                   var snap:BitmapData = new BitmapData(tw, th, true, 0);
                   var matCls:Class = flash.utils.getDefinitionByName(""flash.geom.Matrix"") as Class;
-                  var mat:* = new matCls();
+                  var mat:* = (mid != refSpace && mid.transform && mid.transform.matrix) ? mid.transform.matrix.clone() : new matCls();
                   mat.translate(-bx, -by);
                   mat.scale(scale, scale);
                   var prevVis:Boolean = mid.visible;
                   mid.visible = true;
                   snap.draw(mid, mat, null, null, null, false);
-                  var ok:Boolean = Boolean(m_s3dCls.setSpritePlane(m_glbHandle, snap, bx, by, bx + bw, by + bh, platCenterX, floorY, platWidth));
+                  log3d(""spritePlane refBounds="" + bx.toFixed(1) + "","" + by.toFixed(1) + "" "" + exactBw.toFixed(1) + ""x"" + exactBh.toFixed(1) + "" midXY="" + mid.x + "","" + mid.y);
+                  var ok:Boolean = Boolean(m_s3dCls.setSpritePlane(m_glbHandle, snap, bx, by, bx + exactBw, by + exactBh, platCenterX, floorY, platWidth));
                   snap.dispose();
                   if (ok)
                   {{
