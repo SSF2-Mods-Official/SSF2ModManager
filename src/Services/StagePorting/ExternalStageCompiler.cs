@@ -594,6 +594,43 @@ namespace SSF2ModManager.Services.StagePorting
                 }
             }
 
+            RectD effectiveSmashBallBounds;
+            if (spec.SmashBallBounds.HasValue)
+            {
+                effectiveSmashBallBounds = spec.SmashBallBounds.Value;
+            }
+            else if (spec.SolidTerrainMask != null)
+            {
+                var sm = spec.SolidTerrainMask;
+                var smW = Math.Max(120.0, sm.ScaleX * 64.0);
+                var sbLeft = Math.Max(spec.CameraBounds.X + 20.0, sm.X - 36.0);
+                var sbRight = Math.Min(spec.CameraBounds.X + spec.CameraBounds.Width - 20.0, sm.X + smW + 36.0);
+                var sbTop = Math.Max(spec.CameraBounds.Y + 24.0, sm.Y - 190.0);
+                var sbBot = Math.Max(sbTop + 80.0, sm.Y - 24.0);
+                effectiveSmashBallBounds = new RectD(sbLeft, sbTop, Math.Max(100.0, sbRight - sbLeft), Math.Max(80.0, sbBot - sbTop));
+            }
+            else
+            {
+                effectiveSmashBallBounds = spec.CameraBounds;
+            }
+
+            var movingGlbPlatsArr = new JArray();
+            if (spec.GlbModel != null)
+            {
+                foreach (var mp in spec.GlbModel.MovingPlatforms)
+                {
+                    movingGlbPlatsArr.Add(new JObject
+                    {
+                        ["nodeIdx"] = mp.NodeIndex,
+                        ["platIdx"] = mp.PlatformIndex,
+                        ["amp"] = mp.AmplitudeSsf2,
+                        ["speed"] = mp.SpeedRad,
+                        ["phase"] = mp.PhaseRad,
+                        ["uPerPx"] = mp.UnitsPerPx
+                    });
+                }
+            }
+
             var root = new JObject
             {
                 ["id"] = linkageId,
@@ -634,6 +671,8 @@ namespace SSF2ModManager.Services.StagePorting
                     ["platCenterX"] = spec.GlbModel.PlatformCenterX,
                     ["platWidth"] = spec.GlbModel.PlatformWidth,
                     ["eyeLift"] = spec.GlbModel.EyeLiftFactor,
+                    ["animated"] = spec.GlbModel.Animated || movingGlbPlatsArr.Count > 0,
+                    ["movingPlats"] = movingGlbPlatsArr.Count > 0 ? movingGlbPlatsArr : null,
                     ["baseW"] = camW,
                     ["baseH"] = camH
                 } : null,
@@ -647,7 +686,7 @@ namespace SSF2ModManager.Services.StagePorting
                 ["visualVariants"] = visualVariantsArr,
                 ["backdropRgb"] = spec.BackdropColorRgb.HasValue ? (long)spec.BackdropColorRgb.Value : -1,
                 ["camBounds"] = RectObj(spec.CameraBounds),
-                ["smashBallBounds"] = RectObj(spec.SmashBallBounds ?? spec.CameraBounds),
+                ["smashBallBounds"] = RectObj(effectiveSmashBallBounds),
                 ["deathBounds"] = RectObj(spec.DeathBounds),
                 ["solidMask"] = solidMaskObj,
                 ["platMasks"] = platMasks,
@@ -1729,7 +1768,8 @@ namespace SSF2ModManager.Services.StagePorting
 
          var sameSolidLayout:Boolean = hasAlt && Boolean(cfg.aetherLayout.sameSolid);
          var sameLedgeLayout:Boolean = hasAlt && Boolean(cfg.aetherLayout.sameLedges);
-         buildLayoutCollision(cfg, hasAlt ? ""basic"" : null, hasAlt, !sameSolidLayout, true);
+         var hasMovingGlbPlats:Boolean = Boolean(cfg && cfg.glbModel && cfg.glbModel.movingPlats && (cfg.glbModel.movingPlats as Array).length > 0);
+         buildLayoutCollision(cfg, hasAlt ? ""basic"" : null, hasAlt || hasMovingGlbPlats, hasAlt && !sameSolidLayout, true);
          if (hasAlt)
          {{
             buildLayoutCollision(cfg.aetherLayout, ""aether"", true, !sameSolidLayout, !sameLedgeLayout);
@@ -2510,6 +2550,9 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_orbitDirty:Boolean = false;
       private var m_glbFlushFrames:int = 0;
       private var m_midOrbitActive:Boolean = false;
+      private var m_glbAnimTime:Number = 0;
+      private var m_glbAnimDirty:Boolean = false;
+      private var m_glbPlatBaseYs:Array = null;
 
       private function log3d(msg:String) : void
       {{
@@ -2692,6 +2735,7 @@ namespace SSF2ModManager.Services.StagePorting
          }}
 
          var camMoved:Boolean = m_orbitDirty
+            || m_glbAnimDirty
             || isNaN(m_lastGlbCamX)
             || Math.abs(camX - m_lastGlbCamX) > 0.05
             || Math.abs(camY - m_lastGlbCamY) > 0.05
@@ -2709,6 +2753,7 @@ namespace SSF2ModManager.Services.StagePorting
          if (camMoved)
          {{
             m_orbitDirty = false;
+            m_glbAnimDirty = false;
             m_lastGlbCamX = camX;
             m_lastGlbCamY = camY;
             m_lastGlbCamW = camW;
@@ -3039,6 +3084,49 @@ namespace SSF2ModManager.Services.StagePorting
          }}
       }}
 
+      private function stepGlbAnim() : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.glbModel || !cfg.glbModel.animated || !m_s3dCls || m_glbHandle <= 0) return;
+         m_glbAnimTime += 1.0 / 30.0;
+         try
+         {{
+            if (""setAnimTime"" in m_s3dCls)
+            {{
+               m_s3dCls.setAnimTime(m_glbHandle, m_glbAnimTime);
+            }}
+            var mps:Array = cfg.glbModel.movingPlats as Array;
+            if (mps && mps.length > 0 && (""setNodeOffset"" in m_s3dCls))
+            {{
+               var plats:Array = safeGetPlatforms();
+               if (!m_glbPlatBaseYs && plats && plats.length > 0)
+               {{
+                  m_glbPlatBaseYs = [];
+                  var bi:int = 0;
+                  for (bi = 0; bi < plats.length; bi++)
+                  {{
+                     m_glbPlatBaseYs.push(plats[bi] ? Number(plats[bi].getY()) : 0);
+                  }}
+               }}
+               var mi:int = 0;
+               for (mi = 0; mi < mps.length; mi++)
+               {{
+                  var mp:Object = mps[mi];
+                  var dySsf2:Number = Math.sin(m_glbAnimTime * Number(mp.speed || 0.65) + Number(mp.phase || 0)) * Number(mp.amp || 0);
+                  var dy3d:Number = -dySsf2 * Number(mp.uPerPx || 0.031895);
+                  m_s3dCls.setNodeOffset(m_glbHandle, int(mp.nodeIdx), 0.0, dy3d, 0.0);
+                  var pIdx:int = int(mp.platIdx);
+                  if (plats && m_glbPlatBaseYs && pIdx >= 0 && pIdx < plats.length && plats[pIdx])
+                  {{
+                     plats[pIdx].setY(Number(m_glbPlatBaseYs[pIdx]) + dySsf2);
+                  }}
+               }}
+            }}
+            m_glbAnimDirty = true;
+         }}
+         catch (ea:*) {{}}
+      }}
+
       override public function update() : void
       {{
          m_qualityTick++;
@@ -3047,6 +3135,7 @@ namespace SSF2ModManager.Services.StagePorting
          updateMugenCornerWalls();
          enforceLockedCameraZoom();
          syncWorldLayers(true);
+         stepGlbAnim();
          if (m_gml)
          {{
             var camX:Number = 0;
@@ -3873,6 +3962,9 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_orbitDirty:Boolean = false;
       private var m_glbFlushFrames:int = 0;
       private var m_midOrbitActive:Boolean = false;
+      private var m_glbAnimTime:Number = 0;
+      private var m_glbAnimDirty:Boolean = false;
+      private var m_glbPlatBaseYs:Array = null;
 
       private function log3d(msg:String) : void
       {{
@@ -4055,6 +4147,7 @@ namespace SSF2ModManager.Services.StagePorting
          }}
 
          var camMoved:Boolean = m_orbitDirty
+            || m_glbAnimDirty
             || isNaN(m_lastGlbCamX)
             || Math.abs(camX - m_lastGlbCamX) > 0.05
             || Math.abs(camY - m_lastGlbCamY) > 0.05
@@ -4072,6 +4165,7 @@ namespace SSF2ModManager.Services.StagePorting
          if (camMoved)
          {{
             m_orbitDirty = false;
+            m_glbAnimDirty = false;
             m_lastGlbCamX = camX;
             m_lastGlbCamY = camY;
             m_lastGlbCamW = camW;
@@ -4402,6 +4496,49 @@ namespace SSF2ModManager.Services.StagePorting
          }}
       }}
 
+      private function stepGlbAnim() : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.glbModel || !cfg.glbModel.animated || !m_s3dCls || m_glbHandle <= 0) return;
+         m_glbAnimTime += 1.0 / 30.0;
+         try
+         {{
+            if (""setAnimTime"" in m_s3dCls)
+            {{
+               m_s3dCls.setAnimTime(m_glbHandle, m_glbAnimTime);
+            }}
+            var mps:Array = cfg.glbModel.movingPlats as Array;
+            if (mps && mps.length > 0 && (""setNodeOffset"" in m_s3dCls))
+            {{
+               var plats:Array = safeGetPlatforms();
+               if (!m_glbPlatBaseYs && plats && plats.length > 0)
+               {{
+                  m_glbPlatBaseYs = [];
+                  var bi:int = 0;
+                  for (bi = 0; bi < plats.length; bi++)
+                  {{
+                     m_glbPlatBaseYs.push(plats[bi] ? Number(plats[bi].getY()) : 0);
+                  }}
+               }}
+               var mi:int = 0;
+               for (mi = 0; mi < mps.length; mi++)
+               {{
+                  var mp:Object = mps[mi];
+                  var dySsf2:Number = Math.sin(m_glbAnimTime * Number(mp.speed || 0.65) + Number(mp.phase || 0)) * Number(mp.amp || 0);
+                  var dy3d:Number = -dySsf2 * Number(mp.uPerPx || 0.031895);
+                  m_s3dCls.setNodeOffset(m_glbHandle, int(mp.nodeIdx), 0.0, dy3d, 0.0);
+                  var pIdx:int = int(mp.platIdx);
+                  if (plats && m_glbPlatBaseYs && pIdx >= 0 && pIdx < plats.length && plats[pIdx])
+                  {{
+                     plats[pIdx].setY(Number(m_glbPlatBaseYs[pIdx]) + dySsf2);
+                  }}
+               }}
+            }}
+            m_glbAnimDirty = true;
+         }}
+         catch (ea:*) {{}}
+      }}
+
       override public function update() : void
       {{
          m_qualityTick++;
@@ -4410,6 +4547,7 @@ namespace SSF2ModManager.Services.StagePorting
          updateMugenCornerWalls();
          enforceLockedCameraZoom();
          syncWorldLayers(true);
+         stepGlbAnim();
          if (m_gml)
          {{
             var camX:Number = 0;

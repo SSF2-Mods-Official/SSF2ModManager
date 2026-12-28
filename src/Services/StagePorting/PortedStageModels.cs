@@ -159,6 +159,16 @@ namespace SSF2ModManager.Services.StagePorting
         public double WallRight { get; init; }
     }
 
+    public sealed class PortedMoving3DPlatform
+    {
+        public int NodeIndex { get; init; }
+        public int PlatformIndex { get; init; }
+        public double AmplitudeSsf2 { get; init; }
+        public double SpeedRad { get; init; } = 0.65;
+        public double PhaseRad { get; init; }
+        public double UnitsPerPx { get; init; } = 0.031895;
+    }
+
     public sealed class PortedGlbModel
     {
         public string SourcePath { get; init; } = "";
@@ -175,6 +185,8 @@ namespace SSF2ModManager.Services.StagePorting
         public double PlatformCenterX { get; set; }
         public double PlatformWidth { get; set; }
         public double EyeLiftFactor { get; set; } = 0.65;
+        public bool Animated { get; set; }
+        public List<PortedMoving3DPlatform> MovingPlatforms { get; } = new();
     }
 
     public sealed class PortedStageSpec
