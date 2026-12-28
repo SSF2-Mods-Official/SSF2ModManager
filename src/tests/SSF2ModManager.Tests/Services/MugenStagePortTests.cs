@@ -170,6 +170,12 @@ trans = add
                 spec.MugenCamera.Should().NotBeNull();
                 spec.MugenCamera!.BoundLeft.Should().BeLessThan(0);
                 spec.MugenCamera.BoundRight.Should().BeGreaterThan(0);
+
+                // Hazards OFF = corner walls (no ledges); Hazards ON (AetherLayout) = open drop-off with 2 ledges
+                spec.Ledges.Should().BeEmpty();
+                spec.AetherLayout.Should().NotBeNull();
+                spec.AetherLayout!.SolidTerrainMask.Should().NotBeNull();
+                spec.AetherLayout.Ledges.Should().HaveCount(2);
             }
             finally
             {

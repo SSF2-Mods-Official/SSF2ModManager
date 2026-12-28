@@ -273,11 +273,11 @@ namespace SSF2ModManager.Services.StagePorting
             var camBottom = Math.Max((parsed.BoundLow + coordH * 0.5) * scale, baseCamH * 0.5);
             var camHeight = Math.Max(baseCamH, camBottom - camTop);
 
-            // Walk-off blast zones
-            var deathLeft = camLeft - 85.0;
-            var deathRight = camRight + 85.0;
-            var deathTop = camTop - 160.0;
-            var deathBottom = camBottom + 110.0;
+            // Wide Smash-balanced blast zones so launches don't kill too early at 195p MUGEN scale
+            var deathLeft = camLeft - 240.0;
+            var deathRight = camRight + 240.0;
+            var deathTop = camTop - 260.0;
+            var deathBottom = camBottom + 200.0;
 
             var spec = new PortedStageSpec
             {
@@ -310,22 +310,29 @@ namespace SSF2ModManager.Services.StagePorting
                 BackdropColorRgb = parsed.BgClearColor ?? 0x000000u
             };
 
-            // Generate flat walk-off solid terrain mask spanning full death width at floorY
-            var maskPng = Path.Combine(workDir, "solid_floor.png");
-            CreateSolidRectPng(maskPng, 64, 64);
-            var floorLeft = deathLeft - 60.0;
-            var floorWidth = (deathRight - deathLeft) + 120.0;
-            var floorThickness = 140.0;
+            // Hazards OFF (Basic layout): MUGEN Corner Walls (KoF Stadium style) —
+            // solid floor + invisible left/right corner walls at camLeft/camRight so grounded/mid hits bounce
+            // instead of cheesing walk-offs, while huge launches can still KO off the top or over the walls.
+            const double wallThickness = 36.0;
+            const double wallHeightAboveFloor = 145.0;
+            const double floorThickness = 110.0;
+            var uLeft = camLeft - wallThickness;
+            var uTop = floorY - wallHeightAboveFloor;
+            var uWidth = (camRight - camLeft) + wallThickness * 2.0;
+            var uHeight = wallHeightAboveFloor + floorThickness;
+            var wallMaskPng = Path.Combine(workDir, "solid_corner_walls.png");
+            CreateCornerWallMaskPng(wallMaskPng, (int)Math.Ceiling(uWidth), (int)Math.Ceiling(uHeight),
+                (int)Math.Round(wallThickness), (int)Math.Round(wallHeightAboveFloor));
             spec.SolidTerrainMask = new PortedMaskImage
             {
-                PngPath = maskPng,
-                X = floorLeft,
-                Y = floorY,
-                ScaleX = floorWidth / 64.0,
-                ScaleY = floorThickness / 64.0
+                PngPath = wallMaskPng,
+                X = uLeft,
+                Y = uTop,
+                ScaleX = uWidth / Math.Ceiling(uWidth),
+                ScaleY = uHeight / Math.Ceiling(uHeight)
             };
 
-            // 4 spawns on the walk-off floor + 4 respawns above center
+            // 4 spawns on the floor + 4 respawns above center
             var spawnSpan = Math.Min(85.0, camWidth * 0.22);
             var innerSpan = spawnSpan * 0.40;
             spec.Spawns.Add(new PortedSpawnPoint(-spawnSpan, floorY - 4.0, FaceLeft: false));
@@ -337,6 +344,26 @@ namespace SSF2ModManager.Services.StagePorting
             spec.Respawns.Add(new PortedSpawnPoint(innerSpan, floorY - 85.0));
             spec.Respawns.Add(new PortedSpawnPoint(-spawnSpan * 0.65, floorY - 85.0));
             spec.Respawns.Add(new PortedSpawnPoint(spawnSpan * 0.65, floorY - 85.0));
+
+            // Hazards ON (Aether layout): Open offstage drop-off with ledges at camLeft / camRight
+            var dropoffMaskPng = Path.Combine(workDir, "solid_dropoff.png");
+            CreateSolidRectPng(dropoffMaskPng, 64, 64);
+            var aether = new PortedStageAlternateLayout
+            {
+                SolidTerrainMask = new PortedMaskImage
+                {
+                    PngPath = dropoffMaskPng,
+                    X = camLeft,
+                    Y = floorY,
+                    ScaleX = (camRight - camLeft) / 64.0,
+                    ScaleY = floorThickness / 64.0
+                }
+            };
+            aether.Ledges.Add(new PortedLedge(camLeft, floorY, IsRight: false));
+            aether.Ledges.Add(new PortedLedge(camRight, floorY, IsRight: true));
+            aether.Spawns.AddRange(spec.Spawns);
+            aether.Respawns.AddRange(spec.Respawns);
+            spec.AetherLayout = aether;
 
             // Render BG elements into PortedWorldSprites
             var spritesDir = Path.Combine(workDir, "sprites");
@@ -1320,6 +1347,27 @@ namespace SSF2ModManager.Services.StagePorting
             using var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(bmp))
                 g.Clear(Color.FromArgb(255, 255, 0, 255));
+            bmp.Save(path, ImageFormat.Png);
+        }
+
+        private static void CreateCornerWallMaskPng(string path, int w, int h, int wallW, int floorTopY)
+        {
+            w = Math.Max(4, w);
+            h = Math.Max(4, h);
+            wallW = Math.Clamp(wallW, 2, w / 3);
+            floorTopY = Math.Clamp(floorTopY, 1, h - 2);
+            using var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.Transparent);
+                using var brush = new SolidBrush(Color.FromArgb(255, 255, 0, 255));
+                // Left corner wall
+                g.FillRectangle(brush, 0, 0, wallW, h);
+                // Right corner wall
+                g.FillRectangle(brush, w - wallW, 0, wallW, h);
+                // Solid floor connecting the walls
+                g.FillRectangle(brush, 0, floorTopY, w, h - floorTopY);
+            }
             bmp.Save(path, ImageFormat.Png);
         }
 
