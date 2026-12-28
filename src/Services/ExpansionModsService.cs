@@ -511,7 +511,13 @@ namespace SSF2ModManager.Services
             if (!builtIn || settings.Count > 0 || obj["settings"] != null)
                 obj["settings"] = settings;
             File.WriteAllText(path, obj.ToString(Newtonsoft.Json.Formatting.Indented));
-            ScheduleCreditsUpdate(ShellRootFromPack(entry.FolderPath));
+            var shellRoot = ShellRootFromPack(entry.FolderPath);
+            if (!string.IsNullOrWhiteSpace(shellRoot)
+                && entry.Section.Equals("character", StringComparison.OrdinalIgnoreCase))
+            {
+                try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
+            }
+            ScheduleCreditsUpdate(shellRoot);
         }
 
         public static void Delete(ExpansionModEntry entry)
@@ -587,7 +593,13 @@ namespace SSF2ModManager.Services
             if (Directory.Exists(entry.FolderPath))
                 Directory.Delete(entry.FolderPath, recursive: true);
             if (!string.IsNullOrWhiteSpace(root))
+            {
+                if (entry.Section.Equals("character", StringComparison.OrdinalIgnoreCase))
+                {
+                    try { RosterScale.RosterIndexService.RebuildFromFolders(root); } catch { }
+                }
                 ScheduleCreditsUpdate(root);
+            }
         }
 
         private static string? ShellRootFromPack(string packFolder)
