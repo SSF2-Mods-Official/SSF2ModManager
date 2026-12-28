@@ -91,7 +91,7 @@ namespace SSF2ModManager.Services.StagePorting
 
             // Keyed by this build's module id so AS3 runtime/VM template edits always invalidate the cached template
             var buildKey = typeof(ExternalStageCompiler).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
-            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v26-{buildKey}.swf");
+            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v27-{buildKey}.swf");
             if (File.Exists(cachePath))
             {
                 try
@@ -2501,7 +2501,24 @@ namespace SSF2ModManager.Services.StagePorting
          if (!cfg || !root || !root.background) return;
 
          var s3dCls:Class = null;
-         try {{ s3dCls = flash.utils.getDefinitionByName(""com.masterwex.ane.stage3d.Stage3DRenderer"") as Class; }} catch (e0:*) {{}}
+         try
+         {{
+            var cur:* = root;
+            while (cur && !s3dCls)
+            {{
+               if (cur.hasOwnProperty(""__stage3d"") && cur[""__stage3d""]) s3dCls = cur[""__stage3d""] as Class;
+               cur = cur.parent;
+            }}
+            if (!s3dCls && root.stage && root.stage.root && root.stage.root.hasOwnProperty(""__stage3d""))
+            {{
+               s3dCls = root.stage.root[""__stage3d""] as Class;
+            }}
+            if (!s3dCls)
+            {{
+               s3dCls = flash.utils.getDefinitionByName(""com.masterwex.ane.stage3d.Stage3DRenderer"") as Class;
+            }}
+         }}
+         catch (e0:*) {{}}
          m_s3dCls = s3dCls;
 
          // 1. Native full-framerate looping background video (NetStream + Video)
@@ -3666,7 +3683,24 @@ namespace SSF2ModManager.Services.StagePorting
          if (!cfg || !root || !root.background) return;
 
          var s3dCls:Class = null;
-         try {{ s3dCls = flash.utils.getDefinitionByName(""com.masterwex.ane.stage3d.Stage3DRenderer"") as Class; }} catch (e0:*) {{}}
+         try
+         {{
+            var cur:* = root;
+            while (cur && !s3dCls)
+            {{
+               if (cur.hasOwnProperty(""__stage3d"") && cur[""__stage3d""]) s3dCls = cur[""__stage3d""] as Class;
+               cur = cur.parent;
+            }}
+            if (!s3dCls && root.stage && root.stage.root && root.stage.root.hasOwnProperty(""__stage3d""))
+            {{
+               s3dCls = root.stage.root[""__stage3d""] as Class;
+            }}
+            if (!s3dCls)
+            {{
+               s3dCls = flash.utils.getDefinitionByName(""com.masterwex.ane.stage3d.Stage3DRenderer"") as Class;
+            }}
+         }}
+         catch (e0:*) {{}}
          m_s3dCls = s3dCls;
 
          // 1. Native full-framerate looping background video (NetStream + Video)
