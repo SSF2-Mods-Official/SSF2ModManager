@@ -350,148 +350,79 @@ namespace SSF2ModManager.Services.StagePorting
             };
 
             // IKEMEN GO 3D glTF/GLB stage model (rendered live via Mesh3DANE in SSF2 Shell)
-            string? resolvedGlbPath = null;
+            // Universal MUGEN layout: keeps standard MUGEN close-up camera, Hazards OFF flat floor + corner walls,
+            // and Hazards ON offstage drop-off ledges, while locking the 3D model 1:1 to floorY and stage width.
+            const double floorThickness = 110.0;
             if (!string.IsNullOrWhiteSpace(parsed.ModelPathRaw))
             {
                 var glbPath = ResolveAssetPath(defPath, parsed.ModelPathRaw, searchRoot);
                 if (glbPath != null && glbPath.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
-                    resolvedGlbPath = glbPath;
-            }
-
-            const double floorThickness = 110.0;
-            if (resolvedGlbPath != null)
-            {
-                // Lock 3D platform stages (e.g. Final Destination) 1:1 to a Smash-proportioned floating platform
-                // so the 3D deck top surface IS the playable terrain with real ledges and world-locked Vcam projection.
-                const double platHalfW = 138.0;
-                const double platWidth = platHalfW * 2.0;
-                const double glbFloorY = 26.0;
-                const double glbFloorThick = 42.0;
-
-                floorY = glbFloorY;
-                camLeft = -255.0;
-                camRight = 255.0;
-                camWidth = camRight - camLeft;
-                camTop = -175.0;
-                camBottom = 145.0;
-                camHeight = camBottom - camTop;
-                deathLeft = camLeft - 220.0;
-                deathRight = camRight + 220.0;
-                deathTop = camTop - 240.0;
-                deathBottom = camBottom + 180.0;
-
-                spec.CameraBounds = new RectD(camLeft, camTop, camWidth, camHeight);
-                spec.DeathBounds = new RectD(deathLeft, deathTop, deathRight - deathLeft, deathBottom - deathTop);
-                spec.CameraCenterY = 0.0;
-                spec.MinZoomHeight = baseCamH * 0.85;
-                spec.LockCameraZoom = false;
-                spec.MugenCamera = new PortedMugenCamera
                 {
-                    BoundLeft = camLeft,
-                    BoundRight = camRight,
-                    BoundHigh = camTop,
-                    BoundLow = camBottom,
-                    FloorY = glbFloorY,
-                    FloorTension = 40.0,
-                    VerticalFollow = 0.75,
-                    ZoomIn = 1.15,
-                    ZoomOut = 0.65,
-                    BaseWidth = baseCamW,
-                    BaseHeight = baseCamH,
-                    WallLeft = 0.0,
-                    WallRight = 0.0
-                };
-                spec.GlbModel = new PortedGlbModel
-                {
-                    SourcePath = resolvedGlbPath,
-                    OffsetX = parsed.ModelOffX,
-                    OffsetY = parsed.ModelOffY,
-                    OffsetZ = parsed.ModelOffZ,
-                    ScaleX = parsed.ModelScaleX,
-                    ScaleY = parsed.ModelScaleY,
-                    ScaleZ = parsed.ModelScaleZ * 0.55,
-                    FovDeg = 24.0,
-                    CamY = 0.25,
-                    CamZ = 3.2,
-                    FloorY = glbFloorY,
-                    PlatformCenterX = 0.0,
-                    PlatformWidth = platWidth,
-                    EyeLiftFactor = 0.25
-                };
-
-                var glbFloorPng = Path.Combine(workDir, "solid_floor.png");
-                CreateSolidRectPng(glbFloorPng, 64, 64);
-                spec.SolidTerrainMask = new PortedMaskImage
-                {
-                    PngPath = glbFloorPng,
-                    X = -platHalfW,
-                    Y = glbFloorY,
-                    ScaleX = platWidth / 64.0,
-                    ScaleY = glbFloorThick / 64.0
-                };
-                spec.Ledges.Add(new PortedLedge(-platHalfW, glbFloorY, IsRight: false));
-                spec.Ledges.Add(new PortedLedge(platHalfW, glbFloorY, IsRight: true));
-
-                const double glbSpawnSpan = 68.0;
-                const double glbInnerSpan = 28.0;
-                spec.Spawns.Add(new PortedSpawnPoint(-glbSpawnSpan, glbFloorY - 4.0, FaceLeft: false));
-                spec.Spawns.Add(new PortedSpawnPoint(glbSpawnSpan, glbFloorY - 4.0, FaceLeft: true));
-                spec.Spawns.Add(new PortedSpawnPoint(-glbInnerSpan, glbFloorY - 4.0, FaceLeft: false));
-                spec.Spawns.Add(new PortedSpawnPoint(glbInnerSpan, glbFloorY - 4.0, FaceLeft: true));
-
-                spec.Respawns.Add(new PortedSpawnPoint(-glbInnerSpan, glbFloorY - 82.0));
-                spec.Respawns.Add(new PortedSpawnPoint(glbInnerSpan, glbFloorY - 82.0));
-                spec.Respawns.Add(new PortedSpawnPoint(-glbSpawnSpan * 0.65, glbFloorY - 82.0));
-                spec.Respawns.Add(new PortedSpawnPoint(glbSpawnSpan * 0.65, glbFloorY - 82.0));
-            }
-            else
-            {
-                // Hazards OFF (Basic layout): Flat solid floor + scripted invisible MUGEN corner walls (KoF Stadium style)
-                // No physical wall tops to stand on; normal hits bounce in the corner, huge KO launches break through!
-                var basicFloorPng = Path.Combine(workDir, "solid_floor.png");
-                CreateSolidRectPng(basicFloorPng, 64, 64);
-                spec.SolidTerrainMask = new PortedMaskImage
-                {
-                    PngPath = basicFloorPng,
-                    X = camLeft - 16.0,
-                    Y = floorY,
-                    ScaleX = ((camRight - camLeft) + 32.0) / 64.0,
-                    ScaleY = floorThickness / 64.0
-                };
-
-                // 4 spawns on the floor + 4 respawns above center
-                var spawnSpan = Math.Min(85.0, camWidth * 0.22);
-                var innerSpan = spawnSpan * 0.40;
-                spec.Spawns.Add(new PortedSpawnPoint(-spawnSpan, floorY - 4.0, FaceLeft: false));
-                spec.Spawns.Add(new PortedSpawnPoint(spawnSpan, floorY - 4.0, FaceLeft: true));
-                spec.Spawns.Add(new PortedSpawnPoint(-innerSpan, floorY - 4.0, FaceLeft: false));
-                spec.Spawns.Add(new PortedSpawnPoint(innerSpan, floorY - 4.0, FaceLeft: true));
-
-                spec.Respawns.Add(new PortedSpawnPoint(-innerSpan, floorY - 85.0));
-                spec.Respawns.Add(new PortedSpawnPoint(innerSpan, floorY - 85.0));
-                spec.Respawns.Add(new PortedSpawnPoint(-spawnSpan * 0.65, floorY - 85.0));
-                spec.Respawns.Add(new PortedSpawnPoint(spawnSpan * 0.65, floorY - 85.0));
-
-                // Hazards ON (Aether layout): Open offstage drop-off with ledges at camLeft / camRight
-                var dropoffMaskPng = Path.Combine(workDir, "solid_dropoff.png");
-                CreateSolidRectPng(dropoffMaskPng, 64, 64);
-                var aether = new PortedStageAlternateLayout
-                {
-                    SolidTerrainMask = new PortedMaskImage
+                    spec.GlbModel = new PortedGlbModel
                     {
-                        PngPath = dropoffMaskPng,
-                        X = camLeft,
-                        Y = floorY,
-                        ScaleX = (camRight - camLeft) / 64.0,
-                        ScaleY = floorThickness / 64.0
-                    }
-                };
-                aether.Ledges.Add(new PortedLedge(camLeft, floorY, IsRight: false));
-                aether.Ledges.Add(new PortedLedge(camRight, floorY, IsRight: true));
-                aether.Spawns.AddRange(spec.Spawns);
-                aether.Respawns.AddRange(spec.Respawns);
-                spec.AetherLayout = aether;
+                        SourcePath = glbPath,
+                        OffsetX = parsed.ModelOffX,
+                        OffsetY = parsed.ModelOffY,
+                        OffsetZ = parsed.ModelOffZ,
+                        ScaleX = parsed.ModelScaleX,
+                        ScaleY = parsed.ModelScaleY,
+                        ScaleZ = parsed.ModelScaleZ * 0.65,
+                        FovDeg = Math.Clamp(parsed.CameraFov, 24.0, 55.0),
+                        CamY = 0.25,
+                        CamZ = 3.2,
+                        FloorY = floorY,
+                        PlatformCenterX = (camLeft + camRight) * 0.5,
+                        PlatformWidth = camWidth,
+                        EyeLiftFactor = 0.28
+                    };
+                }
             }
+
+            // Hazards OFF (Basic layout): Flat solid floor + scripted invisible MUGEN corner walls (KoF Stadium style)
+            // No physical wall tops to stand on; normal hits bounce in the corner, huge KO launches break through!
+            var basicFloorPng = Path.Combine(workDir, "solid_floor.png");
+            CreateSolidRectPng(basicFloorPng, 64, 64);
+            spec.SolidTerrainMask = new PortedMaskImage
+            {
+                PngPath = basicFloorPng,
+                X = camLeft - 16.0,
+                Y = floorY,
+                ScaleX = ((camRight - camLeft) + 32.0) / 64.0,
+                ScaleY = floorThickness / 64.0
+            };
+
+            // 4 spawns on the floor + 4 respawns above center
+            var spawnSpan = Math.Min(85.0, camWidth * 0.22);
+            var innerSpan = spawnSpan * 0.40;
+            spec.Spawns.Add(new PortedSpawnPoint(-spawnSpan, floorY - 4.0, FaceLeft: false));
+            spec.Spawns.Add(new PortedSpawnPoint(spawnSpan, floorY - 4.0, FaceLeft: true));
+            spec.Spawns.Add(new PortedSpawnPoint(-innerSpan, floorY - 4.0, FaceLeft: false));
+            spec.Spawns.Add(new PortedSpawnPoint(innerSpan, floorY - 4.0, FaceLeft: true));
+
+            spec.Respawns.Add(new PortedSpawnPoint(-innerSpan, floorY - 85.0));
+            spec.Respawns.Add(new PortedSpawnPoint(innerSpan, floorY - 85.0));
+            spec.Respawns.Add(new PortedSpawnPoint(-spawnSpan * 0.65, floorY - 85.0));
+            spec.Respawns.Add(new PortedSpawnPoint(spawnSpan * 0.65, floorY - 85.0));
+
+            // Hazards ON (Aether layout): Open offstage drop-off with ledges at camLeft / camRight
+            var dropoffMaskPng = Path.Combine(workDir, "solid_dropoff.png");
+            CreateSolidRectPng(dropoffMaskPng, 64, 64);
+            var aether = new PortedStageAlternateLayout
+            {
+                SolidTerrainMask = new PortedMaskImage
+                {
+                    PngPath = dropoffMaskPng,
+                    X = camLeft,
+                    Y = floorY,
+                    ScaleX = (camRight - camLeft) / 64.0,
+                    ScaleY = floorThickness / 64.0
+                }
+            };
+            aether.Ledges.Add(new PortedLedge(camLeft, floorY, IsRight: false));
+            aether.Ledges.Add(new PortedLedge(camRight, floorY, IsRight: true));
+            aether.Spawns.AddRange(spec.Spawns);
+            aether.Respawns.AddRange(spec.Respawns);
+            spec.AetherLayout = aether;
 
             // Render BG elements into PortedWorldSprites
             var spritesDir = Path.Combine(workDir, "sprites");

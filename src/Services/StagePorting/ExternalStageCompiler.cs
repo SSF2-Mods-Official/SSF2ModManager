@@ -2505,6 +2505,9 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_lastGlbCamY:Number = NaN;
       private var m_lastGlbCamW:Number = NaN;
       private var m_lastGlbCamH:Number = NaN;
+      private var m_orbitYaw:Number = 0;
+      private var m_orbitPitch:Number = 0;
+      private var m_orbitDirty:Boolean = false;
 
       private function log3d(msg:String) : void
       {{
@@ -2653,13 +2656,47 @@ namespace SSF2ModManager.Services.StagePorting
 
          if (!m_s3dCls || m_glbHandle <= 0 || !m_glbBmd || !m_glbBmp || !cfg.glbModel) return;
          var gm:Object = cfg.glbModel;
-         var camMoved:Boolean = isNaN(m_lastGlbCamX)
+
+         // Pause 3D C-stick camera orbit (smoothly resets to 0,0 on unpause)
+         if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dPauseInput"") && m_glbRoot[""__mesh3dPauseInput""] is Function)
+         {{
+            try
+            {{
+               var pi:Object = m_glbRoot[""__mesh3dPauseInput""]();
+               if (pi && pi.paused)
+               {{
+                  var cxIn:Number = Number(pi.cx || 0);
+                  var cyIn:Number = Number(pi.cy || 0);
+                  if (cxIn != 0 || cyIn != 0)
+                  {{
+                     m_orbitYaw = Math.max(-70, Math.min(70, m_orbitYaw + cxIn * 2.2));
+                     m_orbitPitch = Math.max(-35, Math.min(50, m_orbitPitch + cyIn * 1.8));
+                     m_orbitDirty = true;
+                  }}
+               }}
+               else if (m_orbitYaw != 0 || m_orbitPitch != 0)
+               {{
+                  m_orbitYaw = 0;
+                  m_orbitPitch = 0;
+                  m_orbitDirty = true;
+               }}
+               if (m_orbitDirty && (""setOrbit"" in m_s3dCls))
+               {{
+                  m_s3dCls.setOrbit(m_glbHandle, m_orbitYaw, m_orbitPitch);
+               }}
+            }}
+            catch (eOrb:*) {{}}
+         }}
+
+         var camMoved:Boolean = m_orbitDirty
+            || isNaN(m_lastGlbCamX)
             || Math.abs(camX - m_lastGlbCamX) > 0.05
             || Math.abs(camY - m_lastGlbCamY) > 0.05
             || Math.abs(camW - m_lastGlbCamW) > 0.05
             || Math.abs(camH - m_lastGlbCamH) > 0.05;
          if (camMoved)
          {{
+            m_orbitDirty = false;
             m_lastGlbCamX = camX;
             m_lastGlbCamY = camY;
             m_lastGlbCamW = camW;
@@ -3751,6 +3788,9 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_lastGlbCamY:Number = NaN;
       private var m_lastGlbCamW:Number = NaN;
       private var m_lastGlbCamH:Number = NaN;
+      private var m_orbitYaw:Number = 0;
+      private var m_orbitPitch:Number = 0;
+      private var m_orbitDirty:Boolean = false;
 
       private function log3d(msg:String) : void
       {{
@@ -3899,13 +3939,47 @@ namespace SSF2ModManager.Services.StagePorting
 
          if (!m_s3dCls || m_glbHandle <= 0 || !m_glbBmd || !m_glbBmp || !cfg.glbModel) return;
          var gm:Object = cfg.glbModel;
-         var camMoved:Boolean = isNaN(m_lastGlbCamX)
+
+         // Pause 3D C-stick camera orbit (smoothly resets to 0,0 on unpause)
+         if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dPauseInput"") && m_glbRoot[""__mesh3dPauseInput""] is Function)
+         {{
+            try
+            {{
+               var pi:Object = m_glbRoot[""__mesh3dPauseInput""]();
+               if (pi && pi.paused)
+               {{
+                  var cxIn:Number = Number(pi.cx || 0);
+                  var cyIn:Number = Number(pi.cy || 0);
+                  if (cxIn != 0 || cyIn != 0)
+                  {{
+                     m_orbitYaw = Math.max(-70, Math.min(70, m_orbitYaw + cxIn * 2.2));
+                     m_orbitPitch = Math.max(-35, Math.min(50, m_orbitPitch + cyIn * 1.8));
+                     m_orbitDirty = true;
+                  }}
+               }}
+               else if (m_orbitYaw != 0 || m_orbitPitch != 0)
+               {{
+                  m_orbitYaw = 0;
+                  m_orbitPitch = 0;
+                  m_orbitDirty = true;
+               }}
+               if (m_orbitDirty && (""setOrbit"" in m_s3dCls))
+               {{
+                  m_s3dCls.setOrbit(m_glbHandle, m_orbitYaw, m_orbitPitch);
+               }}
+            }}
+            catch (eOrb:*) {{}}
+         }}
+
+         var camMoved:Boolean = m_orbitDirty
+            || isNaN(m_lastGlbCamX)
             || Math.abs(camX - m_lastGlbCamX) > 0.05
             || Math.abs(camY - m_lastGlbCamY) > 0.05
             || Math.abs(camW - m_lastGlbCamW) > 0.05
             || Math.abs(camH - m_lastGlbCamH) > 0.05;
          if (camMoved)
          {{
+            m_orbitDirty = false;
             m_lastGlbCamX = camX;
             m_lastGlbCamY = camY;
             m_lastGlbCamW = camW;
