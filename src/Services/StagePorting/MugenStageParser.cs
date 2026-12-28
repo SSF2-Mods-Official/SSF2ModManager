@@ -237,8 +237,10 @@ namespace SSF2ModManager.Services.StagePorting
             var stageSy = scale * (parsed.StageYScale > 0.01 ? parsed.StageYScale : 1.0);
 
             // SSF2 world (0,0) = MUGEN camera center (0, coordH / 2)
-            double MapX(double mx) => mx * scale;
             double MapY(double my) => (my - coordH * 0.5) * scale;
+            // In MUGEN, [StageInfo] xscale/yscale scale [BG] start positions and velocities along with sprites.
+            double MapBgX(double mx) => mx * stageSx;
+            double MapBgY(double my) => (my * (parsed.StageYScale > 0.01 ? parsed.StageYScale : 1.0) - coordH * 0.5) * scale;
 
             var floorY = MapY(zOffset);
 
@@ -363,8 +365,8 @@ namespace SSF2ModManager.Services.StagePorting
                 var parX = 1.0 - bg.DeltaX;
                 var parY = 1.0 - bg.DeltaY;
                 // MUGEN velocity is pixels per 60fps tick; SSF2 runs at 30fps
-                var autoX = bg.VelocityX * scale * 2.0;
-                var autoY = bg.VelocityY * scale * 2.0;
+                var autoX = bg.VelocityX * stageSx * 2.0;
+                var autoY = bg.VelocityY * stageSy * 2.0;
                 var isFg = bg.LayerNo > 0;
                 var depth = bgIndex++;
 
@@ -382,8 +384,8 @@ namespace SSF2ModManager.Services.StagePorting
                         continue;
 
                     // Position in MUGEN: sprite top-left is (startX - anchorOffsetX, startY - anchorOffsetY)
-                    var wx = MapX(bg.StartX) - anchorOffsetX * worldScaleX;
-                    var wy = MapY(bg.StartY) - anchorOffsetY * worldScaleY;
+                    var wx = MapBgX(bg.StartX) - anchorOffsetX * worldScaleX;
+                    var wy = MapBgY(bg.StartY) - anchorOffsetY * worldScaleY;
 
                     spec.WorldSprites.Add(new PortedWorldSprite
                     {
@@ -404,10 +406,10 @@ namespace SSF2ModManager.Services.StagePorting
                         ParallaxY = parY,
                         AutoScrollX = autoX,
                         AutoScrollY = autoY,
-                        SinAmpX = bg.SinAmpX * scale,
+                        SinAmpX = bg.SinAmpX * stageSx,
                         SinPeriodX = bg.SinPeriodX,
                         SinPhaseX = bg.SinPhaseX,
-                        SinAmpY = bg.SinAmpY * scale,
+                        SinAmpY = bg.SinAmpY * stageSy,
                         SinPeriodY = bg.SinPeriodY,
                         SinPhaseY = bg.SinPhaseY,
                         TileX = bg.TileX != 0,
@@ -457,8 +459,8 @@ namespace SSF2ModManager.Services.StagePorting
                         bmpToSave.Save(rawPng, ImageFormat.Png);
                         var norm = StageImageProcessor.NormalizeSprite(rawPng, spritesDir, $"bg_{depth:D3}", requestedFrames: 1);
 
-                        var wx = MapX(bg.StartX) - entry.AxisX * worldScaleX;
-                        var wy = MapY(bg.StartY) - entry.AxisY * worldScaleY;
+                        var wx = MapBgX(bg.StartX) - entry.AxisX * worldScaleX;
+                        var wy = MapBgY(bg.StartY) - entry.AxisY * worldScaleY;
 
                         spec.WorldSprites.Add(new PortedWorldSprite
                         {
@@ -479,10 +481,10 @@ namespace SSF2ModManager.Services.StagePorting
                             ParallaxY = parY,
                             AutoScrollX = autoX,
                             AutoScrollY = autoY,
-                            SinAmpX = bg.SinAmpX * scale,
+                            SinAmpX = bg.SinAmpX * stageSx,
                             SinPeriodX = bg.SinPeriodX,
                             SinPhaseX = bg.SinPhaseX,
-                            SinAmpY = bg.SinAmpY * scale,
+                            SinAmpY = bg.SinAmpY * stageSy,
                             SinPeriodY = bg.SinPeriodY,
                             SinPhaseY = bg.SinPhaseY,
                             TileX = bg.TileX != 0,
@@ -1039,7 +1041,6 @@ namespace SSF2ModManager.Services.StagePorting
                     }
                     break;
                 case "scalestart":
-                case "xscale":
                     if (TryParseDoublePair(val, out var scx, out var scy))
                     {
                         bg.ScaleX = scx;
@@ -1048,6 +1049,17 @@ namespace SSF2ModManager.Services.StagePorting
                     else if (TryParseDouble(val, out var sc))
                     {
                         bg.ScaleX = sc;
+                    }
+                    break;
+                case "xscale":
+                    // On type=parallax, xscale = topXScale, bottomXScale (horizontal perspective, NOT ScaleY!)
+                    if (TryParseDoublePair(val, out var topX, out _))
+                    {
+                        bg.ScaleX = topX;
+                    }
+                    else if (TryParseDouble(val, out var singleX))
+                    {
+                        bg.ScaleX = singleX;
                     }
                     break;
                 case "layerno":
