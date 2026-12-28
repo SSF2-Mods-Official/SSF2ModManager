@@ -2509,7 +2509,6 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_orbitPitch:Number = 0;
       private var m_orbitDirty:Boolean = false;
       private var m_glbFlushFrames:int = 0;
-      private var m_savedMidChildren:Array = null;
       private var m_midOrbitActive:Boolean = false;
 
       private function log3d(msg:String) : void
@@ -2672,8 +2671,8 @@ namespace SSF2ModManager.Services.StagePorting
                   var cyIn:Number = Number(pi.cy || 0);
                   if (cxIn != 0 || cyIn != 0)
                   {{
-                     m_orbitYaw = Math.max(-70, Math.min(70, m_orbitYaw + cxIn * 2.2));
-                     m_orbitPitch = Math.max(-35, Math.min(50, m_orbitPitch + cyIn * 1.8));
+                     m_orbitYaw = Math.max(-70, Math.min(70, m_orbitYaw + cxIn * 1.0));
+                     m_orbitPitch = Math.max(-35, Math.min(50, m_orbitPitch + cyIn * 0.8));
                      m_orbitDirty = true;
                   }}
                }}
@@ -2687,7 +2686,7 @@ namespace SSF2ModManager.Services.StagePorting
                {{
                   m_s3dCls.setOrbit(m_glbHandle, m_orbitYaw, m_orbitPitch);
                }}
-               syncPauseMidground3D(camX, camY, camH, Number(gm.fov || 24.0), Number(gm.eyeLift || 0.45));
+               syncPauseMidground3D(Number(gm.platCenterX || 0), Number(gm.floorY || 0), Number(gm.platWidth || 350));
             }}
             catch (eOrb:*) {{}}
          }}
@@ -2751,78 +2750,62 @@ namespace SSF2ModManager.Services.StagePorting
          m_glbBmp.height = camH;
       }}
 
-      private function syncPauseMidground3D(camX:Number, camY:Number, camH:Number, fovDeg:Number, eyeLiftFactor:Number) : void
+      private function syncPauseMidground3D(platCenterX:Number, floorY:Number, platWidth:Number) : void
       {{
          try
          {{
             var mid:* = this.getMidground();
             if (!mid) return;
             var active:Boolean = (Math.abs(m_orbitYaw) > 0.01 || Math.abs(m_orbitPitch) > 0.01);
-            var i:int = 0;
             if (!active)
             {{
-               if (m_midOrbitActive && m_savedMidChildren)
+               if (m_midOrbitActive)
                {{
-                  for (i = 0; i < m_savedMidChildren.length; i++)
+                  mid.visible = true;
+                  if (m_s3dCls && m_glbHandle > 0 && (""clearSpritePlane"" in m_s3dCls))
                   {{
-                     var rec:Object = m_savedMidChildren[i];
-                     if (rec && rec.ch)
-                     {{
-                        rec.ch.x = rec.x;
-                        rec.ch.y = rec.y;
-                        rec.ch.scaleX = rec.sx;
-                        rec.ch.scaleY = rec.sy;
-                     }}
+                     m_s3dCls.clearSpritePlane(m_glbHandle);
                   }}
+                  m_midOrbitActive = false;
+                  m_orbitDirty = true;
                }}
-               m_savedMidChildren = null;
-               m_midOrbitActive = false;
                return;
             }}
-            if (!m_midOrbitActive)
+            if (!m_midOrbitActive && m_s3dCls && m_glbHandle > 0 && (""setSpritePlane"" in m_s3dCls))
             {{
-               m_savedMidChildren = [];
-               var nc:int = mid.numChildren;
-               for (i = 0; i < nc; i++)
+               var b:Rectangle = mid.getBounds(mid);
+               if (b && b.width > 1 && b.height > 1)
                {{
-                  var ch:* = mid.getChildAt(i);
-                  if (ch)
+                  var pad:Number = 8;
+                  var bx:Number = b.x - pad;
+                  var by:Number = b.y - pad;
+                  var bw:Number = b.width + pad * 2;
+                  var bh:Number = b.height + pad * 2;
+                  var scale:Number = Math.min(3.0, Math.min(1536.0 / Math.max(1.0, bw), 1024.0 / Math.max(1.0, bh)));
+                  scale = Math.max(1.0, scale);
+                  var tw:int = Math.max(16, Math.min(2048, int(Math.ceil(bw * scale))));
+                  var th:int = Math.max(16, Math.min(2048, int(Math.ceil(bh * scale))));
+                  var snap:BitmapData = new BitmapData(tw, th, true, 0);
+                  var matCls:Class = flash.utils.getDefinitionByName(""flash.geom.Matrix"") as Class;
+                  var mat:* = new matCls();
+                  mat.translate(-bx, -by);
+                  mat.scale(scale, scale);
+                  var prevVis:Boolean = mid.visible;
+                  mid.visible = true;
+                  snap.draw(mid, mat, null, null, null, false);
+                  var ok:Boolean = Boolean(m_s3dCls.setSpritePlane(m_glbHandle, snap, bx, by, bx + bw, by + bh, platCenterX, floorY, platWidth));
+                  snap.dispose();
+                  if (ok)
                   {{
-                     m_savedMidChildren.push({{ ch: ch, x: ch.x, y: ch.y, sx: ch.scaleX, sy: ch.scaleY }});
+                     mid.visible = false;
+                     m_midOrbitActive = true;
+                     m_orbitDirty = true;
+                  }}
+                  else
+                  {{
+                     mid.visible = prevVis;
                   }}
                }}
-               m_midOrbitActive = true;
-            }}
-            // Exact same off-axis turntable projection as Mesh3DANE.cpp (zero matrix3D blur, razor-sharp 2D billboards!)
-            var fovRad:Number = Math.max(15, Math.min(120, fovDeg)) * Math.PI / 180.0;
-            var tanHalf:Number = Math.tan(fovRad * 0.5);
-            var D:Number = (Math.max(1.0, camH) * 0.5) / Math.max(0.05, tanHalf);
-            var elevSlope:Number = (eyeLiftFactor > 0.01) ? (eyeLiftFactor * 0.40) : 0.18;
-            var eyeLift:Number = D * elevSlope;
-            var yawRad:Number = Math.max(-70, Math.min(70, m_orbitYaw)) * Math.PI / 180.0;
-            var pitchRad:Number = Math.max(-35, Math.min(50, m_orbitPitch)) * Math.PI / 180.0;
-            var cosY:Number = Math.cos(yawRad);
-            var sinY:Number = Math.sin(yawRad);
-            var cosP:Number = Math.cos(pitchRad);
-            var sinP:Number = Math.sin(pitchRad);
-            for (i = 0; i < m_savedMidChildren.length; i++)
-            {{
-               var r:Object = m_savedMidChildren[i];
-               if (!r || !r.ch) continue;
-               var lx:Number = r.x - camX;
-               var ly:Number = -(r.y - camY);
-               var x1:Number = lx * cosY;
-               var z1:Number = lx * sinY;
-               var y2:Number = ly * cosP - z1 * sinP;
-               var z2:Number = ly * sinP + z1 * cosP;
-               var depth:Number = Math.max(D * 0.25, D - z2);
-               var k:Number = D / depth;
-               var projX:Number = x1 * k;
-               var projY:Number = y2 * k + eyeLift * (1.0 - k);
-               r.ch.x = camX + projX;
-               r.ch.y = camY - projY;
-               r.ch.scaleX = r.sx * k;
-               r.ch.scaleY = r.sy * k;
             }}
          }}
          catch (eMid:*) {{}}
@@ -2832,7 +2815,7 @@ namespace SSF2ModManager.Services.StagePorting
       {{
          m_orbitYaw = 0;
          m_orbitPitch = 0;
-         syncPauseMidground3D(0, 0, 360, 24, 0.45);
+         syncPauseMidground3D(0, 0, 350);
          try
          {{
             if (m_s3dCls && m_glbHandle > 0) m_s3dCls.unload(m_glbHandle);
@@ -3885,7 +3868,6 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_orbitPitch:Number = 0;
       private var m_orbitDirty:Boolean = false;
       private var m_glbFlushFrames:int = 0;
-      private var m_savedMidChildren:Array = null;
       private var m_midOrbitActive:Boolean = false;
 
       private function log3d(msg:String) : void
@@ -4048,8 +4030,8 @@ namespace SSF2ModManager.Services.StagePorting
                   var cyIn:Number = Number(pi.cy || 0);
                   if (cxIn != 0 || cyIn != 0)
                   {{
-                     m_orbitYaw = Math.max(-70, Math.min(70, m_orbitYaw + cxIn * 2.2));
-                     m_orbitPitch = Math.max(-35, Math.min(50, m_orbitPitch + cyIn * 1.8));
+                     m_orbitYaw = Math.max(-70, Math.min(70, m_orbitYaw + cxIn * 1.0));
+                     m_orbitPitch = Math.max(-35, Math.min(50, m_orbitPitch + cyIn * 0.8));
                      m_orbitDirty = true;
                   }}
                }}
@@ -4063,7 +4045,7 @@ namespace SSF2ModManager.Services.StagePorting
                {{
                   m_s3dCls.setOrbit(m_glbHandle, m_orbitYaw, m_orbitPitch);
                }}
-               syncPauseMidground3D(camX, camY, camH, Number(gm.fov || 24.0), Number(gm.eyeLift || 0.45));
+               syncPauseMidground3D(Number(gm.platCenterX || 0), Number(gm.floorY || 0), Number(gm.platWidth || 350));
             }}
             catch (eOrb:*) {{}}
          }}
@@ -4127,78 +4109,62 @@ namespace SSF2ModManager.Services.StagePorting
          m_glbBmp.height = camH;
       }}
 
-      private function syncPauseMidground3D(camX:Number, camY:Number, camH:Number, fovDeg:Number, eyeLiftFactor:Number) : void
+      private function syncPauseMidground3D(platCenterX:Number, floorY:Number, platWidth:Number) : void
       {{
          try
          {{
             var mid:* = this.getMidground();
             if (!mid) return;
             var active:Boolean = (Math.abs(m_orbitYaw) > 0.01 || Math.abs(m_orbitPitch) > 0.01);
-            var i:int = 0;
             if (!active)
             {{
-               if (m_midOrbitActive && m_savedMidChildren)
+               if (m_midOrbitActive)
                {{
-                  for (i = 0; i < m_savedMidChildren.length; i++)
+                  mid.visible = true;
+                  if (m_s3dCls && m_glbHandle > 0 && (""clearSpritePlane"" in m_s3dCls))
                   {{
-                     var rec:Object = m_savedMidChildren[i];
-                     if (rec && rec.ch)
-                     {{
-                        rec.ch.x = rec.x;
-                        rec.ch.y = rec.y;
-                        rec.ch.scaleX = rec.sx;
-                        rec.ch.scaleY = rec.sy;
-                     }}
+                     m_s3dCls.clearSpritePlane(m_glbHandle);
                   }}
+                  m_midOrbitActive = false;
+                  m_orbitDirty = true;
                }}
-               m_savedMidChildren = null;
-               m_midOrbitActive = false;
                return;
             }}
-            if (!m_midOrbitActive)
+            if (!m_midOrbitActive && m_s3dCls && m_glbHandle > 0 && (""setSpritePlane"" in m_s3dCls))
             {{
-               m_savedMidChildren = [];
-               var nc:int = mid.numChildren;
-               for (i = 0; i < nc; i++)
+               var b:Rectangle = mid.getBounds(mid);
+               if (b && b.width > 1 && b.height > 1)
                {{
-                  var ch:* = mid.getChildAt(i);
-                  if (ch)
+                  var pad:Number = 8;
+                  var bx:Number = b.x - pad;
+                  var by:Number = b.y - pad;
+                  var bw:Number = b.width + pad * 2;
+                  var bh:Number = b.height + pad * 2;
+                  var scale:Number = Math.min(3.0, Math.min(1536.0 / Math.max(1.0, bw), 1024.0 / Math.max(1.0, bh)));
+                  scale = Math.max(1.0, scale);
+                  var tw:int = Math.max(16, Math.min(2048, int(Math.ceil(bw * scale))));
+                  var th:int = Math.max(16, Math.min(2048, int(Math.ceil(bh * scale))));
+                  var snap:BitmapData = new BitmapData(tw, th, true, 0);
+                  var matCls:Class = flash.utils.getDefinitionByName(""flash.geom.Matrix"") as Class;
+                  var mat:* = new matCls();
+                  mat.translate(-bx, -by);
+                  mat.scale(scale, scale);
+                  var prevVis:Boolean = mid.visible;
+                  mid.visible = true;
+                  snap.draw(mid, mat, null, null, null, false);
+                  var ok:Boolean = Boolean(m_s3dCls.setSpritePlane(m_glbHandle, snap, bx, by, bx + bw, by + bh, platCenterX, floorY, platWidth));
+                  snap.dispose();
+                  if (ok)
                   {{
-                     m_savedMidChildren.push({{ ch: ch, x: ch.x, y: ch.y, sx: ch.scaleX, sy: ch.scaleY }});
+                     mid.visible = false;
+                     m_midOrbitActive = true;
+                     m_orbitDirty = true;
+                  }}
+                  else
+                  {{
+                     mid.visible = prevVis;
                   }}
                }}
-               m_midOrbitActive = true;
-            }}
-            // Exact same off-axis turntable projection as Mesh3DANE.cpp (zero matrix3D blur, razor-sharp 2D billboards!)
-            var fovRad:Number = Math.max(15, Math.min(120, fovDeg)) * Math.PI / 180.0;
-            var tanHalf:Number = Math.tan(fovRad * 0.5);
-            var D:Number = (Math.max(1.0, camH) * 0.5) / Math.max(0.05, tanHalf);
-            var elevSlope:Number = (eyeLiftFactor > 0.01) ? (eyeLiftFactor * 0.40) : 0.18;
-            var eyeLift:Number = D * elevSlope;
-            var yawRad:Number = Math.max(-70, Math.min(70, m_orbitYaw)) * Math.PI / 180.0;
-            var pitchRad:Number = Math.max(-35, Math.min(50, m_orbitPitch)) * Math.PI / 180.0;
-            var cosY:Number = Math.cos(yawRad);
-            var sinY:Number = Math.sin(yawRad);
-            var cosP:Number = Math.cos(pitchRad);
-            var sinP:Number = Math.sin(pitchRad);
-            for (i = 0; i < m_savedMidChildren.length; i++)
-            {{
-               var r:Object = m_savedMidChildren[i];
-               if (!r || !r.ch) continue;
-               var lx:Number = r.x - camX;
-               var ly:Number = -(r.y - camY);
-               var x1:Number = lx * cosY;
-               var z1:Number = lx * sinY;
-               var y2:Number = ly * cosP - z1 * sinP;
-               var z2:Number = ly * sinP + z1 * cosP;
-               var depth:Number = Math.max(D * 0.25, D - z2);
-               var k:Number = D / depth;
-               var projX:Number = x1 * k;
-               var projY:Number = y2 * k + eyeLift * (1.0 - k);
-               r.ch.x = camX + projX;
-               r.ch.y = camY - projY;
-               r.ch.scaleX = r.sx * k;
-               r.ch.scaleY = r.sy * k;
             }}
          }}
          catch (eMid:*) {{}}
@@ -4208,7 +4174,7 @@ namespace SSF2ModManager.Services.StagePorting
       {{
          m_orbitYaw = 0;
          m_orbitPitch = 0;
-         syncPauseMidground3D(0, 0, 360, 24, 0.45);
+         syncPauseMidground3D(0, 0, 350);
          try
          {{
             if (m_s3dCls && m_glbHandle > 0) m_s3dCls.unload(m_glbHandle);
