@@ -701,7 +701,8 @@ namespace SSF2ModManager.Services.StagePorting
                 ["roaSprites"] = roaSpritesObj,
                 ["dynPlats"] = dynPlatsArr,
                 ["roaSfxNames"] = sfxNamesArr,
-                ["roaGml"] = spec.RoaGmlProgram
+                ["roaGml"] = spec.RoaGmlProgram,
+                ["pictoHazards"] = !string.IsNullOrWhiteSpace(spec.PictoHazardsJson) ? JToken.Parse(spec.PictoHazardsJson) : null
             };
 
             var jsonBytes = Encoding.UTF8.GetBytes(root.ToString(Formatting.None));
@@ -1769,7 +1770,8 @@ namespace SSF2ModManager.Services.StagePorting
          var sameSolidLayout:Boolean = hasAlt && Boolean(cfg.aetherLayout.sameSolid);
          var sameLedgeLayout:Boolean = hasAlt && Boolean(cfg.aetherLayout.sameLedges);
          var hasMovingGlbPlats:Boolean = Boolean(cfg && cfg.glbModel && cfg.glbModel.movingPlats && (cfg.glbModel.movingPlats as Array).length > 0);
-         buildLayoutCollision(cfg, hasAlt ? ""basic"" : null, hasAlt || hasMovingGlbPlats, hasAlt && !sameSolidLayout, true);
+         var hasPictoHazards:Boolean = Boolean(cfg && cfg.pictoHazards);
+         buildLayoutCollision(cfg, hasAlt ? ""basic"" : null, hasAlt || hasMovingGlbPlats || hasPictoHazards, hasAlt && !sameSolidLayout, true);
          if (hasAlt)
          {{
             buildLayoutCollision(cfg.aetherLayout, ""aether"", true, !sameSolidLayout, !sameLedgeLayout);
@@ -2554,6 +2556,11 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_glbAnimTime:Number = 0;
       private var m_glbAnimDirty:Boolean = false;
       private var m_glbPlatBaseYs:Array = null;
+      private var m_pictoTick:int = 0;
+      private var m_pictoActiveIdx:int = -1;
+      private var m_pictoDeck:Array = null;
+      private var m_pictoCooldowns:Array = null;
+      private var m_pictoInitDone:Boolean = false;
 
       private function log3d(msg:String) : void
       {{
@@ -2645,7 +2652,17 @@ namespace SSF2ModManager.Services.StagePorting
                {{
                   m_glbBmd = new BitmapData(960, 540, true, 0);
                   m_glbBmp = new Bitmap(m_glbBmd, ""auto"", false);
-                  root.background.addChild(m_glbBmp);
+                  if (cfg.pictoHazards && root.background.numChildren > 0)
+                  {{
+                     // Place 3D DS below PictoChat sketch WorldSprites so black-ink doodles draw ON the 3D screen!
+                     var insertAt:int = (m_vidObj && m_vidObj.parent == root.background) ? (root.background.getChildIndex(m_vidObj) + 1) : 1;
+                     if (insertAt > root.background.numChildren) insertAt = root.background.numChildren;
+                     root.background.addChildAt(m_glbBmp, insertAt);
+                  }}
+                  else
+                  {{
+                     root.background.addChild(m_glbBmp);
+                  }}
                   m_lastGlbCamX = NaN;
                   renderGlb3D();
                }}
@@ -3139,6 +3156,210 @@ namespace SSF2ModManager.Services.StagePorting
          catch (ea:*) {{}}
       }}
 
+      private function stepPictoHazards() : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.pictoHazards) return;
+         var ph:Object = cfg.pictoHazards;
+         var modes:Array = ph.modes as Array;
+         if (!modes || modes.length == 0) return;
+
+         var mid:* = this.getMidground();
+         var root:* = mid && mid.parent ? mid.parent : mid;
+         var wls:Array = root ? (root.worldLayers as Array) : null;
+         var plats:Array = safeGetPlatforms();
+
+         if (!m_glbPlatBaseYs && plats && plats.length > 0)
+         {{
+            m_glbPlatBaseYs = [];
+            var bi:int = 0;
+            for (bi = 0; bi < plats.length; bi++)
+            {{
+               m_glbPlatBaseYs.push(plats[bi] ? Number(plats[bi].getY()) : 0);
+            }}
+         }}
+
+         if (!m_pictoInitDone)
+         {{
+            m_pictoInitDone = true;
+            m_pictoCooldowns = [0, 0, 0, 0, 0, 0, 0, 0];
+            // Hide all hazard sketches & platforms initially
+            if (wls)
+            {{
+               for (var wi:int = 0; wi < wls.length; wi++)
+               {{
+                  if (wls[wi] && wls[wi].holder) {{ wls[wi].holder.alpha = 0; wls[wi].holder.visible = false; }}
+               }}
+            }}
+         }}
+
+         var hazardsOn:Boolean = safeIsHazardsOn();
+         if (!hazardsOn)
+         {{
+            m_pictoActiveIdx = -1;
+            if (wls)
+            {{
+               for (var hwi:int = 0; hwi < wls.length; hwi++)
+               {{
+                  if (wls[hwi] && wls[hwi].holder) {{ wls[hwi].holder.alpha = 0; wls[hwi].holder.visible = false; }}
+               }}
+            }}
+            if (plats)
+            {{
+               for (var hpi:int = 0; hpi < plats.length; hpi++)
+               {{
+                  var hpl:* = plats[hpi];
+                  var hmc:* = hpl ? hpl.getMC() : null;
+                  if (hmc && hmc.hasOwnProperty(""glbPlatIdx"")) hpl.setY(30000);
+               }}
+            }}
+            return;
+         }}
+
+         // Cycle: 10s (300 ticks) active -> 3.5s (105 ticks) blank rest -> next non-repeating random sketch
+         var activeTicks:int = int(ph.activeTicks || 300);
+         var restTicks:int = int(ph.restTicks || 105);
+         m_pictoTick++;
+         if (m_pictoActiveIdx < 0)
+         {{
+            // Start first hazard quickly (after 2s = 60 ticks)
+            var waitNeed:int = (m_pictoDeck == null) ? 60 : restTicks;
+            if (m_pictoTick >= waitNeed)
+            {{
+               m_pictoTick = 0;
+               if (!m_pictoDeck || m_pictoDeck.length == 0)
+               {{
+                  m_pictoDeck = [];
+                  for (var di:int = 0; di < modes.length; di++) m_pictoDeck.push(di);
+                  for (var si:int = m_pictoDeck.length - 1; si > 0; si--)
+                  {{
+                     var rj:int = int(Math.floor(Math.random() * (si + 1)));
+                     var tmp:* = m_pictoDeck[si]; m_pictoDeck[si] = m_pictoDeck[rj]; m_pictoDeck[rj] = tmp;
+                  }}
+               }}
+               m_pictoActiveIdx = int(m_pictoDeck.pop());
+            }}
+         }}
+         else if (m_pictoTick >= activeTicks)
+         {{
+            m_pictoTick = 0;
+            m_pictoActiveIdx = -1;
+         }}
+
+         var activeMode:Object = (m_pictoActiveIdx >= 0 && m_pictoActiveIdx < modes.length) ? modes[m_pictoActiveIdx] : null;
+         var activeLayerIdx:int = activeMode ? int(activeMode.worldLayerIdx) : -1;
+         var activePlatIds:Array = activeMode ? (activeMode.platIndices as Array) : null;
+
+         // Smooth fade in/out of active black-ink sketch layer
+         if (wls)
+         {{
+            for (var li:int = 0; li < wls.length; li++)
+            {{
+               var entry:Object = wls[li];
+               if (!entry || !entry.holder) continue;
+               var wantVis:Boolean = (li == activeLayerIdx);
+               var a:Number = Number(entry.holder.alpha);
+               if (wantVis)
+               {{
+                  entry.holder.visible = true;
+                  if (a < 1.0) entry.holder.alpha = Math.min(1.0, a + 0.08);
+               }}
+               else if (a > 0.01)
+               {{
+                  a = Math.max(0.0, a - 0.08);
+                  entry.holder.alpha = a;
+                  if (a <= 0.01) entry.holder.visible = false;
+               }}
+               else
+               {{
+                  entry.holder.visible = false;
+               }}
+            }}
+         }}
+
+         // Activate/deactivate matching SSF2Platforms
+         if (plats && m_glbPlatBaseYs)
+         {{
+            for (var pi:int = 0; pi < plats.length; pi++)
+            {{
+               var pl:* = plats[pi];
+               var pmc:* = pl ? pl.getMC() : null;
+               if (!pmc || !pmc.hasOwnProperty(""glbPlatIdx"")) continue;
+               var gIdx:int = int(pmc.glbPlatIdx);
+               var isOn:Boolean = false;
+               if (activePlatIds)
+               {{
+                  for (var ki:int = 0; ki < activePlatIds.length; ki++)
+                  {{
+                     if (int(activePlatIds[ki]) == gIdx) {{ isOn = true; break; }}
+                  }}
+               }}
+               pl.setY(isOn ? Number(m_glbPlatBaseYs[pi]) : 30000);
+            }}
+         }}
+
+         // Apply active hazard physics (wind, spring, fire)
+         if (!activeMode) return;
+         var chars:Array = safeGetCharacters();
+         if (!chars || chars.length == 0) return;
+         var ci:int = 0;
+         for (ci = 0; ci < m_pictoCooldowns.length; ci++)
+         {{
+            if (m_pictoCooldowns[ci] > 0) m_pictoCooldowns[ci]--;
+         }}
+
+         var windX:Number = Number(activeMode.windX || 0);
+         var springs:Array = activeMode.springs as Array;
+         var fires:Array = activeMode.fires as Array;
+
+         for (ci = 0; ci < chars.length; ci++)
+         {{
+            var ch:* = chars[ci];
+            if (!ch) continue;
+            var cx:Number = 0;
+            var cy:Number = 0;
+            try {{ cx = Number(ch.getX()); cy = Number(ch.getY()); }} catch (ec:*) {{ continue; }}
+
+            if (windX != 0)
+            {{
+               try {{ ch.setX(cx + windX); }} catch (ew:*) {{}}
+            }}
+
+            if (springs && (ci >= m_pictoCooldowns.length || m_pictoCooldowns[ci] <= 0))
+            {{
+               for (var spi:int = 0; spi < springs.length; spi++)
+               {{
+                  var sp:Object = springs[spi];
+                  if (cx >= Number(sp.x0) && cx <= Number(sp.x1) && cy >= Number(sp.y0) && cy <= Number(sp.y1))
+                  {{
+                     try {{ ch.setYSpeed(Number(sp.vy || -13.5)); }} catch (esp:*) {{}}
+                     if (ci < m_pictoCooldowns.length) m_pictoCooldowns[ci] = 14;
+                     break;
+                  }}
+               }}
+            }}
+
+            if (fires && (ci >= m_pictoCooldowns.length || m_pictoCooldowns[ci] <= 0))
+            {{
+               for (var fi:int = 0; fi < fires.length; fi++)
+               {{
+                  var fr:Object = fires[fi];
+                  if (cx >= Number(fr.x0) && cx <= Number(fr.x1) && cy >= Number(fr.y0) && cy <= Number(fr.y1))
+                  {{
+                     try
+                     {{
+                        ch.setYSpeed(Number(fr.vy || -9.5));
+                        ch.addDamage(Number(fr.dmg || 5));
+                     }}
+                     catch (efr:*) {{}}
+                     if (ci < m_pictoCooldowns.length) m_pictoCooldowns[ci] = 22;
+                     break;
+                  }}
+               }}
+            }}
+         }}
+      }}
+
       override public function update() : void
       {{
          m_qualityTick++;
@@ -3148,6 +3369,7 @@ namespace SSF2ModManager.Services.StagePorting
          enforceLockedCameraZoom();
          syncWorldLayers(true);
          stepGlbAnim();
+         stepPictoHazards();
          if (m_gml)
          {{
             var camX:Number = 0;
@@ -3977,6 +4199,11 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_glbAnimTime:Number = 0;
       private var m_glbAnimDirty:Boolean = false;
       private var m_glbPlatBaseYs:Array = null;
+      private var m_pictoTick:int = 0;
+      private var m_pictoActiveIdx:int = -1;
+      private var m_pictoDeck:Array = null;
+      private var m_pictoCooldowns:Array = null;
+      private var m_pictoInitDone:Boolean = false;
 
       private function log3d(msg:String) : void
       {{
@@ -4068,7 +4295,17 @@ namespace SSF2ModManager.Services.StagePorting
                {{
                   m_glbBmd = new BitmapData(960, 540, true, 0);
                   m_glbBmp = new Bitmap(m_glbBmd, ""auto"", false);
-                  root.background.addChild(m_glbBmp);
+                  if (cfg.pictoHazards && root.background.numChildren > 0)
+                  {{
+                     // Place 3D DS below PictoChat sketch WorldSprites so black-ink doodles draw ON the 3D screen!
+                     var insertAt:int = (m_vidObj && m_vidObj.parent == root.background) ? (root.background.getChildIndex(m_vidObj) + 1) : 1;
+                     if (insertAt > root.background.numChildren) insertAt = root.background.numChildren;
+                     root.background.addChildAt(m_glbBmp, insertAt);
+                  }}
+                  else
+                  {{
+                     root.background.addChild(m_glbBmp);
+                  }}
                   m_lastGlbCamX = NaN;
                   renderGlb3D();
                }}
@@ -4562,6 +4799,210 @@ namespace SSF2ModManager.Services.StagePorting
          catch (ea:*) {{}}
       }}
 
+      private function stepPictoHazards() : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.pictoHazards) return;
+         var ph:Object = cfg.pictoHazards;
+         var modes:Array = ph.modes as Array;
+         if (!modes || modes.length == 0) return;
+
+         var mid:* = this.getMidground();
+         var root:* = mid && mid.parent ? mid.parent : mid;
+         var wls:Array = root ? (root.worldLayers as Array) : null;
+         var plats:Array = safeGetPlatforms();
+
+         if (!m_glbPlatBaseYs && plats && plats.length > 0)
+         {{
+            m_glbPlatBaseYs = [];
+            var bi:int = 0;
+            for (bi = 0; bi < plats.length; bi++)
+            {{
+               m_glbPlatBaseYs.push(plats[bi] ? Number(plats[bi].getY()) : 0);
+            }}
+         }}
+
+         if (!m_pictoInitDone)
+         {{
+            m_pictoInitDone = true;
+            m_pictoCooldowns = [0, 0, 0, 0, 0, 0, 0, 0];
+            // Hide all hazard sketches & platforms initially
+            if (wls)
+            {{
+               for (var wi:int = 0; wi < wls.length; wi++)
+               {{
+                  if (wls[wi] && wls[wi].holder) {{ wls[wi].holder.alpha = 0; wls[wi].holder.visible = false; }}
+               }}
+            }}
+         }}
+
+         var hazardsOn:Boolean = safeIsHazardsOn();
+         if (!hazardsOn)
+         {{
+            m_pictoActiveIdx = -1;
+            if (wls)
+            {{
+               for (var hwi:int = 0; hwi < wls.length; hwi++)
+               {{
+                  if (wls[hwi] && wls[hwi].holder) {{ wls[hwi].holder.alpha = 0; wls[hwi].holder.visible = false; }}
+               }}
+            }}
+            if (plats)
+            {{
+               for (var hpi:int = 0; hpi < plats.length; hpi++)
+               {{
+                  var hpl:* = plats[hpi];
+                  var hmc:* = hpl ? hpl.getMC() : null;
+                  if (hmc && hmc.hasOwnProperty(""glbPlatIdx"")) hpl.setY(30000);
+               }}
+            }}
+            return;
+         }}
+
+         // Cycle: 10s (300 ticks) active -> 3.5s (105 ticks) blank rest -> next non-repeating random sketch
+         var activeTicks:int = int(ph.activeTicks || 300);
+         var restTicks:int = int(ph.restTicks || 105);
+         m_pictoTick++;
+         if (m_pictoActiveIdx < 0)
+         {{
+            // Start first hazard quickly (after 2s = 60 ticks)
+            var waitNeed:int = (m_pictoDeck == null) ? 60 : restTicks;
+            if (m_pictoTick >= waitNeed)
+            {{
+               m_pictoTick = 0;
+               if (!m_pictoDeck || m_pictoDeck.length == 0)
+               {{
+                  m_pictoDeck = [];
+                  for (var di:int = 0; di < modes.length; di++) m_pictoDeck.push(di);
+                  for (var si:int = m_pictoDeck.length - 1; si > 0; si--)
+                  {{
+                     var rj:int = int(Math.floor(Math.random() * (si + 1)));
+                     var tmp:* = m_pictoDeck[si]; m_pictoDeck[si] = m_pictoDeck[rj]; m_pictoDeck[rj] = tmp;
+                  }}
+               }}
+               m_pictoActiveIdx = int(m_pictoDeck.pop());
+            }}
+         }}
+         else if (m_pictoTick >= activeTicks)
+         {{
+            m_pictoTick = 0;
+            m_pictoActiveIdx = -1;
+         }}
+
+         var activeMode:Object = (m_pictoActiveIdx >= 0 && m_pictoActiveIdx < modes.length) ? modes[m_pictoActiveIdx] : null;
+         var activeLayerIdx:int = activeMode ? int(activeMode.worldLayerIdx) : -1;
+         var activePlatIds:Array = activeMode ? (activeMode.platIndices as Array) : null;
+
+         // Smooth fade in/out of active black-ink sketch layer
+         if (wls)
+         {{
+            for (var li:int = 0; li < wls.length; li++)
+            {{
+               var entry:Object = wls[li];
+               if (!entry || !entry.holder) continue;
+               var wantVis:Boolean = (li == activeLayerIdx);
+               var a:Number = Number(entry.holder.alpha);
+               if (wantVis)
+               {{
+                  entry.holder.visible = true;
+                  if (a < 1.0) entry.holder.alpha = Math.min(1.0, a + 0.08);
+               }}
+               else if (a > 0.01)
+               {{
+                  a = Math.max(0.0, a - 0.08);
+                  entry.holder.alpha = a;
+                  if (a <= 0.01) entry.holder.visible = false;
+               }}
+               else
+               {{
+                  entry.holder.visible = false;
+               }}
+            }}
+         }}
+
+         // Activate/deactivate matching SSF2Platforms
+         if (plats && m_glbPlatBaseYs)
+         {{
+            for (var pi:int = 0; pi < plats.length; pi++)
+            {{
+               var pl:* = plats[pi];
+               var pmc:* = pl ? pl.getMC() : null;
+               if (!pmc || !pmc.hasOwnProperty(""glbPlatIdx"")) continue;
+               var gIdx:int = int(pmc.glbPlatIdx);
+               var isOn:Boolean = false;
+               if (activePlatIds)
+               {{
+                  for (var ki:int = 0; ki < activePlatIds.length; ki++)
+                  {{
+                     if (int(activePlatIds[ki]) == gIdx) {{ isOn = true; break; }}
+                  }}
+               }}
+               pl.setY(isOn ? Number(m_glbPlatBaseYs[pi]) : 30000);
+            }}
+         }}
+
+         // Apply active hazard physics (wind, spring, fire)
+         if (!activeMode) return;
+         var chars:Array = safeGetCharacters();
+         if (!chars || chars.length == 0) return;
+         var ci:int = 0;
+         for (ci = 0; ci < m_pictoCooldowns.length; ci++)
+         {{
+            if (m_pictoCooldowns[ci] > 0) m_pictoCooldowns[ci]--;
+         }}
+
+         var windX:Number = Number(activeMode.windX || 0);
+         var springs:Array = activeMode.springs as Array;
+         var fires:Array = activeMode.fires as Array;
+
+         for (ci = 0; ci < chars.length; ci++)
+         {{
+            var ch:* = chars[ci];
+            if (!ch) continue;
+            var cx:Number = 0;
+            var cy:Number = 0;
+            try {{ cx = Number(ch.getX()); cy = Number(ch.getY()); }} catch (ec:*) {{ continue; }}
+
+            if (windX != 0)
+            {{
+               try {{ ch.setX(cx + windX); }} catch (ew:*) {{}}
+            }}
+
+            if (springs && (ci >= m_pictoCooldowns.length || m_pictoCooldowns[ci] <= 0))
+            {{
+               for (var spi:int = 0; spi < springs.length; spi++)
+               {{
+                  var sp:Object = springs[spi];
+                  if (cx >= Number(sp.x0) && cx <= Number(sp.x1) && cy >= Number(sp.y0) && cy <= Number(sp.y1))
+                  {{
+                     try {{ ch.setYSpeed(Number(sp.vy || -13.5)); }} catch (esp:*) {{}}
+                     if (ci < m_pictoCooldowns.length) m_pictoCooldowns[ci] = 14;
+                     break;
+                  }}
+               }}
+            }}
+
+            if (fires && (ci >= m_pictoCooldowns.length || m_pictoCooldowns[ci] <= 0))
+            {{
+               for (var fi:int = 0; fi < fires.length; fi++)
+               {{
+                  var fr:Object = fires[fi];
+                  if (cx >= Number(fr.x0) && cx <= Number(fr.x1) && cy >= Number(fr.y0) && cy <= Number(fr.y1))
+                  {{
+                     try
+                     {{
+                        ch.setYSpeed(Number(fr.vy || -9.5));
+                        ch.addDamage(Number(fr.dmg || 5));
+                     }}
+                     catch (efr:*) {{}}
+                     if (ci < m_pictoCooldowns.length) m_pictoCooldowns[ci] = 22;
+                     break;
+                  }}
+               }}
+            }}
+         }}
+      }}
+
       override public function update() : void
       {{
          m_qualityTick++;
@@ -4571,6 +5012,7 @@ namespace SSF2ModManager.Services.StagePorting
          enforceLockedCameraZoom();
          syncWorldLayers(true);
          stepGlbAnim();
+         stepPictoHazards();
          if (m_gml)
          {{
             var camX:Number = 0;
