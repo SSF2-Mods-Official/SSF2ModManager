@@ -72,6 +72,22 @@
             <Expander Header="Advanced" IsExpanded="False"
                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold">
                 <StackPanel Margin="0,12,0,0">
+                    <TextBlock Text="Update channel" FontSize="13" FontWeight="Normal"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="Experimental gets early fixes and features before Stable (may have bugs). Switching launches Check for Updates."
+                               FontSize="12" FontWeight="Normal"
+                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                    <DockPanel Margin="0,0,0,14">
+                        <Button Content="Check for Updates" DockPanel.Dock="Right" Margin="8,0,0,0"
+                                Style="{StaticResource ModernButton}" Padding="12,6" Click="BtnCheckUpdatesNow_Click"
+                                ToolTip="Launch Check for Updates.exe for the selected channel"/>
+                        <ComboBox x:Name="CmbUpdateChannel" Style="{StaticResource ModernComboBox}"
+                                  SelectionChanged="CmbUpdateChannel_SelectionChanged">
+                            <ComboBoxItem Content="Stable (Recommended)" Tag="master"/>
+                            <ComboBoxItem Content="Experimental (Early test builds)" Tag="experimental"/>
+                        </ComboBox>
+                    </DockPanel>
+
                     <TextBlock Text="SSF2 Shell folder" FontSize="13" FontWeight="Normal"
                                Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
                     <DockPanel Margin="0,0,0,14">

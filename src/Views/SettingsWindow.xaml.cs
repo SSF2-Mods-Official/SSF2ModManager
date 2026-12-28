@@ -32,6 +32,7 @@ namespace SSF2ModManager.Views
             ChkClockAmPm.IsChecked = _settings.GetClockUseAmPm();
             ChkPauseMusic.IsChecked = _settings.GetPauseMusicOnLaunch();
             ChkSyncMusic.IsChecked = _settings.GetSyncMusicWithGame();
+            SelectUpdateChannelUi();
             RefreshPathBoxes();
             RefreshDevSetupStatus();
             LoadMenuBackgrounds();
@@ -164,6 +165,88 @@ namespace SSF2ModManager.Views
         {
             if (!_ready) return;
             _settings.SetClockUseAmPm(ChkClockAmPm.IsChecked == true);
+        }
+
+        private void SelectUpdateChannelUi()
+        {
+            var branch = BuildChannelService.GetBranch();
+            foreach (ComboBoxItem item in CmbUpdateChannel.Items)
+            {
+                if (string.Equals(item.Tag as string, branch, StringComparison.OrdinalIgnoreCase))
+                {
+                    CmbUpdateChannel.SelectedItem = item;
+                    return;
+                }
+            }
+            CmbUpdateChannel.SelectedIndex = 0;
+        }
+
+        private void CmbUpdateChannel_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_ready) return;
+            if (CmbUpdateChannel.SelectedItem is not ComboBoxItem item || item.Tag is not string branch)
+                return;
+            var wantExp = string.Equals(branch, BuildChannelService.ExperimentalBranch, StringComparison.OrdinalIgnoreCase);
+            if (wantExp == BuildChannelService.IsExperimental())
+                return;
+
+            try
+            {
+                BuildChannelService.SetExperimental(wantExp);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not save update channel:\n" + ex.Message,
+                    "Update Channel", MessageBoxButton.OK, MessageBoxImage.Warning);
+                _ready = false;
+                SelectUpdateChannelUi();
+                _ready = true;
+                return;
+            }
+
+            if (Owner is LauncherWindow launcher)
+                launcher.RefreshBuildChannelUi();
+
+            var label = wantExp ? "Experimental" : "Stable";
+            var ask = MessageBox.Show(this,
+                $"Switched to the {label} update channel.\n\nLaunch Check for Updates now to switch your build to {label}?",
+                "Update Channel", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (ask == MessageBoxResult.Yes)
+                LaunchUpdaterAndExit();
+        }
+
+        private void BtnCheckUpdatesNow_Click(object sender, RoutedEventArgs e)
+        {
+            LaunchUpdaterAndExit();
+        }
+
+        private void LaunchUpdaterAndExit()
+        {
+            var root = BuildChannelService.ResolveBuildRoot();
+            var updaterExe = Path.Combine(root, "Check for Updates.exe");
+            if (!File.Exists(updaterExe))
+            {
+                MessageBox.Show(this,
+                    "Check for Updates.exe was not found in the Mod Manager folder.",
+                    "Updates", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(updaterExe)
+                {
+                    WorkingDirectory = root,
+                    UseShellExecute = true
+                });
+                Close();
+                if (Owner is LauncherWindow launcher)
+                    launcher.Close();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not launch Check for Updates.exe:\n" + ex.Message,
+                    "Updates", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void BtnShellFolder_Click(object sender, RoutedEventArgs e)

@@ -19,6 +19,7 @@ namespace TesterUpdate
     {
         public bool Ok { get; set; }
         public bool UpdateAvailable { get; set; }
+        public string Branch { get; set; } = "master";
         public string LocalSha { get; set; } = "";
         public string RemoteSha { get; set; } = "";
         public string Headline { get; set; } = "";
@@ -30,8 +31,31 @@ namespace TesterUpdate
     {
         public const string RepoOwner = "SSF2-Mods-Official";
         public const string RepoName = "SSF2-Mod-Manager-Build";
-        public const string Branch = "master";
+        public const string DefaultBranch = "master";
+        public const string ExperimentalBranch = "experimental";
         private const string VersionFileName = ".ssf2-build-version";
+        private const string ChannelFileName = ".ssf2-build-channel";
+
+        public static string ReadBranch(string root)
+        {
+            try
+            {
+                var cf = Path.Combine(root, ChannelFileName);
+                if (File.Exists(cf))
+                {
+                    var val = File.ReadAllText(cf).Trim();
+                    if (val.Equals(ExperimentalBranch, StringComparison.OrdinalIgnoreCase))
+                        return ExperimentalBranch;
+                }
+            }
+            catch { }
+            return DefaultBranch;
+        }
+
+        public static string BranchLabel(string branch) =>
+            string.Equals(branch, ExperimentalBranch, StringComparison.OrdinalIgnoreCase)
+                ? "Experimental"
+                : "Stable";
 
         private static readonly string[] TargetProcesses =
         {
@@ -182,23 +206,26 @@ namespace TesterUpdate
 
         public static async Task<BuildCheckResult> CheckAsync(string root, CancellationToken ct)
         {
+            var branch = ReadBranch(root);
+            var label = BranchLabel(branch);
+            var isExp = string.Equals(branch, ExperimentalBranch, StringComparison.OrdinalIgnoreCase);
             try
             {
-                var url = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/commits?sha={Branch}&per_page=15";
+                var url = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/commits?sha={branch}&per_page=15";
                 using var resp = await Http.GetAsync(url, ct);
                 if (!resp.IsSuccessStatusCode)
                 {
                     var msg = (int)resp.StatusCode == 404
-                        ? $"Could not find public repository {RepoOwner}/{RepoName}.\nMake sure the repository is renamed to {RepoName} and set to Public on GitHub."
+                        ? $"Could not find branch '{branch}' in {RepoOwner}/{RepoName}."
                         : $"GitHub returned HTTP {(int)resp.StatusCode} ({resp.ReasonPhrase}).";
-                    return new BuildCheckResult { Ok = false, Headline = "Could not check for updates.", Details = msg };
+                    return new BuildCheckResult { Ok = false, Branch = branch, Headline = "Could not check for updates.", Details = msg };
                 }
 
                 var json = await resp.Content.ReadAsStringAsync();
                 var rootEl = ParseJson(json);
                 var items = rootEl.Elements("item").ToList();
                 if (items.Count == 0)
-                    return new BuildCheckResult { Ok = false, Headline = "No builds found.", Details = "The release repository has no commits yet." };
+                    return new BuildCheckResult { Ok = false, Branch = branch, Headline = "No builds found.", Details = "The release repository has no commits yet." };
 
                 var remoteSha = GetStr(items[0], "sha");
                 var localSha = ReadLocalSha(root);
@@ -207,8 +234,11 @@ namespace TesterUpdate
 
                 // If only repo-metadata files (.github/*, *.md, LICENSE) changed since localSha
                 // and no bundled expansion fighters are missing, treat the build as up to date.
+                // Only apply this shortcut when remote is strictly "ahead" of local — if switching
+                // branches (behind/diverged, e.g. Experimental -> Stable), always allow the update.
                 var missingBundled = BundledExpansionPrefixes.Any(prefix =>
                     !Directory.Exists(Path.Combine(root, prefix.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar))));
+                var isChannelSwitchRollback = false;
                 if (!upToDate && !missingBundled && !string.IsNullOrWhiteSpace(localSha))
                 {
                     try
@@ -218,16 +248,25 @@ namespace TesterUpdate
                         if (cmpResp.IsSuccessStatusCode)
                         {
                             var cmpRoot = ParseJson(await cmpResp.Content.ReadAsStringAsync());
-                            var filesEl = cmpRoot.Element("files");
-                            if (filesEl != null)
+                            var cmpStatus = GetStr(cmpRoot, "status");
+                            if (cmpStatus.Equals("behind", StringComparison.OrdinalIgnoreCase)
+                                || cmpStatus.Equals("diverged", StringComparison.OrdinalIgnoreCase))
                             {
-                                var hasBuildChange = filesEl.Elements("item").Any(f =>
+                                isChannelSwitchRollback = true;
+                            }
+                            else if (cmpStatus.Equals("ahead", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var filesEl = cmpRoot.Element("files");
+                                if (filesEl != null)
                                 {
-                                    var fn = GetStr(f, "filename");
-                                    return !string.IsNullOrWhiteSpace(fn) && !IsPreserved(fn);
-                                });
-                                if (!hasBuildChange)
-                                    upToDate = true;
+                                    var hasBuildChange = filesEl.Elements("item").Any(f =>
+                                    {
+                                        var fn = GetStr(f, "filename");
+                                        return !string.IsNullOrWhiteSpace(fn) && !IsPreserved(fn);
+                                    });
+                                    if (!hasBuildChange)
+                                        upToDate = true;
+                                }
                             }
                         }
                     }
@@ -260,20 +299,30 @@ namespace TesterUpdate
                             sb.AppendLine("    " + l);
                     }
                     sb.AppendLine();
-                    if (upToDate && incomingCount >= 6) break;
+                    if ((upToDate || isChannelSwitchRollback) && incomingCount >= 6) break;
                 }
 
+                var tag = isExp ? " (Experimental)" : "";
                 var header = upToDate
-                    ? "Recent Changes\n\n"
-                    : $"What's New ({incomingCount} update(s) available)\n\n";
+                    ? $"Recent Changes{tag}\n\n"
+                    : isChannelSwitchRollback
+                        ? $"Switching to {label} ({branch})\n\n"
+                        : $"What's New{tag} ({incomingCount} update(s) available)\n\n";
+
+                var headline = upToDate
+                    ? $"You're up to date!{tag}"
+                    : isChannelSwitchRollback
+                        ? $"Ready to switch to {label} build."
+                        : $"Update available{tag} ({incomingCount} new change(s)).";
 
                 return new BuildCheckResult
                 {
                     Ok = true,
+                    Branch = branch,
                     UpdateAvailable = !upToDate,
                     LocalSha = localSha,
                     RemoteSha = remoteSha,
-                    Headline = upToDate ? "You're up to date!" : $"Update available ({incomingCount} new change(s)).",
+                    Headline = headline,
                     ChangelogText = header + sb.ToString().TrimEnd()
                 };
             }
@@ -282,6 +331,7 @@ namespace TesterUpdate
                 return new BuildCheckResult
                 {
                     Ok = false,
+                    Branch = branch,
                     Headline = "Could not reach GitHub.",
                     Details = ex.Message
                 };
@@ -312,25 +362,32 @@ namespace TesterUpdate
                     if (cmpResp.IsSuccessStatusCode)
                     {
                         var cmpRoot = ParseJson(await cmpResp.Content.ReadAsStringAsync());
-                        var filesEl = cmpRoot.Element("files");
-                        if (filesEl != null)
+                        var cmpStatus = GetStr(cmpRoot, "status");
+                        // Only trust three-dot compare file list when strictly ahead;
+                        // when behind/diverged (e.g. switching Experimental -> Stable), fall through to
+                        // the full tree SHA-1 diff so rolled-back files are accurately restored.
+                        if (cmpStatus.Equals("ahead", StringComparison.OrdinalIgnoreCase))
                         {
-                            foreach (var f in filesEl.Elements("item"))
+                            var filesEl = cmpRoot.Element("files");
+                            if (filesEl != null)
                             {
-                                var path = GetStr(f, "filename");
-                                var status = GetStr(f, "status");
-                                if (string.IsNullOrWhiteSpace(path) || IsPreserved(path)) continue;
-                                if (status.Equals("removed", StringComparison.OrdinalIgnoreCase))
-                                    toDelete.Add(path);
-                                else
+                                foreach (var f in filesEl.Elements("item"))
                                 {
-                                    if (status.Equals("renamed", StringComparison.OrdinalIgnoreCase))
+                                    var path = GetStr(f, "filename");
+                                    var status = GetStr(f, "status");
+                                    if (string.IsNullOrWhiteSpace(path) || IsPreserved(path)) continue;
+                                    if (status.Equals("removed", StringComparison.OrdinalIgnoreCase))
+                                        toDelete.Add(path);
+                                    else
                                     {
-                                        var prev = GetStr(f, "previous_filename");
-                                        if (!string.IsNullOrWhiteSpace(prev) && !IsPreserved(prev))
-                                            toDelete.Add(prev);
+                                        if (status.Equals("renamed", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            var prev = GetStr(f, "previous_filename");
+                                            if (!string.IsNullOrWhiteSpace(prev) && !IsPreserved(prev))
+                                                toDelete.Add(prev);
+                                        }
+                                        toDownload.Add(path);
                                     }
-                                    toDownload.Add(path);
                                 }
                             }
                         }

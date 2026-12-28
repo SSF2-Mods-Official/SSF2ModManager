@@ -88,7 +88,8 @@ namespace SSF2ModManager.Views
             ShellDirectLaunchService.GameStarting += PauseMusicForLaunch;
             EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.ToolTipOpeningEvent,
                 new ToolTipEventHandler((_, e) => e.Handled = true));
-            TxtVersion.Text = AppInfo.DisplayVersion;
+            RefreshBuildChannelUi();
+            DebugLogger.Log($"[build] channel={BuildChannelService.GetBranch()}");
             var theme = _settings.GetTheme();
             if (!string.IsNullOrWhiteSpace(theme))
                 Themes.ApplyTheme(theme);
@@ -306,8 +307,22 @@ namespace SSF2ModManager.Views
 
         private System.Windows.Threading.DispatcherTimer? _buildUpdateTimer;
         private string? _buildUpdateEtag;
+        private string? _buildUpdateBranch;
         private string? _notifiedBuildSha;
         private bool _buildUpdatePollRunning;
+
+        public void RefreshBuildChannelUi()
+        {
+            var isExp = BuildChannelService.IsExperimental();
+            TxtVersion.Text = isExp ? $"{AppInfo.DisplayVersion} (Exp)" : AppInfo.DisplayVersion;
+            var branch = BuildChannelService.GetBranch();
+            if (!string.Equals(_buildUpdateBranch, branch, StringComparison.OrdinalIgnoreCase))
+            {
+                _buildUpdateBranch = branch;
+                _buildUpdateEtag = null;
+                _notifiedBuildSha = null;
+            }
+        }
 
         private void StartBackgroundBuildUpdatePoll()
         {
@@ -383,10 +398,18 @@ namespace SSF2ModManager.Views
                 if (string.IsNullOrWhiteSpace(localSha))
                     return;
 
+                var branch = BuildChannelService.GetBranch(root);
+                if (!string.Equals(_buildUpdateBranch, branch, StringComparison.OrdinalIgnoreCase))
+                {
+                    _buildUpdateBranch = branch;
+                    _buildUpdateEtag = null;
+                    _notifiedBuildSha = null;
+                }
+
                 _buildUpdatePollRunning = true;
                 using var req = new System.Net.Http.HttpRequestMessage(
                     System.Net.Http.HttpMethod.Get,
-                    "https://api.github.com/repos/SSF2-Mods-Official/SSF2-Mod-Manager-Build/commits/master");
+                    $"https://api.github.com/repos/SSF2-Mods-Official/SSF2-Mod-Manager-Build/commits/{branch}");
                 req.Headers.UserAgent.ParseAdd(AppInfo.UserAgent);
                 req.Headers.Accept.ParseAdd("application/vnd.github+json");
                 if (!string.IsNullOrWhiteSpace(_buildUpdateEtag)
@@ -440,13 +463,16 @@ namespace SSF2ModManager.Views
                     .Replace("\r\n", "\n").Split('\n')[0].Trim();
                 var shortSha = remoteSha.Length >= 7 ? remoteSha.Substring(0, 7) : remoteSha;
 
+                var channelTag = string.Equals(branch, BuildChannelService.ExperimentalBranch, StringComparison.OrdinalIgnoreCase)
+                    ? " (Experimental)"
+                    : "";
                 await Dispatcher.InvokeAsync(async () =>
                 {
                     if (_busy || Process.GetProcessesByName("SSF2").Length > 0)
                         return;
                     var msg = string.IsNullOrWhiteSpace(headline)
-                        ? $"A new SSF2 Beta Mod Manager update ({shortSha}) is available!\n\nLaunch Check for Updates now?"
-                        : $"A new SSF2 Beta Mod Manager update ({shortSha}) is available:\n\n{headline}\n\nLaunch Check for Updates now?";
+                        ? $"A new SSF2 Beta Mod Manager{channelTag} update ({shortSha}) is available!\n\nLaunch Check for Updates now?"
+                        : $"A new SSF2 Beta Mod Manager{channelTag} update ({shortSha}) is available:\n\n{headline}\n\nLaunch Check for Updates now?";
                     var ask = MessageBox.Show(this, msg, "Update Available", MessageBoxButton.YesNo, MessageBoxImage.Information);
                     if (ask == MessageBoxResult.Yes)
                         await OfferProductUpdatesAsync(reportCurrent: true);

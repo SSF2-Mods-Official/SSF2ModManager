@@ -37,8 +37,10 @@ namespace TesterUpdate
         private async Task RunCheckAsync()
         {
             _busy = true;
-            TxtStatus.Text = "Checking GitHub for the latest build…";
-            TxtSubStatus.Text = "SSF2-Mods-Official/SSF2-Mod-Manager-Build";
+            var branch = BuildUpdater.ReadBranch(_root);
+            var label = BuildUpdater.BranchLabel(branch);
+            TxtStatus.Text = $"Checking GitHub for the latest {label} build…";
+            TxtSubStatus.Text = $"SSF2-Mods-Official/SSF2-Mod-Manager-Build ({branch})";
             BarProgress.IsIndeterminate = true;
             BtnPrimary.Content = "Checking…";
             BtnPrimary.IsEnabled = false;
@@ -65,11 +67,12 @@ namespace TesterUpdate
                 return;
             }
 
+            var label = BuildUpdater.BranchLabel(res.Branch);
             if (!res.UpdateAvailable)
             {
                 BarProgress.Value = 100;
-                TxtStatus.Text = "You're up to date!";
-                TxtSubStatus.Text = $"Build {res.RemoteSha.Substring(0, Math.Min(7, res.RemoteSha.Length))}";
+                TxtStatus.Text = res.Headline;
+                TxtSubStatus.Text = $"{label} · Build {res.RemoteSha.Substring(0, Math.Min(7, res.RemoteSha.Length))}";
                 TxtLog.Text = res.ChangelogText;
                 BtnPrimary.Content = "Launch Mod Manager";
                 BtnPrimary.IsEnabled = true;
@@ -82,7 +85,7 @@ namespace TesterUpdate
             TxtStatus.Text = res.Headline;
             TxtSubStatus.Text = running.Count > 0
                 ? $"Running: {string.Join(", ", running.Distinct())}"
-                : $"Latest build {res.RemoteSha.Substring(0, Math.Min(7, res.RemoteSha.Length))}";
+                : $"{label} · Latest build {res.RemoteSha.Substring(0, Math.Min(7, res.RemoteSha.Length))}";
             TxtLog.Text = res.ChangelogText;
             BtnPrimary.Content = running.Count > 0 ? "Close SSF2 & Update" : "Download & Install";
             BtnPrimary.IsEnabled = true;
