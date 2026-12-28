@@ -234,7 +234,7 @@ namespace SSF2ModManager.Services.StagePorting
 
             var effectiveMusic = (musicIds != null && musicIds.Count > 0)
                 ? musicIds
-                : new[] { "bgm_menu" };
+                : new[] { "bgm_battlefield" };
 
             var packBytes = BuildStagePackBlob(spec, linkageId, effectiveMusic);
             var stampedCws = StampTemplateSwf(tplFws, packBytes, linkageId);
