@@ -159,6 +159,20 @@ namespace SSF2ModManager.Services.StagePorting
         public double WallRight { get; init; }
     }
 
+    public sealed class PortedGlbModel
+    {
+        public string SourcePath { get; init; } = "";
+        public double OffsetX { get; init; }
+        public double OffsetY { get; init; }
+        public double OffsetZ { get; init; }
+        public double ScaleX { get; init; } = 1.0;
+        public double ScaleY { get; init; } = 1.0;
+        public double ScaleZ { get; init; } = 1.0;
+        public double FovDeg { get; init; } = 55.0;
+        public double CamY { get; init; } = 0.25;
+        public double CamZ { get; init; } = 3.2;
+    }
+
     public sealed class PortedStageSpec
     {
         public string SourceId { get; init; } = "";
@@ -176,6 +190,7 @@ namespace SSF2ModManager.Services.StagePorting
         public double FixedCameraWidth { get; set; } = 640.0;
         public double FixedCameraHeight { get; set; } = 360.0;
         public PortedMugenCamera? MugenCamera { get; set; }
+        public PortedGlbModel? GlbModel { get; set; }
         public bool ForceAetherMode { get; set; }
         public PortedStageAlternateLayout? AetherLayout { get; set; }
         public List<PortedRoaNamedSprite> RoaNamedSprites { get; } = new();

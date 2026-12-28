@@ -91,7 +91,7 @@ namespace SSF2ModManager.Services.StagePorting
 
             // Keyed by this build's module id so AS3 runtime/VM template edits always invalidate the cached template
             var buildKey = typeof(ExternalStageCompiler).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
-            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v24-{buildKey}.swf");
+            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v25-{buildKey}.swf");
             if (File.Exists(cachePath))
             {
                 try
@@ -239,8 +239,14 @@ namespace SSF2ModManager.Services.StagePorting
             var packBytes = BuildStagePackBlob(spec, linkageId, effectiveMusic);
             var stampedCws = StampTemplateSwf(tplFws, packBytes, linkageId);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(outputSwfPath)!);
+            var outDir = Path.GetDirectoryName(outputSwfPath)!;
+            Directory.CreateDirectory(outDir);
             await File.WriteAllBytesAsync(outputSwfPath, stampedCws, cancellationToken).ConfigureAwait(false);
+            if (spec.GlbModel != null && File.Exists(spec.GlbModel.SourcePath))
+            {
+                var glbDest = Path.Combine(outDir, "stage_model.glb");
+                File.Copy(spec.GlbModel.SourcePath, glbDest, overwrite: true);
+            }
             DebugLogger.Log($"[stage_port] stamped id={linkageId} swf={outputSwfPath} size={stampedCws.Length}");
         }
 
@@ -568,6 +574,21 @@ namespace SSF2ModManager.Services.StagePorting
                     ["baseH"] = spec.MugenCamera.BaseHeight,
                     ["wallLeft"] = spec.MugenCamera.WallLeft,
                     ["wallRight"] = spec.MugenCamera.WallRight
+                } : null,
+                ["glbModel"] = spec.GlbModel != null ? new JObject
+                {
+                    ["file"] = "stage_model.glb",
+                    ["offX"] = spec.GlbModel.OffsetX,
+                    ["offY"] = spec.GlbModel.OffsetY,
+                    ["offZ"] = spec.GlbModel.OffsetZ,
+                    ["scX"] = spec.GlbModel.ScaleX,
+                    ["scY"] = spec.GlbModel.ScaleY,
+                    ["scZ"] = spec.GlbModel.ScaleZ,
+                    ["fov"] = spec.GlbModel.FovDeg,
+                    ["camY"] = spec.GlbModel.CamY,
+                    ["camZ"] = spec.GlbModel.CamZ,
+                    ["baseW"] = camW,
+                    ["baseH"] = camH
                 } : null,
                 ["cameraLayers"] = camLayers,
                 ["visualVariants"] = visualVariantsArr,
@@ -1035,8 +1056,11 @@ namespace SSF2ModManager.Services.StagePorting
         private static string BuildTemplateRuntimeClass() => @"package
 {
    import flash.display.BitmapData;
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
    import flash.geom.Point;
    import flash.geom.Rectangle;
+   import flash.utils.getDefinitionByName;
    import flash.media.Sound;
    import flash.media.SoundChannel;
    import flash.media.SoundTransform;
@@ -1370,8 +1394,11 @@ namespace SSF2ModManager.Services.StagePorting
    import flash.display.BlendMode;
    import flash.display.MovieClip;
    import flash.display.Sprite;
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
    import flash.geom.Point;
    import flash.geom.Rectangle;
+   import flash.utils.getDefinitionByName;
 
    public dynamic class StageCameraBgBase extends MovieClip
    {
@@ -1545,8 +1572,11 @@ namespace SSF2ModManager.Services.StagePorting
    import flash.display.Shape;
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
    import flash.geom.Point;
    import flash.geom.Rectangle;
+   import flash.utils.getDefinitionByName;
 
    public dynamic class {stageClipName} extends MovieClip
    {{
@@ -2236,8 +2266,11 @@ namespace SSF2ModManager.Services.StagePorting
 
         private static string BuildTemplateStageScriptClass(string scriptClassName) => $@"package
 {{
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
    import flash.geom.Point;
    import flash.geom.Rectangle;
+   import flash.utils.getDefinitionByName;
 
    public class {scriptClassName} extends SSF2Stage
    {{
@@ -2252,6 +2285,10 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_lowQuality:Boolean = false;
       private var m_qualityTick:int = 0;
       private var m_useAether:Boolean = false;
+      private var m_glbCtx:* = null;
+      private var m_glbHandle:int = -1;
+      private var m_glbBmd:BitmapData = null;
+      private var m_glbBmp:Bitmap = null;
 
       public function {scriptClassName}(api:*) : void
       {{
@@ -2306,6 +2343,7 @@ namespace SSF2ModManager.Services.StagePorting
       override public function __dispose() : void
       {{
          m_gml = null;
+         disposeGlb3D();
          try
          {{
             var mid:* = this.getMidground();
@@ -2397,9 +2435,112 @@ namespace SSF2ModManager.Services.StagePorting
          {{
             root.onPostCameraSync = this.postCameraSync;
          }}
+         initGlb3D(root);
          updateMugenCamera(true);
          syncWorldLayers(false);
+         renderGlb3D();
          enforceLockedCameraZoom();
+      }}
+
+      private function initGlb3D(root:*) : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.glbModel || !root || !root.background) return;
+         try
+         {{
+            var extCls:Class = flash.utils.getDefinitionByName(""flash.external.ExtensionContext"") as Class;
+            var fileCls:Class = flash.utils.getDefinitionByName(""flash.filesystem.File"") as Class;
+            if (!extCls || !fileCls) return;
+            var swfUrl:String = (root.loaderInfo && root.loaderInfo.url) ? String(root.loaderInfo.url) : """";
+            if (!swfUrl) return;
+            var swfFile:* = new fileCls(swfUrl);
+            var glbFile:* = swfFile.parent.resolvePath(String(cfg.glbModel.file || ""stage_model.glb""));
+            if (!glbFile || !glbFile.exists) return;
+
+            m_glbCtx = extCls.createExtensionContext(""com.masterwex.ane.stage3d"", null);
+            if (!m_glbCtx) return;
+            m_glbHandle = int(m_glbCtx.call(""loadGlb"", String(glbFile.nativePath), 480, 270));
+            if (m_glbHandle <= 0)
+            {{
+               disposeGlb3D();
+               return;
+            }}
+            m_glbBmd = new BitmapData(480, 270, true, 0);
+            m_glbBmp = new Bitmap(m_glbBmd, ""auto"", true);
+            root.background.addChild(m_glbBmp);
+         }}
+         catch (e:*)
+         {{
+            disposeGlb3D();
+         }}
+      }}
+
+      private function renderGlb3D() : void
+      {{
+         if (!m_glbCtx || m_glbHandle <= 0 || !m_glbBmd || !m_glbBmp) return;
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.glbModel) return;
+         var gm:Object = cfg.glbModel;
+         var camX:Number = 0;
+         var camY:Number = 0;
+         var camW:Number = Number(gm.baseW || 346.67);
+         var camH:Number = Number(gm.baseH || 195.0);
+         var cam:* = safeGetCamera();
+         var camMC:* = cam ? cam.getMC() : null;
+         if (camMC)
+         {{
+            camX = camMC.x;
+            camY = camMC.y;
+            if (camMC.width > 10) camW = camMC.width;
+            if (camMC.height > 10) camH = camMC.height;
+         }}
+         var zoomFactor:Number = camH / Math.max(1.0, Number(gm.baseH || 195.0));
+         var panX3d:Number = camX * 0.0045;
+         var panY3d:Number = -camY * 0.0045;
+         var camZ3d:Number = Number(gm.camZ || 3.2) * zoomFactor;
+         var camY3d:Number = Number(gm.camY || 0.25) + panY3d;
+         try
+         {{
+            m_glbCtx.call(""render"", m_glbHandle, m_glbBmd,
+               panX3d, camY3d, camZ3d,
+               panX3d * 0.75, panY3d * 0.75, 0.0,
+               Number(gm.fov || 55.0),
+               Number(gm.offX || 0.0), Number(gm.offY || 0.0), Number(gm.offZ || 0.0),
+               Number(gm.scX || 1.0), Number(gm.scY || 1.0), Number(gm.scZ || 1.0));
+            m_glbBmp.x = camX - camW * 0.5;
+            m_glbBmp.y = camY - camH * 0.5;
+            m_glbBmp.width = camW;
+            m_glbBmp.height = camH;
+         }}
+         catch (e:*) {{}}
+      }}
+
+      private function disposeGlb3D() : void
+      {{
+         try
+         {{
+            if (m_glbCtx && m_glbHandle > 0) m_glbCtx.call(""unload"", m_glbHandle);
+         }}
+         catch (e:*) {{}}
+         try
+         {{
+            if (m_glbCtx) m_glbCtx.dispose();
+         }}
+         catch (e2:*) {{}}
+         try
+         {{
+            if (m_glbBmp && m_glbBmp.parent) m_glbBmp.parent.removeChild(m_glbBmp);
+         }}
+         catch (e3:*) {{}}
+         try
+         {{
+            if (m_glbBmd) m_glbBmd.dispose();
+         }}
+         catch (e4:*) {{}}
+         m_glbCtx = null;
+         m_glbHandle = -1;
+         m_glbBmp = null;
+         m_glbBmd = null;
       }}
 
       private function postCameraSync() : void
@@ -2608,6 +2749,7 @@ namespace SSF2ModManager.Services.StagePorting
          updateMugenCornerWalls();
          enforceLockedCameraZoom();
          syncWorldLayers(true);
+         renderGlb3D();
          if (m_gml)
          {{
             var camX:Number = 0;
@@ -2699,8 +2841,11 @@ namespace SSF2ModManager.Services.StagePorting
    import flash.display.BlendMode;
    import flash.display.MovieClip;
    import flash.display.Sprite;
+   import flash.display.Bitmap;
+   import flash.display.BitmapData;
    import flash.geom.Point;
    import flash.geom.Rectangle;
+   import flash.utils.getDefinitionByName;
 
    public dynamic class {0} extends MovieClip
    {{
@@ -3259,6 +3404,10 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_lowQuality:Boolean = false;
       private var m_qualityTick:int = 0;
       private var m_useAether:Boolean = false;
+      private var m_glbCtx:* = null;
+      private var m_glbHandle:int = -1;
+      private var m_glbBmd:BitmapData = null;
+      private var m_glbBmp:Bitmap = null;
 
       public function {scriptClassName}(api:*) : void
       {{
@@ -3313,6 +3462,7 @@ namespace SSF2ModManager.Services.StagePorting
       override public function __dispose() : void
       {{
          m_gml = null;
+         disposeGlb3D();
          try
          {{
             var mid:* = this.getMidground();
@@ -3404,9 +3554,112 @@ namespace SSF2ModManager.Services.StagePorting
          {{
             root.onPostCameraSync = this.postCameraSync;
          }}
+         initGlb3D(root);
          updateMugenCamera(true);
          syncWorldLayers(false);
+         renderGlb3D();
          enforceLockedCameraZoom();
+      }}
+
+      private function initGlb3D(root:*) : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.glbModel || !root || !root.background) return;
+         try
+         {{
+            var extCls:Class = flash.utils.getDefinitionByName(""flash.external.ExtensionContext"") as Class;
+            var fileCls:Class = flash.utils.getDefinitionByName(""flash.filesystem.File"") as Class;
+            if (!extCls || !fileCls) return;
+            var swfUrl:String = (root.loaderInfo && root.loaderInfo.url) ? String(root.loaderInfo.url) : """";
+            if (!swfUrl) return;
+            var swfFile:* = new fileCls(swfUrl);
+            var glbFile:* = swfFile.parent.resolvePath(String(cfg.glbModel.file || ""stage_model.glb""));
+            if (!glbFile || !glbFile.exists) return;
+
+            m_glbCtx = extCls.createExtensionContext(""com.masterwex.ane.stage3d"", null);
+            if (!m_glbCtx) return;
+            m_glbHandle = int(m_glbCtx.call(""loadGlb"", String(glbFile.nativePath), 480, 270));
+            if (m_glbHandle <= 0)
+            {{
+               disposeGlb3D();
+               return;
+            }}
+            m_glbBmd = new BitmapData(480, 270, true, 0);
+            m_glbBmp = new Bitmap(m_glbBmd, ""auto"", true);
+            root.background.addChild(m_glbBmp);
+         }}
+         catch (e:*)
+         {{
+            disposeGlb3D();
+         }}
+      }}
+
+      private function renderGlb3D() : void
+      {{
+         if (!m_glbCtx || m_glbHandle <= 0 || !m_glbBmd || !m_glbBmp) return;
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.glbModel) return;
+         var gm:Object = cfg.glbModel;
+         var camX:Number = 0;
+         var camY:Number = 0;
+         var camW:Number = Number(gm.baseW || 346.67);
+         var camH:Number = Number(gm.baseH || 195.0);
+         var cam:* = safeGetCamera();
+         var camMC:* = cam ? cam.getMC() : null;
+         if (camMC)
+         {{
+            camX = camMC.x;
+            camY = camMC.y;
+            if (camMC.width > 10) camW = camMC.width;
+            if (camMC.height > 10) camH = camMC.height;
+         }}
+         var zoomFactor:Number = camH / Math.max(1.0, Number(gm.baseH || 195.0));
+         var panX3d:Number = camX * 0.0045;
+         var panY3d:Number = -camY * 0.0045;
+         var camZ3d:Number = Number(gm.camZ || 3.2) * zoomFactor;
+         var camY3d:Number = Number(gm.camY || 0.25) + panY3d;
+         try
+         {{
+            m_glbCtx.call(""render"", m_glbHandle, m_glbBmd,
+               panX3d, camY3d, camZ3d,
+               panX3d * 0.75, panY3d * 0.75, 0.0,
+               Number(gm.fov || 55.0),
+               Number(gm.offX || 0.0), Number(gm.offY || 0.0), Number(gm.offZ || 0.0),
+               Number(gm.scX || 1.0), Number(gm.scY || 1.0), Number(gm.scZ || 1.0));
+            m_glbBmp.x = camX - camW * 0.5;
+            m_glbBmp.y = camY - camH * 0.5;
+            m_glbBmp.width = camW;
+            m_glbBmp.height = camH;
+         }}
+         catch (e:*) {{}}
+      }}
+
+      private function disposeGlb3D() : void
+      {{
+         try
+         {{
+            if (m_glbCtx && m_glbHandle > 0) m_glbCtx.call(""unload"", m_glbHandle);
+         }}
+         catch (e:*) {{}}
+         try
+         {{
+            if (m_glbCtx) m_glbCtx.dispose();
+         }}
+         catch (e2:*) {{}}
+         try
+         {{
+            if (m_glbBmp && m_glbBmp.parent) m_glbBmp.parent.removeChild(m_glbBmp);
+         }}
+         catch (e3:*) {{}}
+         try
+         {{
+            if (m_glbBmd) m_glbBmd.dispose();
+         }}
+         catch (e4:*) {{}}
+         m_glbCtx = null;
+         m_glbHandle = -1;
+         m_glbBmp = null;
+         m_glbBmd = null;
       }}
 
       private function postCameraSync() : void
@@ -3615,6 +3868,7 @@ namespace SSF2ModManager.Services.StagePorting
          updateMugenCornerWalls();
          enforceLockedCameraZoom();
          syncWorldLayers(true);
+         renderGlb3D();
          if (m_gml)
          {{
             var camX:Number = 0;

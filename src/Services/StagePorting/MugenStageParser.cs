@@ -102,7 +102,15 @@ namespace SSF2ModManager.Services.StagePorting
             public double FloorTension { get; set; } = 50.0;
             public double ZoomIn { get; set; } = 1.0;
             public double ZoomOut { get; set; } = 1.0;
+            public double CameraFov { get; set; } = 55.0;
             public string? SprPathRaw { get; set; }
+            public string? ModelPathRaw { get; set; }
+            public double ModelOffX { get; set; }
+            public double ModelOffY { get; set; }
+            public double ModelOffZ { get; set; }
+            public double ModelScaleX { get; set; } = 1.0;
+            public double ModelScaleY { get; set; } = 1.0;
+            public double ModelScaleZ { get; set; } = 1.0;
             public string? BgMusicRaw { get; set; }
             public uint? BgClearColor { get; set; }
             public List<MugenBgElement> BgElements { get; } = new();
@@ -340,6 +348,28 @@ namespace SSF2ModManager.Services.StagePorting
                 },
                 BackdropColorRgb = parsed.BgClearColor ?? 0x000000u
             };
+
+            // IKEMEN GO 3D glTF/GLB stage model (rendered live via Stage3DANE in SSF2 Shell)
+            if (!string.IsNullOrWhiteSpace(parsed.ModelPathRaw))
+            {
+                var glbPath = ResolveAssetPath(defPath, parsed.ModelPathRaw, searchRoot);
+                if (glbPath != null && glbPath.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
+                {
+                    spec.GlbModel = new PortedGlbModel
+                    {
+                        SourcePath = glbPath,
+                        OffsetX = parsed.ModelOffX,
+                        OffsetY = parsed.ModelOffY,
+                        OffsetZ = parsed.ModelOffZ,
+                        ScaleX = parsed.ModelScaleX,
+                        ScaleY = parsed.ModelScaleY,
+                        ScaleZ = parsed.ModelScaleZ,
+                        FovDeg = Math.Clamp(parsed.CameraFov, 20.0, 110.0),
+                        CamY = 0.25,
+                        CamZ = 3.2
+                    };
+                }
+            }
 
             // Hazards OFF (Basic layout): Flat solid floor + scripted invisible MUGEN corner walls (KoF Stadium style)
             // No physical wall tops to stand on; normal hits bounce in the corner, huge KO launches break through!
@@ -1322,10 +1352,12 @@ namespace SSF2ModManager.Services.StagePorting
                     else if (key == "floortension" && TryParseDouble(val, out var ft)) def.FloorTension = ft;
                     else if (key == "zoomin" && TryParseDouble(val, out var zi)) def.ZoomIn = zi;
                     else if (key == "zoomout" && TryParseDouble(val, out var zo)) def.ZoomOut = zo;
+                    else if (key == "fov" && TryParseDouble(val, out var fov)) def.CameraFov = fov;
                 }
                 else if (currentSection.Equals("BGdef", StringComparison.OrdinalIgnoreCase))
                 {
                     if (key == "spr") def.SprPathRaw = Unquote(val);
+                    else if (key == "model") def.ModelPathRaw = Unquote(val);
                     else if (key == "bgclearcolor")
                     {
                         var rgb = val.Split(',');
@@ -1344,6 +1376,21 @@ namespace SSF2ModManager.Services.StagePorting
                 {
                     if (key == "bgmusic" && !string.IsNullOrWhiteSpace(val))
                         def.BgMusicRaw = Unquote(val);
+                }
+                else if (currentSection.Equals("Model", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (key == "offset" && TryParseDoubleTriple(val, out var mx, out var my, out var mz))
+                    {
+                        def.ModelOffX = mx;
+                        def.ModelOffY = my;
+                        def.ModelOffZ = mz;
+                    }
+                    else if (key == "scale" && TryParseDoubleTriple(val, out var sx, out var sy, out var sz))
+                    {
+                        def.ModelScaleX = sx;
+                        def.ModelScaleY = sy;
+                        def.ModelScaleZ = sz;
+                    }
                 }
             }
 
@@ -2165,6 +2212,13 @@ namespace SSF2ModManager.Services.StagePorting
             a = b = 0;
             var parts = s.Split(',');
             return parts.Length >= 2 && TryParseDouble(parts[0], out a) && TryParseDouble(parts[1], out b);
+        }
+
+        private static bool TryParseDoubleTriple(string s, out double a, out double b, out double c)
+        {
+            a = b = c = 0;
+            var parts = s.Split(',');
+            return parts.Length >= 3 && TryParseDouble(parts[0], out a) && TryParseDouble(parts[1], out b) && TryParseDouble(parts[2], out c);
         }
 
         private static bool TryParseSinTriple(string s, out double amp, out double period, out double phase)
