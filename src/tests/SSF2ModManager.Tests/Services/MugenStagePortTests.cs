@@ -159,12 +159,47 @@ trans = add
                 sky.AutoScrollX.Should().BeGreaterThan(0);
                 sky.Foreground.Should().BeFalse();
 
-                // Animated banner: 2 frames, FG, delta=(1,1) => Parallax=(0,0)
+                // Animated banner: 2 frames, FG, delta=(1,1) => Parallax=(0,0), additive blend
                 var banner = spec.WorldSprites[1];
                 banner.FrameCount.Should().Be(2);
                 banner.Foreground.Should().BeTrue();
                 banner.ParallaxX.Should().BeApproximately(0.0, 0.001);
-                banner.Alpha.Should().BeLessThan(1.0);
+                banner.BlendMode.Should().Be("add");
+                banner.Alpha.Should().BeApproximately(1.0, 0.001);
+
+                spec.MugenCamera.Should().NotBeNull();
+                spec.MugenCamera!.BoundLeft.Should().BeLessThan(0);
+                spec.MugenCamera.BoundRight.Should().BeGreaterThan(0);
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void MugenStageParser_DeduplicatesMultipleDefVariantsSharingSameSff()
+        {
+            var tempRoot = Path.Combine(Path.GetTempPath(), "ssf2mm-mugen-dedupe-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(tempRoot);
+            try
+            {
+                File.WriteAllBytes(Path.Combine(tempRoot, "LegacyBalcony.sff"), BuildMinimalSffV1(8, 8, 2));
+                var defBody = "[Info]\ndisplayname = \"Legacy Balcony\"\n[BGdef]\nspr = LegacyBalcony.sff\n[BG Sky]\ntype = normal\nspriteno = 0,0\ndelta = 0.836\n";
+                File.WriteAllText(Path.Combine(tempRoot, "LegacyBalcony_1.0.def"), defBody);
+                File.WriteAllText(Path.Combine(tempRoot, "LegacyBalcony_1.1NoZoom.def"), defBody);
+                File.WriteAllText(Path.Combine(tempRoot, "LegacyBalcony_1.1Zoom.def"), defBody);
+
+                var detected = MugenStageParser.DetectStages(tempRoot);
+                detected.Should().ContainSingle();
+                Path.GetFileName(detected[0].RootPath).Should().Be("LegacyBalcony_1.1Zoom.def");
+
+                var work = Path.Combine(tempRoot, "work");
+                var spec = MugenStageParser.Parse(detected[0].RootPath, work);
+                spec.WorldSprites.Should().ContainSingle();
+                // Single-value delta = 0.836 -> DeltaX=0.836, DeltaY=1.0 -> Parallax=(0.164, 0.0)
+                spec.WorldSprites[0].ParallaxX.Should().BeApproximately(0.164, 0.001);
+                spec.WorldSprites[0].ParallaxY.Should().BeApproximately(0.0, 0.001);
             }
             finally
             {

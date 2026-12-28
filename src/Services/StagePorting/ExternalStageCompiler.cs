@@ -91,7 +91,7 @@ namespace SSF2ModManager.Services.StagePorting
 
             // Keyed by this build's module id so AS3 runtime/VM template edits always invalidate the cached template
             var buildKey = typeof(ExternalStageCompiler).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
-            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v22-{buildKey}.swf");
+            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v23-{buildKey}.swf");
             if (File.Exists(cachePath))
             {
                 try
@@ -338,6 +338,7 @@ namespace SSF2ModManager.Services.StagePorting
                         ["sx"] = ws.ScaleX,
                         ["sy"] = ws.ScaleY,
                         ["alpha"] = ws.Alpha,
+                        ["blend"] = string.IsNullOrWhiteSpace(ws.BlendMode) ? "normal" : ws.BlendMode,
                         ["total"] = Math.Max(1, ws.FrameCount),
                         ["fw"] = Math.Max(1, ws.FrameWidth),
                         ["fh"] = Math.Max(1, ws.FrameHeight),
@@ -542,6 +543,20 @@ namespace SSF2ModManager.Services.StagePorting
                 ["movieclips"] = movieclips,
                 ["music"] = musicArr,
                 ["camera"] = camObj,
+                ["mugenCamera"] = spec.MugenCamera != null ? new JObject
+                {
+                    ["boundLeft"] = spec.MugenCamera.BoundLeft,
+                    ["boundRight"] = spec.MugenCamera.BoundRight,
+                    ["boundHigh"] = spec.MugenCamera.BoundHigh,
+                    ["boundLow"] = spec.MugenCamera.BoundLow,
+                    ["floorY"] = spec.MugenCamera.FloorY,
+                    ["floorTension"] = spec.MugenCamera.FloorTension,
+                    ["verticalFollow"] = spec.MugenCamera.VerticalFollow,
+                    ["zoomIn"] = spec.MugenCamera.ZoomIn,
+                    ["zoomOut"] = spec.MugenCamera.ZoomOut,
+                    ["baseW"] = spec.MugenCamera.BaseWidth,
+                    ["baseH"] = spec.MugenCamera.BaseHeight
+                } : null,
                 ["cameraLayers"] = camLayers,
                 ["visualVariants"] = visualVariantsArr,
                 ["backdropRgb"] = spec.BackdropColorRgb.HasValue ? (long)spec.BackdropColorRgb.Value : -1,
@@ -1340,6 +1355,7 @@ namespace SSF2ModManager.Services.StagePorting
 {
    import flash.display.Bitmap;
    import flash.display.BitmapData;
+   import flash.display.BlendMode;
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.geom.Point;
@@ -1512,6 +1528,7 @@ namespace SSF2ModManager.Services.StagePorting
 {{
    import flash.display.Bitmap;
    import flash.display.BitmapData;
+   import flash.display.BlendMode;
    import flash.display.MovieClip;
    import flash.display.Shape;
    import flash.display.Sprite;
@@ -2005,6 +2022,15 @@ namespace SSF2ModManager.Services.StagePorting
          holder.scaleX = ws.sx;
          holder.scaleY = ws.sy;
          holder.alpha = ws.alpha;
+         var blendStr:String = String(ws.blend || ""normal"");
+         if (blendStr == ""add"")
+         {{
+            holder.blendMode = BlendMode.ADD;
+         }}
+         else if (blendStr == ""sub"")
+         {{
+            holder.blendMode = BlendMode.SUBTRACT;
+         }}
          holder.visible = startVisible;
          holder.mouseEnabled = false;
          holder.mouseChildren = false;
@@ -2199,6 +2225,11 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_gml:RoaGmlVm = null;
       private var m_lastSyncCamX:Number = NaN;
       private var m_lastSyncCamY:Number = NaN;
+      private var m_mugenCamInit:Boolean = false;
+      private var m_mugenCamX:Number = 0;
+      private var m_mugenCamY:Number = 0;
+      private var m_mugenCamW:Number = 640;
+      private var m_mugenCamH:Number = 360;
       private var m_lowQuality:Boolean = false;
       private var m_qualityTick:int = 0;
 
@@ -2345,12 +2376,14 @@ namespace SSF2ModManager.Services.StagePorting
          {{
             root.onPostCameraSync = this.postCameraSync;
          }}
+         updateMugenCamera(true);
          syncWorldLayers(false);
          enforceLockedCameraZoom();
       }}
 
       private function postCameraSync() : void
       {{
+         updateMugenCamera(false);
          var cam:* = safeGetCamera();
          if (!cam) return;
          var camMC:* = cam.getMC();
@@ -2368,6 +2401,127 @@ namespace SSF2ModManager.Services.StagePorting
          {{
             m_gml.reRenderParallax(camX, camY);
          }}
+      }}
+
+      private function updateMugenCamera(snap:Boolean) : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.mugenCamera) return;
+         var mc:Object = cfg.mugenCamera;
+         var cam:* = safeGetCamera();
+         if (!cam || cam.getMode() != 0) return;
+         var camMC:* = cam.getMC();
+         if (!camMC) return;
+
+         var baseW:Number = Number(mc.baseW || 640);
+         var baseH:Number = Number(mc.baseH || 360);
+         var boundL:Number = Number(mc.boundLeft || 0);
+         var boundR:Number = Number(mc.boundRight || 0);
+         var boundH:Number = Number(mc.boundHigh || 0);
+         var boundLo:Number = Number(mc.boundLow || 0);
+         var floorY:Number = Number(mc.floorY || 120);
+         var floorTension:Number = Number(mc.floorTension || 50);
+         var vFollow:Number = Number(mc.verticalFollow);
+         if (isNaN(vFollow)) vFollow = 0.5;
+         var zoomIn:Number = Number(mc.zoomIn || 1);
+         var zoomOut:Number = Number(mc.zoomOut || 1);
+         if (zoomIn < zoomOut) zoomIn = zoomOut;
+         if (zoomOut <= 0.1) zoomOut = 1.0;
+
+         var chars:Array = safeGetCharacters();
+         var minX:Number = 0;
+         var maxX:Number = 0;
+         var minY:Number = floorY;
+         var count:int = 0;
+         var i:int = 0;
+         for (i = 0; i < chars.length; i++)
+         {{
+            var ch:* = chars[i];
+            if (!ch) continue;
+            var cx:Number = 0;
+            var cy:Number = floorY;
+            try {{ cx = Number(ch.getX()); cy = Number(ch.getY()); }} catch (e:*) {{ continue; }}
+            if (isNaN(cx) || isNaN(cy)) continue;
+            if (count == 0)
+            {{
+               minX = cx;
+               maxX = cx;
+               minY = cy;
+            }}
+            else
+            {{
+               if (cx < minX) minX = cx;
+               if (cx > maxX) maxX = cx;
+               if (cy < minY) minY = cy;
+            }}
+            count++;
+         }}
+
+         var targetX:Number = count > 0 ? ((minX + maxX) * 0.5) : 0;
+         var targetY:Number = 0;
+         if (count > 0)
+         {{
+            var liftThreshold:Number = floorY - floorTension;
+            if (minY < liftThreshold)
+            {{
+               targetY = -(liftThreshold - minY) * vFollow;
+            }}
+         }}
+
+         var zoom:Number = zoomIn;
+         if (count > 1 && zoomOut < zoomIn - 0.001)
+         {{
+            var neededW:Number = (maxX - minX) + 180;
+            var zFit:Number = neededW > 1 ? (baseW / neededW) : zoomIn;
+            if (zFit < zoomOut) zFit = zoomOut;
+            if (zFit > zoomIn) zFit = zoomIn;
+            zoom = zFit;
+         }}
+         var targetW:Number = baseW / zoom;
+         var targetH:Number = baseH / zoom;
+         var maxStageW:Number = (boundR - boundL) + baseW;
+         if (targetW > maxStageW && maxStageW > 1)
+         {{
+            targetW = maxStageW;
+            targetH = targetW * (baseH / baseW);
+         }}
+
+         // Shrink pan bounds slightly when zoomed out so camera never exposes past stage edges
+         var halfExtraW:Number = Math.max(0, (targetW - baseW) * 0.5);
+         var effL:Number = boundL + halfExtraW;
+         var effR:Number = boundR - halfExtraW;
+         if (effL > effR)
+         {{
+            var midB:Number = (boundL + boundR) * 0.5;
+            effL = midB;
+            effR = midB;
+         }}
+         if (targetX < effL) targetX = effL;
+         if (targetX > effR) targetX = effR;
+         if (targetY < boundH) targetY = boundH;
+         if (targetY > boundLo) targetY = boundLo;
+
+         if (snap || !m_mugenCamInit)
+         {{
+            m_mugenCamInit = true;
+            m_mugenCamX = targetX;
+            m_mugenCamY = targetY;
+            m_mugenCamW = targetW;
+            m_mugenCamH = targetH;
+         }}
+         else
+         {{
+            var lerp:Number = 0.25;
+            m_mugenCamX += (targetX - m_mugenCamX) * lerp;
+            m_mugenCamY += (targetY - m_mugenCamY) * lerp;
+            m_mugenCamW += (targetW - m_mugenCamW) * 0.15;
+            m_mugenCamH += (targetH - m_mugenCamH) * 0.15;
+         }}
+
+         camMC.x = m_mugenCamX;
+         camMC.y = m_mugenCamY;
+         camMC.width = m_mugenCamW;
+         camMC.height = m_mugenCamH;
       }}
 
       private function enforceLockedCameraZoom() : void
@@ -2455,6 +2609,7 @@ namespace SSF2ModManager.Services.StagePorting
       {{
          m_qualityTick++;
          if (m_qualityTick % 30 == 0) refreshQualitySetting();
+         updateMugenCamera(false);
          enforceLockedCameraZoom();
          syncWorldLayers(true);
          if (m_gml)
@@ -2545,6 +2700,7 @@ namespace SSF2ModManager.Services.StagePorting
 {{
    import flash.display.Bitmap;
    import flash.display.BitmapData;
+   import flash.display.BlendMode;
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.geom.Point;
@@ -3099,6 +3255,11 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_gml:RoaGmlVm = null;
       private var m_lastSyncCamX:Number = NaN;
       private var m_lastSyncCamY:Number = NaN;
+      private var m_mugenCamInit:Boolean = false;
+      private var m_mugenCamX:Number = 0;
+      private var m_mugenCamY:Number = 0;
+      private var m_mugenCamW:Number = 640;
+      private var m_mugenCamH:Number = 360;
       private var m_lowQuality:Boolean = false;
       private var m_qualityTick:int = 0;
 
@@ -3245,12 +3406,14 @@ namespace SSF2ModManager.Services.StagePorting
          {{
             root.onPostCameraSync = this.postCameraSync;
          }}
+         updateMugenCamera(true);
          syncWorldLayers(false);
          enforceLockedCameraZoom();
       }}
 
       private function postCameraSync() : void
       {{
+         updateMugenCamera(false);
          var cam:* = safeGetCamera();
          if (!cam) return;
          var camMC:* = cam.getMC();
@@ -3268,6 +3431,127 @@ namespace SSF2ModManager.Services.StagePorting
          {{
             m_gml.reRenderParallax(camX, camY);
          }}
+      }}
+
+      private function updateMugenCamera(snap:Boolean) : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         if (!cfg || !cfg.mugenCamera) return;
+         var mc:Object = cfg.mugenCamera;
+         var cam:* = safeGetCamera();
+         if (!cam || cam.getMode() != 0) return;
+         var camMC:* = cam.getMC();
+         if (!camMC) return;
+
+         var baseW:Number = Number(mc.baseW || 640);
+         var baseH:Number = Number(mc.baseH || 360);
+         var boundL:Number = Number(mc.boundLeft || 0);
+         var boundR:Number = Number(mc.boundRight || 0);
+         var boundH:Number = Number(mc.boundHigh || 0);
+         var boundLo:Number = Number(mc.boundLow || 0);
+         var floorY:Number = Number(mc.floorY || 120);
+         var floorTension:Number = Number(mc.floorTension || 50);
+         var vFollow:Number = Number(mc.verticalFollow);
+         if (isNaN(vFollow)) vFollow = 0.5;
+         var zoomIn:Number = Number(mc.zoomIn || 1);
+         var zoomOut:Number = Number(mc.zoomOut || 1);
+         if (zoomIn < zoomOut) zoomIn = zoomOut;
+         if (zoomOut <= 0.1) zoomOut = 1.0;
+
+         var chars:Array = safeGetCharacters();
+         var minX:Number = 0;
+         var maxX:Number = 0;
+         var minY:Number = floorY;
+         var count:int = 0;
+         var i:int = 0;
+         for (i = 0; i < chars.length; i++)
+         {{
+            var ch:* = chars[i];
+            if (!ch) continue;
+            var cx:Number = 0;
+            var cy:Number = floorY;
+            try {{ cx = Number(ch.getX()); cy = Number(ch.getY()); }} catch (e:*) {{ continue; }}
+            if (isNaN(cx) || isNaN(cy)) continue;
+            if (count == 0)
+            {{
+               minX = cx;
+               maxX = cx;
+               minY = cy;
+            }}
+            else
+            {{
+               if (cx < minX) minX = cx;
+               if (cx > maxX) maxX = cx;
+               if (cy < minY) minY = cy;
+            }}
+            count++;
+         }}
+
+         var targetX:Number = count > 0 ? ((minX + maxX) * 0.5) : 0;
+         var targetY:Number = 0;
+         if (count > 0)
+         {{
+            var liftThreshold:Number = floorY - floorTension;
+            if (minY < liftThreshold)
+            {{
+               targetY = -(liftThreshold - minY) * vFollow;
+            }}
+         }}
+
+         var zoom:Number = zoomIn;
+         if (count > 1 && zoomOut < zoomIn - 0.001)
+         {{
+            var neededW:Number = (maxX - minX) + 180;
+            var zFit:Number = neededW > 1 ? (baseW / neededW) : zoomIn;
+            if (zFit < zoomOut) zFit = zoomOut;
+            if (zFit > zoomIn) zFit = zoomIn;
+            zoom = zFit;
+         }}
+         var targetW:Number = baseW / zoom;
+         var targetH:Number = baseH / zoom;
+         var maxStageW:Number = (boundR - boundL) + baseW;
+         if (targetW > maxStageW && maxStageW > 1)
+         {{
+            targetW = maxStageW;
+            targetH = targetW * (baseH / baseW);
+         }}
+
+         // Shrink pan bounds slightly when zoomed out so camera never exposes past stage edges
+         var halfExtraW:Number = Math.max(0, (targetW - baseW) * 0.5);
+         var effL:Number = boundL + halfExtraW;
+         var effR:Number = boundR - halfExtraW;
+         if (effL > effR)
+         {{
+            var midB:Number = (boundL + boundR) * 0.5;
+            effL = midB;
+            effR = midB;
+         }}
+         if (targetX < effL) targetX = effL;
+         if (targetX > effR) targetX = effR;
+         if (targetY < boundH) targetY = boundH;
+         if (targetY > boundLo) targetY = boundLo;
+
+         if (snap || !m_mugenCamInit)
+         {{
+            m_mugenCamInit = true;
+            m_mugenCamX = targetX;
+            m_mugenCamY = targetY;
+            m_mugenCamW = targetW;
+            m_mugenCamH = targetH;
+         }}
+         else
+         {{
+            var lerp:Number = 0.25;
+            m_mugenCamX += (targetX - m_mugenCamX) * lerp;
+            m_mugenCamY += (targetY - m_mugenCamY) * lerp;
+            m_mugenCamW += (targetW - m_mugenCamW) * 0.15;
+            m_mugenCamH += (targetH - m_mugenCamH) * 0.15;
+         }}
+
+         camMC.x = m_mugenCamX;
+         camMC.y = m_mugenCamY;
+         camMC.width = m_mugenCamW;
+         camMC.height = m_mugenCamH;
       }}
 
       private function enforceLockedCameraZoom() : void
@@ -3355,6 +3639,7 @@ namespace SSF2ModManager.Services.StagePorting
       {{
          m_qualityTick++;
          if (m_qualityTick % 30 == 0) refreshQualitySetting();
+         updateMugenCamera(false);
          enforceLockedCameraZoom();
          syncWorldLayers(true);
          if (m_gml)

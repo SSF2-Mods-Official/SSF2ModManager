@@ -61,6 +61,7 @@ namespace SSF2ModManager.Services.StagePorting
         public double ScaleX { get; init; } = 1.0;
         public double ScaleY { get; init; } = 1.0;
         public double Alpha { get; init; } = 1.0;
+        public string BlendMode { get; init; } = "normal";
         public double ParallaxX { get; init; }
         public double ParallaxY { get; init; }
         public double AutoScrollX { get; init; }
@@ -135,6 +136,21 @@ namespace SSF2ModManager.Services.StagePorting
         public string? IntroFilePath { get; init; }
     }
 
+    public sealed class PortedMugenCamera
+    {
+        public double BoundLeft { get; init; }
+        public double BoundRight { get; init; }
+        public double BoundHigh { get; init; }
+        public double BoundLow { get; init; }
+        public double FloorY { get; init; }
+        public double FloorTension { get; init; } = 60.0;
+        public double VerticalFollow { get; init; } = 0.5;
+        public double ZoomIn { get; init; } = 1.0;
+        public double ZoomOut { get; init; } = 1.0;
+        public double BaseWidth { get; init; } = 640.0;
+        public double BaseHeight { get; init; } = 360.0;
+    }
+
     public sealed class PortedStageSpec
     {
         public string SourceId { get; init; } = "";
@@ -151,6 +167,7 @@ namespace SSF2ModManager.Services.StagePorting
         public bool LockCameraZoom { get; set; }
         public double FixedCameraWidth { get; set; } = 640.0;
         public double FixedCameraHeight { get; set; } = 360.0;
+        public PortedMugenCamera? MugenCamera { get; set; }
         public bool ForceAetherMode { get; set; }
         public PortedStageAlternateLayout? AetherLayout { get; set; }
         public List<PortedRoaNamedSprite> RoaNamedSprites { get; } = new();

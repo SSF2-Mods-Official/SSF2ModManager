@@ -51,6 +51,7 @@ namespace SSF2ModManager.Services.StagePorting
             public bool? MaskExplicit { get; set; }
             public string Trans { get; set; } = "none";
             public double AlphaSrc { get; set; } = 256.0;
+            public double AlphaDst { get; set; } = 256.0;
             public int TileX { get; set; }
             public int TileY { get; set; }
             public int TileSpacingX { get; set; }
@@ -77,6 +78,10 @@ namespace SSF2ModManager.Services.StagePorting
             public double BoundLow { get; set; } = 0.0;
             public double CameraStartX { get; set; }
             public double CameraStartY { get; set; }
+            public double VerticalFollow { get; set; } = 0.5;
+            public double FloorTension { get; set; } = 50.0;
+            public double ZoomIn { get; set; } = 1.0;
+            public double ZoomOut { get; set; } = 1.0;
             public string? SprPathRaw { get; set; }
             public string? BgMusicRaw { get; set; }
             public uint? BgClearColor { get; set; }
@@ -99,6 +104,8 @@ namespace SSF2ModManager.Services.StagePorting
                 .ToList();
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var bySff = new Dictionary<string, List<(string DefPath, ParsedDef Parsed, string SffPath)>>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var defPath in defFiles)
             {
                 if (!seen.Add(defPath))
@@ -111,15 +118,36 @@ namespace SSF2ModManager.Services.StagePorting
                 if (sffPath == null)
                     continue;
 
+                var fullSff = Path.GetFullPath(sffPath);
+                if (!bySff.TryGetValue(fullSff, out var group))
+                {
+                    group = new List<(string, ParsedDef, string)>();
+                    bySff[fullSff] = group;
+                }
+                group.Add((defPath, parsed, fullSff));
+            }
+
+            // When an archive bundles multiple .def variants for one .sff (e.g. 1.0, 1.1NoZoom, 1.1Zoom),
+            // pick the best single variant so it imports as one stage instead of duplicates.
+            foreach (var group in bySff.Values)
+            {
+                var best = group
+                    .OrderByDescending(g => ScoreDefVariant(g.DefPath, g.Parsed))
+                    .ThenBy(g => g.DefPath.Length)
+                    .First();
+
+                var defPath = best.DefPath;
+                var parsed = best.Parsed;
                 var rawId = Path.GetFileNameWithoutExtension(defPath);
-                var id = CrusadeStageParser.SanitizeId(rawId);
+                var sffBase = Path.GetFileNameWithoutExtension(best.SffPath);
+                var id = CrusadeStageParser.SanitizeId(group.Count > 1 ? sffBase : rawId);
                 var displayName = !string.IsNullOrWhiteSpace(parsed.DisplayName)
                     ? parsed.DisplayName
                     : !string.IsNullOrWhiteSpace(parsed.Name)
                         ? parsed.Name
-                        : rawId.Replace('_', ' ').Replace('-', ' ').Trim();
+                        : (group.Count > 1 ? sffBase : rawId).Replace('_', ' ').Replace('-', ' ').Trim();
 
-                var preview = FindCompanionPreview(Path.GetDirectoryName(defPath)!, rawId);
+                var preview = FindCompanionPreview(Path.GetDirectoryName(defPath)!, group.Count > 1 ? sffBase : rawId);
 
                 results.Add(new DetectedExternalStage
                 {
@@ -135,6 +163,20 @@ namespace SSF2ModManager.Services.StagePorting
             }
 
             return results;
+        }
+
+        private static int ScoreDefVariant(string defPath, ParsedDef parsed)
+        {
+            var name = Path.GetFileNameWithoutExtension(defPath).ToLowerInvariant();
+            var score = 0;
+            if (name.Contains("1.1") || name.Contains("1_1") || name.Contains("11")) score += 30;
+            if (name.Contains("zoom") && !name.Contains("nozoom") && !name.Contains("no_zoom")) score += 20;
+            if (name.Contains("nozoom") || name.Contains("no_zoom")) score -= 10;
+            if (name.Contains("1.0") || name.Contains("1_0")) score += 10;
+            if (name.Contains("wide") || name.Contains("16x9") || name.Contains("hd")) score += 15;
+            if (name.Contains("lowres") || name.Contains("sd")) score -= 15;
+            if (parsed.ZoomOut < parsed.ZoomIn - 0.001) score += 10;
+            return score;
         }
 
         public static PortedStageSpec Parse(string defOrDirPath, string workDir, string? displayNameOverride = null)
@@ -225,6 +267,20 @@ namespace SSF2ModManager.Services.StagePorting
                 DeathBounds = new RectD(deathLeft, deathTop, deathRight - deathLeft, deathBottom - deathTop),
                 CameraCenterY = 0.0,
                 MinZoomHeight = 360.0,
+                MugenCamera = new PortedMugenCamera
+                {
+                    BoundLeft = parsed.BoundLeft * scale,
+                    BoundRight = parsed.BoundRight * scale,
+                    BoundHigh = parsed.BoundHigh * scale,
+                    BoundLow = parsed.BoundLow * scale,
+                    FloorY = floorY,
+                    FloorTension = Math.Max(20.0, parsed.FloorTension * scale),
+                    VerticalFollow = Math.Clamp(parsed.VerticalFollow, 0.0, 1.0),
+                    ZoomIn = Math.Clamp(parsed.ZoomIn, 0.5, 2.0),
+                    ZoomOut = Math.Clamp(parsed.ZoomOut, 0.5, Math.Clamp(parsed.ZoomIn, 0.5, 2.0)),
+                    BaseWidth = 640.0,
+                    BaseHeight = 360.0
+                },
                 BackdropColorRgb = parsed.BgClearColor ?? 0x000000u
             };
 
@@ -283,7 +339,7 @@ namespace SSF2ModManager.Services.StagePorting
 
                 var isAnim = bg.Type.Equals("anim", StringComparison.OrdinalIgnoreCase);
                 var mask = bg.MaskExplicit ?? isAnim;
-                var alpha = ComputeAlpha(bg);
+                var (blendMode, alpha) = ComputeBlendAndAlpha(bg);
                 if (alpha <= 0.001)
                     continue;
 
@@ -328,6 +384,7 @@ namespace SSF2ModManager.Services.StagePorting
                         ScaleX = worldScaleX / built.PixelScale,
                         ScaleY = worldScaleY / built.PixelScale,
                         Alpha = alpha,
+                        BlendMode = blendMode,
                         ParallaxX = parX,
                         ParallaxY = parY,
                         AutoScrollX = autoX,
@@ -340,7 +397,8 @@ namespace SSF2ModManager.Services.StagePorting
 
                     if (firstFrameBmp != null)
                     {
-                        DrawLayerOnPreview(previewBmp, firstFrameBmp, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, floorY, previewScaleX, previewScaleY);
+                        if (blendMode == "normal")
+                            DrawLayerOnPreview(previewBmp, firstFrameBmp, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, floorY, previewScaleX, previewScaleY);
                         firstFrameBmp.Dispose();
                     }
                 }
@@ -395,6 +453,7 @@ namespace SSF2ModManager.Services.StagePorting
                             ScaleX = worldScaleX / norm.PixelScale,
                             ScaleY = worldScaleY / norm.PixelScale,
                             Alpha = alpha,
+                            BlendMode = blendMode,
                             ParallaxX = parX,
                             ParallaxY = parY,
                             AutoScrollX = autoX,
@@ -405,7 +464,8 @@ namespace SSF2ModManager.Services.StagePorting
                             DepthOrder = depth
                         });
 
-                        DrawLayerOnPreview(previewBmp, bmpToSave, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, floorY, previewScaleX, previewScaleY);
+                        if (blendMode == "normal")
+                            DrawLayerOnPreview(previewBmp, bmpToSave, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, floorY, previewScaleX, previewScaleY);
                     }
                     finally
                     {
@@ -836,6 +896,10 @@ namespace SSF2ModManager.Services.StagePorting
                     else if (key == "boundright" && TryParseDouble(val, out var br)) def.BoundRight = br;
                     else if (key == "boundhigh" && TryParseDouble(val, out var bh)) def.BoundHigh = bh;
                     else if (key == "boundlow" && TryParseDouble(val, out var bw)) def.BoundLow = bw;
+                    else if (key == "verticalfollow" && TryParseDouble(val, out var vf)) def.VerticalFollow = vf;
+                    else if (key == "floortension" && TryParseDouble(val, out var ft)) def.FloorTension = ft;
+                    else if (key == "zoomin" && TryParseDouble(val, out var zi)) def.ZoomIn = zi;
+                    else if (key == "zoomout" && TryParseDouble(val, out var zo)) def.ZoomOut = zo;
                 }
                 else if (currentSection.Equals("BGdef", StringComparison.OrdinalIgnoreCase))
                 {
@@ -916,6 +980,11 @@ namespace SSF2ModManager.Services.StagePorting
                         bg.DeltaX = dx;
                         bg.DeltaY = dy;
                     }
+                    else if (TryParseDouble(val, out var dxOnly))
+                    {
+                        bg.DeltaX = dxOnly;
+                        bg.DeltaY = 1.0;
+                    }
                     break;
                 case "velocity":
                     if (TryParseDoublePair(val, out var vx, out var vy))
@@ -948,10 +1017,16 @@ namespace SSF2ModManager.Services.StagePorting
                     bg.Trans = val.ToLowerInvariant();
                     break;
                 case "alpha":
-                    if (TryParseDoublePair(val, out var aSrc, out _))
+                    if (TryParseDoublePair(val, out var aSrc, out var aDst))
+                    {
                         bg.AlphaSrc = aSrc;
+                        bg.AlphaDst = aDst;
+                    }
                     else if (TryParseDouble(val, out var aSingle))
+                    {
                         bg.AlphaSrc = aSingle;
+                        bg.AlphaDst = 256.0;
+                    }
                     break;
                 case "tile":
                     if (TryParseIntPair(val, out var tx, out var ty))
@@ -1177,15 +1252,17 @@ namespace SSF2ModManager.Services.StagePorting
             catch { }
         }
 
-        private static double ComputeAlpha(MugenBgElement bg)
+        private static (string BlendMode, double Alpha) ComputeBlendAndAlpha(MugenBgElement bg)
         {
             return bg.Trans switch
             {
-                "addalpha" => Math.Clamp(bg.AlphaSrc / 256.0, 0.0, 1.0),
-                "add" => 0.78,
-                "add1" => 0.65,
-                "sub" => 0.55,
-                _ => 1.0
+                "add" => ("add", 1.0),
+                "add1" => ("add", 0.85),
+                "addalpha" => bg.AlphaDst >= 128.0
+                    ? ("add", Math.Clamp(bg.AlphaSrc / 256.0, 0.0, 1.0))
+                    : ("normal", Math.Clamp(bg.AlphaSrc / 256.0, 0.0, 1.0)),
+                "sub" => ("sub", 1.0),
+                _ => ("normal", 1.0)
             };
         }
 
