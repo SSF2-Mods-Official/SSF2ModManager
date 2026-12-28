@@ -516,6 +516,16 @@ namespace SSF2ModManager.Services
                 && entry.Section.Equals("character", StringComparison.OrdinalIgnoreCase))
             {
                 try { RosterScale.RosterIndexService.RebuildFromFolders(shellRoot); } catch { }
+                if (entry.Enabled)
+                {
+                    var charId = !string.IsNullOrWhiteSpace(entry.CharacterKey)
+                        ? entry.CharacterKey
+                        : (obj["id"]?.ToString() ?? entry.FolderName);
+                    if (!string.IsNullOrWhiteSpace(charId))
+                    {
+                        try { OneClickReceive.QueueCssPendingCharacter(shellRoot, null, charId); } catch { }
+                    }
+                }
             }
             ScheduleCreditsUpdate(shellRoot);
         }
