@@ -6,6 +6,8 @@ namespace SSF2ModManager.Services
     {
         public const string Version = "1.0";
         public const string DisplayVersion = "v1.0";
+        /// <summary>Fallback build number (commits since v1.0) when .ssf2-build-number is not present yet.</summary>
+        public const int BuildNumber = 29;
         public const string ProductName = "SSF2 Beta Mod Manager";
         public const string UserAgent = "SSF2ModManager/1.0";
         public const string GitHubRepo = "https://github.com/SSF2-Mods-Official/SSF2ModManager";

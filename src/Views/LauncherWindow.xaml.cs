@@ -299,12 +299,11 @@ namespace SSF2ModManager.Views
             var isExp = BuildChannelService.IsExperimental();
             TxtVersion.Text = isExp ? $"{AppInfo.DisplayVersion} (Exp)" : AppInfo.DisplayVersion;
             var branch = BuildChannelService.GetBranch();
-            var sha = ReadLocalBuildSha(AppContext.BaseDirectory);
-            if (!string.IsNullOrWhiteSpace(sha))
+            var buildNum = ReadLocalBuildNumber(AppContext.BaseDirectory);
+            if (buildNum > 0)
             {
-                var shortSha = sha.Length >= 7 ? sha[..7] : sha;
-                TxtBuildNumber.Text = $"#{shortSha}";
-                TxtBuildNumber.ToolTip = $"Build #{shortSha} ({(isExp ? "Experimental" : "Stable")})";
+                TxtBuildNumber.Text = $"Build {buildNum}";
+                TxtBuildNumber.ToolTip = $"Build {buildNum} ({(isExp ? "Experimental" : "Stable")})";
                 TxtBuildNumber.Visibility = Visibility.Visible;
             }
             else
@@ -318,6 +317,18 @@ namespace SSF2ModManager.Views
                 _buildUpdateEtag = null;
                 _notifiedBuildSha = null;
             }
+        }
+
+        private static int ReadLocalBuildNumber(string root)
+        {
+            try
+            {
+                var nf = Path.Combine(root, ".ssf2-build-number");
+                if (File.Exists(nf) && int.TryParse(File.ReadAllText(nf).Trim(), out var n) && n > 0)
+                    return n;
+            }
+            catch { }
+            return AppInfo.BuildNumber;
         }
 
         private void StartBackgroundBuildUpdatePoll()

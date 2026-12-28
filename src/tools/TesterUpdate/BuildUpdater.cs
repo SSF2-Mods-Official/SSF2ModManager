@@ -22,6 +22,8 @@ namespace TesterUpdate
         public string Branch { get; set; } = "master";
         public string LocalSha { get; set; } = "";
         public string RemoteSha { get; set; } = "";
+        public int LocalBuildNumber { get; set; }
+        public int RemoteBuildNumber { get; set; }
         public string Headline { get; set; } = "";
         public string Details { get; set; } = "";
         public string ChangelogText { get; set; } = "";
@@ -34,7 +36,50 @@ namespace TesterUpdate
         public const string DefaultBranch = "master";
         public const string ExperimentalBranch = "experimental";
         private const string VersionFileName = ".ssf2-build-version";
+        private const string BuildNumberFileName = ".ssf2-build-number";
         private const string ChannelFileName = ".ssf2-build-channel";
+        private const string BaseVersionTag = "v1.0";
+
+        public static int ReadLocalBuildNumber(string root)
+        {
+            try
+            {
+                var nf = Path.Combine(root, BuildNumberFileName);
+                if (File.Exists(nf) && int.TryParse(File.ReadAllText(nf).Trim(), out var n) && n > 0)
+                    return n;
+            }
+            catch { }
+            return 0;
+        }
+
+        private static void WriteLocalBuildNumber(string root, int buildNumber)
+        {
+            if (buildNumber <= 0) return;
+            try { File.WriteAllText(Path.Combine(root, BuildNumberFileName), buildNumber.ToString()); } catch { }
+        }
+
+        private static async Task<int> FetchBuildNumberAsync(string sha, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(sha)) return 0;
+            try
+            {
+                var url = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/compare/{BaseVersionTag}...{sha}";
+                using var resp = await Http.GetAsync(url, ct);
+                if (!resp.IsSuccessStatusCode) return 0;
+                var root = ParseJson(await resp.Content.ReadAsStringAsync());
+                var ahead = GetStr(root, "ahead_by");
+                if (int.TryParse(ahead, out var n) && n >= 0) return n;
+            }
+            catch { }
+            return 0;
+        }
+
+        public static string FormatBuild(int buildNumber, string sha)
+        {
+            if (buildNumber > 0) return $"Build {buildNumber}";
+            var s = string.IsNullOrWhiteSpace(sha) ? "" : sha.Substring(0, Math.Min(7, sha.Length));
+            return string.IsNullOrEmpty(s) ? "" : $"Build {s}";
+        }
 
         public static string ReadBranch(string root)
         {
@@ -315,6 +360,13 @@ namespace TesterUpdate
                         ? $"Ready to switch to {label} build."
                         : $"Update available{tag} ({incomingCount} new change(s)).";
 
+                var remoteBuild = await FetchBuildNumberAsync(remoteSha, ct);
+                var localBuild = ReadLocalBuildNumber(root);
+                if (localBuild <= 0 && !string.IsNullOrWhiteSpace(localSha))
+                {
+                    localBuild = upToDate ? remoteBuild : await FetchBuildNumberAsync(localSha, ct);
+                }
+
                 return new BuildCheckResult
                 {
                     Ok = true,
@@ -322,6 +374,8 @@ namespace TesterUpdate
                     UpdateAvailable = !upToDate,
                     LocalSha = localSha,
                     RemoteSha = remoteSha,
+                    LocalBuildNumber = localBuild,
+                    RemoteBuildNumber = remoteBuild,
                     Headline = headline,
                     ChangelogText = header + sb.ToString().TrimEnd()
                 };
@@ -338,16 +392,19 @@ namespace TesterUpdate
             }
         }
 
-        public static async Task<(bool Ok, string Message)> InstallAsync(
+        public static Task<(bool Ok, string Message)> InstallAsync(
             string root,
             BuildCheckResult check,
             IProgress<(string Status, string Sub, int Percent, string? LogLine)> progress,
-            CancellationToken ct)
+            CancellationToken ct,
+            bool forceFullVerify = false)
         {
-            try
+            return Task.Run(async () =>
             {
-                progress.Report(("Closing SSF2 Mod Manager and SSF2…", "", -1, "Closing running SSF2 / Mod Manager processes…"));
-                KillRunningTargets();
+                try
+                {
+                    progress.Report(("Closing SSF2 Mod Manager and SSF2…", "", -1, "Closing running SSF2 / Mod Manager processes…"));
+                    KillRunningTargets();
 
                 var toDownload = new List<string>();
                 var toDelete = new List<string>();
@@ -394,28 +451,46 @@ namespace TesterUpdate
                     }
                 }
 
-                // Always verify against the full repository tree (1 API call + local SHA-1 check)
-                // so any missing, corrupted, or outdated build files are automatically healed.
-                progress.Report(("Verifying build files…", "", 5, "Scanning repository file tree and verifying local file hashes…"));
-                var treeUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/git/trees/{check.RemoteSha}?recursive=1";
-                using (var treeResp = await Http.GetAsync(treeUrl, ct))
+                // Backfill bundled expansion fighters (e.g. Sandbag alts) if missing.
+                var missingBundled = BundledExpansionPrefixes.Any(prefix =>
+                    !Directory.Exists(Path.Combine(root, prefix.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar))));
+
+                // Run full repository tree SHA-1 verification when explicitly requested (Verify & Repair),
+                // when incremental compare had no diff (first run / branch switch / rollback), or to backfill missing bundled files.
+                if (forceFullVerify || (toDownload.Count == 0 && toDelete.Count == 0) || missingBundled)
                 {
-                    treeResp.EnsureSuccessStatusCode();
-                    var treeRoot = ParseJson(await treeResp.Content.ReadAsStringAsync());
-                    var treeEl = treeRoot.Element("tree");
-                    if (treeEl != null)
+                    var onlyBundled = !forceFullVerify && (toDownload.Count > 0 || toDelete.Count > 0);
+                    progress.Report(("Verifying build files…", "", 5, "Scanning repository file tree and verifying local file hashes…"));
+                    var treeUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/git/trees/{check.RemoteSha}?recursive=1";
+                    using (var treeResp = await Http.GetAsync(treeUrl, ct))
                     {
-                        foreach (var node in treeEl.Elements("item"))
+                        treeResp.EnsureSuccessStatusCode();
+                        var treeRoot = ParseJson(await treeResp.Content.ReadAsStringAsync());
+                        var treeEl = treeRoot.Element("tree");
+                        if (treeEl != null)
                         {
-                            if (!string.Equals(GetStr(node, "type"), "blob", StringComparison.OrdinalIgnoreCase))
-                                continue;
-                            var path = GetStr(node, "path");
-                            var blobSha = GetStr(node, "sha");
-                            if (string.IsNullOrWhiteSpace(path) || IsPreserved(path)) continue;
-                            var localPath = Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
-                            if ((!File.Exists(localPath) || !string.Equals(GitBlobSha1(localPath), blobSha, StringComparison.OrdinalIgnoreCase))
-                                && !toDownload.Contains(path, StringComparer.OrdinalIgnoreCase))
-                                toDownload.Add(path);
+                            var items = treeEl.Elements("item").ToList();
+                            var scanned = 0;
+                            foreach (var node in items)
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                scanned++;
+                                if (!string.Equals(GetStr(node, "type"), "blob", StringComparison.OrdinalIgnoreCase))
+                                    continue;
+                                var path = GetStr(node, "path");
+                                var blobSha = GetStr(node, "sha");
+                                if (string.IsNullOrWhiteSpace(path) || IsPreserved(path)) continue;
+                                if (onlyBundled && !IsBundledExpansion(path)) continue;
+                                if (scanned % 25 == 0)
+                                {
+                                    var scanPct = 5 + (int)(5.0 * scanned / Math.Max(1, items.Count));
+                                    progress.Report(($"Verifying build files ({scanned}/{items.Count})…", path, scanPct, null));
+                                }
+                                var localPath = Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
+                                if ((!File.Exists(localPath) || !MatchesGitBlobSha1(localPath, blobSha))
+                                    && !toDownload.Contains(path, StringComparer.OrdinalIgnoreCase))
+                                    toDownload.Add(path);
+                            }
                         }
                     }
                 }
@@ -424,8 +499,8 @@ namespace TesterUpdate
                 if (total == 0)
                 {
                     File.WriteAllText(Path.Combine(root, VersionFileName), check.RemoteSha);
-                    var sUp = check.RemoteSha.Substring(0, Math.Min(7, check.RemoteSha.Length));
-                    return (true, $"All build files verified (Build {sUp}).");
+                    WriteLocalBuildNumber(root, check.RemoteBuildNumber);
+                    return (true, $"All build files verified ({FormatBuild(check.RemoteBuildNumber, check.RemoteSha)}).");
                 }
 
                 progress.Report(($"Updating {toDownload.Count} file(s)…", "", 10, $"Downloading {toDownload.Count} changed file(s), removing {toDelete.Count} obsolete file(s)…"));
@@ -457,13 +532,14 @@ namespace TesterUpdate
                 }
 
                 File.WriteAllText(Path.Combine(root, VersionFileName), check.RemoteSha);
-                var sRemote = check.RemoteSha.Substring(0, Math.Min(7, check.RemoteSha.Length));
-                return (true, $"Updated {toDownload.Count} file(s) to {sRemote}.");
+                WriteLocalBuildNumber(root, check.RemoteBuildNumber);
+                return (true, $"Updated {toDownload.Count} file(s) to {FormatBuild(check.RemoteBuildNumber, check.RemoteSha)}.");
             }
             catch (Exception ex)
             {
                 return (false, ex.Message);
             }
+            }, ct);
         }
 
         private static async Task DownloadFileAsync(string root, string sha, string repoRelPath, CancellationToken ct)
@@ -531,20 +607,45 @@ namespace TesterUpdate
             return false;
         }
 
-        private static string GitBlobSha1(string filePath)
+        private static string ComputeGitBlobSha1(byte[] bytes)
+        {
+            var header = Encoding.ASCII.GetBytes($"blob {bytes.Length}\0");
+            using var sha1 = SHA1.Create();
+            sha1.TransformBlock(header, 0, header.Length, null, 0);
+            sha1.TransformFinalBlock(bytes, 0, bytes.Length);
+            return BitConverter.ToString(sha1.Hash!).Replace("-", "").ToLowerInvariant();
+        }
+
+        private static bool MatchesGitBlobSha1(string filePath, string expectedSha)
         {
             try
             {
                 var bytes = File.ReadAllBytes(filePath);
-                var header = Encoding.ASCII.GetBytes($"blob {bytes.Length}\0");
-                using var sha1 = SHA1.Create();
-                sha1.TransformBlock(header, 0, header.Length, null, 0);
-                sha1.TransformFinalBlock(bytes, 0, bytes.Length);
-                return BitConverter.ToString(sha1.Hash!).Replace("-", "").ToLowerInvariant();
+                if (string.Equals(ComputeGitBlobSha1(bytes), expectedSha, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                // Handle Windows CRLF vs Git LF line endings for text files without false positives.
+                if (bytes.Length > 0 && bytes.Length <= 8 * 1024 * 1024 && Array.IndexOf(bytes, (byte)'\r') >= 0)
+                {
+                    var normalized = new byte[bytes.Length];
+                    var dst = 0;
+                    for (var i = 0; i < bytes.Length; i++)
+                    {
+                        if (bytes[i] == (byte)'\r' && i + 1 < bytes.Length && bytes[i + 1] == (byte)'\n')
+                            continue;
+                        normalized[dst++] = bytes[i];
+                    }
+                    if (dst < bytes.Length)
+                    {
+                        Array.Resize(ref normalized, dst);
+                        if (string.Equals(ComputeGitBlobSha1(normalized), expectedSha, StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+                return false;
             }
             catch
             {
-                return "";
+                return false;
             }
         }
     }

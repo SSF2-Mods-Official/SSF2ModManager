@@ -70,15 +70,17 @@ namespace TesterUpdate
             }
 
             var label = BuildUpdater.BranchLabel(res.Branch);
-            var remoteShort = res.RemoteSha.Substring(0, Math.Min(7, res.RemoteSha.Length));
-            var localShort = string.IsNullOrWhiteSpace(res.LocalSha)
-                ? ""
-                : res.LocalSha.Substring(0, Math.Min(7, res.LocalSha.Length));
+            var remoteTag = BuildUpdater.FormatBuild(res.RemoteBuildNumber, res.RemoteSha);
+            var localTag = res.LocalBuildNumber > 0
+                ? $"Build {res.LocalBuildNumber}"
+                : string.IsNullOrWhiteSpace(res.LocalSha)
+                    ? ""
+                    : $"Build {res.LocalSha.Substring(0, Math.Min(7, res.LocalSha.Length))}";
             if (!res.UpdateAvailable)
             {
                 BarProgress.Value = 100;
                 TxtStatus.Text = res.Headline;
-                TxtSubStatus.Text = $"{label} · Build #{remoteShort}";
+                TxtSubStatus.Text = $"{label} · {remoteTag}";
                 TxtLog.Text = res.ChangelogText;
                 BtnPrimary.Content = "Launch Mod Manager";
                 BtnPrimary.IsEnabled = true;
@@ -92,9 +94,9 @@ namespace TesterUpdate
             TxtStatus.Text = res.Headline;
             TxtSubStatus.Text = running.Count > 0
                 ? $"Running: {string.Join(", ", running.Distinct())}"
-                : string.IsNullOrEmpty(localShort)
-                    ? $"{label} · Latest build #{remoteShort}"
-                    : $"{label} · #{localShort} → #{remoteShort}";
+                : string.IsNullOrEmpty(localTag)
+                    ? $"{label} · Latest {remoteTag}"
+                    : $"{label} · {localTag} → {remoteTag}";
             TxtLog.Text = res.ChangelogText;
             BtnPrimary.Content = running.Count > 0 ? "Close SSF2 & Update" : "Download & Install";
             BtnPrimary.IsEnabled = true;
@@ -155,7 +157,7 @@ namespace TesterUpdate
             });
 
             TxtLog.Clear();
-            var result = await BuildUpdater.InstallAsync(_root, _check, progress, _cts.Token);
+            var result = await BuildUpdater.InstallAsync(_root, _check, progress, _cts.Token, forceFullVerify: isRepair);
             _busy = false;
             BarProgress.IsIndeterminate = false;
 
