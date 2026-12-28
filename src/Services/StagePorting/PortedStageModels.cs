@@ -191,6 +191,7 @@ namespace SSF2ModManager.Services.StagePorting
         public double FixedCameraHeight { get; set; } = 360.0;
         public PortedMugenCamera? MugenCamera { get; set; }
         public PortedGlbModel? GlbModel { get; set; }
+        public string? BackgroundVideoPath { get; set; }
         public bool ForceAetherMode { get; set; }
         public PortedStageAlternateLayout? AetherLayout { get; set; }
         public List<PortedRoaNamedSprite> RoaNamedSprites { get; } = new();

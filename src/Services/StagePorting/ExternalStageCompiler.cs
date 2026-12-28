@@ -91,7 +91,7 @@ namespace SSF2ModManager.Services.StagePorting
 
             // Keyed by this build's module id so AS3 runtime/VM template edits always invalidate the cached template
             var buildKey = typeof(ExternalStageCompiler).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
-            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v25-{buildKey}.swf");
+            var cachePath = Path.Combine(ManagerTemp.Root, $"ported-stage-template-v26-{buildKey}.swf");
             if (File.Exists(cachePath))
             {
                 try
@@ -246,18 +246,56 @@ namespace SSF2ModManager.Services.StagePorting
                 glbRelPath = Path.GetRelativePath(shellRoot, glbDest).Replace('\\', '/');
             }
 
-            var packBytes = BuildStagePackBlob(spec, linkageId, effectiveMusic, glbRelPath);
+            string? bgVideoRelPath = null;
+            if (!string.IsNullOrWhiteSpace(spec.BackgroundVideoPath) && File.Exists(spec.BackgroundVideoPath))
+            {
+                var mp4Dest = Path.Combine(outDir, "stage_bg.mp4");
+                if (TryTranscodeStageBgMp4(spec.BackgroundVideoPath, mp4Dest))
+                    bgVideoRelPath = Path.GetRelativePath(shellRoot, mp4Dest).Replace('\\', '/');
+            }
+
+            var packBytes = BuildStagePackBlob(spec, linkageId, effectiveMusic, glbRelPath, bgVideoRelPath);
             var stampedCws = StampTemplateSwf(tplFws, packBytes, linkageId);
 
             await File.WriteAllBytesAsync(outputSwfPath, stampedCws, cancellationToken).ConfigureAwait(false);
             DebugLogger.Log($"[stage_port] stamped id={linkageId} swf={outputSwfPath} size={stampedCws.Length}");
         }
 
+        private static bool TryTranscodeStageBgMp4(string srcVideo, string dstMp4)
+        {
+            try
+            {
+                if (srcVideo.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Copy(srcVideo, dstMp4, overwrite: true);
+                    return true;
+                }
+                var ffmpeg = AppPaths.FfmpegExe;
+                if (string.IsNullOrWhiteSpace(ffmpeg) || !File.Exists(ffmpeg))
+                    return false;
+                var psi = new ProcessStartInfo
+                {
+                    FileName = ffmpeg,
+                    Arguments = $"-y -v error -i \"{srcVideo}\" -an -c:v libx264 -profile:v baseline -level 3.1 -pix_fmt yuv420p -preset veryfast -crf 24 -vf \"scale=854:480:force_original_aspect_ratio=increase,crop=854:480\" -movflags +faststart \"{dstMp4}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using var proc = Process.Start(psi);
+                proc?.WaitForExit(120000);
+                return File.Exists(dstMp4) && new FileInfo(dstMp4).Length > 1024;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private static byte[] BuildStagePackBlob(
             PortedStageSpec spec,
             string linkageId,
             IReadOnlyList<string> musicIds,
-            string? glbRelPath = null)
+            string? glbRelPath = null,
+            string? bgVideoRelPath = null)
         {
             var imagePaths = new List<string>();
             var imageIndexByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -592,6 +630,12 @@ namespace SSF2ModManager.Services.StagePorting
                     ["fov"] = spec.GlbModel.FovDeg,
                     ["camY"] = spec.GlbModel.CamY,
                     ["camZ"] = spec.GlbModel.CamZ,
+                    ["baseW"] = camW,
+                    ["baseH"] = camH
+                } : null,
+                ["bgVideo"] = !string.IsNullOrWhiteSpace(bgVideoRelPath) ? new JObject
+                {
+                    ["relPath"] = bgVideoRelPath,
                     ["baseW"] = camW,
                     ["baseH"] = camH
                 } : null,
@@ -2291,9 +2335,13 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_qualityTick:int = 0;
       private var m_useAether:Boolean = false;
       private var m_glbCtx:* = null;
+      private var m_s3dCls:Class = null;
       private var m_glbHandle:int = -1;
       private var m_glbBmd:BitmapData = null;
       private var m_glbBmp:Bitmap = null;
+      private var m_vidNc:* = null;
+      private var m_vidNs:* = null;
+      private var m_vidObj:* = null;
 
       public function {scriptClassName}(api:*) : void
       {{
@@ -2450,53 +2498,85 @@ namespace SSF2ModManager.Services.StagePorting
       private function initGlb3D(root:*) : void
       {{
          var cfg:Object = StagePackRuntime.config;
-         if (!cfg || !cfg.glbModel || !root || !root.background) return;
+         if (!cfg || !root || !root.background) return;
+
+         var s3dCls:Class = null;
+         try {{ s3dCls = flash.utils.getDefinitionByName(""com.masterwex.ane.stage3d.Stage3DRenderer"") as Class; }} catch (e0:*) {{}}
+         m_s3dCls = s3dCls;
+
+         // 1. Native full-framerate looping background video (NetStream + Video)
+         if (cfg.bgVideo && cfg.bgVideo.relPath)
+         {{
+            try
+            {{
+               var vidUrl:String = """";
+               if (s3dCls && s3dCls.resolveFileUrl is Function)
+               {{
+                  vidUrl = String(s3dCls.resolveFileUrl(String(cfg.bgVideo.relPath)) || """");
+               }}
+               if (vidUrl)
+               {{
+                  var ncCls:Class = flash.utils.getDefinitionByName(""flash.net.NetConnection"") as Class;
+                  var nsCls:Class = flash.utils.getDefinitionByName(""flash.net.NetStream"") as Class;
+                  var vidCls:Class = flash.utils.getDefinitionByName(""flash.media.Video"") as Class;
+                  var nseCls:Class = flash.utils.getDefinitionByName(""flash.events.NetStatusEvent"") as Class;
+                  m_vidNc = new ncCls();
+                  m_vidNc.connect(null);
+                  m_vidNs = new nsCls(m_vidNc);
+                  m_vidNs.client = {{ onMetaData: function(info:Object):void {{}} }};
+                  m_vidNs.addEventListener(nseCls.NET_STATUS, onBgVideoNetStatus);
+                  m_vidObj = new vidCls(854, 480);
+                  m_vidObj.smoothing = true;
+                  m_vidObj.attachNetStream(m_vidNs);
+                  root.background.addChildAt(m_vidObj, 0);
+                  m_vidNs.play(vidUrl);
+               }}
+            }}
+            catch (ev:*) {{}}
+         }}
+
+         // 2. Live 3D glTF/GLB model via trusted Stage3DRenderer ANE bridge
+         if (cfg.glbModel && cfg.glbModel.relPath && s3dCls)
+         {{
+            try
+            {{
+               m_glbHandle = int(s3dCls.loadGlbRelative(String(cfg.glbModel.relPath), 480, 270));
+               if (m_glbHandle > 0)
+               {{
+                  m_glbBmd = new BitmapData(480, 270, true, 0);
+                  m_glbBmp = new Bitmap(m_glbBmd, ""auto"", true);
+                  root.background.addChild(m_glbBmp);
+               }}
+            }}
+            catch (e:*)
+            {{
+               m_glbHandle = -1;
+            }}
+         }}
+      }}
+
+      private function onBgVideoNetStatus(e:*) : void
+      {{
          try
          {{
-            var extCls:Class = flash.utils.getDefinitionByName(""flash.external.ExtensionContext"") as Class;
-            var fileCls:Class = flash.utils.getDefinitionByName(""flash.filesystem.File"") as Class;
-            if (!extCls || !fileCls) return;
-            var glbFile:* = null;
-            var relPath:String = String(cfg.glbModel.relPath || """");
-            if (relPath)
+            if (e && e.info && e.info.code == ""NetStream.Play.Stop"" && m_vidNs)
             {{
-               glbFile = fileCls.applicationDirectory.resolvePath(relPath);
+               m_vidNs.seek(0);
             }}
-            if ((!glbFile || !glbFile.exists) && root.loaderInfo && root.loaderInfo.url)
-            {{
-               var swfFile:* = new fileCls(String(root.loaderInfo.url));
-               glbFile = swfFile.parent.resolvePath(String(cfg.glbModel.file || ""stage_model.glb""));
-            }}
-            if (!glbFile || !glbFile.exists) return;
-
-            m_glbCtx = extCls.createExtensionContext(""com.masterwex.ane.stage3d"", null);
-            if (!m_glbCtx) return;
-            m_glbHandle = int(m_glbCtx.call(""loadGlb"", String(glbFile.nativePath), 480, 270));
-            if (m_glbHandle <= 0)
-            {{
-               disposeGlb3D();
-               return;
-            }}
-            m_glbBmd = new BitmapData(480, 270, true, 0);
-            m_glbBmp = new Bitmap(m_glbBmd, ""auto"", true);
-            root.background.addChild(m_glbBmp);
          }}
-         catch (e:*)
-         {{
-            disposeGlb3D();
-         }}
+         catch (err:*) {{}}
       }}
 
       private function renderGlb3D() : void
       {{
-         if (!m_glbCtx || m_glbHandle <= 0 || !m_glbBmd || !m_glbBmp) return;
          var cfg:Object = StagePackRuntime.config;
-         if (!cfg || !cfg.glbModel) return;
-         var gm:Object = cfg.glbModel;
+         if (!cfg) return;
          var camX:Number = 0;
          var camY:Number = 0;
-         var camW:Number = Number(gm.baseW || 346.67);
-         var camH:Number = Number(gm.baseH || 195.0);
+         var baseW:Number = Number((cfg.glbModel ? cfg.glbModel.baseW : (cfg.bgVideo ? cfg.bgVideo.baseW : 346.67)) || 346.67);
+         var baseH:Number = Number((cfg.glbModel ? cfg.glbModel.baseH : (cfg.bgVideo ? cfg.bgVideo.baseH : 195.0)) || 195.0);
+         var camW:Number = baseW;
+         var camH:Number = baseH;
          var cam:* = safeGetCamera();
          var camMC:* = cam ? cam.getMC() : null;
          if (camMC)
@@ -2506,15 +2586,23 @@ namespace SSF2ModManager.Services.StagePorting
             if (camMC.width > 10) camW = camMC.width;
             if (camMC.height > 10) camH = camMC.height;
          }}
-         var baseW:Number = Math.max(1.0, Number(gm.baseW || 346.67));
-         var baseH:Number = Math.max(1.0, Number(gm.baseH || 195.0));
-         var zoomFactor:Number = camH / baseH;
-         var normPanX:Number = camX / (baseW * 0.5);
-         var normPanY:Number = -camY / (baseH * 0.5);
+
+         if (m_vidObj)
+         {{
+            m_vidObj.x = camX - camW * 0.5;
+            m_vidObj.y = camY - camH * 0.5;
+            m_vidObj.width = camW;
+            m_vidObj.height = camH;
+         }}
+
+         if (!m_s3dCls || m_glbHandle <= 0 || !m_glbBmd || !m_glbBmp || !cfg.glbModel) return;
+         var gm:Object = cfg.glbModel;
+         var zoomFactor:Number = camH / Math.max(1.0, baseH);
+         var normPanX:Number = camX / Math.max(1.0, baseW * 0.5);
+         var normPanY:Number = -camY / Math.max(1.0, baseH * 0.5);
          try
          {{
-            // camZ = 0 enables AABB auto-framing in Stage3DANE (camX/camY = normalized pan, lookZ = zoomFactor)
-            m_glbCtx.call(""render"", m_glbHandle, m_glbBmd,
+            m_s3dCls.render(m_glbHandle, m_glbBmd,
                normPanX, normPanY, 0.0,
                0.0, 0.0, zoomFactor,
                Number(gm.fov || 55.0),
@@ -2532,25 +2620,19 @@ namespace SSF2ModManager.Services.StagePorting
       {{
          try
          {{
-            if (m_glbCtx && m_glbHandle > 0) m_glbCtx.call(""unload"", m_glbHandle);
+            if (m_s3dCls && m_glbHandle > 0) m_s3dCls.unload(m_glbHandle);
          }}
          catch (e:*) {{}}
-         try
-         {{
-            if (m_glbCtx) m_glbCtx.dispose();
-         }}
-         catch (e2:*) {{}}
-         try
-         {{
-            if (m_glbBmp && m_glbBmp.parent) m_glbBmp.parent.removeChild(m_glbBmp);
-         }}
-         catch (e3:*) {{}}
-         try
-         {{
-            if (m_glbBmd) m_glbBmd.dispose();
-         }}
-         catch (e4:*) {{}}
+         try {{ if (m_vidNs) {{ m_vidNs.close(); }} }} catch (ev1:*) {{}}
+         try {{ if (m_vidNc) {{ m_vidNc.close(); }} }} catch (ev2:*) {{}}
+         try {{ if (m_vidObj && m_vidObj.parent) m_vidObj.parent.removeChild(m_vidObj); }} catch (ev3:*) {{}}
+         try {{ if (m_glbBmp && m_glbBmp.parent) m_glbBmp.parent.removeChild(m_glbBmp); }} catch (e3:*) {{}}
+         try {{ if (m_glbBmd) m_glbBmd.dispose(); }} catch (e4:*) {{}}
+         m_vidNs = null;
+         m_vidNc = null;
+         m_vidObj = null;
          m_glbCtx = null;
+         m_s3dCls = null;
          m_glbHandle = -1;
          m_glbBmp = null;
          m_glbBmd = null;
@@ -3418,9 +3500,13 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_qualityTick:int = 0;
       private var m_useAether:Boolean = false;
       private var m_glbCtx:* = null;
+      private var m_s3dCls:Class = null;
       private var m_glbHandle:int = -1;
       private var m_glbBmd:BitmapData = null;
       private var m_glbBmp:Bitmap = null;
+      private var m_vidNc:* = null;
+      private var m_vidNs:* = null;
+      private var m_vidObj:* = null;
 
       public function {scriptClassName}(api:*) : void
       {{
@@ -3577,53 +3663,85 @@ namespace SSF2ModManager.Services.StagePorting
       private function initGlb3D(root:*) : void
       {{
          var cfg:Object = StagePackRuntime.config;
-         if (!cfg || !cfg.glbModel || !root || !root.background) return;
+         if (!cfg || !root || !root.background) return;
+
+         var s3dCls:Class = null;
+         try {{ s3dCls = flash.utils.getDefinitionByName(""com.masterwex.ane.stage3d.Stage3DRenderer"") as Class; }} catch (e0:*) {{}}
+         m_s3dCls = s3dCls;
+
+         // 1. Native full-framerate looping background video (NetStream + Video)
+         if (cfg.bgVideo && cfg.bgVideo.relPath)
+         {{
+            try
+            {{
+               var vidUrl:String = """";
+               if (s3dCls && s3dCls.resolveFileUrl is Function)
+               {{
+                  vidUrl = String(s3dCls.resolveFileUrl(String(cfg.bgVideo.relPath)) || """");
+               }}
+               if (vidUrl)
+               {{
+                  var ncCls:Class = flash.utils.getDefinitionByName(""flash.net.NetConnection"") as Class;
+                  var nsCls:Class = flash.utils.getDefinitionByName(""flash.net.NetStream"") as Class;
+                  var vidCls:Class = flash.utils.getDefinitionByName(""flash.media.Video"") as Class;
+                  var nseCls:Class = flash.utils.getDefinitionByName(""flash.events.NetStatusEvent"") as Class;
+                  m_vidNc = new ncCls();
+                  m_vidNc.connect(null);
+                  m_vidNs = new nsCls(m_vidNc);
+                  m_vidNs.client = {{ onMetaData: function(info:Object):void {{}} }};
+                  m_vidNs.addEventListener(nseCls.NET_STATUS, onBgVideoNetStatus);
+                  m_vidObj = new vidCls(854, 480);
+                  m_vidObj.smoothing = true;
+                  m_vidObj.attachNetStream(m_vidNs);
+                  root.background.addChildAt(m_vidObj, 0);
+                  m_vidNs.play(vidUrl);
+               }}
+            }}
+            catch (ev:*) {{}}
+         }}
+
+         // 2. Live 3D glTF/GLB model via trusted Stage3DRenderer ANE bridge
+         if (cfg.glbModel && cfg.glbModel.relPath && s3dCls)
+         {{
+            try
+            {{
+               m_glbHandle = int(s3dCls.loadGlbRelative(String(cfg.glbModel.relPath), 480, 270));
+               if (m_glbHandle > 0)
+               {{
+                  m_glbBmd = new BitmapData(480, 270, true, 0);
+                  m_glbBmp = new Bitmap(m_glbBmd, ""auto"", true);
+                  root.background.addChild(m_glbBmp);
+               }}
+            }}
+            catch (e:*)
+            {{
+               m_glbHandle = -1;
+            }}
+         }}
+      }}
+
+      private function onBgVideoNetStatus(e:*) : void
+      {{
          try
          {{
-            var extCls:Class = flash.utils.getDefinitionByName(""flash.external.ExtensionContext"") as Class;
-            var fileCls:Class = flash.utils.getDefinitionByName(""flash.filesystem.File"") as Class;
-            if (!extCls || !fileCls) return;
-            var glbFile:* = null;
-            var relPath:String = String(cfg.glbModel.relPath || """");
-            if (relPath)
+            if (e && e.info && e.info.code == ""NetStream.Play.Stop"" && m_vidNs)
             {{
-               glbFile = fileCls.applicationDirectory.resolvePath(relPath);
+               m_vidNs.seek(0);
             }}
-            if ((!glbFile || !glbFile.exists) && root.loaderInfo && root.loaderInfo.url)
-            {{
-               var swfFile:* = new fileCls(String(root.loaderInfo.url));
-               glbFile = swfFile.parent.resolvePath(String(cfg.glbModel.file || ""stage_model.glb""));
-            }}
-            if (!glbFile || !glbFile.exists) return;
-
-            m_glbCtx = extCls.createExtensionContext(""com.masterwex.ane.stage3d"", null);
-            if (!m_glbCtx) return;
-            m_glbHandle = int(m_glbCtx.call(""loadGlb"", String(glbFile.nativePath), 480, 270));
-            if (m_glbHandle <= 0)
-            {{
-               disposeGlb3D();
-               return;
-            }}
-            m_glbBmd = new BitmapData(480, 270, true, 0);
-            m_glbBmp = new Bitmap(m_glbBmd, ""auto"", true);
-            root.background.addChild(m_glbBmp);
          }}
-         catch (e:*)
-         {{
-            disposeGlb3D();
-         }}
+         catch (err:*) {{}}
       }}
 
       private function renderGlb3D() : void
       {{
-         if (!m_glbCtx || m_glbHandle <= 0 || !m_glbBmd || !m_glbBmp) return;
          var cfg:Object = StagePackRuntime.config;
-         if (!cfg || !cfg.glbModel) return;
-         var gm:Object = cfg.glbModel;
+         if (!cfg) return;
          var camX:Number = 0;
          var camY:Number = 0;
-         var camW:Number = Number(gm.baseW || 346.67);
-         var camH:Number = Number(gm.baseH || 195.0);
+         var baseW:Number = Number((cfg.glbModel ? cfg.glbModel.baseW : (cfg.bgVideo ? cfg.bgVideo.baseW : 346.67)) || 346.67);
+         var baseH:Number = Number((cfg.glbModel ? cfg.glbModel.baseH : (cfg.bgVideo ? cfg.bgVideo.baseH : 195.0)) || 195.0);
+         var camW:Number = baseW;
+         var camH:Number = baseH;
          var cam:* = safeGetCamera();
          var camMC:* = cam ? cam.getMC() : null;
          if (camMC)
@@ -3633,15 +3751,23 @@ namespace SSF2ModManager.Services.StagePorting
             if (camMC.width > 10) camW = camMC.width;
             if (camMC.height > 10) camH = camMC.height;
          }}
-         var baseW:Number = Math.max(1.0, Number(gm.baseW || 346.67));
-         var baseH:Number = Math.max(1.0, Number(gm.baseH || 195.0));
-         var zoomFactor:Number = camH / baseH;
-         var normPanX:Number = camX / (baseW * 0.5);
-         var normPanY:Number = -camY / (baseH * 0.5);
+
+         if (m_vidObj)
+         {{
+            m_vidObj.x = camX - camW * 0.5;
+            m_vidObj.y = camY - camH * 0.5;
+            m_vidObj.width = camW;
+            m_vidObj.height = camH;
+         }}
+
+         if (!m_s3dCls || m_glbHandle <= 0 || !m_glbBmd || !m_glbBmp || !cfg.glbModel) return;
+         var gm:Object = cfg.glbModel;
+         var zoomFactor:Number = camH / Math.max(1.0, baseH);
+         var normPanX:Number = camX / Math.max(1.0, baseW * 0.5);
+         var normPanY:Number = -camY / Math.max(1.0, baseH * 0.5);
          try
          {{
-            // camZ = 0 enables AABB auto-framing in Stage3DANE (camX/camY = normalized pan, lookZ = zoomFactor)
-            m_glbCtx.call(""render"", m_glbHandle, m_glbBmd,
+            m_s3dCls.render(m_glbHandle, m_glbBmd,
                normPanX, normPanY, 0.0,
                0.0, 0.0, zoomFactor,
                Number(gm.fov || 55.0),
@@ -3659,25 +3785,19 @@ namespace SSF2ModManager.Services.StagePorting
       {{
          try
          {{
-            if (m_glbCtx && m_glbHandle > 0) m_glbCtx.call(""unload"", m_glbHandle);
+            if (m_s3dCls && m_glbHandle > 0) m_s3dCls.unload(m_glbHandle);
          }}
          catch (e:*) {{}}
-         try
-         {{
-            if (m_glbCtx) m_glbCtx.dispose();
-         }}
-         catch (e2:*) {{}}
-         try
-         {{
-            if (m_glbBmp && m_glbBmp.parent) m_glbBmp.parent.removeChild(m_glbBmp);
-         }}
-         catch (e3:*) {{}}
-         try
-         {{
-            if (m_glbBmd) m_glbBmd.dispose();
-         }}
-         catch (e4:*) {{}}
+         try {{ if (m_vidNs) {{ m_vidNs.close(); }} }} catch (ev1:*) {{}}
+         try {{ if (m_vidNc) {{ m_vidNc.close(); }} }} catch (ev2:*) {{}}
+         try {{ if (m_vidObj && m_vidObj.parent) m_vidObj.parent.removeChild(m_vidObj); }} catch (ev3:*) {{}}
+         try {{ if (m_glbBmp && m_glbBmp.parent) m_glbBmp.parent.removeChild(m_glbBmp); }} catch (e3:*) {{}}
+         try {{ if (m_glbBmd) m_glbBmd.dispose(); }} catch (e4:*) {{}}
+         m_vidNs = null;
+         m_vidNc = null;
+         m_vidObj = null;
          m_glbCtx = null;
+         m_s3dCls = null;
          m_glbHandle = -1;
          m_glbBmp = null;
          m_glbBmd = null;

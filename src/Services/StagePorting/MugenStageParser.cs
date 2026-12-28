@@ -478,45 +478,19 @@ namespace SSF2ModManager.Services.StagePorting
                 }
                 var visibleInPrimary = !bg.Id.HasValue || !primaryHidden.Contains(bg.Id.Value);
 
-                // IKEMEN GO [BG] type = video (e.g. .webm/.mp4 background): extract a looping sprite strip via ffmpeg
+                // IKEMEN GO [BG] type = video (e.g. .webm/.mp4 background): stream full-length native video via NetStream + Video
                 if (bg.Type.Equals("video", StringComparison.OrdinalIgnoreCase))
                 {
                     var videoPath = ResolveAssetPath(defPath, bg.VideoPathRaw, searchRoot);
                     if (videoPath != null)
                     {
-                        var depthVid = bgIndex++;
-                        var vidStrip = TryBuildVideoBackdropStrip(videoPath, spritesDir, $"bg_{depthVid:D3}", out var vidFirstFrame);
-                        if (vidStrip != null)
+                        spec.BackgroundVideoPath = videoPath;
+                        using var vidPreview = TryExtractSingleVideoFrame(videoPath, spritesDir);
+                        if (vidPreview != null && visibleInPrimary)
                         {
-                            var wsVid = new PortedWorldSprite
-                            {
-                                PngPath = vidStrip.PngPath,
-                                ExtraStripPngPaths = vidStrip.ExtraStripPngPaths,
-                                FrameCount = vidStrip.FrameCount,
-                                FrameWidth = vidStrip.FrameWidth,
-                                FrameHeight = vidStrip.FrameHeight,
-                                FramesPerChunk = vidStrip.FramesPerChunk,
-                                TicksPerFrame = 15,
-                                X = -baseCamW * 0.5,
-                                Y = -baseCamH * 0.5,
-                                ScaleX = baseCamW / Math.Max(1, vidStrip.FrameWidth),
-                                ScaleY = baseCamH / Math.Max(1, vidStrip.FrameHeight),
-                                Alpha = 1.0,
-                                BlendMode = "normal",
-                                ParallaxX = 1.0,
-                                ParallaxY = 1.0,
-                                Foreground = bg.LayerNo > 0,
-                                DepthOrder = depthVid
-                            };
-                            builtEntries.Add((bg, wsVid));
-                            if (visibleInPrimary)
-                                spec.WorldSprites.Add(wsVid);
-                            if (vidFirstFrame != null)
-                            {
-                                if (visibleInPrimary)
-                                    DrawLayerOnPreview(previewBmp, vidFirstFrame, wsVid.X, wsVid.Y, wsVid.ScaleX, wsVid.ScaleY, 1.0, false, false, baseCamW, baseCamH, previewScaleX, previewScaleY);
-                                vidFirstFrame.Dispose();
-                            }
+                            DrawLayerOnPreview(previewBmp, vidPreview, -baseCamW * 0.5, -baseCamH * 0.5,
+                                baseCamW / Math.Max(1, vidPreview.Width), baseCamH / Math.Max(1, vidPreview.Height),
+                                1.0, false, false, baseCamW, baseCamH, previewScaleX, previewScaleY);
                         }
                     }
                     continue;
@@ -1008,75 +982,24 @@ namespace SSF2ModManager.Services.StagePorting
             }
         }
 
-        private static StageImageProcessor.NormalizedSprite? TryBuildVideoBackdropStrip(
-            string videoPath,
-            string workDir,
-            string baseName,
-            out Bitmap? firstFrameOut)
+        private static Bitmap? TryExtractSingleVideoFrame(string videoPath, string workDir)
         {
-            firstFrameOut = null;
             try
             {
                 var ffmpeg = AppPaths.FfmpegExe;
                 if (string.IsNullOrWhiteSpace(ffmpeg) || !File.Exists(ffmpeg))
                     return null;
-
-                var framesDir = Path.Combine(workDir, baseName + "_vid");
-                Directory.CreateDirectory(framesDir);
-                var pattern = Path.Combine(framesDir, "f_%03d.png");
-
-                // Extract up to 36 looping backdrop frames at 480x270 starting at t=2s (2 fps = 18s loop; matches TicksPerFrame=15 at 30fps)
+                var outPng = Path.Combine(workDir, "vid_preview.png");
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = ffmpeg,
-                    Arguments = $"-y -v error -ss 2 -i \"{videoPath}\" -vf \"fps=2,scale=480:270:force_original_aspect_ratio=increase,crop=480:270\" -frames:v 36 \"{pattern}\"",
+                    Arguments = $"-y -v error -ss 3 -i \"{videoPath}\" -vf \"scale=480:270:force_original_aspect_ratio=increase,crop=480:270\" -frames:v 1 \"{outPng}\"",
                     UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardError = true
+                    CreateNoWindow = true
                 };
                 using (var proc = System.Diagnostics.Process.Start(psi))
-                {
-                    if (proc == null) return null;
-                    proc.WaitForExit(30000);
-                }
-
-                var frameFiles = Directory.GetFiles(framesDir, "f_*.png").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
-                if (frameFiles.Count == 0)
-                    return null;
-
-                const int fw = 480;
-                const int fh = 270;
-                var maxPerChunk = Math.Max(1, StageImageProcessor.MaxFlashBitmapDimension / fw);
-                var perChunk = Math.Min(frameFiles.Count, maxPerChunk);
-                var chunkCount = (frameFiles.Count + perChunk - 1) / perChunk;
-                var extraPaths = new List<string>();
-                string firstPng = "";
-
-                for (var c = 0; c < chunkCount; c++)
-                {
-                    var start = c * perChunk;
-                    var count = Math.Min(perChunk, frameFiles.Count - start);
-                    using var strip = new Bitmap(fw * count, fh, PixelFormat.Format32bppArgb);
-                    using (var g = Graphics.FromImage(strip))
-                    {
-                        g.CompositingMode = CompositingMode.SourceCopy;
-                        for (var i = 0; i < count; i++)
-                        {
-                            using var fb = new Bitmap(frameFiles[start + i]);
-                            g.DrawImage(fb, i * fw, 0, fw, fh);
-                        }
-                    }
-
-                    var outPath = c == 0
-                        ? Path.Combine(workDir, baseName + ".png")
-                        : Path.Combine(workDir, $"{baseName}_c{c}.png");
-                    strip.Save(outPath, ImageFormat.Png);
-                    if (c == 0) firstPng = outPath;
-                    else extraPaths.Add(outPath);
-                }
-
-                firstFrameOut = new Bitmap(frameFiles[0]);
-                return new StageImageProcessor.NormalizedSprite(firstPng, extraPaths, frameFiles.Count, fw, fh, perChunk, PixelScale: 1);
+                    proc?.WaitForExit(15000);
+                return File.Exists(outPng) ? new Bitmap(outPng) : null;
             }
             catch
             {
