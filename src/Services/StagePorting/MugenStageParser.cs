@@ -39,6 +39,7 @@ namespace SSF2ModManager.Services.StagePorting
             public int SpriteItem { get; set; }
             public bool HasSpriteNo { get; set; }
             public int ActionNo { get; set; } = -1;
+            public string? VideoPathRaw { get; set; }
             public double StartX { get; set; }
             public double StartY { get; set; }
             public double DeltaX { get; set; } = 1.0;
@@ -257,8 +258,14 @@ namespace SSF2ModManager.Services.StagePorting
             var zoomOut = Math.Clamp(parsed.ZoomOut, 0.5, zoomIn);
             var lockZoom = zoomOut >= zoomIn - 0.001;
 
-            var boundLeft = Math.Min(parsed.BoundLeft, -coordW * 0.25);
-            var boundRight = Math.Max(parsed.BoundRight, coordW * 0.25);
+            // Clamp extreme/meme MUGEN camera bounds (e.g. boundhigh = -9001) so SSF2 camera stays sane
+            var clampedBoundLeft = Math.Clamp(parsed.BoundLeft, -coordW * 3.0, -coordW * 0.25);
+            var clampedBoundRight = Math.Clamp(parsed.BoundRight, coordW * 0.25, coordW * 3.0);
+            var clampedBoundHigh = Math.Clamp(parsed.BoundHigh, -coordH * 2.0, 0.0);
+            var clampedBoundLow = Math.Clamp(parsed.BoundLow, -coordH * 0.5, coordH * 0.5);
+
+            var boundLeft = clampedBoundLeft;
+            var boundRight = clampedBoundRight;
             var camLeft = (boundLeft - coordW * 0.5) * scale;
             var camRight = (boundRight + coordW * 0.5) * scale;
             if (camRight - camLeft < baseCamW)
@@ -269,9 +276,13 @@ namespace SSF2ModManager.Services.StagePorting
             }
             var camWidth = camRight - camLeft;
 
-            var camTop = Math.Min((parsed.BoundHigh - coordH * 0.5) * scale, -baseCamH * 0.5);
-            var camBottom = Math.Max((parsed.BoundLow + coordH * 0.5) * scale, baseCamH * 0.5);
+            var camTop = Math.Min((clampedBoundHigh - coordH * 0.5) * scale, -baseCamH * 0.5);
+            var camBottom = Math.Max((clampedBoundLow + coordH * 0.5) * scale, baseCamH * 0.5);
             var camHeight = Math.Max(baseCamH, camBottom - camTop);
+
+            // Clamp floorY into visible camera range (some 3D IKEMEN stages set zoffset > coordH)
+            if (floorY > camBottom - 8.0 || floorY < camTop + 40.0)
+                floorY = MapY(coordH * 0.82);
 
             // Wide Smash-balanced blast zones so launches don't kill too early at 195p MUGEN scale
             var deathLeft = camLeft - 240.0;
@@ -295,10 +306,10 @@ namespace SSF2ModManager.Services.StagePorting
                 FixedCameraHeight = baseCamH,
                 MugenCamera = new PortedMugenCamera
                 {
-                    BoundLeft = parsed.BoundLeft * scale,
-                    BoundRight = parsed.BoundRight * scale,
-                    BoundHigh = parsed.BoundHigh * scale,
-                    BoundLow = parsed.BoundLow * scale,
+                    BoundLeft = clampedBoundLeft * scale,
+                    BoundRight = clampedBoundRight * scale,
+                    BoundHigh = clampedBoundHigh * scale,
+                    BoundLow = clampedBoundLow * scale,
                     FloorY = floorY,
                     FloorTension = Math.Max(15.0, parsed.FloorTension * scale),
                     VerticalFollow = Math.Clamp(parsed.VerticalFollow, 0.0, 1.0),
@@ -395,6 +406,9 @@ namespace SSF2ModManager.Services.StagePorting
             }
 
             var builtEntries = new List<(MugenBgElement Bg, PortedWorldSprite Sprite)>();
+            // Track total pixel budget across all animated layers so huge 60MB+ video-sprite MUGEN stages
+            // (e.g. 90+ BG layers / 80+ animations) compile in seconds and never OOM Flash/AIR.
+            long remainingAnimPixelBudget = 16_000_000L;
 
             foreach (var bg in parsed.BgElements)
             {
@@ -413,6 +427,50 @@ namespace SSF2ModManager.Services.StagePorting
                     }
                 }
                 var visibleInPrimary = !bg.Id.HasValue || !primaryHidden.Contains(bg.Id.Value);
+
+                // IKEMEN GO [BG] type = video (e.g. .webm/.mp4 background): extract a looping sprite strip via ffmpeg
+                if (bg.Type.Equals("video", StringComparison.OrdinalIgnoreCase))
+                {
+                    var videoPath = ResolveAssetPath(defPath, bg.VideoPathRaw, searchRoot);
+                    if (videoPath != null)
+                    {
+                        var depthVid = bgIndex++;
+                        var vidStrip = TryBuildVideoBackdropStrip(videoPath, spritesDir, $"bg_{depthVid:D3}", out var vidFirstFrame);
+                        if (vidStrip != null)
+                        {
+                            var wsVid = new PortedWorldSprite
+                            {
+                                PngPath = vidStrip.PngPath,
+                                ExtraStripPngPaths = vidStrip.ExtraStripPngPaths,
+                                FrameCount = vidStrip.FrameCount,
+                                FrameWidth = vidStrip.FrameWidth,
+                                FrameHeight = vidStrip.FrameHeight,
+                                FramesPerChunk = vidStrip.FramesPerChunk,
+                                TicksPerFrame = 3,
+                                X = -baseCamW * 0.5,
+                                Y = -baseCamH * 0.5,
+                                ScaleX = baseCamW / Math.Max(1, vidStrip.FrameWidth),
+                                ScaleY = baseCamH / Math.Max(1, vidStrip.FrameHeight),
+                                Alpha = 1.0,
+                                BlendMode = "normal",
+                                ParallaxX = 1.0,
+                                ParallaxY = 1.0,
+                                Foreground = bg.LayerNo > 0,
+                                DepthOrder = depthVid
+                            };
+                            builtEntries.Add((bg, wsVid));
+                            if (visibleInPrimary)
+                                spec.WorldSprites.Add(wsVid);
+                            if (vidFirstFrame != null)
+                            {
+                                if (visibleInPrimary)
+                                    DrawLayerOnPreview(previewBmp, vidFirstFrame, wsVid.X, wsVid.Y, wsVid.ScaleX, wsVid.ScaleY, 1.0, false, false, baseCamW, baseCamH, previewScaleX, previewScaleY);
+                                vidFirstFrame.Dispose();
+                            }
+                        }
+                    }
+                    continue;
+                }
 
                 var isAnim = bg.Type.Equals("anim", StringComparison.OrdinalIgnoreCase);
                 var mask = bg.MaskExplicit ?? isAnim;
@@ -438,7 +496,8 @@ namespace SSF2ModManager.Services.StagePorting
                     var built = BuildAnimatedSpriteStrip(
                         sff, frames, mask, bg.TileSpacingX, bg.TileSpacingY,
                         spritesDir, $"bg_{depth:D3}",
-                        out var anchorOffsetX, out var anchorOffsetY, out var ticksPerFrame, out var firstFrameBmp);
+                        ref remainingAnimPixelBudget,
+                        out var anchorOffsetX, out var anchorOffsetY, out var ticksPerFrame, out var downscaleFactor, out var firstFrameBmp);
 
                     if (built == null)
                         continue;
@@ -458,8 +517,8 @@ namespace SSF2ModManager.Services.StagePorting
                         TicksPerFrame = ticksPerFrame,
                         X = wx,
                         Y = wy,
-                        ScaleX = worldScaleX / built.PixelScale,
-                        ScaleY = worldScaleY / built.PixelScale,
+                        ScaleX = (worldScaleX * downscaleFactor) / built.PixelScale,
+                        ScaleY = (worldScaleY * downscaleFactor) / built.PixelScale,
                         Alpha = alpha,
                         BlendMode = blendMode,
                         ParallaxX = parX,
@@ -484,7 +543,7 @@ namespace SSF2ModManager.Services.StagePorting
                     if (firstFrameBmp != null)
                     {
                         if (visibleInPrimary && blendMode == "normal")
-                            DrawLayerOnPreview(previewBmp, firstFrameBmp, wx, wy, worldScaleX, worldScaleY, alpha, bg.TileX != 0, bg.TileY != 0, baseCamW, baseCamH, previewScaleX, previewScaleY);
+                            DrawLayerOnPreview(previewBmp, firstFrameBmp, wx, wy, worldScaleX * downscaleFactor, worldScaleY * downscaleFactor, alpha, bg.TileX != 0, bg.TileY != 0, baseCamW, baseCamH, previewScaleX, previewScaleY);
                         firstFrameBmp.Dispose();
                     }
                 }
@@ -624,14 +683,17 @@ namespace SSF2ModManager.Services.StagePorting
             int tileSpacingY,
             string workDir,
             string baseName,
+            ref long remainingAnimPixelBudget,
             out double anchorOffsetX,
             out double anchorOffsetY,
             out int ticksPerFrame,
+            out double downscaleFactor,
             out Bitmap? firstFrameOut)
         {
             anchorOffsetX = 0;
             anchorOffsetY = 0;
             ticksPerFrame = 4;
+            downscaleFactor = 1.0;
             firstFrameOut = null;
 
             // Resolve valid sprite entries & compute common bounding box around (0,0) origin
@@ -678,7 +740,7 @@ namespace SSF2ModManager.Services.StagePorting
 
             var expanded = new List<(MugenActionFrame Frame, MugenSffArchive.SpriteEntry Sprite)>();
             var totalExpanded = positiveTicks.Sum(t => Math.Max(1, t / gcd));
-            if (totalExpanded <= 96)
+            if (totalExpanded <= 32)
             {
                 for (var i = 0; i < resolved.Count; i++)
                 {
@@ -695,40 +757,68 @@ namespace SSF2ModManager.Services.StagePorting
                 ticksPerFrame = Math.Max(1, (int)Math.Round(avgTicks * 0.5));
             }
 
-            // Cap frame count so huge animations don't blow memory
-            if (expanded.Count > 120)
-                expanded = expanded.Take(120).ToList();
+            // Downscale oversized animated canvases (> 640x360) and subsample frames to stay within pixel budget
+            var outW = canvasW;
+            var outH = canvasH;
+            if (expanded.Count > 1 && (outW > 640 || outH > 360))
+            {
+                var factor = Math.Max(outW / 640.0, outH / 360.0);
+                outW = Math.Max(1, (int)Math.Round(outW / factor));
+                outH = Math.Max(1, (int)Math.Round(outH / factor));
+                downscaleFactor = (double)canvasW / outW;
+            }
 
-            // Render unique frame bitmaps once
-            var renderedFrames = new Dictionary<int, Bitmap>();
+            const int maxFramesPerAnim = 32;
+            var framePixels = (long)outW * outH;
+            var budgetMaxFrames = remainingAnimPixelBudget > 0 && framePixels > 0
+                ? (int)Math.Clamp(remainingAnimPixelBudget / framePixels, 1, maxFramesPerAnim)
+                : 1;
+            var targetMaxFrames = Math.Min(maxFramesPerAnim, budgetMaxFrames);
+
+            if (expanded.Count > targetMaxFrames)
+            {
+                var step = (double)expanded.Count / targetMaxFrames;
+                var subsampled = new List<(MugenActionFrame Frame, MugenSffArchive.SpriteEntry Sprite)>(targetMaxFrames);
+                for (var k = 0; k < targetMaxFrames; k++)
+                    subsampled.Add(expanded[Math.Min(expanded.Count - 1, (int)Math.Floor(k * step))]);
+                expanded = subsampled;
+                ticksPerFrame = Math.Max(1, (int)Math.Round(ticksPerFrame * step));
+            }
+
+            remainingAnimPixelBudget = Math.Max(0, remainingAnimPixelBudget - framePixels * expanded.Count);
+
+            // Render only the unique frames actually used in `expanded`
+            var renderedFrames = new Dictionary<(MugenActionFrame, MugenSffArchive.SpriteEntry), Bitmap>();
             try
             {
-                for (var i = 0; i < resolved.Count; i++)
+                foreach (var pair in expanded)
                 {
-                    var (f, sp) = resolved[i];
+                    if (renderedFrames.ContainsKey(pair))
+                        continue;
+                    var (f, sp) = pair;
                     using var spBmp = sp.ToBitmap(mask);
                     if (spBmp == null) continue;
                     if (f.FlipH && f.FlipV) spBmp.RotateFlip(RotateFlipType.RotateNoneFlipXY);
                     else if (f.FlipH) spBmp.RotateFlip(RotateFlipType.RotateNoneFlipX);
                     else if (f.FlipV) spBmp.RotateFlip(RotateFlipType.RotateNoneFlipY);
 
-                    var frameBmp = new Bitmap(canvasW, canvasH, PixelFormat.Format32bppArgb);
+                    var frameBmp = new Bitmap(outW, outH, PixelFormat.Format32bppArgb);
                     var left = f.FlipH ? (f.OffsetX - (sp.Width - sp.AxisX)) : (f.OffsetX - sp.AxisX);
                     var top = f.FlipV ? (f.OffsetY - (sp.Height - sp.AxisY)) : (f.OffsetY - sp.AxisY);
                     using (var g = Graphics.FromImage(frameBmp))
                     {
                         g.CompositingMode = CompositingMode.SourceCopy;
-                        g.DrawImage(spBmp, left - minX, top - minY, sp.Width, sp.Height);
+                        g.InterpolationMode = downscaleFactor > 1.01 ? InterpolationMode.Bilinear : InterpolationMode.NearestNeighbor;
+                        var dx = (float)((left - minX) / downscaleFactor);
+                        var dy = (float)((top - minY) / downscaleFactor);
+                        var dw = (float)(sp.Width / downscaleFactor);
+                        var dh = (float)(sp.Height / downscaleFactor);
+                        g.DrawImage(spBmp, dx, dy, dw, dh);
                     }
-                    renderedFrames[i] = frameBmp;
+                    renderedFrames[pair] = frameBmp;
                 }
 
-                // Map expanded list back to resolved indices
-                var frameIndexMap = new Dictionary<(MugenActionFrame, MugenSffArchive.SpriteEntry), int>();
-                for (var i = 0; i < resolved.Count; i++)
-                    frameIndexMap[resolved[i]] = i;
-
-                var maxFramesPerChunk = Math.Max(1, StageImageProcessor.MaxFlashBitmapDimension / canvasW);
+                var maxFramesPerChunk = Math.Max(1, StageImageProcessor.MaxFlashBitmapDimension / outW);
                 var perChunk = Math.Min(expanded.Count, maxFramesPerChunk);
                 var chunkCount = (expanded.Count + perChunk - 1) / perChunk;
                 var extraPaths = new List<string>();
@@ -738,15 +828,14 @@ namespace SSF2ModManager.Services.StagePorting
                 {
                     var start = c * perChunk;
                     var count = Math.Min(perChunk, expanded.Count - start);
-                    using var strip = new Bitmap(canvasW * count, canvasH, PixelFormat.Format32bppArgb);
+                    using var strip = new Bitmap(outW * count, outH, PixelFormat.Format32bppArgb);
                     using (var g = Graphics.FromImage(strip))
                     {
                         g.CompositingMode = CompositingMode.SourceCopy;
                         for (var fIdx = 0; fIdx < count; fIdx++)
                         {
-                            var rIdx = frameIndexMap[expanded[start + fIdx]];
-                            if (renderedFrames.TryGetValue(rIdx, out var fb))
-                                g.DrawImage(fb, fIdx * canvasW, 0, canvasW, canvasH);
+                            if (renderedFrames.TryGetValue(expanded[start + fIdx], out var fb))
+                                g.DrawImage(fb, fIdx * outW, 0, outW, outH);
                         }
                     }
 
@@ -760,16 +849,92 @@ namespace SSF2ModManager.Services.StagePorting
                         extraPaths.Add(outPath);
                 }
 
-                if (renderedFrames.TryGetValue(0, out var f0))
+                if (expanded.Count > 0 && renderedFrames.TryGetValue(expanded[0], out var f0))
                     firstFrameOut = new Bitmap(f0);
 
                 return new StageImageProcessor.NormalizedSprite(
-                    firstPng, extraPaths, expanded.Count, canvasW, canvasH, perChunk, PixelScale: 1);
+                    firstPng, extraPaths, expanded.Count, outW, outH, perChunk, PixelScale: 1);
             }
             finally
             {
                 foreach (var bmp in renderedFrames.Values)
                     bmp.Dispose();
+            }
+        }
+
+        private static StageImageProcessor.NormalizedSprite? TryBuildVideoBackdropStrip(
+            string videoPath,
+            string workDir,
+            string baseName,
+            out Bitmap? firstFrameOut)
+        {
+            firstFrameOut = null;
+            try
+            {
+                var ffmpeg = AppPaths.FfmpegExe;
+                if (string.IsNullOrWhiteSpace(ffmpeg) || !File.Exists(ffmpeg))
+                    return null;
+
+                var framesDir = Path.Combine(workDir, baseName + "_vid");
+                Directory.CreateDirectory(framesDir);
+                var pattern = Path.Combine(framesDir, "f_%03d.png");
+
+                // Extract up to 24 looping backdrop frames at 480x270 (fast, lean SWF size)
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = ffmpeg,
+                    Arguments = $"-y -v error -i \"{videoPath}\" -vf \"fps=4,scale=480:270:force_original_aspect_ratio=increase,crop=480:270\" -frames:v 24 \"{pattern}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardError = true
+                };
+                using (var proc = System.Diagnostics.Process.Start(psi))
+                {
+                    if (proc == null) return null;
+                    proc.WaitForExit(15000);
+                }
+
+                var frameFiles = Directory.GetFiles(framesDir, "f_*.png").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+                if (frameFiles.Count == 0)
+                    return null;
+
+                const int fw = 480;
+                const int fh = 270;
+                var maxPerChunk = Math.Max(1, StageImageProcessor.MaxFlashBitmapDimension / fw);
+                var perChunk = Math.Min(frameFiles.Count, maxPerChunk);
+                var chunkCount = (frameFiles.Count + perChunk - 1) / perChunk;
+                var extraPaths = new List<string>();
+                string firstPng = "";
+
+                for (var c = 0; c < chunkCount; c++)
+                {
+                    var start = c * perChunk;
+                    var count = Math.Min(perChunk, frameFiles.Count - start);
+                    using var strip = new Bitmap(fw * count, fh, PixelFormat.Format32bppArgb);
+                    using (var g = Graphics.FromImage(strip))
+                    {
+                        g.CompositingMode = CompositingMode.SourceCopy;
+                        for (var i = 0; i < count; i++)
+                        {
+                            using var fb = new Bitmap(frameFiles[start + i]);
+                            g.DrawImage(fb, i * fw, 0, fw, fh);
+                        }
+                    }
+
+                    var outPath = c == 0
+                        ? Path.Combine(workDir, baseName + ".png")
+                        : Path.Combine(workDir, $"{baseName}_c{c}.png");
+                    strip.Save(outPath, ImageFormat.Png);
+                    if (c == 0) firstPng = outPath;
+                    else extraPaths.Add(outPath);
+                }
+
+                firstFrameOut = new Bitmap(frameFiles[0]);
+                return new StageImageProcessor.NormalizedSprite(firstPng, extraPaths, frameFiles.Count, fw, fh, perChunk, PixelScale: 1);
+            }
+            catch
+            {
+                return null;
             }
         }
 
@@ -1097,6 +1262,9 @@ namespace SSF2ModManager.Services.StagePorting
                     if (TryParseInt(val, out var act))
                         bg.ActionNo = act;
                     break;
+                case "path":
+                    bg.VideoPathRaw = Unquote(val);
+                    break;
                 case "start":
                     if (TryParseDoublePair(val, out var sx, out var sy))
                     {
@@ -1216,6 +1384,34 @@ namespace SSF2ModManager.Services.StagePorting
         // =========================================================================
         // File & Asset Resolution Helpers
         // =========================================================================
+
+        private static string? ResolveAssetPath(string defPath, string? rawPath, string searchRoot)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath))
+                return null;
+            var defDir = Path.GetDirectoryName(defPath) ?? ".";
+            var rel = rawPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).Trim();
+            var candidates = new List<string>
+            {
+                Path.Combine(defDir, rel),
+                Path.Combine(defDir, Path.GetFileName(rel))
+            };
+            var parent = Directory.GetParent(defDir)?.FullName;
+            if (!string.IsNullOrWhiteSpace(parent))
+                candidates.Add(Path.Combine(parent, rel));
+
+            foreach (var c in candidates)
+                if (File.Exists(c))
+                    return c;
+
+            var fileName = Path.GetFileName(rel);
+            if (!string.IsNullOrWhiteSpace(fileName) && Directory.Exists(searchRoot))
+            {
+                return Directory.GetFiles(searchRoot, "*.*", SearchOption.AllDirectories)
+                    .FirstOrDefault(p => string.Equals(Path.GetFileName(p), fileName, StringComparison.OrdinalIgnoreCase));
+            }
+            return null;
+        }
 
         private static string? ResolveSffPath(string defPath, string? rawSpr, string searchRoot)
         {
