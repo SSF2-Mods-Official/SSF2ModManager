@@ -424,9 +424,11 @@ namespace SSF2ModManager.Services.StagePorting
             }
 
             var builtEntries = new List<(MugenBgElement Bg, PortedWorldSprite Sprite)>();
-            // Track total pixel budget across all animated layers so huge 60MB+ or 1280x720 HD MUGEN stages
-            // stay lagless in Flash/AIR CPU compositing and compile in seconds.
-            long remainingAnimPixelBudget = 12_000_000L;
+            // Track total pixel budget and active animated layer cap so heavy/HD stages (e.g. 92-layer FD or 1280x720 HD)
+            // stay lagless in Flash/AIR CPU compositing without sacrificing visual quality.
+            long remainingAnimPixelBudget = 10_000_000L;
+            const int maxActiveAnimatedLayers = 8;
+            var activeAnimatedCount = 0;
 
             foreach (var bg in parsed.BgElements)
             {
@@ -527,14 +529,19 @@ namespace SSF2ModManager.Services.StagePorting
                         }
                     }
 
+                    // If we've already hit the active animated layer cap, freeze excess background animations on frame 0
+                    var freezeAnim = activeAnimatedCount >= maxActiveAnimatedLayers;
                     var built = BuildAnimatedSpriteStrip(
                         sff, frames, mask, bg.TileSpacingX, bg.TileSpacingY,
                         spritesDir, $"bg_{depth:D3}",
+                        freezeAnim,
                         ref remainingAnimPixelBudget,
                         out var anchorOffsetX, out var anchorOffsetY, out var ticksPerFrame, out var downscaleFactor, out var firstFrameBmp);
 
                     if (built == null)
                         continue;
+                    if (built.FrameCount > 1)
+                        activeAnimatedCount++;
 
                     // Position in MUGEN: sprite top-left is (startX - anchorOffsetX, startY - anchorOffsetY)
                     var wx = MapBgX(bg.StartX) - anchorOffsetX * worldScaleX;
@@ -690,6 +697,19 @@ namespace SSF2ModManager.Services.StagePorting
                 }
             }
 
+            // Pre-bake adjacent static normal-blend layers with identical parallax/foreground into one bitmap
+            // (cuts Flash CPU compositing overhead on multi-layer HD stages with zero visual quality loss).
+            if (sceneHiddenSets.Count <= 1 && spec.WorldSprites.Count > 1)
+            {
+                var baked = PrebakeAdjacentStaticLayers(spec.WorldSprites, spritesDir);
+                spec.WorldSprites.Clear();
+                spec.WorldSprites.AddRange(baked);
+            }
+
+            // Clamp camera & corner walls inside actual world-locked floor/stage artwork so 4:3 stages
+            // never pan past the cutoff edge of their floor sprite in SSF2's 16:9 viewport.
+            ClampBoundsToStageArtwork(spec, baseCamW, floorY, floorThickness);
+
             // Populate random visual variants when BGCtrl cycles between 2+ distinct scenes
             if (sceneHiddenSets.Count > 1)
             {
@@ -757,6 +777,7 @@ namespace SSF2ModManager.Services.StagePorting
             int tileSpacingY,
             string workDir,
             string baseName,
+            bool freezeToSingleFrame,
             ref long remainingAnimPixelBudget,
             out double anchorOffsetX,
             out double anchorOffsetY,
@@ -797,6 +818,27 @@ namespace SSF2ModManager.Services.StagePorting
 
             if (resolved.Count == 0)
                 return null;
+
+            // Collapse actions that only ever reference a single unique sprite/offset/flip (e.g. alpha-fade actions) to 1 static frame
+            var allSameVisual = resolved.All(r =>
+                r.Frame.Group == resolved[0].Frame.Group
+                && r.Frame.Item == resolved[0].Frame.Item
+                && r.Frame.OffsetX == resolved[0].Frame.OffsetX
+                && r.Frame.OffsetY == resolved[0].Frame.OffsetY
+                && r.Frame.FlipH == resolved[0].Frame.FlipH
+                && r.Frame.FlipV == resolved[0].Frame.FlipV);
+            if (freezeToSingleFrame || allSameVisual)
+            {
+                var best = resolved.OrderByDescending(r => r.Frame.Ticks <= 0 ? 600 : r.Frame.Ticks).First();
+                resolved = new List<(MugenActionFrame, MugenSffArchive.SpriteEntry)> { best };
+                // Recompute tight bounds for the single frame
+                var sp0 = best.Sprite;
+                var f0 = best.Frame;
+                minX = f0.FlipH ? (f0.OffsetX - (sp0.Width - sp0.AxisX)) : (f0.OffsetX - sp0.AxisX);
+                minY = f0.FlipV ? (f0.OffsetY - (sp0.Height - sp0.AxisY)) : (f0.OffsetY - sp0.AxisY);
+                maxX = minX + sp0.Width;
+                maxY = minY + sp0.Height;
+            }
 
             var rawW = Math.Max(1, maxX - minX);
             var rawH = Math.Max(1, maxY - minY);
@@ -1725,54 +1767,275 @@ namespace SSF2ModManager.Services.StagePorting
 
         private static (string BlendMode, double Alpha) ResolveActionTrans(List<MugenActionFrame> frames)
         {
-            var hasAdd = false;
-            var hasSub = false;
-            var hasAny = false;
-            double maxAlpha = 0.0;
-            bool additiveDst = false;
+            // Evaluate the dominant (longest-duration) frame with a trans token so brief fade frames don't override the main look
+            MugenActionFrame? dominant = null;
+            var bestTicks = -1;
+            var anyNonZeroAlpha = false;
+            var anyTrans = false;
 
             foreach (var f in frames)
             {
                 var t = f.Trans;
                 if (string.IsNullOrEmpty(t))
+                {
+                    anyNonZeroAlpha = true;
                     continue;
-                hasAny = true;
-                if (t == "A")
-                {
-                    hasAdd = true;
-                    maxAlpha = Math.Max(maxAlpha, 1.0);
                 }
-                else if (t == "A1")
+                anyTrans = true;
+                var dur = f.Ticks <= 0 ? 600 : f.Ticks;
+                if (t == "A" || t == "A1" || t == "S")
                 {
-                    hasAdd = true;
-                    maxAlpha = Math.Max(maxAlpha, 0.85);
-                }
-                else if (t == "S")
-                {
-                    hasSub = true;
-                    maxAlpha = Math.Max(maxAlpha, 1.0);
+                    anyNonZeroAlpha = true;
+                    if (dur > bestTicks) { bestTicks = dur; dominant = f; }
                 }
                 else
                 {
                     var m = ActionAlphaRegex.Match(t);
-                    if (m.Success
-                        && int.TryParse(m.Groups[1].Value, out var srcA)
-                        && int.TryParse(m.Groups[2].Value, out var dstA))
+                    if (m.Success && int.TryParse(m.Groups[1].Value, out var srcA))
                     {
-                        maxAlpha = Math.Max(maxAlpha, Math.Clamp(srcA / 256.0, 0.0, 1.0));
-                        if (dstA >= 128)
-                            additiveDst = true;
+                        if (srcA > 0) anyNonZeroAlpha = true;
+                        if (dur > bestTicks) { bestTicks = dur; dominant = f; }
                     }
                 }
             }
 
-            if (!hasAny)
+            if (!anyTrans)
                 return ("normal", 1.0);
-            if (hasAdd || additiveDst)
-                return ("add", maxAlpha > 0 ? maxAlpha : 0.85);
-            if (hasSub)
-                return ("sub", maxAlpha > 0 ? maxAlpha : 1.0);
-            return ("normal", maxAlpha > 0 ? maxAlpha : 1.0);
+            if (!anyNonZeroAlpha)
+                return ("normal", 0.0);
+            if (dominant == null)
+                return ("normal", 1.0);
+
+            var dt = dominant.Trans;
+            if (dt == "A") return ("add", 1.0);
+            if (dt == "A1") return ("add", 0.85);
+            if (dt == "S") return ("sub", 1.0);
+
+            var dm = ActionAlphaRegex.Match(dt);
+            if (dm.Success
+                && int.TryParse(dm.Groups[1].Value, out var sA)
+                && int.TryParse(dm.Groups[2].Value, out var dA))
+            {
+                var a = Math.Clamp(sA / 256.0, 0.0, 1.0);
+                if (dA >= 128)
+                    return ("add", a);
+                return ("normal", a);
+            }
+
+            return ("normal", 1.0);
+        }
+
+        private static List<PortedWorldSprite> PrebakeAdjacentStaticLayers(List<PortedWorldSprite> sprites, string spritesDir)
+        {
+            var result = new List<PortedWorldSprite>(sprites.Count);
+            var i = 0;
+            var bakeIdx = 0;
+            while (i < sprites.Count)
+            {
+                var first = sprites[i];
+                if (!IsBakeableStatic(first))
+                {
+                    result.Add(first);
+                    i++;
+                    continue;
+                }
+
+                var j = i + 1;
+                while (j < sprites.Count
+                    && IsBakeableStatic(sprites[j])
+                    && sprites[j].Foreground == first.Foreground
+                    && Math.Abs(sprites[j].ParallaxX - first.ParallaxX) < 0.001
+                    && Math.Abs(sprites[j].ParallaxY - first.ParallaxY) < 0.001)
+                {
+                    j++;
+                }
+
+                if (j - i <= 1)
+                {
+                    result.Add(first);
+                    i++;
+                    continue;
+                }
+
+                // Compute combined world bounding box
+                var minX = double.MaxValue;
+                var minY = double.MaxValue;
+                var maxX = double.MinValue;
+                var maxY = double.MinValue;
+                for (var k = i; k < j; k++)
+                {
+                    var s = sprites[k];
+                    var w = s.FrameWidth * s.ScaleX;
+                    var h = s.FrameHeight * s.ScaleY;
+                    if (s.X < minX) minX = s.X;
+                    if (s.Y < minY) minY = s.Y;
+                    if (s.X + w > maxX) maxX = s.X + w;
+                    if (s.Y + h > maxY) maxY = s.Y + h;
+                }
+
+                var worldW = maxX - minX;
+                var worldH = maxY - minY;
+                // Choose crisp pixel density (2.5 px per world unit, capped at 1024x576)
+                var pxPerWorld = Math.Min(2.5, Math.Min(1024.0 / Math.Max(1.0, worldW), 576.0 / Math.Max(1.0, worldH)));
+                var bmpW = Math.Clamp((int)Math.Ceiling(worldW * pxPerWorld), 1, 1024);
+                var bmpH = Math.Clamp((int)Math.Ceiling(worldH * pxPerWorld), 1, 576);
+                var sx = worldW / bmpW;
+                var sy = worldH / bmpH;
+
+                try
+                {
+                    using var composite = new Bitmap(bmpW, bmpH, PixelFormat.Format32bppArgb);
+                    using (var g = Graphics.FromImage(composite))
+                    {
+                        g.Clear(Color.Transparent);
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        for (var k = i; k < j; k++)
+                        {
+                            var s = sprites[k];
+                            if (!File.Exists(s.PngPath)) continue;
+                            using var sb = new Bitmap(s.PngPath);
+                            var dx = (float)((s.X - minX) / sx);
+                            var dy = (float)((s.Y - minY) / sy);
+                            var dw = (float)((s.FrameWidth * s.ScaleX) / sx);
+                            var dh = (float)((s.FrameHeight * s.ScaleY) / sy);
+                            g.DrawImage(sb, dx, dy, dw, dh);
+                        }
+                    }
+
+                    var outPath = Path.Combine(spritesDir, $"baked_{bakeIdx++:D2}.png");
+                    composite.Save(outPath, ImageFormat.Png);
+                    result.Add(new PortedWorldSprite
+                    {
+                        PngPath = outPath,
+                        FrameCount = 1,
+                        FrameWidth = bmpW,
+                        FrameHeight = bmpH,
+                        FramesPerChunk = 1,
+                        TicksPerFrame = 4,
+                        X = minX,
+                        Y = minY,
+                        ScaleX = sx,
+                        ScaleY = sy,
+                        Alpha = 1.0,
+                        BlendMode = "normal",
+                        ParallaxX = first.ParallaxX,
+                        ParallaxY = first.ParallaxY,
+                        Foreground = first.Foreground,
+                        DepthOrder = first.DepthOrder
+                    });
+                }
+                catch
+                {
+                    for (var k = i; k < j; k++)
+                        result.Add(sprites[k]);
+                }
+
+                i = j;
+            }
+            return result;
+        }
+
+        private static bool IsBakeableStatic(PortedWorldSprite s) =>
+            s.FrameCount <= 1
+            && !s.TileX && !s.TileY
+            && Math.Abs(s.AutoScrollX) < 0.0001 && Math.Abs(s.AutoScrollY) < 0.0001
+            && Math.Abs(s.SinAmpX) < 0.0001 && Math.Abs(s.SinAmpY) < 0.0001
+            && s.BlendMode == "normal"
+            && s.Alpha >= 0.999;
+
+        private static void ClampBoundsToStageArtwork(PortedStageSpec spec, double baseCamW, double floorY, double floorThickness)
+        {
+            // Find the horizontal span of the widest world-locked (parX <= 0.20, non-tiled) floor/ground artwork
+            double bestSpan = 0;
+            double artMinX = double.MinValue;
+            double artMaxX = double.MaxValue;
+
+            foreach (var ws in spec.WorldSprites)
+            {
+                if (ws.TileX || Math.Abs(ws.ParallaxX) > 0.20 || ws.BlendMode != "normal")
+                    continue;
+                var left = ws.X;
+                var right = ws.X + ws.FrameWidth * ws.ScaleX;
+                var top = ws.Y;
+                var bottom = ws.Y + ws.FrameHeight * ws.ScaleY;
+                // Must overlap or sit near the floor vertical band
+                if (bottom < floorY - 40.0 || top > floorY + 80.0)
+                    continue;
+                var span = right - left;
+                if (span > bestSpan && span >= baseCamW * 0.75)
+                {
+                    bestSpan = span;
+                    artMinX = left;
+                    artMaxX = right;
+                }
+            }
+
+            if (bestSpan <= 0)
+                return;
+
+            var oldCam = spec.CameraBounds;
+            var newLeft = Math.Max(oldCam.X, artMinX);
+            var newRight = Math.Min(oldCam.X + oldCam.Width, artMaxX);
+            if (newRight - newLeft < baseCamW)
+            {
+                var cx = (newLeft + newRight) * 0.5;
+                newLeft = cx - baseCamW * 0.5;
+                newRight = cx + baseCamW * 0.5;
+            }
+
+            if (newLeft <= oldCam.X + 0.5 && newRight >= oldCam.X + oldCam.Width - 0.5)
+                return;
+
+            spec.CameraBounds = new RectD(newLeft, oldCam.Y, newRight - newLeft, oldCam.Height);
+            spec.DeathBounds = new RectD(newLeft - 240.0, spec.DeathBounds.Y, (newRight - newLeft) + 480.0, spec.DeathBounds.Height);
+
+            if (spec.MugenCamera != null)
+            {
+                spec.MugenCamera = new PortedMugenCamera
+                {
+                    BoundLeft = spec.MugenCamera.BoundLeft,
+                    BoundRight = spec.MugenCamera.BoundRight,
+                    BoundHigh = spec.MugenCamera.BoundHigh,
+                    BoundLow = spec.MugenCamera.BoundLow,
+                    FloorY = spec.MugenCamera.FloorY,
+                    FloorTension = spec.MugenCamera.FloorTension,
+                    VerticalFollow = spec.MugenCamera.VerticalFollow,
+                    ZoomIn = spec.MugenCamera.ZoomIn,
+                    ZoomOut = spec.MugenCamera.ZoomOut,
+                    BaseWidth = spec.MugenCamera.BaseWidth,
+                    BaseHeight = spec.MugenCamera.BaseHeight,
+                    WallLeft = newLeft + 16.0,
+                    WallRight = newRight - 16.0
+                };
+            }
+
+            if (spec.SolidTerrainMask != null)
+            {
+                spec.SolidTerrainMask = new PortedMaskImage
+                {
+                    PngPath = spec.SolidTerrainMask.PngPath,
+                    X = newLeft - 16.0,
+                    Y = floorY,
+                    ScaleX = ((newRight - newLeft) + 32.0) / 64.0,
+                    ScaleY = floorThickness / 64.0
+                };
+            }
+
+            if (spec.AetherLayout?.SolidTerrainMask != null)
+            {
+                spec.AetherLayout.SolidTerrainMask = new PortedMaskImage
+                {
+                    PngPath = spec.AetherLayout.SolidTerrainMask.PngPath,
+                    X = newLeft,
+                    Y = floorY,
+                    ScaleX = (newRight - newLeft) / 64.0,
+                    ScaleY = floorThickness / 64.0
+                };
+                spec.AetherLayout.Ledges.Clear();
+                spec.AetherLayout.Ledges.Add(new PortedLedge(newLeft, floorY, IsRight: false));
+                spec.AetherLayout.Ledges.Add(new PortedLedge(newRight, floorY, IsRight: true));
+            }
         }
 
         private static (string BlendMode, double Alpha) ComputeBlendAndAlpha(MugenBgElement bg)

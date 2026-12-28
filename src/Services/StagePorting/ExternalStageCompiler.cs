@@ -2540,6 +2540,9 @@ namespace SSF2ModManager.Services.StagePorting
          for (i = 0; i < root.worldLayers.length; i++)
          {{
             var s:Object = root.worldLayers[i];
+            if (!s) continue;
+            var isDynamic:Boolean = (s.total > 1) || (s.parX != 0) || (s.parY != 0) || (s.autoX != 0) || (s.autoY != 0) || (s.sinAx != 0) || (s.sinAy != 0) || s.tileX || s.tileY;
+            if (!isDynamic) continue;
             if (advanceTick)
             {{
                s.scrollX += s.autoX;
@@ -3544,6 +3547,9 @@ namespace SSF2ModManager.Services.StagePorting
          for (i = 0; i < root.worldLayers.length; i++)
          {{
             var s:Object = root.worldLayers[i];
+            if (!s) continue;
+            var isDynamic:Boolean = (s.total > 1) || (s.parX != 0) || (s.parY != 0) || (s.autoX != 0) || (s.autoY != 0) || (s.sinAx != 0) || (s.sinAy != 0) || s.tileX || s.tileY;
+            if (!isDynamic) continue;
             if (advanceTick)
             {{
                s.scrollX += s.autoX;
