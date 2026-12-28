@@ -87,6 +87,7 @@ namespace SSF2ModManager.Views
         {
             _shell = shell;
             InitializeComponent();
+            WineEnvironment.ApplyWineIconFallbacks(this);
             CmbCategory.Items.Add("All");
             CmbCategory.Items.Add("Installed");
             CmbCategory.Items.Add("Crusade Stages");

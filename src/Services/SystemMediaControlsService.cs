@@ -33,6 +33,7 @@ namespace SSF2ModManager.Services
 
         public void Attach(IntPtr hwnd, AppMusicPlayerService player, Dispatcher dispatcher)
         {
+            if (WineEnvironment.IsWine) return;
             if (hwnd == IntPtr.Zero || player == null || dispatcher == null) return;
             DetachEvents();
             _player = player;

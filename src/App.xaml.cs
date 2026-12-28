@@ -28,6 +28,10 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         var cli = ParseCliOptions(e.Args);
+        if (e.Args.Any(a => string.Equals(a, "--wine-mode", StringComparison.OrdinalIgnoreCase)))
+            WineEnvironment.EnableForcedWineMode();
+        var forceSoftwareRender = e.Args.Any(a => string.Equals(a, "--software-render", StringComparison.OrdinalIgnoreCase));
+        WineEnvironment.ConfigureWpfRendering(forceSoftwareRender);
         var debugHost = !string.IsNullOrWhiteSpace(cli.DebugLaunchRoot)
                         || !string.IsNullOrWhiteSpace(cli.DebugListenRoot);
         var frayExport = cli.FrayExportListen || !string.IsNullOrWhiteSpace(cli.FrayStageExport);
@@ -201,17 +205,6 @@ public partial class App : System.Windows.Application
         var oneClick = ProtocolService.IsOneClickLaunch(protocolArg);
         LauncherUpdateService.DeleteLeftoverOld();
         Localization.Load(lang);
-        if (SetupService.IsNeeded(SetupService.Read(new SettingsService())))
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var setup = new SetupWindow(gate: true);
-            var finished = setup.ShowDialog() == true && setup.Completed;
-            if (!finished)
-            {
-                Shutdown();
-                return;
-            }
-        }
         _launcher = new LauncherWindow();
         MainWindow = _launcher;
         ShutdownMode = ShutdownMode.OnMainWindowClose;

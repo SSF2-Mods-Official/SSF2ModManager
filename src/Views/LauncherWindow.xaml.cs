@@ -85,6 +85,7 @@ namespace SSF2ModManager.Views
         public LauncherWindow()
         {
             InitializeComponent();
+            WineEnvironment.ApplyWineIconFallbacks(this);
             ShellDirectLaunchService.GameStarting += PauseMusicForLaunch;
             EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.ToolTipOpeningEvent,
                 new ToolTipEventHandler((_, e) => e.Handled = true));
@@ -202,14 +203,9 @@ namespace SSF2ModManager.Views
             _ = WarmMiniPlayerAsync();
             _ = WarmPaletteCacheAsync();
             _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, WarmMakeModsOnIdle);
-            if (SetupService.IsNeeded(SetupService.Read(_settings)))
-                OpenSetup();
-            else
-            {
-                _ = OfferProductUpdatesAsync(reportCurrent: false);
-                _ = OfferInstalledModUpdatesAsync(reportCurrent: false);
-                StartBackgroundBuildUpdatePoll();
-            }
+            _ = OfferProductUpdatesAsync(reportCurrent: false);
+            _ = OfferInstalledModUpdatesAsync(reportCurrent: false);
+            StartBackgroundBuildUpdatePoll();
         }
 
         /// <summary>Seed the song combo as soon as the Shell path is known — don't wait for Play.</summary>
@@ -223,19 +219,6 @@ namespace SSF2ModManager.Views
             catch
             {
                 /* Shell may not be ready yet */
-            }
-        }
-
-        public void OpenSetup()
-        {
-            var setup = new SetupWindow { Owner = this };
-            setup.ShowDialog();
-            if (setup.ShellBuilt)
-            {
-                RefreshPlayLabel();
-                _miniQueueReady = false;
-                _miniPlayer.SetQueue(Array.Empty<CachedSongInfo>());
-                _ = WarmMiniPlayerAsync();
             }
         }
 
@@ -1140,7 +1123,7 @@ namespace SSF2ModManager.Views
                     label.Visibility = show;
             }
             if (IcoRailExpand != null)
-                IcoRailExpand.Text = _railExpanded ? "\uE76B" : "\uE76C";
+                IcoRailExpand.Text = WineEnvironment.Icon(_railExpanded ? "\uE76B" : "\uE76C");
             if (LblRailExpand != null)
                 LblRailExpand.Text = _railExpanded ? "Collapse" : "Expand";
             if (BtnRailExpand != null)
@@ -3145,16 +3128,16 @@ namespace SSF2ModManager.Views
             SetLauncherMarqueeText(LauncherMusicUi.TrackLabel(cur));
             // Segoe MDL2: Play E768, Pause E769, Repeat E8EE, Repeat one E8ED, Shuffle E8B1, Forward E72A
             if (BtnLauncherMiniPlay != null)
-                BtnLauncherMiniPlay.Content = _miniPlayer.IsPlaying ? "\uE769" : "\uE768";
+                BtnLauncherMiniPlay.Content = WineEnvironment.Icon(_miniPlayer.IsPlaying ? "\uE769" : "\uE768");
             if (BtnLauncherMiniLoop != null)
             {
-                BtnLauncherMiniLoop.Content = _miniPlayer.RepeatMode switch
+                BtnLauncherMiniLoop.Content = WineEnvironment.Icon(_miniPlayer.RepeatMode switch
                 {
                     MusicRepeatMode.One => "\uE8ED",
                     MusicRepeatMode.All => "\uE8EE",
                     MusicRepeatMode.Shuffle => "\uE8B1",
                     _ => "\uE72A"
-                };
+                });
                 BtnLauncherMiniLoop.ToolTip = _miniPlayer.RepeatMode switch
                 {
                     MusicRepeatMode.One => "Loop: one track",

@@ -194,6 +194,8 @@ namespace SSF2ModManager.Services
 
         private static BitmapSource? VideoFrame(string path)
         {
+            if (WineEnvironment.IsWine)
+                return null;
             try
             {
                 var iid = typeof(IShellItemImageFactory).GUID;

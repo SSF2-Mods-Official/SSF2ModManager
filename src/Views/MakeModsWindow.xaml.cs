@@ -155,6 +155,7 @@ namespace SSF2ModManager.Views
         {
             _shell = shellRoot;
             InitializeComponent();
+            WineEnvironment.ApplyWineIconFallbacks(this);
             RefreshCompressState();
             RefreshHomeButtonStates();
         }
