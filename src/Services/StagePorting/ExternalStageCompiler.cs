@@ -2508,6 +2508,8 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_orbitYaw:Number = 0;
       private var m_orbitPitch:Number = 0;
       private var m_orbitDirty:Boolean = false;
+      private var m_savedMidMatrix:* = null;
+      private var m_midOrbitActive:Boolean = false;
 
       private function log3d(msg:String) : void
       {{
@@ -2684,6 +2686,7 @@ namespace SSF2ModManager.Services.StagePorting
                {{
                   m_s3dCls.setOrbit(m_glbHandle, m_orbitYaw, m_orbitPitch);
                }}
+               syncPauseMidground3D(camX, camY, Number(gm.fov || 24.0));
             }}
             catch (eOrb:*) {{}}
          }}
@@ -2738,8 +2741,54 @@ namespace SSF2ModManager.Services.StagePorting
          m_glbBmp.height = camH;
       }}
 
+      private function syncPauseMidground3D(camX:Number, camY:Number, fovDeg:Number) : void
+      {{
+         try
+         {{
+            var mid:* = this.getMidground();
+            if (!mid || !mid.transform) return;
+            var active:Boolean = (Math.abs(m_orbitYaw) > 0.01 || Math.abs(m_orbitPitch) > 0.01);
+            if (!active)
+            {{
+               if (m_midOrbitActive)
+               {{
+                  mid.transform.matrix3D = null;
+                  if (m_savedMidMatrix) mid.transform.matrix = m_savedMidMatrix;
+                  m_savedMidMatrix = null;
+                  m_midOrbitActive = false;
+               }}
+               return;
+            }}
+            if (!m_midOrbitActive)
+            {{
+               m_savedMidMatrix = mid.transform.matrix ? mid.transform.matrix.clone() : null;
+               m_midOrbitActive = true;
+            }}
+            var m3dCls:Class = flash.utils.getDefinitionByName(""flash.geom.Matrix3D"") as Class;
+            var v3dCls:Class = flash.utils.getDefinitionByName(""flash.geom.Vector3D"") as Class;
+            var ppCls:Class = flash.utils.getDefinitionByName(""flash.geom.PerspectiveProjection"") as Class;
+            if (mid.parent && mid.parent.transform)
+            {{
+               var pp:* = new ppCls();
+               pp.fieldOfView = Math.max(15, Math.min(90, fovDeg));
+               pp.projectionCenter = new Point(camX, camY);
+               mid.parent.transform.perspectiveProjection = pp;
+            }}
+            var m:* = new m3dCls();
+            m.appendTranslation(-camX, -camY, 0);
+            m.appendRotation(m_orbitYaw, v3dCls.Y_AXIS);
+            m.appendRotation(-m_orbitPitch, v3dCls.X_AXIS);
+            m.appendTranslation(camX, camY, 0);
+            mid.transform.matrix3D = m;
+         }}
+         catch (eMid:*) {{}}
+      }}
+
       private function disposeGlb3D() : void
       {{
+         m_orbitYaw = 0;
+         m_orbitPitch = 0;
+         syncPauseMidground3D(0, 0, 24);
          try
          {{
             if (m_s3dCls && m_glbHandle > 0) m_s3dCls.unload(m_glbHandle);
@@ -3791,6 +3840,8 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_orbitYaw:Number = 0;
       private var m_orbitPitch:Number = 0;
       private var m_orbitDirty:Boolean = false;
+      private var m_savedMidMatrix:* = null;
+      private var m_midOrbitActive:Boolean = false;
 
       private function log3d(msg:String) : void
       {{
@@ -3967,6 +4018,7 @@ namespace SSF2ModManager.Services.StagePorting
                {{
                   m_s3dCls.setOrbit(m_glbHandle, m_orbitYaw, m_orbitPitch);
                }}
+               syncPauseMidground3D(camX, camY, Number(gm.fov || 24.0));
             }}
             catch (eOrb:*) {{}}
          }}
@@ -4021,8 +4073,54 @@ namespace SSF2ModManager.Services.StagePorting
          m_glbBmp.height = camH;
       }}
 
+      private function syncPauseMidground3D(camX:Number, camY:Number, fovDeg:Number) : void
+      {{
+         try
+         {{
+            var mid:* = this.getMidground();
+            if (!mid || !mid.transform) return;
+            var active:Boolean = (Math.abs(m_orbitYaw) > 0.01 || Math.abs(m_orbitPitch) > 0.01);
+            if (!active)
+            {{
+               if (m_midOrbitActive)
+               {{
+                  mid.transform.matrix3D = null;
+                  if (m_savedMidMatrix) mid.transform.matrix = m_savedMidMatrix;
+                  m_savedMidMatrix = null;
+                  m_midOrbitActive = false;
+               }}
+               return;
+            }}
+            if (!m_midOrbitActive)
+            {{
+               m_savedMidMatrix = mid.transform.matrix ? mid.transform.matrix.clone() : null;
+               m_midOrbitActive = true;
+            }}
+            var m3dCls:Class = flash.utils.getDefinitionByName(""flash.geom.Matrix3D"") as Class;
+            var v3dCls:Class = flash.utils.getDefinitionByName(""flash.geom.Vector3D"") as Class;
+            var ppCls:Class = flash.utils.getDefinitionByName(""flash.geom.PerspectiveProjection"") as Class;
+            if (mid.parent && mid.parent.transform)
+            {{
+               var pp:* = new ppCls();
+               pp.fieldOfView = Math.max(15, Math.min(90, fovDeg));
+               pp.projectionCenter = new Point(camX, camY);
+               mid.parent.transform.perspectiveProjection = pp;
+            }}
+            var m:* = new m3dCls();
+            m.appendTranslation(-camX, -camY, 0);
+            m.appendRotation(m_orbitYaw, v3dCls.Y_AXIS);
+            m.appendRotation(-m_orbitPitch, v3dCls.X_AXIS);
+            m.appendTranslation(camX, camY, 0);
+            mid.transform.matrix3D = m;
+         }}
+         catch (eMid:*) {{}}
+      }}
+
       private function disposeGlb3D() : void
       {{
+         m_orbitYaw = 0;
+         m_orbitPitch = 0;
+         syncPauseMidground3D(0, 0, 24);
          try
          {{
             if (m_s3dCls && m_glbHandle > 0) m_s3dCls.unload(m_glbHandle);
