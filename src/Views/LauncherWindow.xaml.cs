@@ -299,6 +299,19 @@ namespace SSF2ModManager.Views
             var isExp = BuildChannelService.IsExperimental();
             TxtVersion.Text = isExp ? $"{AppInfo.DisplayVersion} (Exp)" : AppInfo.DisplayVersion;
             var branch = BuildChannelService.GetBranch();
+            var sha = ReadLocalBuildSha(AppContext.BaseDirectory);
+            if (!string.IsNullOrWhiteSpace(sha))
+            {
+                var shortSha = sha.Length >= 7 ? sha[..7] : sha;
+                TxtBuildNumber.Text = $"#{shortSha}";
+                TxtBuildNumber.ToolTip = $"Build #{shortSha} ({(isExp ? "Experimental" : "Stable")})";
+                TxtBuildNumber.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                TxtBuildNumber.Text = "";
+                TxtBuildNumber.Visibility = Visibility.Collapsed;
+            }
             if (!string.Equals(_buildUpdateBranch, branch, StringComparison.OrdinalIgnoreCase))
             {
                 _buildUpdateBranch = branch;

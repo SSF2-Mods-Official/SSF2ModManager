@@ -44,6 +44,7 @@ namespace TesterUpdate
             BarProgress.IsIndeterminate = true;
             BtnPrimary.Content = "Checking…";
             BtnPrimary.IsEnabled = false;
+            BtnRepair.IsEnabled = false;
             BtnClose.IsEnabled = true;
 
             _cts = new CancellationTokenSource();
@@ -63,19 +64,25 @@ namespace TesterUpdate
                 TxtLog.Text = res.Details;
                 BtnPrimary.Content = "Retry";
                 BtnPrimary.IsEnabled = true;
+                BtnRepair.IsEnabled = false;
                 BtnClose.IsEnabled = true;
                 return;
             }
 
             var label = BuildUpdater.BranchLabel(res.Branch);
+            var remoteShort = res.RemoteSha.Substring(0, Math.Min(7, res.RemoteSha.Length));
+            var localShort = string.IsNullOrWhiteSpace(res.LocalSha)
+                ? ""
+                : res.LocalSha.Substring(0, Math.Min(7, res.LocalSha.Length));
             if (!res.UpdateAvailable)
             {
                 BarProgress.Value = 100;
                 TxtStatus.Text = res.Headline;
-                TxtSubStatus.Text = $"{label} · Build {res.RemoteSha.Substring(0, Math.Min(7, res.RemoteSha.Length))}";
+                TxtSubStatus.Text = $"{label} · Build #{remoteShort}";
                 TxtLog.Text = res.ChangelogText;
                 BtnPrimary.Content = "Launch Mod Manager";
                 BtnPrimary.IsEnabled = true;
+                BtnRepair.IsEnabled = true;
                 BtnClose.IsEnabled = true;
                 return;
             }
@@ -85,11 +92,20 @@ namespace TesterUpdate
             TxtStatus.Text = res.Headline;
             TxtSubStatus.Text = running.Count > 0
                 ? $"Running: {string.Join(", ", running.Distinct())}"
-                : $"{label} · Latest build {res.RemoteSha.Substring(0, Math.Min(7, res.RemoteSha.Length))}";
+                : string.IsNullOrEmpty(localShort)
+                    ? $"{label} · Latest build #{remoteShort}"
+                    : $"{label} · #{localShort} → #{remoteShort}";
             TxtLog.Text = res.ChangelogText;
             BtnPrimary.Content = running.Count > 0 ? "Close SSF2 & Update" : "Download & Install";
             BtnPrimary.IsEnabled = true;
+            BtnRepair.IsEnabled = true;
             BtnClose.IsEnabled = true;
+        }
+
+        private async void BtnRepair_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _check == null || !_check.Ok) return;
+            await RunInstallOrRepairAsync(isRepair: true);
         }
 
         private async void BtnPrimary_Click(object sender, RoutedEventArgs e)
@@ -107,9 +123,16 @@ namespace TesterUpdate
                 return;
             }
 
+            await RunInstallOrRepairAsync(isRepair: false);
+        }
+
+        private async Task RunInstallOrRepairAsync(bool isRepair)
+        {
+            if (_check == null) return;
             _busy = true;
-            BtnPrimary.Content = "Updating…";
+            BtnPrimary.Content = isRepair ? "Repairing…" : "Updating…";
             BtnPrimary.IsEnabled = false;
+            BtnRepair.IsEnabled = false;
             BtnClose.IsEnabled = false;
             BarProgress.IsIndeterminate = true;
             TxtStatus.Text = "Closing SSF2 Mod Manager and SSF2…";
@@ -139,21 +162,23 @@ namespace TesterUpdate
             if (!result.Ok)
             {
                 BarProgress.Value = 0;
-                TxtStatus.Text = "Update failed.";
+                TxtStatus.Text = isRepair ? "Verify & Repair failed." : "Update failed.";
                 TxtLog.AppendText(Environment.NewLine + result.Message);
-                BtnPrimary.Content = "Retry Update";
+                BtnPrimary.Content = isRepair ? "Retry" : "Retry Update";
                 BtnPrimary.IsEnabled = true;
+                BtnRepair.IsEnabled = true;
                 BtnClose.IsEnabled = true;
                 return;
             }
 
             _completed = true;
             BarProgress.Value = 100;
-            TxtStatus.Text = "Update complete!";
+            TxtStatus.Text = isRepair ? "Verify & Repair complete!" : "Update complete!";
             TxtSubStatus.Text = result.Message;
-            TxtLog.AppendText(Environment.NewLine + "All updated files installed cleanly. Click Launch Mod Manager to start.");
+            TxtLog.AppendText(Environment.NewLine + result.Message + " Click Launch Mod Manager to start.");
             BtnPrimary.Content = "Launch Mod Manager";
             BtnPrimary.IsEnabled = true;
+            BtnRepair.IsEnabled = true;
             BtnClose.IsEnabled = true;
         }
 

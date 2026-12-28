@@ -394,20 +394,15 @@ namespace TesterUpdate
                     }
                 }
 
-                // Backfill bundled expansion fighters (e.g. Sandbag alts) for users who installed
-                // an early build before they were added or whose older updater skipped expansions/character/.
-                var missingBundled = BundledExpansionPrefixes.Any(prefix =>
-                    !Directory.Exists(Path.Combine(root, prefix.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar))));
-
-                if ((toDownload.Count == 0 && toDelete.Count == 0) || missingBundled)
+                // Always verify against the full repository tree (1 API call + local SHA-1 check)
+                // so any missing, corrupted, or outdated build files are automatically healed.
+                progress.Report(("Verifying build files…", "", 5, "Scanning repository file tree and verifying local file hashes…"));
+                var treeUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/git/trees/{check.RemoteSha}?recursive=1";
+                using (var treeResp = await Http.GetAsync(treeUrl, ct))
                 {
-                    progress.Report(("Scanning build files…", "", 5, "Scanning repository file tree for changed files…"));
-                    var treeUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/git/trees/{check.RemoteSha}?recursive=1";
-                    using var treeResp = await Http.GetAsync(treeUrl, ct);
                     treeResp.EnsureSuccessStatusCode();
                     var treeRoot = ParseJson(await treeResp.Content.ReadAsStringAsync());
                     var treeEl = treeRoot.Element("tree");
-                    var onlyBundled = toDownload.Count > 0 || toDelete.Count > 0;
                     if (treeEl != null)
                     {
                         foreach (var node in treeEl.Elements("item"))
@@ -417,7 +412,6 @@ namespace TesterUpdate
                             var path = GetStr(node, "path");
                             var blobSha = GetStr(node, "sha");
                             if (string.IsNullOrWhiteSpace(path) || IsPreserved(path)) continue;
-                            if (onlyBundled && !IsBundledExpansion(path)) continue;
                             var localPath = Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
                             if ((!File.Exists(localPath) || !string.Equals(GitBlobSha1(localPath), blobSha, StringComparison.OrdinalIgnoreCase))
                                 && !toDownload.Contains(path, StringComparer.OrdinalIgnoreCase))
@@ -430,7 +424,8 @@ namespace TesterUpdate
                 if (total == 0)
                 {
                     File.WriteAllText(Path.Combine(root, VersionFileName), check.RemoteSha);
-                    return (true, "Already up to date.");
+                    var sUp = check.RemoteSha.Substring(0, Math.Min(7, check.RemoteSha.Length));
+                    return (true, $"All build files verified (Build {sUp}).");
                 }
 
                 progress.Report(($"Updating {toDownload.Count} file(s)…", "", 10, $"Downloading {toDownload.Count} changed file(s), removing {toDelete.Count} obsolete file(s)…"));
@@ -488,7 +483,21 @@ namespace TesterUpdate
                 await stream.CopyToAsync(fs, 81920, ct);
             }
 
-            if (File.Exists(dest)) File.Delete(dest);
+            if (File.Exists(dest))
+            {
+                try
+                {
+                    File.Delete(dest);
+                }
+                catch
+                {
+                    // Running executable (e.g. Check for Updates.exe) cannot be deleted directly;
+                    // Windows allows renaming a running image out of the way before moving the new file in.
+                    var oldPath = dest + ".old";
+                    try { if (File.Exists(oldPath)) File.Delete(oldPath); } catch { }
+                    File.Move(dest, oldPath);
+                }
+            }
             File.Move(tmp, dest);
         }
 

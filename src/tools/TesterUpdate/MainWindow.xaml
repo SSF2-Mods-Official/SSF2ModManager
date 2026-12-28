@@ -78,6 +78,9 @@
         <!-- Footer buttons -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="BtnRepair" Content="Verify &amp; Repair" Style="{StaticResource SecondaryBtn}"
+                        IsEnabled="False" Margin="0,0,8,0" Click="BtnRepair_Click"
+                        ToolTip="Scan all build files against GitHub and re-download any missing or outdated files without touching your mods."/>
                 <Button x:Name="BtnPrimary" Content="Checking…" Style="{StaticResource PrimaryBtn}"
                         IsEnabled="False" Margin="0,0,8,0" Click="BtnPrimary_Click"/>
                 <Button x:Name="BtnClose" Content="Close" Style="{StaticResource SecondaryBtn}"

@@ -542,6 +542,9 @@
                     <TextBlock x:Name="TxtVersion" Text="" FontSize="9"
                                Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" TextAlignment="Center"
                                TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtBuildNumber" Text="" FontSize="8" Opacity="0.8"
+                               Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" TextAlignment="Center"
+                               TextWrapping="Wrap" Visibility="Collapsed"/>
                     <TextBlock x:Name="TxtSidebarClock"
                                Text="00:00" FontSize="9"
                                Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" Margin="0,1,0,0"
