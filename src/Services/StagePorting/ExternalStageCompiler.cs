@@ -2508,7 +2508,8 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_orbitYaw:Number = 0;
       private var m_orbitPitch:Number = 0;
       private var m_orbitDirty:Boolean = false;
-      private var m_savedMidMatrix:* = null;
+      private var m_glbFlushFrames:int = 0;
+      private var m_savedMidChildren:Array = null;
       private var m_midOrbitActive:Boolean = false;
 
       private function log3d(msg:String) : void
@@ -2686,7 +2687,7 @@ namespace SSF2ModManager.Services.StagePorting
                {{
                   m_s3dCls.setOrbit(m_glbHandle, m_orbitYaw, m_orbitPitch);
                }}
-               syncPauseMidground3D(camX, camY, Number(gm.fov || 24.0));
+               syncPauseMidground3D(camX, camY, camH, Number(gm.fov || 24.0), Number(gm.eyeLift || 0.45));
             }}
             catch (eOrb:*) {{}}
          }}
@@ -2697,6 +2698,15 @@ namespace SSF2ModManager.Services.StagePorting
             || Math.abs(camY - m_lastGlbCamY) > 0.05
             || Math.abs(camW - m_lastGlbCamW) > 0.05
             || Math.abs(camH - m_lastGlbCamH) > 0.05;
+         if (camMoved)
+         {{
+            m_glbFlushFrames = 1;
+         }}
+         else if (m_glbFlushFrames > 0)
+         {{
+            m_glbFlushFrames--;
+            camMoved = true;
+         }}
          if (camMoved)
          {{
             m_orbitDirty = false;
@@ -2741,45 +2751,79 @@ namespace SSF2ModManager.Services.StagePorting
          m_glbBmp.height = camH;
       }}
 
-      private function syncPauseMidground3D(camX:Number, camY:Number, fovDeg:Number) : void
+      private function syncPauseMidground3D(camX:Number, camY:Number, camH:Number, fovDeg:Number, eyeLiftFactor:Number) : void
       {{
          try
          {{
             var mid:* = this.getMidground();
-            if (!mid || !mid.transform) return;
+            if (!mid) return;
             var active:Boolean = (Math.abs(m_orbitYaw) > 0.01 || Math.abs(m_orbitPitch) > 0.01);
+            var i:int = 0;
             if (!active)
             {{
-               if (m_midOrbitActive)
+               if (m_midOrbitActive && m_savedMidChildren)
                {{
-                  mid.transform.matrix3D = null;
-                  if (m_savedMidMatrix) mid.transform.matrix = m_savedMidMatrix;
-                  m_savedMidMatrix = null;
-                  m_midOrbitActive = false;
+                  for (i = 0; i < m_savedMidChildren.length; i++)
+                  {{
+                     var rec:Object = m_savedMidChildren[i];
+                     if (rec && rec.ch)
+                     {{
+                        rec.ch.x = rec.x;
+                        rec.ch.y = rec.y;
+                        rec.ch.scaleX = rec.sx;
+                        rec.ch.scaleY = rec.sy;
+                     }}
+                  }}
                }}
+               m_savedMidChildren = null;
+               m_midOrbitActive = false;
                return;
             }}
             if (!m_midOrbitActive)
             {{
-               m_savedMidMatrix = mid.transform.matrix ? mid.transform.matrix.clone() : null;
+               m_savedMidChildren = [];
+               var nc:int = mid.numChildren;
+               for (i = 0; i < nc; i++)
+               {{
+                  var ch:* = mid.getChildAt(i);
+                  if (ch)
+                  {{
+                     m_savedMidChildren.push({{ ch: ch, x: ch.x, y: ch.y, sx: ch.scaleX, sy: ch.scaleY }});
+                  }}
+               }}
                m_midOrbitActive = true;
             }}
-            var m3dCls:Class = flash.utils.getDefinitionByName(""flash.geom.Matrix3D"") as Class;
-            var v3dCls:Class = flash.utils.getDefinitionByName(""flash.geom.Vector3D"") as Class;
-            var ppCls:Class = flash.utils.getDefinitionByName(""flash.geom.PerspectiveProjection"") as Class;
-            if (mid.parent && mid.parent.transform)
+            // Exact same off-axis turntable projection as Mesh3DANE.cpp (zero matrix3D blur, razor-sharp 2D billboards!)
+            var fovRad:Number = Math.max(15, Math.min(120, fovDeg)) * Math.PI / 180.0;
+            var tanHalf:Number = Math.tan(fovRad * 0.5);
+            var D:Number = (Math.max(1.0, camH) * 0.5) / Math.max(0.05, tanHalf);
+            var elevSlope:Number = (eyeLiftFactor > 0.01) ? (eyeLiftFactor * 0.40) : 0.18;
+            var eyeLift:Number = D * elevSlope;
+            var yawRad:Number = Math.max(-70, Math.min(70, m_orbitYaw)) * Math.PI / 180.0;
+            var pitchRad:Number = Math.max(-35, Math.min(50, m_orbitPitch)) * Math.PI / 180.0;
+            var cosY:Number = Math.cos(yawRad);
+            var sinY:Number = Math.sin(yawRad);
+            var cosP:Number = Math.cos(pitchRad);
+            var sinP:Number = Math.sin(pitchRad);
+            for (i = 0; i < m_savedMidChildren.length; i++)
             {{
-               var pp:* = new ppCls();
-               pp.fieldOfView = Math.max(15, Math.min(90, fovDeg));
-               pp.projectionCenter = new Point(camX, camY);
-               mid.parent.transform.perspectiveProjection = pp;
+               var r:Object = m_savedMidChildren[i];
+               if (!r || !r.ch) continue;
+               var lx:Number = r.x - camX;
+               var ly:Number = -(r.y - camY);
+               var x1:Number = lx * cosY;
+               var z1:Number = lx * sinY;
+               var y2:Number = ly * cosP - z1 * sinP;
+               var z2:Number = ly * sinP + z1 * cosP;
+               var depth:Number = Math.max(D * 0.25, D - z2);
+               var k:Number = D / depth;
+               var projX:Number = x1 * k;
+               var projY:Number = y2 * k + eyeLift * (1.0 - k);
+               r.ch.x = camX + projX;
+               r.ch.y = camY - projY;
+               r.ch.scaleX = r.sx * k;
+               r.ch.scaleY = r.sy * k;
             }}
-            var m:* = new m3dCls();
-            m.appendTranslation(-camX, -camY, 0);
-            m.appendRotation(m_orbitYaw, v3dCls.Y_AXIS);
-            m.appendRotation(-m_orbitPitch, v3dCls.X_AXIS);
-            m.appendTranslation(camX, camY, 0);
-            mid.transform.matrix3D = m;
          }}
          catch (eMid:*) {{}}
       }}
@@ -2788,7 +2832,7 @@ namespace SSF2ModManager.Services.StagePorting
       {{
          m_orbitYaw = 0;
          m_orbitPitch = 0;
-         syncPauseMidground3D(0, 0, 24);
+         syncPauseMidground3D(0, 0, 360, 24, 0.45);
          try
          {{
             if (m_s3dCls && m_glbHandle > 0) m_s3dCls.unload(m_glbHandle);
@@ -3840,7 +3884,8 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_orbitYaw:Number = 0;
       private var m_orbitPitch:Number = 0;
       private var m_orbitDirty:Boolean = false;
-      private var m_savedMidMatrix:* = null;
+      private var m_glbFlushFrames:int = 0;
+      private var m_savedMidChildren:Array = null;
       private var m_midOrbitActive:Boolean = false;
 
       private function log3d(msg:String) : void
@@ -4018,7 +4063,7 @@ namespace SSF2ModManager.Services.StagePorting
                {{
                   m_s3dCls.setOrbit(m_glbHandle, m_orbitYaw, m_orbitPitch);
                }}
-               syncPauseMidground3D(camX, camY, Number(gm.fov || 24.0));
+               syncPauseMidground3D(camX, camY, camH, Number(gm.fov || 24.0), Number(gm.eyeLift || 0.45));
             }}
             catch (eOrb:*) {{}}
          }}
@@ -4029,6 +4074,15 @@ namespace SSF2ModManager.Services.StagePorting
             || Math.abs(camY - m_lastGlbCamY) > 0.05
             || Math.abs(camW - m_lastGlbCamW) > 0.05
             || Math.abs(camH - m_lastGlbCamH) > 0.05;
+         if (camMoved)
+         {{
+            m_glbFlushFrames = 1;
+         }}
+         else if (m_glbFlushFrames > 0)
+         {{
+            m_glbFlushFrames--;
+            camMoved = true;
+         }}
          if (camMoved)
          {{
             m_orbitDirty = false;
@@ -4073,45 +4127,79 @@ namespace SSF2ModManager.Services.StagePorting
          m_glbBmp.height = camH;
       }}
 
-      private function syncPauseMidground3D(camX:Number, camY:Number, fovDeg:Number) : void
+      private function syncPauseMidground3D(camX:Number, camY:Number, camH:Number, fovDeg:Number, eyeLiftFactor:Number) : void
       {{
          try
          {{
             var mid:* = this.getMidground();
-            if (!mid || !mid.transform) return;
+            if (!mid) return;
             var active:Boolean = (Math.abs(m_orbitYaw) > 0.01 || Math.abs(m_orbitPitch) > 0.01);
+            var i:int = 0;
             if (!active)
             {{
-               if (m_midOrbitActive)
+               if (m_midOrbitActive && m_savedMidChildren)
                {{
-                  mid.transform.matrix3D = null;
-                  if (m_savedMidMatrix) mid.transform.matrix = m_savedMidMatrix;
-                  m_savedMidMatrix = null;
-                  m_midOrbitActive = false;
+                  for (i = 0; i < m_savedMidChildren.length; i++)
+                  {{
+                     var rec:Object = m_savedMidChildren[i];
+                     if (rec && rec.ch)
+                     {{
+                        rec.ch.x = rec.x;
+                        rec.ch.y = rec.y;
+                        rec.ch.scaleX = rec.sx;
+                        rec.ch.scaleY = rec.sy;
+                     }}
+                  }}
                }}
+               m_savedMidChildren = null;
+               m_midOrbitActive = false;
                return;
             }}
             if (!m_midOrbitActive)
             {{
-               m_savedMidMatrix = mid.transform.matrix ? mid.transform.matrix.clone() : null;
+               m_savedMidChildren = [];
+               var nc:int = mid.numChildren;
+               for (i = 0; i < nc; i++)
+               {{
+                  var ch:* = mid.getChildAt(i);
+                  if (ch)
+                  {{
+                     m_savedMidChildren.push({{ ch: ch, x: ch.x, y: ch.y, sx: ch.scaleX, sy: ch.scaleY }});
+                  }}
+               }}
                m_midOrbitActive = true;
             }}
-            var m3dCls:Class = flash.utils.getDefinitionByName(""flash.geom.Matrix3D"") as Class;
-            var v3dCls:Class = flash.utils.getDefinitionByName(""flash.geom.Vector3D"") as Class;
-            var ppCls:Class = flash.utils.getDefinitionByName(""flash.geom.PerspectiveProjection"") as Class;
-            if (mid.parent && mid.parent.transform)
+            // Exact same off-axis turntable projection as Mesh3DANE.cpp (zero matrix3D blur, razor-sharp 2D billboards!)
+            var fovRad:Number = Math.max(15, Math.min(120, fovDeg)) * Math.PI / 180.0;
+            var tanHalf:Number = Math.tan(fovRad * 0.5);
+            var D:Number = (Math.max(1.0, camH) * 0.5) / Math.max(0.05, tanHalf);
+            var elevSlope:Number = (eyeLiftFactor > 0.01) ? (eyeLiftFactor * 0.40) : 0.18;
+            var eyeLift:Number = D * elevSlope;
+            var yawRad:Number = Math.max(-70, Math.min(70, m_orbitYaw)) * Math.PI / 180.0;
+            var pitchRad:Number = Math.max(-35, Math.min(50, m_orbitPitch)) * Math.PI / 180.0;
+            var cosY:Number = Math.cos(yawRad);
+            var sinY:Number = Math.sin(yawRad);
+            var cosP:Number = Math.cos(pitchRad);
+            var sinP:Number = Math.sin(pitchRad);
+            for (i = 0; i < m_savedMidChildren.length; i++)
             {{
-               var pp:* = new ppCls();
-               pp.fieldOfView = Math.max(15, Math.min(90, fovDeg));
-               pp.projectionCenter = new Point(camX, camY);
-               mid.parent.transform.perspectiveProjection = pp;
+               var r:Object = m_savedMidChildren[i];
+               if (!r || !r.ch) continue;
+               var lx:Number = r.x - camX;
+               var ly:Number = -(r.y - camY);
+               var x1:Number = lx * cosY;
+               var z1:Number = lx * sinY;
+               var y2:Number = ly * cosP - z1 * sinP;
+               var z2:Number = ly * sinP + z1 * cosP;
+               var depth:Number = Math.max(D * 0.25, D - z2);
+               var k:Number = D / depth;
+               var projX:Number = x1 * k;
+               var projY:Number = y2 * k + eyeLift * (1.0 - k);
+               r.ch.x = camX + projX;
+               r.ch.y = camY - projY;
+               r.ch.scaleX = r.sx * k;
+               r.ch.scaleY = r.sy * k;
             }}
-            var m:* = new m3dCls();
-            m.appendTranslation(-camX, -camY, 0);
-            m.appendRotation(m_orbitYaw, v3dCls.Y_AXIS);
-            m.appendRotation(-m_orbitPitch, v3dCls.X_AXIS);
-            m.appendTranslation(camX, camY, 0);
-            mid.transform.matrix3D = m;
          }}
          catch (eMid:*) {{}}
       }}
@@ -4120,7 +4208,7 @@ namespace SSF2ModManager.Services.StagePorting
       {{
          m_orbitYaw = 0;
          m_orbitPitch = 0;
-         syncPauseMidground3D(0, 0, 24);
+         syncPauseMidground3D(0, 0, 360, 24, 0.45);
          try
          {{
             if (m_s3dCls && m_glbHandle > 0) m_s3dCls.unload(m_glbHandle);
