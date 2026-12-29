@@ -1948,12 +1948,21 @@ namespace SSF2ModManager.Services.StagePorting
             reflMc.mouseEnabled = false;
             reflMc.mouseChildren = false;
             reflMc.graphics.beginFill(0xFFFFFF, 1);
+            var is3dReflMask:Boolean = Boolean(cfg.glbModel);
             if (sm)
             {{
                var rSmBmp:BitmapData = StagePackRuntime.getBitmapData(int(sm.img));
                var rSmW:Number = (rSmBmp ? rSmBmp.width : 64) * Number(sm.sx);
                var rSmH:Number = (rSmBmp ? rSmBmp.height : 64) * Number(sm.sy);
-               reflMc.graphics.drawRect(Number(sm.x), Number(sm.y), rSmW, Math.max(18, Math.min(rSmH, 54)));
+               if (is3dReflMask)
+               {{
+                  // 3D top walking deck ONLY (never bleed onto vertical front/side walls!)
+                  reflMc.graphics.drawRect(Number(sm.x) + 4, Number(sm.y), Math.max(8, rSmW - 8), 16);
+               }}
+               else
+               {{
+                  reflMc.graphics.drawRect(Number(sm.x), Number(sm.y), rSmW, Math.max(18, Math.min(rSmH, 54)));
+               }}
             }}
             if (pms)
             {{
@@ -1962,7 +1971,14 @@ namespace SSF2ModManager.Services.StagePorting
                   var rpm:Object = pms[rpi];
                   var rPmBmp:BitmapData = StagePackRuntime.getBitmapData(int(rpm.img));
                   var rPmW:Number = (rPmBmp ? rPmBmp.width : 64) * Number(rpm.sx);
-                  reflMc.graphics.drawRect(Number(rpm.x), Number(rpm.y), rPmW, 14);
+                  if (is3dReflMask)
+                  {{
+                     reflMc.graphics.drawRect(Number(rpm.x) + 3, Number(rpm.y), Math.max(6, rPmW - 6), 7);
+                  }}
+                  else
+                  {{
+                     reflMc.graphics.drawRect(Number(rpm.x), Number(rpm.y), rPmW, 14);
+                  }}
                }}
             }}
             reflMc.graphics.endFill();
@@ -2000,9 +2016,11 @@ namespace SSF2ModManager.Services.StagePorting
             for (var ri:int = 0; ri < rects.length; ri++)
             {{
                var rr:Object = rects[ri];
-               var rh:Number = Number(rr.h || 44);
-               // Strictly inside the glossy floor surface (never above floorY or dangling below the deck!)
-               this.reflectionMask.graphics.drawRect(Number(rr.x), Number(rr.y), Number(rr.w), Math.max(12, Math.min(rh, 52)));
+               var isPlatR:Boolean = Boolean(rr.isPlat) || (Number(rr.h || 44) <= 30);
+               var insetX:Number = isPlatR ? 3 : 4;
+               var topH:Number = isPlatR ? 7 : 15;
+               // Strictly inside the top walking deck of each 3D block (never down vertical front/side walls!)
+               this.reflectionMask.graphics.drawRect(Number(rr.x) + insetX, Number(rr.y), Math.max(6, Number(rr.w) - insetX * 2), topH);
             }}
             this.reflectionMask.graphics.endFill();
          }}
@@ -2503,6 +2521,8 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_studioBgCol:int = 0;
       private var m_studioHueMode:int = 0;
       private var m_studioFxMode:int = 0;
+      private var m_lastStudioFxMode:int = -1;
+      private var m_sbReplaceSprites:Array = [];
       private var m_studioHueDeg:Number = 0;
       private var m_studioHidden:Boolean = false;
       private var m_studioSelRow:int = 0;
@@ -2697,6 +2717,8 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_disposed:Boolean = false;
       private var m_glbRoot:* = null;
       private var m_sbTargetMode:Boolean = false;
+      private var m_sbTargetVanilla:Boolean = false;
+      private var m_sbTargetVanillaHud:Boolean = false;
       private var m_sbTargetStageId:String = """";
       private var m_sbTargets:Array = [];
       private var m_sbTargetBursts:Array = [];
@@ -2769,6 +2791,7 @@ namespace SSF2ModManager.Services.StagePorting
       {{
          if (m_glbInited || !s3dCls || !root || !root.background) return;
          m_glbInited = true;
+         try {{ root[""__mesh3dDispose""] = disposeGlb3D; }} catch (eDp:*) {{}}
          var cfg:Object = StagePackRuntime.config;
          if (!cfg) return;
          m_s3dCls = s3dCls as Class;
@@ -3097,7 +3120,9 @@ namespace SSF2ModManager.Services.StagePorting
             }}
             if (doc.hueMode !== undefined) m_studioHueMode = int(doc.hueMode);
             if (doc.fxMode !== undefined) m_studioFxMode = int(doc.fxMode);
+            m_lastStudioFxMode = -1;
             applyStudioFloorFx();
+            m_lastStudioFxMode = m_studioFxMode;
 
             // Load uploaded BG / MG / Terrain / FG PNGs (2D or 3D)
             var loadImgInto:Function = function(relFile:String, parentMc:*, dx:Number, dy:Number, sx:Number, sy:Number, onBmp:Function = null):void
@@ -3203,60 +3228,171 @@ namespace SSF2ModManager.Services.StagePorting
                }}
 
                var curSid:int = nextShapeId++;
+               var isMoving:Boolean = Boolean(sh.moveMode && String(sh.moveMode) != ""off"");
+               var moverRec:Object = null;
                if (layer == ""play"")
                {{
                   if (kind == ""plat"")
                   {{
-                     plats.push({{ pts:pts, shapeId:curSid }});
-                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:28 }});
+                     plats.push({{ pts:pts, shapeId:curSid, moving:isMoving }});
+                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:28, isPlat:true }});
                   }}
                   else
                   {{
-                     solids.push({{ pts:pts, shapeId:curSid }});
-                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:Math.max(40, maxY - minY) }});
+                     solids.push({{ pts:pts, shapeId:curSid, moving:isMoving }});
+                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:Math.max(40, maxY - minY), isPlat:false }});
                   }}
                }}
-               if (sh.moveMode && String(sh.moveMode) != ""off"")
+               if (isMoving)
                {{
-                  m_sbMovers.push({{ shapeId:curSid, mode:String(sh.moveMode), amp:Number(sh.moveAmp || 90), speed:Number(sh.moveSpeed || 0.9) }});
+                  moverRec = {{ shapeId:curSid, mode:String(sh.moveMode), amp:Number(sh.moveAmp || 90), speed:Number(sh.moveSpeed || 0.9), sprite:null, baseX:0, baseY:0 }};
+                  m_sbMovers.push(moverRec);
                }}
 
-               if (is3D)
+               var hasTexFile:Boolean = Boolean(sh.texFile && String(sh.texFile).length > 0);
+               var texMode:String = hasTexFile ? String(sh.texMode || (is3D ? ""faces3d"" : ""flat2d"")) : """";
+               var effOutline:int = (layer == ""bg"" || layer == ""fg"") ? 0 : outline;
+
+               if (hasTexFile && texMode == ""replace"")
                {{
-                  var z0:Number = (layer == ""bg"") ? -240 : ((layer == ""fg"") ? 90 : (kind == ""plat"" ? -42 : -70));
-                  var z1:Number = (layer == ""bg"") ? -130 : ((layer == ""fg"") ? 170 : (kind == ""plat"" ? 42 : 70));
+                  // Replace Shape Mode: render uploaded transparent PNG/JPG fitted to shape bounds while keeping exact polygon hitbox!
+                  var repParent:* = (layer == ""fg"") ? root.foreground : root.background;
+                  var repWrap:* = new sprCls();
+                  repWrap.x = minX;
+                  repWrap.y = minY;
+                  if (layer == ""bg"") repWrap.alpha = 0.78;
+                  repParent.addChild(repWrap);
+                  m_sbReplaceSprites.push(repWrap);
+                  if (moverRec) {{ moverRec.sprite = repWrap; moverRec.baseX = minX; moverRec.baseY = minY; }}
+                  (function(relF:String, wrap:*, bw:Number, bh:Number):void
+                  {{
+                     if (!(""resolveFileUrl"" in s3dCls)) return;
+                     var uRep:String = String(s3dCls.resolveFileUrl(baseDir + ""assets/"" + relF) || """");
+                     if (!uRep) return;
+                     var lCls:Class = flash.utils.getDefinitionByName(""flash.display.Loader"") as Class;
+                     var rCls:Class = flash.utils.getDefinitionByName(""flash.net.URLRequest"") as Class;
+                     var eCls:Class = flash.utils.getDefinitionByName(""flash.events.Event"") as Class;
+                     var lRep:* = new lCls();
+                     lRep.contentLoaderInfo.addEventListener(eCls.COMPLETE, function(ev:*):void
+                     {{
+                        try
+                        {{
+                           var cRep:* = lRep.content;
+                           if (cRep && wrap)
+                           {{
+                              if (cRep is Bitmap) (cRep as Bitmap).smoothing = true;
+                              cRep.width = Math.max(4, bw);
+                              cRep.height = Math.max(4, bh);
+                              wrap.addChild(cRep);
+                           }}
+                        }}
+                        catch (eRr:*) {{}}
+                     }});
+                     lRep.load(new rCls(uRep));
+                  }})(String(sh.texFile), repWrap, maxX - minX, maxY - minY);
+               }}
+               else if (is3D)
+               {{
+                  // Push decorative BG shapes deeper and remove ink outlines on BG/FG so standable play blocks pop!
+                  var z0:Number = (layer == ""bg"") ? -300 : ((layer == ""fg"") ? 90 : (kind == ""plat"" ? -42 : -70));
+                  var z1:Number = (layer == ""bg"") ? -185 : ((layer == ""fg"") ? 170 : (kind == ""plat"" ? 42 : 70));
                   var matSpec:String = mat;
-                  if (sh.texFile && (""resolveNativePath"" in s3dCls))
+                  var resolvedTex:Boolean = false;
+                  if (hasTexFile && (""resolveNativePath"" in s3dCls))
                   {{
                      var np:String = String(s3dCls.resolveNativePath(baseDir + ""assets/"" + String(sh.texFile)) || """");
-                     if (np) matSpec = ""file:"" + np;
+                     if (np) {{ matSpec = ""file:"" + np; resolvedTex = true; }}
                   }}
                   var cr:Number = ((col >> 16) & 0xFF) / 255.0;
                   var cg:Number = ((col >> 8) & 0xFF) / 255.0;
                   var cb:Number = (col & 0xFF) / 255.0;
-                  if (mat != ""squiggle"" && mat != ""solid"" && mat != ""glass"" && mat != ""ice"" && mat != ""neon"" && mat != ""crystal"") {{ cr = 1; cg = 1; cb = 1; }}
-                  lines3d.push(matSpec + ""|"" + z0 + ""|"" + z1 + ""|"" + outline + ""|"" + cr.toFixed(3) + "","" + cg.toFixed(3) + "","" + cb.toFixed(3) + ""|"" + ptTokens.join("";""));
+                  if (resolvedTex)
+                  {{
+                     if (sh.texTint !== true) {{ cr = 1; cg = 1; cb = 1; }}
+                  }}
+                  else if (mat != ""squiggle"" && mat != ""solid"" && mat != ""glass"" && mat != ""ice"" && mat != ""neon"" && mat != ""crystal"")
+                  {{
+                     cr = 1; cg = 1; cb = 1;
+                  }}
+                  if (layer == ""bg"")
+                  {{
+                     var bgLum:Number = cr * 0.299 + cg * 0.587 + cb * 0.114;
+                     cr = (cr * 0.65 + bgLum * 0.35) * 0.64;
+                     cg = (cg * 0.65 + bgLum * 0.35) * 0.68;
+                     cb = (cb * 0.65 + bgLum * 0.35) * 0.78;
+                  }}
+                  var texFaces:String = resolvedTex ? ((texMode == ""flat2d"") ? ""front"" : String(sh.texFaces || ""all"")) : ""all"";
+                  var texFit:String = resolvedTex ? String(sh.texFit || ""stretch"") : ""tile"";
+                  lines3d.push(matSpec + ""|"" + z0 + ""|"" + z1 + ""|"" + effOutline + ""|"" + cr.toFixed(3) + "","" + cg.toFixed(3) + "","" + cb.toFixed(3) + ""|"" + ptTokens.join("";"") + ""|"" + texFaces + ""|"" + texFit + ""|"" + mat);
                }}
                else
                {{
                   var tgt:* = (layer == ""bg"") ? layer2dBg : ((layer == ""fg"") ? layer2dFg : layer2dPlay);
-                  tgt.graphics.beginFill(col, layer == ""bg"" ? 0.78 : 1.0);
-                  if (outline) tgt.graphics.lineStyle(2.5, 0x0A0A0E, 1.0);
-                  else tgt.graphics.lineStyle();
-                  tgt.graphics.moveTo(Number(pts[0].x), Number(pts[0].y));
-                  for (var di:int = 1; di < pts.length; di++) tgt.graphics.lineTo(Number(pts[di].x), Number(pts[di].y));
-                  tgt.graphics.lineTo(Number(pts[0].x), Number(pts[0].y));
-                  tgt.graphics.endFill();
+                  var shSpr:* = new sprCls();
+                  tgt.addChild(shSpr);
+                  if (moverRec) {{ moverRec.sprite = shSpr; moverRec.baseX = 0; moverRec.baseY = 0; }}
+                  shSpr.graphics.beginFill(col, layer == ""bg"" ? 0.78 : 1.0);
+                  if (effOutline) shSpr.graphics.lineStyle(2.5, 0x0A0A0E, 1.0);
+                  else shSpr.graphics.lineStyle();
+                  shSpr.graphics.moveTo(Number(pts[0].x), Number(pts[0].y));
+                  for (var di:int = 1; di < pts.length; di++) shSpr.graphics.lineTo(Number(pts[di].x), Number(pts[di].y));
+                  shSpr.graphics.lineTo(Number(pts[0].x), Number(pts[0].y));
+                  shSpr.graphics.endFill();
+                  if (hasTexFile && (""resolveFileUrl"" in s3dCls))
+                  {{
+                     (function(relF2:String, dstSpr:*, pArr:Array, xMin:Number, yMin:Number, bw2:Number, bh2:Number, fit2:String, out2:int, lay2:String):void
+                     {{
+                        var u2:String = String(s3dCls.resolveFileUrl(baseDir + ""assets/"" + relF2) || """");
+                        if (!u2) return;
+                        var lCls2:Class = flash.utils.getDefinitionByName(""flash.display.Loader"") as Class;
+                        var rCls2:Class = flash.utils.getDefinitionByName(""flash.net.URLRequest"") as Class;
+                        var eCls2:Class = flash.utils.getDefinitionByName(""flash.events.Event"") as Class;
+                        var mCls2:Class = flash.utils.getDefinitionByName(""flash.geom.Matrix"") as Class;
+                        var l2:* = new lCls2();
+                        l2.contentLoaderInfo.addEventListener(eCls2.COMPLETE, function(ev:*):void
+                        {{
+                           try
+                           {{
+                              var bmp2:Bitmap = l2.content as Bitmap;
+                              if (bmp2 && bmp2.bitmapData && dstSpr)
+                              {{
+                                 var bmd2:BitmapData = bmp2.bitmapData;
+                                 var mtx:* = new mCls2();
+                                 var isTile:Boolean = (fit2 == ""tile"");
+                                 if (!isTile)
+                                 {{
+                                    mtx.scale(Math.max(1, bw2) / Math.max(1, bmd2.width), Math.max(1, bh2) / Math.max(1, bmd2.height));
+                                    mtx.translate(xMin, yMin);
+                                 }}
+                                 dstSpr.graphics.clear();
+                                 dstSpr.graphics.beginBitmapFill(bmd2, mtx, isTile, true);
+                                 if (out2) dstSpr.graphics.lineStyle(2.5, 0x0A0A0E, 1.0);
+                                 else dstSpr.graphics.lineStyle();
+                                 dstSpr.graphics.moveTo(Number(pArr[0].x), Number(pArr[0].y));
+                                 for (var k2:int = 1; k2 < pArr.length; k2++) dstSpr.graphics.lineTo(Number(pArr[k2].x), Number(pArr[k2].y));
+                                 dstSpr.graphics.lineTo(Number(pArr[0].x), Number(pArr[0].y));
+                                 dstSpr.graphics.endFill();
+                                 if (lay2 == ""bg"") dstSpr.alpha = 0.78;
+                              }}
+                           }}
+                           catch (e2d:*) {{}}
+                        }});
+                        l2.load(new rCls2(u2));
+                     }})(String(sh.texFile), shSpr, pts, minX, minY, maxX - minX, maxY - minY, String(sh.texFit || ""stretch""), effOutline, layer);
+                  }}
                }}
             }}
 
             if (is3D && (""createBlankScene"" in s3dCls) && (""setCustomScene"" in s3dCls))
             {{
-               m_glbHandle = int(s3dCls.createBlankScene(960, 540));
+               var sbCharsN:int = safeGetCharacters().length;
+               var rtW:int = (sbCharsN >= 4) ? 640 : 800;
+               var rtH:int = (sbCharsN >= 4) ? 360 : 450;
+               m_glbHandle = int(s3dCls.createBlankScene(rtW, rtH));
                if (m_glbHandle > 0)
                {{
                   s3dCls.setCustomScene(m_glbHandle, lines3d.join(""\n""), 0, 62, 469);
-                  m_glbBmd = new BitmapData(960, 540, true, 0);
+                  m_glbBmd = new BitmapData(rtW, rtH, true, 0);
                   m_glbBmp = new Bitmap(m_glbBmd, ""auto"", false);
                   root.background.addChild(m_glbBmp);
                   m_lastGlbCamX = NaN;
@@ -3323,13 +3459,15 @@ namespace SSF2ModManager.Services.StagePorting
          disposeStageBuilderTargets();
          try
          {{
-            if (!doc || !doc.targetTest) return;
+            if (!doc || doc.targetTest !== true) return;
             var tList:Array = doc.targets as Array;
             if (!tList || tList.length == 0) return;
             var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
             var tfCls:Class = flash.utils.getDefinitionByName(""flash.text.TextField"") as Class;
             var fmtCls:Class = flash.utils.getDefinitionByName(""flash.text.TextFormat"") as Class;
             m_sbTargetMode = true;
+            m_sbTargetVanilla = false;
+            m_sbTargetVanillaHud = false;
             m_sbTargetStageId = stageId;
             m_sbTargets = [];
             m_sbTargetBursts = [];
@@ -3339,50 +3477,74 @@ namespace SSF2ModManager.Services.StagePorting
             m_sbTargetDone = false;
             m_sbTargetDoneTicks = 0;
 
-            var mid:* = this.getMidground();
-            m_sbTargetLayer = new sprCls();
-            if (mid) mid.addChild(m_sbTargetLayer);
-            else if (root && root.foreground) root.foreground.addChild(m_sbTargetLayer);
-
-            for (var i:int = 0; i < tList.length; i++)
+            // 1. Prefer real vanilla SSF2 TargetTestTarget instances + real vanilla target_hud_display on HudForegroundRef!
+            if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dSpawnVanillaTargets"") && m_glbRoot[""__mesh3dSpawnVanillaTargets""] is Function)
             {{
-               var td:Object = tList[i];
-               var r:Number = Math.max(12, Number(td.r || 18));
-               var sp:* = new sprCls();
-               sp.graphics.lineStyle(2, 0x1E293B, 0.95);
-               sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r); sp.graphics.endFill();
-               sp.graphics.lineStyle();
-               sp.graphics.beginFill(0xFFFFFF, 1.0); sp.graphics.drawCircle(0, 0, r * 0.68); sp.graphics.endFill();
-               sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r * 0.36); sp.graphics.endFill();
-               sp.graphics.beginFill(0xFFFFFF, 0.75); sp.graphics.drawCircle(-r * 0.25, -r * 0.25, r * 0.16); sp.graphics.endFill();
-               sp.x = Number(td.x || 0);
-               sp.y = Number(td.y || 0);
-               m_sbTargetLayer.addChild(sp);
-               m_sbTargets.push({{
-                  sp: sp, bx: Number(td.x || 0), by: Number(td.y || 0),
-                  x: Number(td.x || 0), y: Number(td.y || 0), r: r,
-                  mode: String(td.moveMode || ""off""), amp: Number(td.moveAmp || 65),
-                  speed: Number(td.moveSpeed || 1.2), phase: Number(td.phase || (i * 0.8)),
-                  broken: false
-               }});
+               var vRes:Object = m_glbRoot[""__mesh3dSpawnVanillaTargets""](tList, String(doc.targetStyle || ""targettest""), stageId);
+               if (vRes && vRes.vanillaTargets && vRes.targets && vRes.targets.length > 0)
+               {{
+                  m_sbTargetVanilla = true;
+                  m_sbTargets = vRes.targets as Array;
+                  m_sbTargetTotal = m_sbTargets.length;
+               }}
+               if (vRes && vRes.vanillaHud && vRes.hud)
+               {{
+                  m_sbTargetVanillaHud = true;
+                  m_sbTargetHud = vRes.hud;
+               }}
             }}
 
-            var overlayRoot:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
-            if (overlayRoot)
+            // Fallback custom targets only if vanilla TargetTestTarget MC was unavailable
+            if (!m_sbTargetVanilla)
             {{
-               m_sbTargetHud = new sprCls();
-               m_sbTargetHud.x = 12; m_sbTargetHud.y = 10;
-               m_sbTargetHud.graphics.beginFill(0x0B1120, 0.84);
-               m_sbTargetHud.graphics.lineStyle(1.5, 0xEF4444, 0.95);
-               m_sbTargetHud.graphics.drawRoundRect(0, 0, 212, 34, 8, 8);
-               m_sbTargetHud.graphics.endFill();
-               m_sbTargetTf = new tfCls();
-               m_sbTargetTf.defaultTextFormat = new fmtCls(""_sans"", 13, 0xF8FAFC, true);
-               m_sbTargetTf.selectable = false; m_sbTargetTf.mouseEnabled = false;
-               m_sbTargetTf.x = 10; m_sbTargetTf.y = 7; m_sbTargetTf.width = 196; m_sbTargetTf.height = 24;
-               m_sbTargetTf.text = ""TARGETS: 0/"" + m_sbTargetTotal + ""   0:00'00"";
-               m_sbTargetHud.addChild(m_sbTargetTf);
-               overlayRoot.addChild(m_sbTargetHud);
+               var mid:* = this.getMidground();
+               m_sbTargetLayer = new sprCls();
+               if (mid) mid.addChild(m_sbTargetLayer);
+               else if (root && root.foreground) root.foreground.addChild(m_sbTargetLayer);
+               for (var i:int = 0; i < tList.length; i++)
+               {{
+                  var td:Object = tList[i];
+                  var r:Number = Math.max(12, Number(td.r || 18));
+                  var sp:* = new sprCls();
+                  sp.graphics.lineStyle(2, 0x1E293B, 0.95);
+                  sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r); sp.graphics.endFill();
+                  sp.graphics.lineStyle();
+                  sp.graphics.beginFill(0xFFFFFF, 1.0); sp.graphics.drawCircle(0, 0, r * 0.68); sp.graphics.endFill();
+                  sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r * 0.36); sp.graphics.endFill();
+                  sp.graphics.beginFill(0xFFFFFF, 0.75); sp.graphics.drawCircle(-r * 0.25, -r * 0.25, r * 0.16); sp.graphics.endFill();
+                  sp.x = Number(td.x || 0);
+                  sp.y = Number(td.y || 0);
+                  m_sbTargetLayer.addChild(sp);
+                  m_sbTargets.push({{
+                     sp: sp, bx: Number(td.x || 0), by: Number(td.y || 0),
+                     x: Number(td.x || 0), y: Number(td.y || 0), r: r,
+                     mode: String(td.moveMode || ""off""), amp: Number(td.moveAmp || 65),
+                     speed: Number(td.moveSpeed || 1.2), phase: Number(td.phase || (i * 0.8)),
+                     broken: false
+                  }});
+               }}
+            }}
+
+            // Fallback HUD only if vanilla target_hud_display was unavailable — ALWAYS attached to HudForegroundRef (NEVER Main.Root!)
+            if (!m_sbTargetVanillaHud)
+            {{
+               var hudRoot:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dHudRoot"")) ? m_glbRoot[""__mesh3dHudRoot""] : null;
+               if (hudRoot)
+               {{
+                  m_sbTargetHud = new sprCls();
+                  m_sbTargetHud.x = -308; m_sbTargetHud.y = -170;
+                  m_sbTargetHud.graphics.beginFill(0x0B1120, 0.84);
+                  m_sbTargetHud.graphics.lineStyle(1.5, 0xEF4444, 0.95);
+                  m_sbTargetHud.graphics.drawRoundRect(0, 0, 152, 28, 7, 7);
+                  m_sbTargetHud.graphics.endFill();
+                  m_sbTargetTf = new tfCls();
+                  m_sbTargetTf.defaultTextFormat = new fmtCls(""_sans"", 12, 0xF8FAFC, true);
+                  m_sbTargetTf.selectable = false; m_sbTargetTf.mouseEnabled = false;
+                  m_sbTargetTf.x = 8; m_sbTargetTf.y = 5; m_sbTargetTf.width = 140; m_sbTargetTf.height = 20;
+                  m_sbTargetTf.text = ""TARGETS: "" + m_sbTargetTotal + ""   0:00'00"";
+                  m_sbTargetHud.addChild(m_sbTargetTf);
+                  hudRoot.addChild(m_sbTargetHud);
+               }}
             }}
          }}
          catch (eTt:*) {{ log3d(""targetTest init err: "" + eTt); }}
@@ -3424,145 +3586,148 @@ namespace SSF2ModManager.Services.StagePorting
 
             if (m_sbTargetDone)
             {{
-               m_sbTargetDoneTicks++;
-               if (m_sbTargetDoneTicks == 85 && m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dEndTargetTest"") && m_glbRoot[""__mesh3dEndTargetTest""] is Function)
-               {{
-                  m_glbRoot[""__mesh3dEndTargetTest""]();
-               }}
                return;
             }}
 
-            m_sbTargetFrames++;
+            // Wait for vanilla READY? GO! countdown before advancing Target Test elapsed frames
+            var elapsedPlay:int = 1;
+            try {{ if (sd && sd.hasOwnProperty(""ElapsedPlayableFrames"")) elapsedPlay = int(sd.ElapsedPlayableFrames); }} catch (eEl:*) {{}}
+            if (elapsedPlay > 0) m_sbTargetFrames++;
             var tSec:Number = m_sbTargetFrames / 30.0;
-            var chars:Array = safeGetCharacters();
-            var projs:Array = [];
-            try {{ if (sd && sd.Projectiles) projs = sd.Projectiles; }} catch (eP:*) {{}}
-            var mid:* = this.getMidground();
             var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+            var remaining:int = 0;
 
-            for (var i:int = 0; i < m_sbTargets.length; i++)
+            if (m_sbTargetVanilla)
             {{
-               var tg:Object = m_sbTargets[i];
-               if (!tg || tg.broken) continue;
-               var ang:Number = tSec * Number(tg.speed) + Number(tg.phase);
-               var tx:Number = Number(tg.bx);
-               var ty:Number = Number(tg.by);
-               if (tg.mode == ""horiz"") tx += Math.sin(ang) * Number(tg.amp);
-               else if (tg.mode == ""vert"") ty += Math.sin(ang) * Number(tg.amp);
-               else if (tg.mode == ""circle"") {{ tx += Math.cos(ang) * Number(tg.amp); ty += Math.sin(ang) * Number(tg.amp) * 0.7; }}
-               tg.x = tx; tg.y = ty;
-               if (tg.sp)
+               for (var vi:int = 0; vi < m_sbTargets.length; vi++)
                {{
-                  tg.sp.x = tx; tg.sp.y = ty;
-                  tg.sp.rotation = (tSec * 90 + i * 25) % 360;
-               }}
-
-               var hit:Boolean = false;
-               var rad:Number = Number(tg.r);
-               for (var ci:int = 0; ci < chars.length && !hit; ci++)
-               {{
-                  var ch:* = chars[ci];
-                  if (!ch) continue;
-                  var isAtk:Boolean = false;
-                  try {{ isAtk = Boolean(ch.isAttacking && ch.isAttacking()) || (int(ch.getState()) >= 20); }} catch (eSt:*) {{}}
-                  if (!isAtk)
+                  var vt:Object = m_sbTargets[vi];
+                  if (!vt || !vt.tgt) continue;
+                  var isIdle:Boolean = false;
+                  try {{ isIdle = Boolean(vt.tgt.inState(0)); }} catch (eId:*) {{}}
+                  if (!isIdle) continue;
+                  remaining++;
+                  if (vt.mode != ""off"" && vt.mc)
                   {{
-                     try {{ var stMC:* = ch.getMC(); if (stMC && stMC.currentLabel && String(stMC.currentLabel).indexOf(""attack"") >= 0) isAtk = true; }} catch (eSt2:*) {{}}
+                     var vang:Number = tSec * Number(vt.speed) + Number(vt.phase);
+                     var vtx:Number = Number(vt.bx);
+                     var vty:Number = Number(vt.by);
+                     if (vt.mode == ""horiz"") vtx += Math.sin(vang) * Number(vt.amp);
+                     else if (vt.mode == ""vert"") vty += Math.sin(vang) * Number(vt.amp);
+                     else if (vt.mode == ""circle"") {{ vtx += Math.cos(vang) * Number(vt.amp); vty += Math.sin(vang) * Number(vt.amp) * 0.7; }}
+                     vt.mc.x = vtx;
+                     vt.mc.y = vty;
                   }}
-                  var cx:Number = Number(ch.getX());
-                  var cy:Number = Number(ch.getY()) - 20;
-                  var reach:Number = isAtk ? (rad + 44) : (rad + 14);
-                  var dx:Number = cx - tx;
-                  var dy:Number = cy - ty;
-                  if (isAtk && (dx * dx + dy * dy) <= reach * reach) hit = true;
-                  if (!hit && isAtk && mid)
+               }}
+               m_sbTargetBroken = Math.max(0, m_sbTargetTotal - remaining);
+            }}
+            else
+            {{
+               var chars:Array = safeGetCharacters();
+               var projs:Array = [];
+               try {{ if (sd && sd.Projectiles) projs = sd.Projectiles; }} catch (eP:*) {{}}
+               var mid:* = this.getMidground();
+               for (var i:int = 0; i < m_sbTargets.length; i++)
+               {{
+                  var tg:Object = m_sbTargets[i];
+                  if (!tg || tg.broken) continue;
+                  var ang:Number = tSec * Number(tg.speed) + Number(tg.phase);
+                  var tx:Number = Number(tg.bx);
+                  var ty:Number = Number(tg.by);
+                  if (tg.mode == ""horiz"") tx += Math.sin(ang) * Number(tg.amp);
+                  else if (tg.mode == ""vert"") ty += Math.sin(ang) * Number(tg.amp);
+                  else if (tg.mode == ""circle"") {{ tx += Math.cos(ang) * Number(tg.amp); ty += Math.sin(ang) * Number(tg.amp) * 0.7; }}
+                  tg.x = tx; tg.y = ty;
+                  if (tg.sp)
                   {{
-                     try
+                     tg.sp.x = tx; tg.sp.y = ty;
+                     tg.sp.rotation = (tSec * 90 + i * 25) % 360;
+                  }}
+                  var hit:Boolean = false;
+                  var rad:Number = Number(tg.r);
+                  for (var ci:int = 0; ci < chars.length && !hit; ci++)
+                  {{
+                     var ch:* = chars[ci];
+                     if (!ch) continue;
+                     var isAtk:Boolean = false;
+                     try {{ isAtk = Boolean(ch.isAttacking && ch.isAttacking()) || (int(ch.getState()) >= 20); }} catch (eSt:*) {{}}
+                     var cx:Number = Number(ch.getX());
+                     var cy:Number = Number(ch.getY()) - 20;
+                     var reach:Number = isAtk ? (rad + 44) : (rad + 14);
+                     var dx:Number = cx - tx;
+                     var dy:Number = cy - ty;
+                     if (isAtk && (dx * dx + dy * dy) <= reach * reach) hit = true;
+                  }}
+                  for (var pi:int = 0; pi < projs.length && !hit; pi++)
+                  {{
+                     var pr:* = projs[pi];
+                     if (!pr || !pr.MC) continue;
+                     var pdx:Number = Number(pr.MC.x) - tx;
+                     var pdy:Number = Number(pr.MC.y) - ty;
+                     if (pdx * pdx + pdy * pdy <= (rad + 26) * (rad + 26)) hit = true;
+                  }}
+                  if (hit)
+                  {{
+                     tg.broken = true;
+                     m_sbTargetBroken++;
+                     if (tg.sp && tg.sp.parent) tg.sp.parent.removeChild(tg.sp);
+                     try {{ if (sd && sd.playSpecificSound is Function) sd.playSpecificSound(""targetbreak""); }} catch (eSfx:*) {{}}
+                     if (m_sbTargetLayer)
                      {{
-                        var chMc:* = ch.getMC();
-                        if (chMc)
-                        {{
-                           var b:Rectangle = chMc.getBounds(mid);
-                           if (b && tx >= b.x - rad - 10 && tx <= b.x + b.width + rad + 10 && ty >= b.y - rad - 10 && ty <= b.y + b.height + rad + 10) hit = true;
-                        }}
+                        var ring:* = new sprCls();
+                        ring.x = tx; ring.y = ty;
+                        ring.graphics.lineStyle(3, 0xFEF08A, 1); ring.graphics.drawCircle(0, 0, rad * 0.9);
+                        m_sbTargetLayer.addChild(ring);
+                        m_sbTargetBursts.push({{ sp: ring, t: 0 }});
                      }}
-                     catch (eB:*) {{}}
                   }}
-               }}
-               for (var pi:int = 0; pi < projs.length && !hit; pi++)
-               {{
-                  var pr:* = projs[pi];
-                  if (!pr || !pr.MC) continue;
-                  var px:Number = Number(pr.MC.x);
-                  var py:Number = Number(pr.MC.y);
-                  var pdx:Number = px - tx;
-                  var pdy:Number = py - ty;
-                  if (pdx * pdx + pdy * pdy <= (rad + 26) * (rad + 26)) hit = true;
-               }}
-
-               if (hit)
-               {{
-                  tg.broken = true;
-                  m_sbTargetBroken++;
-                  if (tg.sp && tg.sp.parent) tg.sp.parent.removeChild(tg.sp);
-                  try {{ if (sd && sd.playSpecificSound is Function) sd.playSpecificSound(""targetbreak""); }} catch (eSfx:*) {{}}
-                  if (m_sbTargetLayer)
+                  else
                   {{
-                     var ring:* = new sprCls();
-                     ring.x = tx; ring.y = ty;
-                     ring.graphics.lineStyle(3, 0xFEF08A, 1);
-                     ring.graphics.drawCircle(0, 0, rad * 0.9);
-                     ring.graphics.lineStyle(2, 0xEF4444, 0.95);
-                     ring.graphics.drawCircle(0, 0, rad * 0.55);
-                     m_sbTargetLayer.addChild(ring);
-                     m_sbTargetBursts.push({{ sp: ring, t: 0 }});
+                     remaining++;
                   }}
                }}
             }}
 
-            if (m_sbTargetTf)
+            if (m_sbTargetVanillaHud && m_sbTargetHud)
             {{
-               m_sbTargetTf.text = ""TARGETS: "" + m_sbTargetBroken + ""/"" + m_sbTargetTotal + ""   "" + formatTargetTime(m_sbTargetFrames);
+               try {{ if (m_sbTargetHud.hasOwnProperty(""target_txt"") && m_sbTargetHud.target_txt) m_sbTargetHud.target_txt.text = String(remaining); }} catch (eTxt:*) {{}}
+            }}
+            else if (m_sbTargetTf)
+            {{
+               m_sbTargetTf.text = ""TARGETS: "" + remaining + ""   "" + formatTargetTime(m_sbTargetFrames);
             }}
 
-            if (m_sbTargetTotal > 0 && m_sbTargetBroken >= m_sbTargetTotal && !m_sbTargetDone)
+            // Check for player KO / SD failure in Mode.TARGET_TEST (mode 6)
+            var isTtMode:Boolean = false;
+            try {{ isTtMode = Boolean(sd && sd.GameRef && int(sd.GameRef.GameMode) == 6); }} catch (eGm:*) {{}}
+            if (isTtMode && !m_sbTargetDone && elapsedPlay > 10)
+            {{
+               var charsKo:Array = safeGetCharacters();
+               if (charsKo && charsKo.length > 0 && charsKo[0])
+               {{
+                  var p0:* = charsKo[0];
+                  var pDead:Boolean = false;
+                  try {{ if (p0.getLives is Function && int(p0.getLives()) <= 0) pDead = true; }} catch (eLv:*) {{}}
+                  if (!pDead) {{ try {{ if (p0.inState is Function && (Boolean(p0.inState(42)) || Boolean(p0.inState(37)) || Boolean(p0.inState(38)))) pDead = true; }} catch (eStD:*) {{}} }}
+                  if (pDead)
+                  {{
+                     m_sbTargetDone = true;
+                     if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dFinishTargetTest"") && m_glbRoot[""__mesh3dFinishTargetTest""] is Function)
+                     {{
+                        m_glbRoot[""__mesh3dFinishTargetTest""](false, m_sbTargetStageId, m_sbTargetFrames);
+                     }}
+                     return;
+                  }}
+               }}
+            }}
+
+            if (m_sbTargetTotal > 0 && remaining <= 0 && !m_sbTargetDone)
             {{
                m_sbTargetDone = true;
                m_sbTargetDoneTicks = 0;
-               var isRec:Boolean = false;
-               try
+               if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dFinishTargetTest"") && m_glbRoot[""__mesh3dFinishTargetTest""] is Function)
                {{
-                  if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dSaveTargetRecord"") && m_glbRoot[""__mesh3dSaveTargetRecord""] is Function)
-                  {{
-                     isRec = Boolean(m_glbRoot[""__mesh3dSaveTargetRecord""](m_sbTargetStageId, m_sbTargetFrames));
-                  }}
-               }}
-               catch (eRec:*) {{}}
-               try {{ if (sd && sd.SoundQueueRef && sd.SoundQueueRef.playMusic) sd.SoundQueueRef.playMusic(""bgm_complete"", 0); }} catch (eM:*) {{}}
-               var overlayRoot2:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
-               if (overlayRoot2)
-               {{
-                  var tfCls2:Class = flash.utils.getDefinitionByName(""flash.text.TextField"") as Class;
-                  var fmtCls2:Class = flash.utils.getDefinitionByName(""flash.text.TextFormat"") as Class;
-                  m_sbTargetBanner = new sprCls();
-                  m_sbTargetBanner.x = 120; m_sbTargetBanner.y = 125;
-                  m_sbTargetBanner.graphics.beginFill(0x0B1120, 0.92);
-                  m_sbTargetBanner.graphics.lineStyle(3, 0x22C55E, 1);
-                  m_sbTargetBanner.graphics.drawRoundRect(0, 0, 400, 92, 12, 12);
-                  m_sbTargetBanner.graphics.endFill();
-                  var bt:* = new tfCls2();
-                  var bf:* = new fmtCls2(""_sans"", 24, 0x4ADE80, true); bf.align = ""center"";
-                  bt.defaultTextFormat = bf; bt.selectable = false; bt.mouseEnabled = false;
-                  bt.width = 400; bt.height = 36; bt.y = 12;
-                  bt.text = ""COMPLETE!"";
-                  m_sbTargetBanner.addChild(bt);
-                  var bt2:* = new tfCls2();
-                  var bf2:* = new fmtCls2(""_sans"", 15, 0xF8FAFC, true); bf2.align = ""center"";
-                  bt2.defaultTextFormat = bf2; bt2.selectable = false; bt2.mouseEnabled = false;
-                  bt2.width = 400; bt2.height = 30; bt2.y = 50;
-                  bt2.text = ""TIME: "" + formatTargetTime(m_sbTargetFrames) + (isRec ? ""   ★ NEW RECORD!"" : """");
-                  m_sbTargetBanner.addChild(bt2);
-                  overlayRoot2.addChild(m_sbTargetBanner);
+                  m_glbRoot[""__mesh3dFinishTargetTest""](true, m_sbTargetStageId, m_sbTargetFrames);
                }}
             }}
          }}
@@ -3581,6 +3746,8 @@ namespace SSF2ModManager.Services.StagePorting
          m_sbTargets = [];
          m_sbTargetBursts = [];
          m_sbTargetMode = false;
+         m_sbTargetVanilla = false;
+         m_sbTargetVanillaHud = false;
       }}
 
       private function disposeGlb3D() : void
@@ -3609,6 +3776,15 @@ namespace SSF2ModManager.Services.StagePorting
          try {{ if (m_vidObj && m_vidObj.parent) m_vidObj.parent.removeChild(m_vidObj); }} catch (ev3:*) {{}}
          try {{ if (m_glbBmp && m_glbBmp.parent) m_glbBmp.parent.removeChild(m_glbBmp); }} catch (e3:*) {{}}
          try {{ if (m_glbBmd) m_glbBmd.dispose(); }} catch (e4:*) {{}}
+         try
+         {{
+            for (var rsi:int = 0; rsi < m_sbReplaceSprites.length; rsi++)
+            {{
+               if (m_sbReplaceSprites[rsi] && m_sbReplaceSprites[rsi].parent) m_sbReplaceSprites[rsi].parent.removeChild(m_sbReplaceSprites[rsi]);
+            }}
+         }}
+         catch (e5:*) {{}}
+         m_sbReplaceSprites = [];
          m_vidNs = null;
          m_vidNc = null;
          m_vidObj = null;
@@ -4612,26 +4788,34 @@ namespace SSF2ModManager.Services.StagePorting
       private function stepGlbAnim() : void
       {{
          var cfg:Object = StagePackRuntime.config;
-         if (!cfg || !cfg.glbModel || !cfg.glbModel.animated || !m_s3dCls || m_glbHandle <= 0) return;
+         if (!cfg || !cfg.glbModel || !cfg.glbModel.animated) return;
          m_glbAnimTime += 1.0 / 30.0;
          try
          {{
-            if (""setAnimTime"" in m_s3dCls)
+            var hasGlb3d:Boolean = Boolean(m_s3dCls && m_glbHandle > 0);
+            if (hasGlb3d && cfg.glbModel.relPath && (""setAnimTime"" in m_s3dCls))
             {{
                m_s3dCls.setAnimTime(m_glbHandle, m_glbAnimTime);
+               m_glbAnimDirty = true;
             }}
-            if (cfg.glbModel.studioMode)
+            if (hasGlb3d && cfg.glbModel.studioMode)
             {{
                stepSquiggleStudioAnim();
+               if (m_studioHueMode > 0 || m_studioLayout == 2) m_glbAnimDirty = true;
             }}
             if (cfg.glbModel.stageBuilder)
             {{
-               applyStudioFloorFx();
+               if (m_lastStudioFxMode != m_studioFxMode)
+               {{
+                  applyStudioFloorFx();
+                  m_lastStudioFxMode = m_studioFxMode;
+               }}
                if (m_studioHueMode > 0)
                {{
                   m_studioHueDeg = (m_studioHueDeg + 0.28) % 360;
                   if (m_studioHueMode == 1 || m_studioHueMode == 3) setStageTintHex(hsvToRgbHex(m_studioHueDeg, 0.88, 0.92));
                   if (m_studioHueMode == 2 || m_studioHueMode == 3) setBackdropColor(hsvToRgbHex((m_studioHueDeg + 180) % 360, 0.58, 0.86));
+                  if (hasGlb3d) m_glbAnimDirty = true;
                }}
                if (m_sbMovers && m_sbMovers.length > 0)
                {{
@@ -4644,20 +4828,25 @@ namespace SSF2ModManager.Services.StagePorting
                      if (mv.mode == ""horiz"") dxSsf2 = Math.sin(ang) * amp;
                      else if (mv.mode == ""vert"") dySsf2 = Math.sin(ang) * amp;
                      else if (mv.mode == ""circle"") {{ dxSsf2 = Math.cos(ang) * amp; dySsf2 = Math.sin(ang) * amp * 0.65; }}
-                     if (""setCustomBatchOffset"" in m_s3dCls)
+                     if (hasGlb3d && (""setCustomBatchOffset"" in m_s3dCls))
                      {{
                         m_s3dCls.setCustomBatchOffset(m_glbHandle, int(mv.shapeId), dxSsf2 / 38.6667, -dySsf2 / 38.6667, 0);
+                     }}
+                     if (mv.sprite)
+                     {{
+                        mv.sprite.x = Number(mv.baseX || 0) + dxSsf2;
+                        mv.sprite.y = Number(mv.baseY || 0) + dySsf2;
                      }}
                      if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dMoveCustomShape"") && m_glbRoot[""__mesh3dMoveCustomShape""] is Function)
                      {{
                         m_glbRoot[""__mesh3dMoveCustomShape""](int(mv.shapeId), dxSsf2, dySsf2);
                      }}
                   }}
-                  m_glbAnimDirty = true;
+                  if (hasGlb3d) m_glbAnimDirty = true;
                }}
             }}
             var mps:Array = cfg.glbModel.movingPlats as Array;
-            if (mps && mps.length > 0 && (""setNodeOffset"" in m_s3dCls))
+            if (hasGlb3d && mps && mps.length > 0 && (""setNodeOffset"" in m_s3dCls))
             {{
                var hazardsOn:Boolean = safeIsHazardsOn();
                var plats:Array = safeGetPlatforms();
@@ -4693,8 +4882,8 @@ namespace SSF2ModManager.Services.StagePorting
                      }}
                   }}
                }}
+               if (hazardsOn) m_glbAnimDirty = true;
             }}
-            m_glbAnimDirty = true;
          }}
          catch (ea:*) {{}}
       }}
@@ -5583,6 +5772,8 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_studioBgCol:int = 0;
       private var m_studioHueMode:int = 0;
       private var m_studioFxMode:int = 0;
+      private var m_lastStudioFxMode:int = -1;
+      private var m_sbReplaceSprites:Array = [];
       private var m_studioHueDeg:Number = 0;
       private var m_studioHidden:Boolean = false;
       private var m_studioSelRow:int = 0;
@@ -5777,6 +5968,8 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_disposed:Boolean = false;
       private var m_glbRoot:* = null;
       private var m_sbTargetMode:Boolean = false;
+      private var m_sbTargetVanilla:Boolean = false;
+      private var m_sbTargetVanillaHud:Boolean = false;
       private var m_sbTargetStageId:String = """";
       private var m_sbTargets:Array = [];
       private var m_sbTargetBursts:Array = [];
@@ -5849,6 +6042,7 @@ namespace SSF2ModManager.Services.StagePorting
       {{
          if (m_glbInited || !s3dCls || !root || !root.background) return;
          m_glbInited = true;
+         try {{ root[""__mesh3dDispose""] = disposeGlb3D; }} catch (eDp:*) {{}}
          var cfg:Object = StagePackRuntime.config;
          if (!cfg) return;
          m_s3dCls = s3dCls as Class;
@@ -6177,7 +6371,9 @@ namespace SSF2ModManager.Services.StagePorting
             }}
             if (doc.hueMode !== undefined) m_studioHueMode = int(doc.hueMode);
             if (doc.fxMode !== undefined) m_studioFxMode = int(doc.fxMode);
+            m_lastStudioFxMode = -1;
             applyStudioFloorFx();
+            m_lastStudioFxMode = m_studioFxMode;
 
             // Load uploaded BG / MG / Terrain / FG PNGs (2D or 3D)
             var loadImgInto:Function = function(relFile:String, parentMc:*, dx:Number, dy:Number, sx:Number, sy:Number, onBmp:Function = null):void
@@ -6283,60 +6479,171 @@ namespace SSF2ModManager.Services.StagePorting
                }}
 
                var curSid:int = nextShapeId++;
+               var isMoving:Boolean = Boolean(sh.moveMode && String(sh.moveMode) != ""off"");
+               var moverRec:Object = null;
                if (layer == ""play"")
                {{
                   if (kind == ""plat"")
                   {{
-                     plats.push({{ pts:pts, shapeId:curSid }});
-                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:28 }});
+                     plats.push({{ pts:pts, shapeId:curSid, moving:isMoving }});
+                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:28, isPlat:true }});
                   }}
                   else
                   {{
-                     solids.push({{ pts:pts, shapeId:curSid }});
-                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:Math.max(40, maxY - minY) }});
+                     solids.push({{ pts:pts, shapeId:curSid, moving:isMoving }});
+                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:Math.max(40, maxY - minY), isPlat:false }});
                   }}
                }}
-               if (sh.moveMode && String(sh.moveMode) != ""off"")
+               if (isMoving)
                {{
-                  m_sbMovers.push({{ shapeId:curSid, mode:String(sh.moveMode), amp:Number(sh.moveAmp || 90), speed:Number(sh.moveSpeed || 0.9) }});
+                  moverRec = {{ shapeId:curSid, mode:String(sh.moveMode), amp:Number(sh.moveAmp || 90), speed:Number(sh.moveSpeed || 0.9), sprite:null, baseX:0, baseY:0 }};
+                  m_sbMovers.push(moverRec);
                }}
 
-               if (is3D)
+               var hasTexFile:Boolean = Boolean(sh.texFile && String(sh.texFile).length > 0);
+               var texMode:String = hasTexFile ? String(sh.texMode || (is3D ? ""faces3d"" : ""flat2d"")) : """";
+               var effOutline:int = (layer == ""bg"" || layer == ""fg"") ? 0 : outline;
+
+               if (hasTexFile && texMode == ""replace"")
                {{
-                  var z0:Number = (layer == ""bg"") ? -240 : ((layer == ""fg"") ? 90 : (kind == ""plat"" ? -42 : -70));
-                  var z1:Number = (layer == ""bg"") ? -130 : ((layer == ""fg"") ? 170 : (kind == ""plat"" ? 42 : 70));
+                  // Replace Shape Mode: render uploaded transparent PNG/JPG fitted to shape bounds while keeping exact polygon hitbox!
+                  var repParent:* = (layer == ""fg"") ? root.foreground : root.background;
+                  var repWrap:* = new sprCls();
+                  repWrap.x = minX;
+                  repWrap.y = minY;
+                  if (layer == ""bg"") repWrap.alpha = 0.78;
+                  repParent.addChild(repWrap);
+                  m_sbReplaceSprites.push(repWrap);
+                  if (moverRec) {{ moverRec.sprite = repWrap; moverRec.baseX = minX; moverRec.baseY = minY; }}
+                  (function(relF:String, wrap:*, bw:Number, bh:Number):void
+                  {{
+                     if (!(""resolveFileUrl"" in s3dCls)) return;
+                     var uRep:String = String(s3dCls.resolveFileUrl(baseDir + ""assets/"" + relF) || """");
+                     if (!uRep) return;
+                     var lCls:Class = flash.utils.getDefinitionByName(""flash.display.Loader"") as Class;
+                     var rCls:Class = flash.utils.getDefinitionByName(""flash.net.URLRequest"") as Class;
+                     var eCls:Class = flash.utils.getDefinitionByName(""flash.events.Event"") as Class;
+                     var lRep:* = new lCls();
+                     lRep.contentLoaderInfo.addEventListener(eCls.COMPLETE, function(ev:*):void
+                     {{
+                        try
+                        {{
+                           var cRep:* = lRep.content;
+                           if (cRep && wrap)
+                           {{
+                              if (cRep is Bitmap) (cRep as Bitmap).smoothing = true;
+                              cRep.width = Math.max(4, bw);
+                              cRep.height = Math.max(4, bh);
+                              wrap.addChild(cRep);
+                           }}
+                        }}
+                        catch (eRr:*) {{}}
+                     }});
+                     lRep.load(new rCls(uRep));
+                  }})(String(sh.texFile), repWrap, maxX - minX, maxY - minY);
+               }}
+               else if (is3D)
+               {{
+                  // Push decorative BG shapes deeper and remove ink outlines on BG/FG so standable play blocks pop!
+                  var z0:Number = (layer == ""bg"") ? -300 : ((layer == ""fg"") ? 90 : (kind == ""plat"" ? -42 : -70));
+                  var z1:Number = (layer == ""bg"") ? -185 : ((layer == ""fg"") ? 170 : (kind == ""plat"" ? 42 : 70));
                   var matSpec:String = mat;
-                  if (sh.texFile && (""resolveNativePath"" in s3dCls))
+                  var resolvedTex:Boolean = false;
+                  if (hasTexFile && (""resolveNativePath"" in s3dCls))
                   {{
                      var np:String = String(s3dCls.resolveNativePath(baseDir + ""assets/"" + String(sh.texFile)) || """");
-                     if (np) matSpec = ""file:"" + np;
+                     if (np) {{ matSpec = ""file:"" + np; resolvedTex = true; }}
                   }}
                   var cr:Number = ((col >> 16) & 0xFF) / 255.0;
                   var cg:Number = ((col >> 8) & 0xFF) / 255.0;
                   var cb:Number = (col & 0xFF) / 255.0;
-                  if (mat != ""squiggle"" && mat != ""solid"" && mat != ""glass"" && mat != ""ice"" && mat != ""neon"" && mat != ""crystal"") {{ cr = 1; cg = 1; cb = 1; }}
-                  lines3d.push(matSpec + ""|"" + z0 + ""|"" + z1 + ""|"" + outline + ""|"" + cr.toFixed(3) + "","" + cg.toFixed(3) + "","" + cb.toFixed(3) + ""|"" + ptTokens.join("";""));
+                  if (resolvedTex)
+                  {{
+                     if (sh.texTint !== true) {{ cr = 1; cg = 1; cb = 1; }}
+                  }}
+                  else if (mat != ""squiggle"" && mat != ""solid"" && mat != ""glass"" && mat != ""ice"" && mat != ""neon"" && mat != ""crystal"")
+                  {{
+                     cr = 1; cg = 1; cb = 1;
+                  }}
+                  if (layer == ""bg"")
+                  {{
+                     var bgLum:Number = cr * 0.299 + cg * 0.587 + cb * 0.114;
+                     cr = (cr * 0.65 + bgLum * 0.35) * 0.64;
+                     cg = (cg * 0.65 + bgLum * 0.35) * 0.68;
+                     cb = (cb * 0.65 + bgLum * 0.35) * 0.78;
+                  }}
+                  var texFaces:String = resolvedTex ? ((texMode == ""flat2d"") ? ""front"" : String(sh.texFaces || ""all"")) : ""all"";
+                  var texFit:String = resolvedTex ? String(sh.texFit || ""stretch"") : ""tile"";
+                  lines3d.push(matSpec + ""|"" + z0 + ""|"" + z1 + ""|"" + effOutline + ""|"" + cr.toFixed(3) + "","" + cg.toFixed(3) + "","" + cb.toFixed(3) + ""|"" + ptTokens.join("";"") + ""|"" + texFaces + ""|"" + texFit + ""|"" + mat);
                }}
                else
                {{
                   var tgt:* = (layer == ""bg"") ? layer2dBg : ((layer == ""fg"") ? layer2dFg : layer2dPlay);
-                  tgt.graphics.beginFill(col, layer == ""bg"" ? 0.78 : 1.0);
-                  if (outline) tgt.graphics.lineStyle(2.5, 0x0A0A0E, 1.0);
-                  else tgt.graphics.lineStyle();
-                  tgt.graphics.moveTo(Number(pts[0].x), Number(pts[0].y));
-                  for (var di:int = 1; di < pts.length; di++) tgt.graphics.lineTo(Number(pts[di].x), Number(pts[di].y));
-                  tgt.graphics.lineTo(Number(pts[0].x), Number(pts[0].y));
-                  tgt.graphics.endFill();
+                  var shSpr:* = new sprCls();
+                  tgt.addChild(shSpr);
+                  if (moverRec) {{ moverRec.sprite = shSpr; moverRec.baseX = 0; moverRec.baseY = 0; }}
+                  shSpr.graphics.beginFill(col, layer == ""bg"" ? 0.78 : 1.0);
+                  if (effOutline) shSpr.graphics.lineStyle(2.5, 0x0A0A0E, 1.0);
+                  else shSpr.graphics.lineStyle();
+                  shSpr.graphics.moveTo(Number(pts[0].x), Number(pts[0].y));
+                  for (var di:int = 1; di < pts.length; di++) shSpr.graphics.lineTo(Number(pts[di].x), Number(pts[di].y));
+                  shSpr.graphics.lineTo(Number(pts[0].x), Number(pts[0].y));
+                  shSpr.graphics.endFill();
+                  if (hasTexFile && (""resolveFileUrl"" in s3dCls))
+                  {{
+                     (function(relF2:String, dstSpr:*, pArr:Array, xMin:Number, yMin:Number, bw2:Number, bh2:Number, fit2:String, out2:int, lay2:String):void
+                     {{
+                        var u2:String = String(s3dCls.resolveFileUrl(baseDir + ""assets/"" + relF2) || """");
+                        if (!u2) return;
+                        var lCls2:Class = flash.utils.getDefinitionByName(""flash.display.Loader"") as Class;
+                        var rCls2:Class = flash.utils.getDefinitionByName(""flash.net.URLRequest"") as Class;
+                        var eCls2:Class = flash.utils.getDefinitionByName(""flash.events.Event"") as Class;
+                        var mCls2:Class = flash.utils.getDefinitionByName(""flash.geom.Matrix"") as Class;
+                        var l2:* = new lCls2();
+                        l2.contentLoaderInfo.addEventListener(eCls2.COMPLETE, function(ev:*):void
+                        {{
+                           try
+                           {{
+                              var bmp2:Bitmap = l2.content as Bitmap;
+                              if (bmp2 && bmp2.bitmapData && dstSpr)
+                              {{
+                                 var bmd2:BitmapData = bmp2.bitmapData;
+                                 var mtx:* = new mCls2();
+                                 var isTile:Boolean = (fit2 == ""tile"");
+                                 if (!isTile)
+                                 {{
+                                    mtx.scale(Math.max(1, bw2) / Math.max(1, bmd2.width), Math.max(1, bh2) / Math.max(1, bmd2.height));
+                                    mtx.translate(xMin, yMin);
+                                 }}
+                                 dstSpr.graphics.clear();
+                                 dstSpr.graphics.beginBitmapFill(bmd2, mtx, isTile, true);
+                                 if (out2) dstSpr.graphics.lineStyle(2.5, 0x0A0A0E, 1.0);
+                                 else dstSpr.graphics.lineStyle();
+                                 dstSpr.graphics.moveTo(Number(pArr[0].x), Number(pArr[0].y));
+                                 for (var k2:int = 1; k2 < pArr.length; k2++) dstSpr.graphics.lineTo(Number(pArr[k2].x), Number(pArr[k2].y));
+                                 dstSpr.graphics.lineTo(Number(pArr[0].x), Number(pArr[0].y));
+                                 dstSpr.graphics.endFill();
+                                 if (lay2 == ""bg"") dstSpr.alpha = 0.78;
+                              }}
+                           }}
+                           catch (e2d:*) {{}}
+                        }});
+                        l2.load(new rCls2(u2));
+                     }})(String(sh.texFile), shSpr, pts, minX, minY, maxX - minX, maxY - minY, String(sh.texFit || ""stretch""), effOutline, layer);
+                  }}
                }}
             }}
 
             if (is3D && (""createBlankScene"" in s3dCls) && (""setCustomScene"" in s3dCls))
             {{
-               m_glbHandle = int(s3dCls.createBlankScene(960, 540));
+               var sbCharsN:int = safeGetCharacters().length;
+               var rtW:int = (sbCharsN >= 4) ? 640 : 800;
+               var rtH:int = (sbCharsN >= 4) ? 360 : 450;
+               m_glbHandle = int(s3dCls.createBlankScene(rtW, rtH));
                if (m_glbHandle > 0)
                {{
                   s3dCls.setCustomScene(m_glbHandle, lines3d.join(""\n""), 0, 62, 469);
-                  m_glbBmd = new BitmapData(960, 540, true, 0);
+                  m_glbBmd = new BitmapData(rtW, rtH, true, 0);
                   m_glbBmp = new Bitmap(m_glbBmd, ""auto"", false);
                   root.background.addChild(m_glbBmp);
                   m_lastGlbCamX = NaN;
@@ -6403,13 +6710,15 @@ namespace SSF2ModManager.Services.StagePorting
          disposeStageBuilderTargets();
          try
          {{
-            if (!doc || !doc.targetTest) return;
+            if (!doc || doc.targetTest !== true) return;
             var tList:Array = doc.targets as Array;
             if (!tList || tList.length == 0) return;
             var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
             var tfCls:Class = flash.utils.getDefinitionByName(""flash.text.TextField"") as Class;
             var fmtCls:Class = flash.utils.getDefinitionByName(""flash.text.TextFormat"") as Class;
             m_sbTargetMode = true;
+            m_sbTargetVanilla = false;
+            m_sbTargetVanillaHud = false;
             m_sbTargetStageId = stageId;
             m_sbTargets = [];
             m_sbTargetBursts = [];
@@ -6419,50 +6728,74 @@ namespace SSF2ModManager.Services.StagePorting
             m_sbTargetDone = false;
             m_sbTargetDoneTicks = 0;
 
-            var mid:* = this.getMidground();
-            m_sbTargetLayer = new sprCls();
-            if (mid) mid.addChild(m_sbTargetLayer);
-            else if (root && root.foreground) root.foreground.addChild(m_sbTargetLayer);
-
-            for (var i:int = 0; i < tList.length; i++)
+            // 1. Prefer real vanilla SSF2 TargetTestTarget instances + real vanilla target_hud_display on HudForegroundRef!
+            if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dSpawnVanillaTargets"") && m_glbRoot[""__mesh3dSpawnVanillaTargets""] is Function)
             {{
-               var td:Object = tList[i];
-               var r:Number = Math.max(12, Number(td.r || 18));
-               var sp:* = new sprCls();
-               sp.graphics.lineStyle(2, 0x1E293B, 0.95);
-               sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r); sp.graphics.endFill();
-               sp.graphics.lineStyle();
-               sp.graphics.beginFill(0xFFFFFF, 1.0); sp.graphics.drawCircle(0, 0, r * 0.68); sp.graphics.endFill();
-               sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r * 0.36); sp.graphics.endFill();
-               sp.graphics.beginFill(0xFFFFFF, 0.75); sp.graphics.drawCircle(-r * 0.25, -r * 0.25, r * 0.16); sp.graphics.endFill();
-               sp.x = Number(td.x || 0);
-               sp.y = Number(td.y || 0);
-               m_sbTargetLayer.addChild(sp);
-               m_sbTargets.push({{
-                  sp: sp, bx: Number(td.x || 0), by: Number(td.y || 0),
-                  x: Number(td.x || 0), y: Number(td.y || 0), r: r,
-                  mode: String(td.moveMode || ""off""), amp: Number(td.moveAmp || 65),
-                  speed: Number(td.moveSpeed || 1.2), phase: Number(td.phase || (i * 0.8)),
-                  broken: false
-               }});
+               var vRes:Object = m_glbRoot[""__mesh3dSpawnVanillaTargets""](tList, String(doc.targetStyle || ""targettest""), stageId);
+               if (vRes && vRes.vanillaTargets && vRes.targets && vRes.targets.length > 0)
+               {{
+                  m_sbTargetVanilla = true;
+                  m_sbTargets = vRes.targets as Array;
+                  m_sbTargetTotal = m_sbTargets.length;
+               }}
+               if (vRes && vRes.vanillaHud && vRes.hud)
+               {{
+                  m_sbTargetVanillaHud = true;
+                  m_sbTargetHud = vRes.hud;
+               }}
             }}
 
-            var overlayRoot:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
-            if (overlayRoot)
+            // Fallback custom targets only if vanilla TargetTestTarget MC was unavailable
+            if (!m_sbTargetVanilla)
             {{
-               m_sbTargetHud = new sprCls();
-               m_sbTargetHud.x = 12; m_sbTargetHud.y = 10;
-               m_sbTargetHud.graphics.beginFill(0x0B1120, 0.84);
-               m_sbTargetHud.graphics.lineStyle(1.5, 0xEF4444, 0.95);
-               m_sbTargetHud.graphics.drawRoundRect(0, 0, 212, 34, 8, 8);
-               m_sbTargetHud.graphics.endFill();
-               m_sbTargetTf = new tfCls();
-               m_sbTargetTf.defaultTextFormat = new fmtCls(""_sans"", 13, 0xF8FAFC, true);
-               m_sbTargetTf.selectable = false; m_sbTargetTf.mouseEnabled = false;
-               m_sbTargetTf.x = 10; m_sbTargetTf.y = 7; m_sbTargetTf.width = 196; m_sbTargetTf.height = 24;
-               m_sbTargetTf.text = ""TARGETS: 0/"" + m_sbTargetTotal + ""   0:00'00"";
-               m_sbTargetHud.addChild(m_sbTargetTf);
-               overlayRoot.addChild(m_sbTargetHud);
+               var mid:* = this.getMidground();
+               m_sbTargetLayer = new sprCls();
+               if (mid) mid.addChild(m_sbTargetLayer);
+               else if (root && root.foreground) root.foreground.addChild(m_sbTargetLayer);
+               for (var i:int = 0; i < tList.length; i++)
+               {{
+                  var td:Object = tList[i];
+                  var r:Number = Math.max(12, Number(td.r || 18));
+                  var sp:* = new sprCls();
+                  sp.graphics.lineStyle(2, 0x1E293B, 0.95);
+                  sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r); sp.graphics.endFill();
+                  sp.graphics.lineStyle();
+                  sp.graphics.beginFill(0xFFFFFF, 1.0); sp.graphics.drawCircle(0, 0, r * 0.68); sp.graphics.endFill();
+                  sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r * 0.36); sp.graphics.endFill();
+                  sp.graphics.beginFill(0xFFFFFF, 0.75); sp.graphics.drawCircle(-r * 0.25, -r * 0.25, r * 0.16); sp.graphics.endFill();
+                  sp.x = Number(td.x || 0);
+                  sp.y = Number(td.y || 0);
+                  m_sbTargetLayer.addChild(sp);
+                  m_sbTargets.push({{
+                     sp: sp, bx: Number(td.x || 0), by: Number(td.y || 0),
+                     x: Number(td.x || 0), y: Number(td.y || 0), r: r,
+                     mode: String(td.moveMode || ""off""), amp: Number(td.moveAmp || 65),
+                     speed: Number(td.moveSpeed || 1.2), phase: Number(td.phase || (i * 0.8)),
+                     broken: false
+                  }});
+               }}
+            }}
+
+            // Fallback HUD only if vanilla target_hud_display was unavailable — ALWAYS attached to HudForegroundRef (NEVER Main.Root!)
+            if (!m_sbTargetVanillaHud)
+            {{
+               var hudRoot:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dHudRoot"")) ? m_glbRoot[""__mesh3dHudRoot""] : null;
+               if (hudRoot)
+               {{
+                  m_sbTargetHud = new sprCls();
+                  m_sbTargetHud.x = -308; m_sbTargetHud.y = -170;
+                  m_sbTargetHud.graphics.beginFill(0x0B1120, 0.84);
+                  m_sbTargetHud.graphics.lineStyle(1.5, 0xEF4444, 0.95);
+                  m_sbTargetHud.graphics.drawRoundRect(0, 0, 152, 28, 7, 7);
+                  m_sbTargetHud.graphics.endFill();
+                  m_sbTargetTf = new tfCls();
+                  m_sbTargetTf.defaultTextFormat = new fmtCls(""_sans"", 12, 0xF8FAFC, true);
+                  m_sbTargetTf.selectable = false; m_sbTargetTf.mouseEnabled = false;
+                  m_sbTargetTf.x = 8; m_sbTargetTf.y = 5; m_sbTargetTf.width = 140; m_sbTargetTf.height = 20;
+                  m_sbTargetTf.text = ""TARGETS: "" + m_sbTargetTotal + ""   0:00'00"";
+                  m_sbTargetHud.addChild(m_sbTargetTf);
+                  hudRoot.addChild(m_sbTargetHud);
+               }}
             }}
          }}
          catch (eTt:*) {{ log3d(""targetTest init err: "" + eTt); }}
@@ -6504,145 +6837,148 @@ namespace SSF2ModManager.Services.StagePorting
 
             if (m_sbTargetDone)
             {{
-               m_sbTargetDoneTicks++;
-               if (m_sbTargetDoneTicks == 85 && m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dEndTargetTest"") && m_glbRoot[""__mesh3dEndTargetTest""] is Function)
-               {{
-                  m_glbRoot[""__mesh3dEndTargetTest""]();
-               }}
                return;
             }}
 
-            m_sbTargetFrames++;
+            // Wait for vanilla READY? GO! countdown before advancing Target Test elapsed frames
+            var elapsedPlay:int = 1;
+            try {{ if (sd && sd.hasOwnProperty(""ElapsedPlayableFrames"")) elapsedPlay = int(sd.ElapsedPlayableFrames); }} catch (eEl:*) {{}}
+            if (elapsedPlay > 0) m_sbTargetFrames++;
             var tSec:Number = m_sbTargetFrames / 30.0;
-            var chars:Array = safeGetCharacters();
-            var projs:Array = [];
-            try {{ if (sd && sd.Projectiles) projs = sd.Projectiles; }} catch (eP:*) {{}}
-            var mid:* = this.getMidground();
             var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+            var remaining:int = 0;
 
-            for (var i:int = 0; i < m_sbTargets.length; i++)
+            if (m_sbTargetVanilla)
             {{
-               var tg:Object = m_sbTargets[i];
-               if (!tg || tg.broken) continue;
-               var ang:Number = tSec * Number(tg.speed) + Number(tg.phase);
-               var tx:Number = Number(tg.bx);
-               var ty:Number = Number(tg.by);
-               if (tg.mode == ""horiz"") tx += Math.sin(ang) * Number(tg.amp);
-               else if (tg.mode == ""vert"") ty += Math.sin(ang) * Number(tg.amp);
-               else if (tg.mode == ""circle"") {{ tx += Math.cos(ang) * Number(tg.amp); ty += Math.sin(ang) * Number(tg.amp) * 0.7; }}
-               tg.x = tx; tg.y = ty;
-               if (tg.sp)
+               for (var vi:int = 0; vi < m_sbTargets.length; vi++)
                {{
-                  tg.sp.x = tx; tg.sp.y = ty;
-                  tg.sp.rotation = (tSec * 90 + i * 25) % 360;
-               }}
-
-               var hit:Boolean = false;
-               var rad:Number = Number(tg.r);
-               for (var ci:int = 0; ci < chars.length && !hit; ci++)
-               {{
-                  var ch:* = chars[ci];
-                  if (!ch) continue;
-                  var isAtk:Boolean = false;
-                  try {{ isAtk = Boolean(ch.isAttacking && ch.isAttacking()) || (int(ch.getState()) >= 20); }} catch (eSt:*) {{}}
-                  if (!isAtk)
+                  var vt:Object = m_sbTargets[vi];
+                  if (!vt || !vt.tgt) continue;
+                  var isIdle:Boolean = false;
+                  try {{ isIdle = Boolean(vt.tgt.inState(0)); }} catch (eId:*) {{}}
+                  if (!isIdle) continue;
+                  remaining++;
+                  if (vt.mode != ""off"" && vt.mc)
                   {{
-                     try {{ var stMC:* = ch.getMC(); if (stMC && stMC.currentLabel && String(stMC.currentLabel).indexOf(""attack"") >= 0) isAtk = true; }} catch (eSt2:*) {{}}
+                     var vang:Number = tSec * Number(vt.speed) + Number(vt.phase);
+                     var vtx:Number = Number(vt.bx);
+                     var vty:Number = Number(vt.by);
+                     if (vt.mode == ""horiz"") vtx += Math.sin(vang) * Number(vt.amp);
+                     else if (vt.mode == ""vert"") vty += Math.sin(vang) * Number(vt.amp);
+                     else if (vt.mode == ""circle"") {{ vtx += Math.cos(vang) * Number(vt.amp); vty += Math.sin(vang) * Number(vt.amp) * 0.7; }}
+                     vt.mc.x = vtx;
+                     vt.mc.y = vty;
                   }}
-                  var cx:Number = Number(ch.getX());
-                  var cy:Number = Number(ch.getY()) - 20;
-                  var reach:Number = isAtk ? (rad + 44) : (rad + 14);
-                  var dx:Number = cx - tx;
-                  var dy:Number = cy - ty;
-                  if (isAtk && (dx * dx + dy * dy) <= reach * reach) hit = true;
-                  if (!hit && isAtk && mid)
+               }}
+               m_sbTargetBroken = Math.max(0, m_sbTargetTotal - remaining);
+            }}
+            else
+            {{
+               var chars:Array = safeGetCharacters();
+               var projs:Array = [];
+               try {{ if (sd && sd.Projectiles) projs = sd.Projectiles; }} catch (eP:*) {{}}
+               var mid:* = this.getMidground();
+               for (var i:int = 0; i < m_sbTargets.length; i++)
+               {{
+                  var tg:Object = m_sbTargets[i];
+                  if (!tg || tg.broken) continue;
+                  var ang:Number = tSec * Number(tg.speed) + Number(tg.phase);
+                  var tx:Number = Number(tg.bx);
+                  var ty:Number = Number(tg.by);
+                  if (tg.mode == ""horiz"") tx += Math.sin(ang) * Number(tg.amp);
+                  else if (tg.mode == ""vert"") ty += Math.sin(ang) * Number(tg.amp);
+                  else if (tg.mode == ""circle"") {{ tx += Math.cos(ang) * Number(tg.amp); ty += Math.sin(ang) * Number(tg.amp) * 0.7; }}
+                  tg.x = tx; tg.y = ty;
+                  if (tg.sp)
                   {{
-                     try
+                     tg.sp.x = tx; tg.sp.y = ty;
+                     tg.sp.rotation = (tSec * 90 + i * 25) % 360;
+                  }}
+                  var hit:Boolean = false;
+                  var rad:Number = Number(tg.r);
+                  for (var ci:int = 0; ci < chars.length && !hit; ci++)
+                  {{
+                     var ch:* = chars[ci];
+                     if (!ch) continue;
+                     var isAtk:Boolean = false;
+                     try {{ isAtk = Boolean(ch.isAttacking && ch.isAttacking()) || (int(ch.getState()) >= 20); }} catch (eSt:*) {{}}
+                     var cx:Number = Number(ch.getX());
+                     var cy:Number = Number(ch.getY()) - 20;
+                     var reach:Number = isAtk ? (rad + 44) : (rad + 14);
+                     var dx:Number = cx - tx;
+                     var dy:Number = cy - ty;
+                     if (isAtk && (dx * dx + dy * dy) <= reach * reach) hit = true;
+                  }}
+                  for (var pi:int = 0; pi < projs.length && !hit; pi++)
+                  {{
+                     var pr:* = projs[pi];
+                     if (!pr || !pr.MC) continue;
+                     var pdx:Number = Number(pr.MC.x) - tx;
+                     var pdy:Number = Number(pr.MC.y) - ty;
+                     if (pdx * pdx + pdy * pdy <= (rad + 26) * (rad + 26)) hit = true;
+                  }}
+                  if (hit)
+                  {{
+                     tg.broken = true;
+                     m_sbTargetBroken++;
+                     if (tg.sp && tg.sp.parent) tg.sp.parent.removeChild(tg.sp);
+                     try {{ if (sd && sd.playSpecificSound is Function) sd.playSpecificSound(""targetbreak""); }} catch (eSfx:*) {{}}
+                     if (m_sbTargetLayer)
                      {{
-                        var chMc:* = ch.getMC();
-                        if (chMc)
-                        {{
-                           var b:Rectangle = chMc.getBounds(mid);
-                           if (b && tx >= b.x - rad - 10 && tx <= b.x + b.width + rad + 10 && ty >= b.y - rad - 10 && ty <= b.y + b.height + rad + 10) hit = true;
-                        }}
+                        var ring:* = new sprCls();
+                        ring.x = tx; ring.y = ty;
+                        ring.graphics.lineStyle(3, 0xFEF08A, 1); ring.graphics.drawCircle(0, 0, rad * 0.9);
+                        m_sbTargetLayer.addChild(ring);
+                        m_sbTargetBursts.push({{ sp: ring, t: 0 }});
                      }}
-                     catch (eB:*) {{}}
                   }}
-               }}
-               for (var pi:int = 0; pi < projs.length && !hit; pi++)
-               {{
-                  var pr:* = projs[pi];
-                  if (!pr || !pr.MC) continue;
-                  var px:Number = Number(pr.MC.x);
-                  var py:Number = Number(pr.MC.y);
-                  var pdx:Number = px - tx;
-                  var pdy:Number = py - ty;
-                  if (pdx * pdx + pdy * pdy <= (rad + 26) * (rad + 26)) hit = true;
-               }}
-
-               if (hit)
-               {{
-                  tg.broken = true;
-                  m_sbTargetBroken++;
-                  if (tg.sp && tg.sp.parent) tg.sp.parent.removeChild(tg.sp);
-                  try {{ if (sd && sd.playSpecificSound is Function) sd.playSpecificSound(""targetbreak""); }} catch (eSfx:*) {{}}
-                  if (m_sbTargetLayer)
+                  else
                   {{
-                     var ring:* = new sprCls();
-                     ring.x = tx; ring.y = ty;
-                     ring.graphics.lineStyle(3, 0xFEF08A, 1);
-                     ring.graphics.drawCircle(0, 0, rad * 0.9);
-                     ring.graphics.lineStyle(2, 0xEF4444, 0.95);
-                     ring.graphics.drawCircle(0, 0, rad * 0.55);
-                     m_sbTargetLayer.addChild(ring);
-                     m_sbTargetBursts.push({{ sp: ring, t: 0 }});
+                     remaining++;
                   }}
                }}
             }}
 
-            if (m_sbTargetTf)
+            if (m_sbTargetVanillaHud && m_sbTargetHud)
             {{
-               m_sbTargetTf.text = ""TARGETS: "" + m_sbTargetBroken + ""/"" + m_sbTargetTotal + ""   "" + formatTargetTime(m_sbTargetFrames);
+               try {{ if (m_sbTargetHud.hasOwnProperty(""target_txt"") && m_sbTargetHud.target_txt) m_sbTargetHud.target_txt.text = String(remaining); }} catch (eTxt:*) {{}}
+            }}
+            else if (m_sbTargetTf)
+            {{
+               m_sbTargetTf.text = ""TARGETS: "" + remaining + ""   "" + formatTargetTime(m_sbTargetFrames);
             }}
 
-            if (m_sbTargetTotal > 0 && m_sbTargetBroken >= m_sbTargetTotal && !m_sbTargetDone)
+            // Check for player KO / SD failure in Mode.TARGET_TEST (mode 6)
+            var isTtMode:Boolean = false;
+            try {{ isTtMode = Boolean(sd && sd.GameRef && int(sd.GameRef.GameMode) == 6); }} catch (eGm:*) {{}}
+            if (isTtMode && !m_sbTargetDone && elapsedPlay > 10)
+            {{
+               var charsKo:Array = safeGetCharacters();
+               if (charsKo && charsKo.length > 0 && charsKo[0])
+               {{
+                  var p0:* = charsKo[0];
+                  var pDead:Boolean = false;
+                  try {{ if (p0.getLives is Function && int(p0.getLives()) <= 0) pDead = true; }} catch (eLv:*) {{}}
+                  if (!pDead) {{ try {{ if (p0.inState is Function && (Boolean(p0.inState(42)) || Boolean(p0.inState(37)) || Boolean(p0.inState(38)))) pDead = true; }} catch (eStD:*) {{}} }}
+                  if (pDead)
+                  {{
+                     m_sbTargetDone = true;
+                     if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dFinishTargetTest"") && m_glbRoot[""__mesh3dFinishTargetTest""] is Function)
+                     {{
+                        m_glbRoot[""__mesh3dFinishTargetTest""](false, m_sbTargetStageId, m_sbTargetFrames);
+                     }}
+                     return;
+                  }}
+               }}
+            }}
+
+            if (m_sbTargetTotal > 0 && remaining <= 0 && !m_sbTargetDone)
             {{
                m_sbTargetDone = true;
                m_sbTargetDoneTicks = 0;
-               var isRec:Boolean = false;
-               try
+               if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dFinishTargetTest"") && m_glbRoot[""__mesh3dFinishTargetTest""] is Function)
                {{
-                  if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dSaveTargetRecord"") && m_glbRoot[""__mesh3dSaveTargetRecord""] is Function)
-                  {{
-                     isRec = Boolean(m_glbRoot[""__mesh3dSaveTargetRecord""](m_sbTargetStageId, m_sbTargetFrames));
-                  }}
-               }}
-               catch (eRec:*) {{}}
-               try {{ if (sd && sd.SoundQueueRef && sd.SoundQueueRef.playMusic) sd.SoundQueueRef.playMusic(""bgm_complete"", 0); }} catch (eM:*) {{}}
-               var overlayRoot2:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
-               if (overlayRoot2)
-               {{
-                  var tfCls2:Class = flash.utils.getDefinitionByName(""flash.text.TextField"") as Class;
-                  var fmtCls2:Class = flash.utils.getDefinitionByName(""flash.text.TextFormat"") as Class;
-                  m_sbTargetBanner = new sprCls();
-                  m_sbTargetBanner.x = 120; m_sbTargetBanner.y = 125;
-                  m_sbTargetBanner.graphics.beginFill(0x0B1120, 0.92);
-                  m_sbTargetBanner.graphics.lineStyle(3, 0x22C55E, 1);
-                  m_sbTargetBanner.graphics.drawRoundRect(0, 0, 400, 92, 12, 12);
-                  m_sbTargetBanner.graphics.endFill();
-                  var bt:* = new tfCls2();
-                  var bf:* = new fmtCls2(""_sans"", 24, 0x4ADE80, true); bf.align = ""center"";
-                  bt.defaultTextFormat = bf; bt.selectable = false; bt.mouseEnabled = false;
-                  bt.width = 400; bt.height = 36; bt.y = 12;
-                  bt.text = ""COMPLETE!"";
-                  m_sbTargetBanner.addChild(bt);
-                  var bt2:* = new tfCls2();
-                  var bf2:* = new fmtCls2(""_sans"", 15, 0xF8FAFC, true); bf2.align = ""center"";
-                  bt2.defaultTextFormat = bf2; bt2.selectable = false; bt2.mouseEnabled = false;
-                  bt2.width = 400; bt2.height = 30; bt2.y = 50;
-                  bt2.text = ""TIME: "" + formatTargetTime(m_sbTargetFrames) + (isRec ? ""   ★ NEW RECORD!"" : """");
-                  m_sbTargetBanner.addChild(bt2);
-                  overlayRoot2.addChild(m_sbTargetBanner);
+                  m_glbRoot[""__mesh3dFinishTargetTest""](true, m_sbTargetStageId, m_sbTargetFrames);
                }}
             }}
          }}
@@ -6661,6 +6997,8 @@ namespace SSF2ModManager.Services.StagePorting
          m_sbTargets = [];
          m_sbTargetBursts = [];
          m_sbTargetMode = false;
+         m_sbTargetVanilla = false;
+         m_sbTargetVanillaHud = false;
       }}
 
       private function disposeGlb3D() : void
@@ -6689,6 +7027,15 @@ namespace SSF2ModManager.Services.StagePorting
          try {{ if (m_vidObj && m_vidObj.parent) m_vidObj.parent.removeChild(m_vidObj); }} catch (ev3:*) {{}}
          try {{ if (m_glbBmp && m_glbBmp.parent) m_glbBmp.parent.removeChild(m_glbBmp); }} catch (e3:*) {{}}
          try {{ if (m_glbBmd) m_glbBmd.dispose(); }} catch (e4:*) {{}}
+         try
+         {{
+            for (var rsi:int = 0; rsi < m_sbReplaceSprites.length; rsi++)
+            {{
+               if (m_sbReplaceSprites[rsi] && m_sbReplaceSprites[rsi].parent) m_sbReplaceSprites[rsi].parent.removeChild(m_sbReplaceSprites[rsi]);
+            }}
+         }}
+         catch (e5:*) {{}}
+         m_sbReplaceSprites = [];
          m_vidNs = null;
          m_vidNc = null;
          m_vidObj = null;
@@ -7692,26 +8039,34 @@ namespace SSF2ModManager.Services.StagePorting
       private function stepGlbAnim() : void
       {{
          var cfg:Object = StagePackRuntime.config;
-         if (!cfg || !cfg.glbModel || !cfg.glbModel.animated || !m_s3dCls || m_glbHandle <= 0) return;
+         if (!cfg || !cfg.glbModel || !cfg.glbModel.animated) return;
          m_glbAnimTime += 1.0 / 30.0;
          try
          {{
-            if (""setAnimTime"" in m_s3dCls)
+            var hasGlb3d:Boolean = Boolean(m_s3dCls && m_glbHandle > 0);
+            if (hasGlb3d && cfg.glbModel.relPath && (""setAnimTime"" in m_s3dCls))
             {{
                m_s3dCls.setAnimTime(m_glbHandle, m_glbAnimTime);
+               m_glbAnimDirty = true;
             }}
-            if (cfg.glbModel.studioMode)
+            if (hasGlb3d && cfg.glbModel.studioMode)
             {{
                stepSquiggleStudioAnim();
+               if (m_studioHueMode > 0 || m_studioLayout == 2) m_glbAnimDirty = true;
             }}
             if (cfg.glbModel.stageBuilder)
             {{
-               applyStudioFloorFx();
+               if (m_lastStudioFxMode != m_studioFxMode)
+               {{
+                  applyStudioFloorFx();
+                  m_lastStudioFxMode = m_studioFxMode;
+               }}
                if (m_studioHueMode > 0)
                {{
                   m_studioHueDeg = (m_studioHueDeg + 0.28) % 360;
                   if (m_studioHueMode == 1 || m_studioHueMode == 3) setStageTintHex(hsvToRgbHex(m_studioHueDeg, 0.88, 0.92));
                   if (m_studioHueMode == 2 || m_studioHueMode == 3) setBackdropColor(hsvToRgbHex((m_studioHueDeg + 180) % 360, 0.58, 0.86));
+                  if (hasGlb3d) m_glbAnimDirty = true;
                }}
                if (m_sbMovers && m_sbMovers.length > 0)
                {{
@@ -7724,20 +8079,25 @@ namespace SSF2ModManager.Services.StagePorting
                      if (mv.mode == ""horiz"") dxSsf2 = Math.sin(ang) * amp;
                      else if (mv.mode == ""vert"") dySsf2 = Math.sin(ang) * amp;
                      else if (mv.mode == ""circle"") {{ dxSsf2 = Math.cos(ang) * amp; dySsf2 = Math.sin(ang) * amp * 0.65; }}
-                     if (""setCustomBatchOffset"" in m_s3dCls)
+                     if (hasGlb3d && (""setCustomBatchOffset"" in m_s3dCls))
                      {{
                         m_s3dCls.setCustomBatchOffset(m_glbHandle, int(mv.shapeId), dxSsf2 / 38.6667, -dySsf2 / 38.6667, 0);
+                     }}
+                     if (mv.sprite)
+                     {{
+                        mv.sprite.x = Number(mv.baseX || 0) + dxSsf2;
+                        mv.sprite.y = Number(mv.baseY || 0) + dySsf2;
                      }}
                      if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dMoveCustomShape"") && m_glbRoot[""__mesh3dMoveCustomShape""] is Function)
                      {{
                         m_glbRoot[""__mesh3dMoveCustomShape""](int(mv.shapeId), dxSsf2, dySsf2);
                      }}
                   }}
-                  m_glbAnimDirty = true;
+                  if (hasGlb3d) m_glbAnimDirty = true;
                }}
             }}
             var mps:Array = cfg.glbModel.movingPlats as Array;
-            if (mps && mps.length > 0 && (""setNodeOffset"" in m_s3dCls))
+            if (hasGlb3d && mps && mps.length > 0 && (""setNodeOffset"" in m_s3dCls))
             {{
                var hazardsOn:Boolean = safeIsHazardsOn();
                var plats:Array = safeGetPlatforms();
@@ -7773,8 +8133,8 @@ namespace SSF2ModManager.Services.StagePorting
                      }}
                   }}
                }}
+               if (hazardsOn) m_glbAnimDirty = true;
             }}
-            m_glbAnimDirty = true;
          }}
          catch (ea:*) {{}}
       }}
