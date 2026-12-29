@@ -3007,25 +3007,18 @@ namespace SSF2ModManager.Services.StagePorting
             m_vidSnapshotTick++;
             if (m_vidNs && !m_vidFrozenLowQ)
             {{
-               // On Low quality, low-power iGPU, or 4+ players, capture a decoded frame and pause H.264 decode to save Flash CPU!
-               if (m_vidSnapshotTick >= 12 && m_vidObj.videoWidth > 0 && (m_lowQuality || m_vidLowGpu || safeGetCharacters().length >= 4))
+               var vt:Number = Number(m_vidNs.time || 0);
+               // Only pause H.264 decode when user chose Low quality (stage_effects off) or in 4+ player matches.
+               // NEVER override Max/High/Medium graphics on Intel UHD, and NEVER hide m_vidObj (keep real decoded frame visible!).
+               if (m_vidSnapshotTick >= 15 && m_vidObj.videoWidth > 0 && vt >= 0.35 && (m_lowQuality || safeGetCharacters().length >= 4))
                {{
-                  snapshotBgVideoFrame();
-                  if (m_vidFreezeBmp)
-                  {{
-                     m_vidFreezeBmp.x = camX - camW * 0.5;
-                     m_vidFreezeBmp.y = camY - camH * 0.5;
-                     m_vidFreezeBmp.width = camW;
-                     m_vidFreezeBmp.height = camH;
-                     m_vidFreezeBmp.visible = true;
-                  }}
-                  m_vidObj.visible = false;
                   try {{ m_vidNs.pause(); }} catch (ePv:*) {{}}
+                  m_vidObj.visible = true;
+                  if (m_vidFreezeBmp) m_vidFreezeBmp.visible = false;
                   m_vidFrozenLowQ = true;
                }}
                else
                {{
-                  var vt:Number = Number(m_vidNs.time || 0);
                   if (m_vidSeeking && m_vidDuration > 0.8 && vt < m_vidDuration * 0.5)
                   {{
                      m_vidSeeking = false;
@@ -6442,25 +6435,18 @@ namespace SSF2ModManager.Services.StagePorting
             m_vidSnapshotTick++;
             if (m_vidNs && !m_vidFrozenLowQ)
             {{
-               // On Low quality, low-power iGPU, or 4+ players, capture a decoded frame and pause H.264 decode to save Flash CPU!
-               if (m_vidSnapshotTick >= 12 && m_vidObj.videoWidth > 0 && (m_lowQuality || m_vidLowGpu || safeGetCharacters().length >= 4))
+               var vt:Number = Number(m_vidNs.time || 0);
+               // Only pause H.264 decode when user chose Low quality (stage_effects off) or in 4+ player matches.
+               // NEVER override Max/High/Medium graphics on Intel UHD, and NEVER hide m_vidObj (keep real decoded frame visible!).
+               if (m_vidSnapshotTick >= 15 && m_vidObj.videoWidth > 0 && vt >= 0.35 && (m_lowQuality || safeGetCharacters().length >= 4))
                {{
-                  snapshotBgVideoFrame();
-                  if (m_vidFreezeBmp)
-                  {{
-                     m_vidFreezeBmp.x = camX - camW * 0.5;
-                     m_vidFreezeBmp.y = camY - camH * 0.5;
-                     m_vidFreezeBmp.width = camW;
-                     m_vidFreezeBmp.height = camH;
-                     m_vidFreezeBmp.visible = true;
-                  }}
-                  m_vidObj.visible = false;
                   try {{ m_vidNs.pause(); }} catch (ePv:*) {{}}
+                  m_vidObj.visible = true;
+                  if (m_vidFreezeBmp) m_vidFreezeBmp.visible = false;
                   m_vidFrozenLowQ = true;
                }}
                else
                {{
-                  var vt:Number = Number(m_vidNs.time || 0);
                   if (m_vidSeeking && m_vidDuration > 0.8 && vt < m_vidDuration * 0.5)
                   {{
                      m_vidSeeking = false;
