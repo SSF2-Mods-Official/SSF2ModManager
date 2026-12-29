@@ -138,6 +138,7 @@ namespace TesterUpdate
             "SSF2 Shell/expansions/stages/Metropolis_Arena_3D/",
             "SSF2 Shell/expansions/stages/Neon_Target_Gauntlet_3D/",
             "SSF2 Shell/expansions/songs/Uploaded Songs/bgm_final_destination_3d_1.mp3",
+            "SSF2 Shell/expansions/songs/Uploaded Songs/bgm_fountain_of_dreams_1.mp3",
             "SSF2 Shell/expansions/songs/Uploaded Songs/bgm_legacy_balcony_1.mp3",
             "SSF2 Shell/expansions/songs/Uploaded Songs/bgm_tv_time_1.mp3"
         };

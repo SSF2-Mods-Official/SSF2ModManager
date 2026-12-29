@@ -203,7 +203,7 @@ namespace SSF2ModManager.Services.StagePorting
         public RectD DeathBounds { get; set; } = new(-540, -400, 1080, 800);
         public RectD? SmashBallBounds { get; set; }
         public double CameraCenterY { get; set; }
-        public double MinZoomHeight { get; set; } = 360.0;
+        public double MinZoomHeight { get; set; } = 200.0;
         public bool LockCameraZoom { get; set; }
         public double FixedCameraWidth { get; set; } = 640.0;
         public double FixedCameraHeight { get; set; } = 360.0;

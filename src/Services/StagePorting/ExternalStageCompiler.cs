@@ -230,6 +230,7 @@ namespace SSF2ModManager.Services.StagePorting
             CancellationToken cancellationToken = default)
         {
             progress?.Report($"Building {spec.DisplayName} SWF…");
+            linkageId = SanitizeLinkageId(linkageId);
             var tplFws = await EnsureTemplateSwfBytesAsync(shellRoot, cancellationToken).ConfigureAwait(false);
 
             var effectiveMusic = (musicIds != null && musicIds.Count > 0)
@@ -884,8 +885,26 @@ namespace SSF2ModManager.Services.StagePorting
             }
         }
 
+        private static string SanitizeLinkageId(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "Custom_Stage";
+            var sb = new StringBuilder(raw.Length);
+            foreach (var ch in raw)
+            {
+                if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_')
+                    sb.Append(ch);
+                else
+                    sb.Append('_');
+            }
+            var s = sb.ToString();
+            if (s.Length == 0 || !((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z')))
+                s = "S_" + s;
+            return s;
+        }
+
         private static byte[] StampTemplateSwf(byte[] tplFws, byte[] packBytes, string linkageId)
         {
+            linkageId = SanitizeLinkageId(linkageId);
             var renames = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 [TemplatePlaceholderId] = linkageId,
@@ -2515,6 +2534,11 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_vidNc:* = null;
       private var m_vidNs:* = null;
       private var m_vidObj:* = null;
+      private var m_vidFreezeBmd:BitmapData = null;
+      private var m_vidFreezeBmp:Bitmap = null;
+      private var m_vidDuration:Number = 0;
+      private var m_vidLoopGuard:int = 0;
+      private var m_vidSnapshotTick:int = 0;
       private var m_studioInited:Boolean = false;
       private var m_studioLayout:int = 0;
       private var m_studioStageCol:int = 0;
@@ -2813,8 +2837,16 @@ namespace SSF2ModManager.Services.StagePorting
                   m_vidNc = new ncCls();
                   m_vidNc.connect(null);
                   m_vidNs = new nsCls(m_vidNc);
-                  m_vidNs.client = {{ onMetaData: function(info:Object):void {{}} }};
+                  m_vidDuration = 0;
+                  m_vidLoopGuard = 0;
+                  m_vidSnapshotTick = 0;
+                  m_vidNs.client = {{ onMetaData: function(info:Object):void {{
+                     if (info && info.duration && Number(info.duration) > 0) m_vidDuration = Number(info.duration);
+                  }} }};
                   m_vidNs.addEventListener(nseCls.NET_STATUS, onBgVideoNetStatus);
+                  m_vidFreezeBmd = new BitmapData(640, 360, false, 0x050814);
+                  m_vidFreezeBmp = new Bitmap(m_vidFreezeBmd, ""auto"", false);
+                  root.background.addChild(m_vidFreezeBmp);
                   m_vidObj = new vidCls(640, 360);
                   m_vidObj.smoothing = false;
                   m_vidObj.attachNetStream(m_vidNs);
@@ -2871,6 +2903,18 @@ namespace SSF2ModManager.Services.StagePorting
          }}
       }}
 
+      private function snapshotBgVideoFrame() : void
+      {{
+         try
+         {{
+            if (m_vidFreezeBmd && m_vidObj && m_vidObj.videoWidth > 0)
+            {{
+               m_vidFreezeBmd.draw(m_vidObj);
+            }}
+         }}
+         catch (sfErr:*) {{}}
+      }}
+
       private function onBgVideoNetStatus(e:*) : void
       {{
          try
@@ -2879,7 +2923,12 @@ namespace SSF2ModManager.Services.StagePorting
             if (code) log3d(""bgVideo status="" + code);
             if (code == ""NetStream.Play.Stop"" && m_vidNs)
             {{
-               m_vidNs.seek(0);
+               if (m_vidLoopGuard <= 0)
+               {{
+                  snapshotBgVideoFrame();
+                  m_vidLoopGuard = 10;
+                  m_vidNs.seek(0);
+               }}
             }}
          }}
          catch (err:*) {{}}
@@ -2906,12 +2955,35 @@ namespace SSF2ModManager.Services.StagePorting
             if (camMC.height > 10) camH = camMC.height;
          }}
 
+         if (m_vidFreezeBmp)
+         {{
+            m_vidFreezeBmp.x = camX - camW * 0.5;
+            m_vidFreezeBmp.y = camY - camH * 0.5;
+            m_vidFreezeBmp.width = camW;
+            m_vidFreezeBmp.height = camH;
+         }}
          if (m_vidObj)
          {{
             m_vidObj.x = camX - camW * 0.5;
             m_vidObj.y = camY - camH * 0.5;
             m_vidObj.width = camW;
             m_vidObj.height = camH;
+            if (m_vidLoopGuard > 0) m_vidLoopGuard--;
+            m_vidSnapshotTick++;
+            if (m_vidNs)
+            {{
+               var vt:Number = Number(m_vidNs.time || 0);
+               if (m_vidSnapshotTick == 8 || (m_vidDuration > 0.6 && vt >= m_vidDuration - 0.35 && vt < m_vidDuration - 0.14))
+               {{
+                  snapshotBgVideoFrame();
+               }}
+               if (m_vidDuration > 0.6 && vt >= m_vidDuration - 0.12 && m_vidLoopGuard <= 0)
+               {{
+                  snapshotBgVideoFrame();
+                  m_vidLoopGuard = 12;
+                  m_vidNs.seek(0);
+               }}
+            }}
          }}
 
          if (!m_s3dCls || m_glbHandle <= 0 || !m_glbBmd || !m_glbBmp || !cfg.glbModel) return;
@@ -3774,6 +3846,8 @@ namespace SSF2ModManager.Services.StagePorting
          try {{ if (m_vidNs) {{ m_vidNs.close(); }} }} catch (ev1:*) {{}}
          try {{ if (m_vidNc) {{ m_vidNc.close(); }} }} catch (ev2:*) {{}}
          try {{ if (m_vidObj && m_vidObj.parent) m_vidObj.parent.removeChild(m_vidObj); }} catch (ev3:*) {{}}
+         try {{ if (m_vidFreezeBmp && m_vidFreezeBmp.parent) m_vidFreezeBmp.parent.removeChild(m_vidFreezeBmp); }} catch (ev4:*) {{}}
+         try {{ if (m_vidFreezeBmd) m_vidFreezeBmd.dispose(); }} catch (ev5:*) {{}}
          try {{ if (m_glbBmp && m_glbBmp.parent) m_glbBmp.parent.removeChild(m_glbBmp); }} catch (e3:*) {{}}
          try {{ if (m_glbBmd) m_glbBmd.dispose(); }} catch (e4:*) {{}}
          try
@@ -3788,6 +3862,10 @@ namespace SSF2ModManager.Services.StagePorting
          m_vidNs = null;
          m_vidNc = null;
          m_vidObj = null;
+         m_vidFreezeBmp = null;
+         m_vidFreezeBmd = null;
+         m_vidDuration = 0;
+         m_vidLoopGuard = 0;
          m_glbCtx = null;
          m_s3dCls = null;
          m_glbHandle = -1;
@@ -5766,6 +5844,11 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_vidNc:* = null;
       private var m_vidNs:* = null;
       private var m_vidObj:* = null;
+      private var m_vidFreezeBmd:BitmapData = null;
+      private var m_vidFreezeBmp:Bitmap = null;
+      private var m_vidDuration:Number = 0;
+      private var m_vidLoopGuard:int = 0;
+      private var m_vidSnapshotTick:int = 0;
       private var m_studioInited:Boolean = false;
       private var m_studioLayout:int = 0;
       private var m_studioStageCol:int = 0;
@@ -6064,8 +6147,16 @@ namespace SSF2ModManager.Services.StagePorting
                   m_vidNc = new ncCls();
                   m_vidNc.connect(null);
                   m_vidNs = new nsCls(m_vidNc);
-                  m_vidNs.client = {{ onMetaData: function(info:Object):void {{}} }};
+                  m_vidDuration = 0;
+                  m_vidLoopGuard = 0;
+                  m_vidSnapshotTick = 0;
+                  m_vidNs.client = {{ onMetaData: function(info:Object):void {{
+                     if (info && info.duration && Number(info.duration) > 0) m_vidDuration = Number(info.duration);
+                  }} }};
                   m_vidNs.addEventListener(nseCls.NET_STATUS, onBgVideoNetStatus);
+                  m_vidFreezeBmd = new BitmapData(640, 360, false, 0x050814);
+                  m_vidFreezeBmp = new Bitmap(m_vidFreezeBmd, ""auto"", false);
+                  root.background.addChild(m_vidFreezeBmp);
                   m_vidObj = new vidCls(640, 360);
                   m_vidObj.smoothing = false;
                   m_vidObj.attachNetStream(m_vidNs);
@@ -6122,6 +6213,18 @@ namespace SSF2ModManager.Services.StagePorting
          }}
       }}
 
+      private function snapshotBgVideoFrame() : void
+      {{
+         try
+         {{
+            if (m_vidFreezeBmd && m_vidObj && m_vidObj.videoWidth > 0)
+            {{
+               m_vidFreezeBmd.draw(m_vidObj);
+            }}
+         }}
+         catch (sfErr:*) {{}}
+      }}
+
       private function onBgVideoNetStatus(e:*) : void
       {{
          try
@@ -6130,7 +6233,12 @@ namespace SSF2ModManager.Services.StagePorting
             if (code) log3d(""bgVideo status="" + code);
             if (code == ""NetStream.Play.Stop"" && m_vidNs)
             {{
-               m_vidNs.seek(0);
+               if (m_vidLoopGuard <= 0)
+               {{
+                  snapshotBgVideoFrame();
+                  m_vidLoopGuard = 10;
+                  m_vidNs.seek(0);
+               }}
             }}
          }}
          catch (err:*) {{}}
@@ -6157,12 +6265,35 @@ namespace SSF2ModManager.Services.StagePorting
             if (camMC.height > 10) camH = camMC.height;
          }}
 
+         if (m_vidFreezeBmp)
+         {{
+            m_vidFreezeBmp.x = camX - camW * 0.5;
+            m_vidFreezeBmp.y = camY - camH * 0.5;
+            m_vidFreezeBmp.width = camW;
+            m_vidFreezeBmp.height = camH;
+         }}
          if (m_vidObj)
          {{
             m_vidObj.x = camX - camW * 0.5;
             m_vidObj.y = camY - camH * 0.5;
             m_vidObj.width = camW;
             m_vidObj.height = camH;
+            if (m_vidLoopGuard > 0) m_vidLoopGuard--;
+            m_vidSnapshotTick++;
+            if (m_vidNs)
+            {{
+               var vt:Number = Number(m_vidNs.time || 0);
+               if (m_vidSnapshotTick == 8 || (m_vidDuration > 0.6 && vt >= m_vidDuration - 0.35 && vt < m_vidDuration - 0.14))
+               {{
+                  snapshotBgVideoFrame();
+               }}
+               if (m_vidDuration > 0.6 && vt >= m_vidDuration - 0.12 && m_vidLoopGuard <= 0)
+               {{
+                  snapshotBgVideoFrame();
+                  m_vidLoopGuard = 12;
+                  m_vidNs.seek(0);
+               }}
+            }}
          }}
 
          if (!m_s3dCls || m_glbHandle <= 0 || !m_glbBmd || !m_glbBmp || !cfg.glbModel) return;
@@ -7025,6 +7156,8 @@ namespace SSF2ModManager.Services.StagePorting
          try {{ if (m_vidNs) {{ m_vidNs.close(); }} }} catch (ev1:*) {{}}
          try {{ if (m_vidNc) {{ m_vidNc.close(); }} }} catch (ev2:*) {{}}
          try {{ if (m_vidObj && m_vidObj.parent) m_vidObj.parent.removeChild(m_vidObj); }} catch (ev3:*) {{}}
+         try {{ if (m_vidFreezeBmp && m_vidFreezeBmp.parent) m_vidFreezeBmp.parent.removeChild(m_vidFreezeBmp); }} catch (ev4:*) {{}}
+         try {{ if (m_vidFreezeBmd) m_vidFreezeBmd.dispose(); }} catch (ev5:*) {{}}
          try {{ if (m_glbBmp && m_glbBmp.parent) m_glbBmp.parent.removeChild(m_glbBmp); }} catch (e3:*) {{}}
          try {{ if (m_glbBmd) m_glbBmd.dispose(); }} catch (e4:*) {{}}
          try
@@ -7039,6 +7172,10 @@ namespace SSF2ModManager.Services.StagePorting
          m_vidNs = null;
          m_vidNc = null;
          m_vidObj = null;
+         m_vidFreezeBmp = null;
+         m_vidFreezeBmd = null;
+         m_vidDuration = 0;
+         m_vidLoopGuard = 0;
          m_glbCtx = null;
          m_s3dCls = null;
          m_glbHandle = -1;
