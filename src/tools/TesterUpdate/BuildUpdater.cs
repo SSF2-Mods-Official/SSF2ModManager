@@ -306,11 +306,11 @@ namespace TesterUpdate
                 var upToDate = !string.IsNullOrWhiteSpace(localSha)
                                && remoteSha.StartsWith(localSha, StringComparison.OrdinalIgnoreCase);
 
-                // If only repo-metadata files (.github/*, *.md, LICENSE) changed since localSha
-                // and no bundled expansion fighters are missing, treat the build as up to date.
-                // Only apply this shortcut when remote is strictly "ahead" of local — if switching
-                // branches (behind/diverged, e.g. Experimental -> Stable), always allow the update.
+                // Always allow an update/backfill when bundled fighters or experimental showcase stages are missing,
+                // even if localSha already matches remoteSha (e.g. right after Check for Updates.exe self-updated).
                 var missingBundled = HasMissingBundled(root, isExp);
+                if (missingBundled)
+                    upToDate = false;
                 var isChannelSwitchRollback = false;
                 if (!upToDate && !missingBundled && !string.IsNullOrWhiteSpace(localSha))
                 {
