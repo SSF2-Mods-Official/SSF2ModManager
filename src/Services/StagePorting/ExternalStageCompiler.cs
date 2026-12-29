@@ -3317,7 +3317,18 @@ namespace SSF2ModManager.Services.StagePorting
                }}
                if (isMoving)
                {{
-                  moverRec = {{ shapeId:curSid, mode:String(sh.moveMode), amp:Number(sh.moveAmp || 90), speed:Number(sh.moveSpeed || 0.9), sprite:null, baseX:0, baseY:0 }};
+                  var shAmpX:Number = Number(sh.moveAmp || 90);
+                  var shAmpY:Number = (sh.moveAmpY !== undefined && Number(sh.moveAmpY) > 0) ? Number(sh.moveAmpY) : ((String(sh.moveMode) == ""circle"") ? (shAmpX * 0.65) : shAmpX);
+                  var shPhaseRad:Number = Number(sh.movePhase || 0) * Math.PI / 180.0;
+                  moverRec = {{
+                     shapeId:curSid, mode:String(sh.moveMode),
+                     amp:shAmpX, ampY:shAmpY,
+                     speed:Number(sh.moveSpeed || 0.9),
+                     phase:shPhaseRad,
+                     reverse:Boolean(sh.moveReverse),
+                     ease:String(sh.moveEase || ""sine""),
+                     sprite:null, baseX:0, baseY:0
+                  }};
                   m_sbMovers.push(moverRec);
                }}
 
@@ -3558,6 +3569,19 @@ namespace SSF2ModManager.Services.StagePorting
                   m_sbTargetVanilla = true;
                   m_sbTargets = vRes.targets as Array;
                   m_sbTargetTotal = m_sbTargets.length;
+                  for (var vti:int = 0; vti < m_sbTargets.length && vti < tList.length; vti++)
+                  {{
+                     var vtd:Object = tList[vti];
+                     var vrec:Object = m_sbTargets[vti];
+                     if (vtd && vrec)
+                     {{
+                        var vtAx:Number = Number(vtd.moveAmp || 65);
+                        vrec.ampY = (vtd.moveAmpY !== undefined && Number(vtd.moveAmpY) > 0) ? Number(vtd.moveAmpY) : ((String(vtd.moveMode) == ""circle"") ? (vtAx * 0.7) : vtAx);
+                        if (vtd.movePhase !== undefined) vrec.phase = Number(vtd.movePhase) * Math.PI / 180.0;
+                        vrec.reverse = Boolean(vtd.moveReverse);
+                        vrec.ease = String(vtd.moveEase || ""sine"");
+                     }}
+                  }}
                }}
                if (vRes && vRes.vanillaHud && vRes.hud)
                {{
@@ -3587,11 +3611,15 @@ namespace SSF2ModManager.Services.StagePorting
                   sp.x = Number(td.x || 0);
                   sp.y = Number(td.y || 0);
                   m_sbTargetLayer.addChild(sp);
+                  var tAx:Number = Number(td.moveAmp || 65);
+                  var tAy:Number = (td.moveAmpY !== undefined && Number(td.moveAmpY) > 0) ? Number(td.moveAmpY) : ((String(td.moveMode) == ""circle"") ? (tAx * 0.7) : tAx);
+                  var tPh:Number = (td.movePhase !== undefined) ? (Number(td.movePhase) * Math.PI / 180.0) : Number(td.phase || (i * 0.8));
                   m_sbTargets.push({{
                      sp: sp, bx: Number(td.x || 0), by: Number(td.y || 0),
                      x: Number(td.x || 0), y: Number(td.y || 0), r: r,
-                     mode: String(td.moveMode || ""off""), amp: Number(td.moveAmp || 65),
-                     speed: Number(td.moveSpeed || 1.2), phase: Number(td.phase || (i * 0.8)),
+                     mode: String(td.moveMode || ""off""), amp: tAx, ampY: tAy,
+                     speed: Number(td.moveSpeed || 1.2), phase: tPh,
+                     reverse: Boolean(td.moveReverse), ease: String(td.moveEase || ""sine""),
                      broken: false
                   }});
                }}
@@ -3629,6 +3657,23 @@ namespace SSF2ModManager.Services.StagePorting
          var secs:int = int((totalMs % 60000) / 1000);
          var cs:int = int((totalMs % 1000) / 10);
          return mins + "":"" + (secs < 10 ? ""0"" : """") + secs + ""'"" + (cs < 10 ? ""0"" : """") + cs;
+      }}
+
+      private function sbMotionWave(ang:Number, ease:String) : Number
+      {{
+         if (ease == ""linear"")
+         {{
+            var u:Number = ((ang / (Math.PI * 2)) % 1 + 1) % 1;
+            if (u < 0.25) return u * 4.0;
+            if (u < 0.75) return 2.0 - u * 4.0;
+            return u * 4.0 - 4.0;
+         }}
+         if (ease == ""pause"")
+         {{
+            var s:Number = Math.sin(ang) * 1.45;
+            return s > 1.0 ? 1.0 : (s < -1.0 ? -1.0 : s);
+         }}
+         return Math.sin(ang);
       }}
 
       private function stepStageBuilderTargets() : void
@@ -3681,12 +3726,17 @@ namespace SSF2ModManager.Services.StagePorting
                   remaining++;
                   if (vt.mode != ""off"" && vt.mc)
                   {{
-                     var vang:Number = tSec * Number(vt.speed) + Number(vt.phase);
+                     var vdir:Number = vt.reverse ? -1.0 : 1.0;
+                     var vang:Number = tSec * Number(vt.speed) * vdir + Number(vt.phase || 0);
+                     var vease:String = String(vt.ease || ""sine"");
+                     var vampX:Number = Number(vt.amp || 65);
+                     var vampY:Number = Number(vt.ampY || vampX);
                      var vtx:Number = Number(vt.bx);
                      var vty:Number = Number(vt.by);
-                     if (vt.mode == ""horiz"") vtx += Math.sin(vang) * Number(vt.amp);
-                     else if (vt.mode == ""vert"") vty += Math.sin(vang) * Number(vt.amp);
-                     else if (vt.mode == ""circle"") {{ vtx += Math.cos(vang) * Number(vt.amp); vty += Math.sin(vang) * Number(vt.amp) * 0.7; }}
+                     if (vt.mode == ""horiz"") vtx += sbMotionWave(vang, vease) * vampX;
+                     else if (vt.mode == ""vert"") vty += sbMotionWave(vang, vease) * vampY;
+                     else if (vt.mode == ""diag"") {{ var vdw:Number = sbMotionWave(vang, vease); vtx += vdw * vampX; vty += vdw * vampY; }}
+                     else if (vt.mode == ""circle"") {{ vtx += Math.cos(vang) * vampX; vty += Math.sin(vang) * (vt.ampY ? vampY : (vampX * 0.7)); }}
                      vt.mc.x = vtx;
                      vt.mc.y = vty;
                   }}
@@ -3703,12 +3753,17 @@ namespace SSF2ModManager.Services.StagePorting
                {{
                   var tg:Object = m_sbTargets[i];
                   if (!tg || tg.broken) continue;
-                  var ang:Number = tSec * Number(tg.speed) + Number(tg.phase);
+                  var tdir:Number = tg.reverse ? -1.0 : 1.0;
+                  var ang:Number = tSec * Number(tg.speed) * tdir + Number(tg.phase || 0);
+                  var tease:String = String(tg.ease || ""sine"");
+                  var tampX:Number = Number(tg.amp || 65);
+                  var tampY:Number = Number(tg.ampY || tampX);
                   var tx:Number = Number(tg.bx);
                   var ty:Number = Number(tg.by);
-                  if (tg.mode == ""horiz"") tx += Math.sin(ang) * Number(tg.amp);
-                  else if (tg.mode == ""vert"") ty += Math.sin(ang) * Number(tg.amp);
-                  else if (tg.mode == ""circle"") {{ tx += Math.cos(ang) * Number(tg.amp); ty += Math.sin(ang) * Number(tg.amp) * 0.7; }}
+                  if (tg.mode == ""horiz"") tx += sbMotionWave(ang, tease) * tampX;
+                  else if (tg.mode == ""vert"") ty += sbMotionWave(ang, tease) * tampY;
+                  else if (tg.mode == ""diag"") {{ var tdw:Number = sbMotionWave(ang, tease); tx += tdw * tampX; ty += tdw * tampY; }}
+                  else if (tg.mode == ""circle"") {{ tx += Math.cos(ang) * tampX; ty += Math.sin(ang) * (tg.ampY ? tampY : (tampX * 0.7)); }}
                   tg.x = tx; tg.y = ty;
                   if (tg.sp)
                   {{
@@ -4900,12 +4955,16 @@ namespace SSF2ModManager.Services.StagePorting
                   for (var mvi:int = 0; mvi < m_sbMovers.length; mvi++)
                   {{
                      var mv:Object = m_sbMovers[mvi];
-                     var ang:Number = m_glbAnimTime * Number(mv.speed || 0.9);
+                     var mdir:Number = mv.reverse ? -1.0 : 1.0;
+                     var ang:Number = m_glbAnimTime * Number(mv.speed || 0.9) * mdir + Number(mv.phase || 0);
                      var amp:Number = Number(mv.amp || 90);
+                     var ampY:Number = Number(mv.ampY || amp);
+                     var mease:String = String(mv.ease || ""sine"");
                      var dxSsf2:Number = 0; var dySsf2:Number = 0;
-                     if (mv.mode == ""horiz"") dxSsf2 = Math.sin(ang) * amp;
-                     else if (mv.mode == ""vert"") dySsf2 = Math.sin(ang) * amp;
-                     else if (mv.mode == ""circle"") {{ dxSsf2 = Math.cos(ang) * amp; dySsf2 = Math.sin(ang) * amp * 0.65; }}
+                     if (mv.mode == ""horiz"") dxSsf2 = sbMotionWave(ang, mease) * amp;
+                     else if (mv.mode == ""vert"") dySsf2 = sbMotionWave(ang, mease) * ampY;
+                     else if (mv.mode == ""diag"") {{ var mdw:Number = sbMotionWave(ang, mease); dxSsf2 = mdw * amp; dySsf2 = mdw * ampY; }}
+                     else if (mv.mode == ""circle"") {{ dxSsf2 = Math.cos(ang) * amp; dySsf2 = Math.sin(ang) * (mv.ampY ? ampY : (amp * 0.65)); }}
                      if (hasGlb3d && (""setCustomBatchOffset"" in m_s3dCls))
                      {{
                         m_s3dCls.setCustomBatchOffset(m_glbHandle, int(mv.shapeId), dxSsf2 / 38.6667, -dySsf2 / 38.6667, 0);
@@ -6627,7 +6686,18 @@ namespace SSF2ModManager.Services.StagePorting
                }}
                if (isMoving)
                {{
-                  moverRec = {{ shapeId:curSid, mode:String(sh.moveMode), amp:Number(sh.moveAmp || 90), speed:Number(sh.moveSpeed || 0.9), sprite:null, baseX:0, baseY:0 }};
+                  var shAmpX:Number = Number(sh.moveAmp || 90);
+                  var shAmpY:Number = (sh.moveAmpY !== undefined && Number(sh.moveAmpY) > 0) ? Number(sh.moveAmpY) : ((String(sh.moveMode) == ""circle"") ? (shAmpX * 0.65) : shAmpX);
+                  var shPhaseRad:Number = Number(sh.movePhase || 0) * Math.PI / 180.0;
+                  moverRec = {{
+                     shapeId:curSid, mode:String(sh.moveMode),
+                     amp:shAmpX, ampY:shAmpY,
+                     speed:Number(sh.moveSpeed || 0.9),
+                     phase:shPhaseRad,
+                     reverse:Boolean(sh.moveReverse),
+                     ease:String(sh.moveEase || ""sine""),
+                     sprite:null, baseX:0, baseY:0
+                  }};
                   m_sbMovers.push(moverRec);
                }}
 
@@ -6868,6 +6938,19 @@ namespace SSF2ModManager.Services.StagePorting
                   m_sbTargetVanilla = true;
                   m_sbTargets = vRes.targets as Array;
                   m_sbTargetTotal = m_sbTargets.length;
+                  for (var vti:int = 0; vti < m_sbTargets.length && vti < tList.length; vti++)
+                  {{
+                     var vtd:Object = tList[vti];
+                     var vrec:Object = m_sbTargets[vti];
+                     if (vtd && vrec)
+                     {{
+                        var vtAx:Number = Number(vtd.moveAmp || 65);
+                        vrec.ampY = (vtd.moveAmpY !== undefined && Number(vtd.moveAmpY) > 0) ? Number(vtd.moveAmpY) : ((String(vtd.moveMode) == ""circle"") ? (vtAx * 0.7) : vtAx);
+                        if (vtd.movePhase !== undefined) vrec.phase = Number(vtd.movePhase) * Math.PI / 180.0;
+                        vrec.reverse = Boolean(vtd.moveReverse);
+                        vrec.ease = String(vtd.moveEase || ""sine"");
+                     }}
+                  }}
                }}
                if (vRes && vRes.vanillaHud && vRes.hud)
                {{
@@ -6897,11 +6980,15 @@ namespace SSF2ModManager.Services.StagePorting
                   sp.x = Number(td.x || 0);
                   sp.y = Number(td.y || 0);
                   m_sbTargetLayer.addChild(sp);
+                  var tAx:Number = Number(td.moveAmp || 65);
+                  var tAy:Number = (td.moveAmpY !== undefined && Number(td.moveAmpY) > 0) ? Number(td.moveAmpY) : ((String(td.moveMode) == ""circle"") ? (tAx * 0.7) : tAx);
+                  var tPh:Number = (td.movePhase !== undefined) ? (Number(td.movePhase) * Math.PI / 180.0) : Number(td.phase || (i * 0.8));
                   m_sbTargets.push({{
                      sp: sp, bx: Number(td.x || 0), by: Number(td.y || 0),
                      x: Number(td.x || 0), y: Number(td.y || 0), r: r,
-                     mode: String(td.moveMode || ""off""), amp: Number(td.moveAmp || 65),
-                     speed: Number(td.moveSpeed || 1.2), phase: Number(td.phase || (i * 0.8)),
+                     mode: String(td.moveMode || ""off""), amp: tAx, ampY: tAy,
+                     speed: Number(td.moveSpeed || 1.2), phase: tPh,
+                     reverse: Boolean(td.moveReverse), ease: String(td.moveEase || ""sine""),
                      broken: false
                   }});
                }}
@@ -6939,6 +7026,23 @@ namespace SSF2ModManager.Services.StagePorting
          var secs:int = int((totalMs % 60000) / 1000);
          var cs:int = int((totalMs % 1000) / 10);
          return mins + "":"" + (secs < 10 ? ""0"" : """") + secs + ""'"" + (cs < 10 ? ""0"" : """") + cs;
+      }}
+
+      private function sbMotionWave(ang:Number, ease:String) : Number
+      {{
+         if (ease == ""linear"")
+         {{
+            var u:Number = ((ang / (Math.PI * 2)) % 1 + 1) % 1;
+            if (u < 0.25) return u * 4.0;
+            if (u < 0.75) return 2.0 - u * 4.0;
+            return u * 4.0 - 4.0;
+         }}
+         if (ease == ""pause"")
+         {{
+            var s:Number = Math.sin(ang) * 1.45;
+            return s > 1.0 ? 1.0 : (s < -1.0 ? -1.0 : s);
+         }}
+         return Math.sin(ang);
       }}
 
       private function stepStageBuilderTargets() : void
@@ -6991,12 +7095,17 @@ namespace SSF2ModManager.Services.StagePorting
                   remaining++;
                   if (vt.mode != ""off"" && vt.mc)
                   {{
-                     var vang:Number = tSec * Number(vt.speed) + Number(vt.phase);
+                     var vdir:Number = vt.reverse ? -1.0 : 1.0;
+                     var vang:Number = tSec * Number(vt.speed) * vdir + Number(vt.phase || 0);
+                     var vease:String = String(vt.ease || ""sine"");
+                     var vampX:Number = Number(vt.amp || 65);
+                     var vampY:Number = Number(vt.ampY || vampX);
                      var vtx:Number = Number(vt.bx);
                      var vty:Number = Number(vt.by);
-                     if (vt.mode == ""horiz"") vtx += Math.sin(vang) * Number(vt.amp);
-                     else if (vt.mode == ""vert"") vty += Math.sin(vang) * Number(vt.amp);
-                     else if (vt.mode == ""circle"") {{ vtx += Math.cos(vang) * Number(vt.amp); vty += Math.sin(vang) * Number(vt.amp) * 0.7; }}
+                     if (vt.mode == ""horiz"") vtx += sbMotionWave(vang, vease) * vampX;
+                     else if (vt.mode == ""vert"") vty += sbMotionWave(vang, vease) * vampY;
+                     else if (vt.mode == ""diag"") {{ var vdw:Number = sbMotionWave(vang, vease); vtx += vdw * vampX; vty += vdw * vampY; }}
+                     else if (vt.mode == ""circle"") {{ vtx += Math.cos(vang) * vampX; vty += Math.sin(vang) * (vt.ampY ? vampY : (vampX * 0.7)); }}
                      vt.mc.x = vtx;
                      vt.mc.y = vty;
                   }}
@@ -7013,12 +7122,17 @@ namespace SSF2ModManager.Services.StagePorting
                {{
                   var tg:Object = m_sbTargets[i];
                   if (!tg || tg.broken) continue;
-                  var ang:Number = tSec * Number(tg.speed) + Number(tg.phase);
+                  var tdir:Number = tg.reverse ? -1.0 : 1.0;
+                  var ang:Number = tSec * Number(tg.speed) * tdir + Number(tg.phase || 0);
+                  var tease:String = String(tg.ease || ""sine"");
+                  var tampX:Number = Number(tg.amp || 65);
+                  var tampY:Number = Number(tg.ampY || tampX);
                   var tx:Number = Number(tg.bx);
                   var ty:Number = Number(tg.by);
-                  if (tg.mode == ""horiz"") tx += Math.sin(ang) * Number(tg.amp);
-                  else if (tg.mode == ""vert"") ty += Math.sin(ang) * Number(tg.amp);
-                  else if (tg.mode == ""circle"") {{ tx += Math.cos(ang) * Number(tg.amp); ty += Math.sin(ang) * Number(tg.amp) * 0.7; }}
+                  if (tg.mode == ""horiz"") tx += sbMotionWave(ang, tease) * tampX;
+                  else if (tg.mode == ""vert"") ty += sbMotionWave(ang, tease) * tampY;
+                  else if (tg.mode == ""diag"") {{ var tdw:Number = sbMotionWave(ang, tease); tx += tdw * tampX; ty += tdw * tampY; }}
+                  else if (tg.mode == ""circle"") {{ tx += Math.cos(ang) * tampX; ty += Math.sin(ang) * (tg.ampY ? tampY : (tampX * 0.7)); }}
                   tg.x = tx; tg.y = ty;
                   if (tg.sp)
                   {{
@@ -8210,12 +8324,16 @@ namespace SSF2ModManager.Services.StagePorting
                   for (var mvi:int = 0; mvi < m_sbMovers.length; mvi++)
                   {{
                      var mv:Object = m_sbMovers[mvi];
-                     var ang:Number = m_glbAnimTime * Number(mv.speed || 0.9);
+                     var mdir:Number = mv.reverse ? -1.0 : 1.0;
+                     var ang:Number = m_glbAnimTime * Number(mv.speed || 0.9) * mdir + Number(mv.phase || 0);
                      var amp:Number = Number(mv.amp || 90);
+                     var ampY:Number = Number(mv.ampY || amp);
+                     var mease:String = String(mv.ease || ""sine"");
                      var dxSsf2:Number = 0; var dySsf2:Number = 0;
-                     if (mv.mode == ""horiz"") dxSsf2 = Math.sin(ang) * amp;
-                     else if (mv.mode == ""vert"") dySsf2 = Math.sin(ang) * amp;
-                     else if (mv.mode == ""circle"") {{ dxSsf2 = Math.cos(ang) * amp; dySsf2 = Math.sin(ang) * amp * 0.65; }}
+                     if (mv.mode == ""horiz"") dxSsf2 = sbMotionWave(ang, mease) * amp;
+                     else if (mv.mode == ""vert"") dySsf2 = sbMotionWave(ang, mease) * ampY;
+                     else if (mv.mode == ""diag"") {{ var mdw:Number = sbMotionWave(ang, mease); dxSsf2 = mdw * amp; dySsf2 = mdw * ampY; }}
+                     else if (mv.mode == ""circle"") {{ dxSsf2 = Math.cos(ang) * amp; dySsf2 = Math.sin(ang) * (mv.ampY ? ampY : (amp * 0.65)); }}
                      if (hasGlb3d && (""setCustomBatchOffset"" in m_s3dCls))
                      {{
                         m_s3dCls.setCustomBatchOffset(m_glbHandle, int(mv.shapeId), dxSsf2 / 38.6667, -dySsf2 / 38.6667, 0);
