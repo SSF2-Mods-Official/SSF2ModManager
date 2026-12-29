@@ -2539,6 +2539,10 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_vidDuration:Number = 0;
       private var m_vidLoopGuard:int = 0;
       private var m_vidSnapshotTick:int = 0;
+      private var m_vidFrozenLowQ:Boolean = false;
+      private var m_vidSeeking:Boolean = false;
+      private var m_vidLowGpu:Boolean = false;
+      private var m_glbAnimTick:int = 0;
       private var m_studioInited:Boolean = false;
       private var m_studioLayout:int = 0;
       private var m_studioStageCol:int = 0;
@@ -2840,12 +2844,21 @@ namespace SSF2ModManager.Services.StagePorting
                   m_vidDuration = 0;
                   m_vidLoopGuard = 0;
                   m_vidSnapshotTick = 0;
+                  m_vidSeeking = false;
+                  m_vidLowGpu = false;
+                  try
+                  {{
+                     var dcCls:* = flash.utils.getDefinitionByName(""com.masterwex.ane.dxgicomp.DxgiCompositor"");
+                     if (dcCls && dcCls.isLowPowerGpu()) m_vidLowGpu = true;
+                  }}
+                  catch (eLg:*) {{}}
                   m_vidNs.client = {{ onMetaData: function(info:Object):void {{
                      if (info && info.duration && Number(info.duration) > 0) m_vidDuration = Number(info.duration);
                   }} }};
                   m_vidNs.addEventListener(nseCls.NET_STATUS, onBgVideoNetStatus);
                   m_vidFreezeBmd = new BitmapData(640, 360, false, 0x050814);
                   m_vidFreezeBmp = new Bitmap(m_vidFreezeBmd, ""auto"", false);
+                  m_vidFreezeBmp.visible = false;
                   root.background.addChild(m_vidFreezeBmp);
                   m_vidObj = new vidCls(640, 360);
                   m_vidObj.smoothing = false;
@@ -2870,11 +2883,14 @@ namespace SSF2ModManager.Services.StagePorting
          {{
             try
             {{
-               m_glbHandle = int(s3dCls.loadGlbRelative(String(cfg.glbModel.relPath), 960, 540));
-               log3d(""loadGlbRelative rel="" + cfg.glbModel.relPath + "" handle="" + m_glbHandle + (m_glbHandle <= 0 ? ("" err="" + s3dCls.getLastError()) : """"));
+               // Render GLB at native 640x360 (2.25x fewer pixels than 960x540 -> 56% less MSAA/readback/Flash CPU blend!)
+               var glbW:int = 640;
+               var glbH:int = 360;
+               m_glbHandle = int(s3dCls.loadGlbRelative(String(cfg.glbModel.relPath), glbW, glbH));
+               log3d(""loadGlbRelative rel="" + cfg.glbModel.relPath + "" "" + glbW + ""x"" + glbH + "" handle="" + m_glbHandle + (m_glbHandle <= 0 ? ("" err="" + s3dCls.getLastError()) : """"));
                if (m_glbHandle > 0)
                {{
-                  m_glbBmd = new BitmapData(960, 540, true, 0);
+                  m_glbBmd = new BitmapData(glbW, glbH, true, 0);
                   m_glbBmp = new Bitmap(m_glbBmd, ""auto"", false);
                   if (cfg.pictoHazards && root.background.numChildren > 0)
                   {{
@@ -2920,13 +2936,24 @@ namespace SSF2ModManager.Services.StagePorting
          try
          {{
             var code:String = (e && e.info && e.info.code) ? String(e.info.code) : """";
-            if (code) log3d(""bgVideo status="" + code);
-            if (code == ""NetStream.Play.Stop"" && m_vidNs)
+            if (code == ""NetStream.Seek.Notify"" || code == ""NetStream.Seek.Complete"" || code == ""NetStream.Play.Start"")
             {{
-               if (m_vidLoopGuard <= 0)
+               m_vidSeeking = false;
+               if (m_vidLoopGuard > 4) m_vidLoopGuard = 4;
+            }}
+            else if (code == ""NetStream.Seek.Failed"")
+            {{
+               m_vidSeeking = false;
+               m_vidLoopGuard = 45;
+            }}
+            else if (code == ""NetStream.Play.Stop"" && m_vidNs && !m_vidFrozenLowQ)
+            {{
+               if (!m_vidSeeking && m_vidLoopGuard <= 0)
                {{
                   snapshotBgVideoFrame();
-                  m_vidLoopGuard = 10;
+                  if (m_vidFreezeBmp) m_vidFreezeBmp.visible = true;
+                  m_vidSeeking = true;
+                  m_vidLoopGuard = 90;
                   m_vidNs.seek(0);
                }}
             }}
@@ -2955,7 +2982,7 @@ namespace SSF2ModManager.Services.StagePorting
             if (camMC.height > 10) camH = camMC.height;
          }}
 
-         if (m_vidFreezeBmp)
+         if (m_vidFreezeBmp && m_vidFreezeBmp.visible)
          {{
             m_vidFreezeBmp.x = camX - camW * 0.5;
             m_vidFreezeBmp.y = camY - camH * 0.5;
@@ -2968,20 +2995,57 @@ namespace SSF2ModManager.Services.StagePorting
             m_vidObj.y = camY - camH * 0.5;
             m_vidObj.width = camW;
             m_vidObj.height = camH;
-            if (m_vidLoopGuard > 0) m_vidLoopGuard--;
-            m_vidSnapshotTick++;
-            if (m_vidNs)
+            if (m_vidLoopGuard > 0)
             {{
-               var vt:Number = Number(m_vidNs.time || 0);
-               if (m_vidSnapshotTick == 8 || (m_vidDuration > 0.6 && vt >= m_vidDuration - 0.35 && vt < m_vidDuration - 0.14))
+               m_vidLoopGuard--;
+               if (m_vidLoopGuard == 0)
                {{
-                  snapshotBgVideoFrame();
+                  m_vidSeeking = false;
+                  if (!m_vidFrozenLowQ && m_vidFreezeBmp) m_vidFreezeBmp.visible = false;
                }}
-               if (m_vidDuration > 0.6 && vt >= m_vidDuration - 0.12 && m_vidLoopGuard <= 0)
+            }}
+            m_vidSnapshotTick++;
+            if (m_vidNs && !m_vidFrozenLowQ)
+            {{
+               // On Low quality, low-power iGPU, or 4+ players, capture a decoded frame and pause H.264 decode to save Flash CPU!
+               if (m_vidSnapshotTick >= 12 && m_vidObj.videoWidth > 0 && (m_lowQuality || m_vidLowGpu || safeGetCharacters().length >= 4))
                {{
                   snapshotBgVideoFrame();
-                  m_vidLoopGuard = 12;
-                  m_vidNs.seek(0);
+                  if (m_vidFreezeBmp)
+                  {{
+                     m_vidFreezeBmp.x = camX - camW * 0.5;
+                     m_vidFreezeBmp.y = camY - camH * 0.5;
+                     m_vidFreezeBmp.width = camW;
+                     m_vidFreezeBmp.height = camH;
+                     m_vidFreezeBmp.visible = true;
+                  }}
+                  m_vidObj.visible = false;
+                  try {{ m_vidNs.pause(); }} catch (ePv:*) {{}}
+                  m_vidFrozenLowQ = true;
+               }}
+               else
+               {{
+                  var vt:Number = Number(m_vidNs.time || 0);
+                  if (m_vidSeeking && m_vidDuration > 0.8 && vt < m_vidDuration * 0.5)
+                  {{
+                     m_vidSeeking = false;
+                     if (m_vidLoopGuard > 3) m_vidLoopGuard = 3;
+                  }}
+                  if (!m_vidSeeking && m_vidDuration > 0.8 && vt >= m_vidDuration - 0.15 && m_vidLoopGuard <= 0)
+                  {{
+                     snapshotBgVideoFrame();
+                     if (m_vidFreezeBmp)
+                     {{
+                        m_vidFreezeBmp.x = camX - camW * 0.5;
+                        m_vidFreezeBmp.y = camY - camH * 0.5;
+                        m_vidFreezeBmp.width = camW;
+                        m_vidFreezeBmp.height = camH;
+                        m_vidFreezeBmp.visible = true;
+                     }}
+                     m_vidSeeking = true;
+                     m_vidLoopGuard = 90;
+                     m_vidNs.seek(0);
+                  }}
                }}
             }}
          }}
@@ -4923,13 +4987,15 @@ namespace SSF2ModManager.Services.StagePorting
          var cfg:Object = StagePackRuntime.config;
          if (!cfg || !cfg.glbModel || !cfg.glbModel.animated) return;
          m_glbAnimTime += 1.0 / 30.0;
+         m_glbAnimTick++;
          try
          {{
             var hasGlb3d:Boolean = Boolean(m_s3dCls && m_glbHandle > 0);
             if (hasGlb3d && cfg.glbModel.relPath && (""setAnimTime"" in m_s3dCls))
             {{
                m_s3dCls.setAnimTime(m_glbHandle, m_glbAnimTime);
-               m_glbAnimDirty = true;
+               // Full 30 FPS whenever camera moves (renderGlb3D checks camX/Y/W/H); steady-camera water/shimmer at 15 FPS halves GPU readbacks!
+               if ((m_glbAnimTick & 1) == 0) m_glbAnimDirty = true;
             }}
             if (hasGlb3d && cfg.glbModel.studioMode)
             {{
@@ -5019,7 +5085,7 @@ namespace SSF2ModManager.Services.StagePorting
                      }}
                   }}
                }}
-               if (hazardsOn) m_glbAnimDirty = true;
+               if (hazardsOn && ((m_glbAnimTick & 1) == 0)) m_glbAnimDirty = true;
             }}
          }}
          catch (ea:*) {{}}
@@ -5908,6 +5974,10 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_vidDuration:Number = 0;
       private var m_vidLoopGuard:int = 0;
       private var m_vidSnapshotTick:int = 0;
+      private var m_vidFrozenLowQ:Boolean = false;
+      private var m_vidSeeking:Boolean = false;
+      private var m_vidLowGpu:Boolean = false;
+      private var m_glbAnimTick:int = 0;
       private var m_studioInited:Boolean = false;
       private var m_studioLayout:int = 0;
       private var m_studioStageCol:int = 0;
@@ -6209,12 +6279,21 @@ namespace SSF2ModManager.Services.StagePorting
                   m_vidDuration = 0;
                   m_vidLoopGuard = 0;
                   m_vidSnapshotTick = 0;
+                  m_vidSeeking = false;
+                  m_vidLowGpu = false;
+                  try
+                  {{
+                     var dcCls:* = flash.utils.getDefinitionByName(""com.masterwex.ane.dxgicomp.DxgiCompositor"");
+                     if (dcCls && dcCls.isLowPowerGpu()) m_vidLowGpu = true;
+                  }}
+                  catch (eLg:*) {{}}
                   m_vidNs.client = {{ onMetaData: function(info:Object):void {{
                      if (info && info.duration && Number(info.duration) > 0) m_vidDuration = Number(info.duration);
                   }} }};
                   m_vidNs.addEventListener(nseCls.NET_STATUS, onBgVideoNetStatus);
                   m_vidFreezeBmd = new BitmapData(640, 360, false, 0x050814);
                   m_vidFreezeBmp = new Bitmap(m_vidFreezeBmd, ""auto"", false);
+                  m_vidFreezeBmp.visible = false;
                   root.background.addChild(m_vidFreezeBmp);
                   m_vidObj = new vidCls(640, 360);
                   m_vidObj.smoothing = false;
@@ -6239,11 +6318,14 @@ namespace SSF2ModManager.Services.StagePorting
          {{
             try
             {{
-               m_glbHandle = int(s3dCls.loadGlbRelative(String(cfg.glbModel.relPath), 960, 540));
-               log3d(""loadGlbRelative rel="" + cfg.glbModel.relPath + "" handle="" + m_glbHandle + (m_glbHandle <= 0 ? ("" err="" + s3dCls.getLastError()) : """"));
+               // Render GLB at native 640x360 (2.25x fewer pixels than 960x540 -> 56% less MSAA/readback/Flash CPU blend!)
+               var glbW:int = 640;
+               var glbH:int = 360;
+               m_glbHandle = int(s3dCls.loadGlbRelative(String(cfg.glbModel.relPath), glbW, glbH));
+               log3d(""loadGlbRelative rel="" + cfg.glbModel.relPath + "" "" + glbW + ""x"" + glbH + "" handle="" + m_glbHandle + (m_glbHandle <= 0 ? ("" err="" + s3dCls.getLastError()) : """"));
                if (m_glbHandle > 0)
                {{
-                  m_glbBmd = new BitmapData(960, 540, true, 0);
+                  m_glbBmd = new BitmapData(glbW, glbH, true, 0);
                   m_glbBmp = new Bitmap(m_glbBmd, ""auto"", false);
                   if (cfg.pictoHazards && root.background.numChildren > 0)
                   {{
@@ -6289,13 +6371,24 @@ namespace SSF2ModManager.Services.StagePorting
          try
          {{
             var code:String = (e && e.info && e.info.code) ? String(e.info.code) : """";
-            if (code) log3d(""bgVideo status="" + code);
-            if (code == ""NetStream.Play.Stop"" && m_vidNs)
+            if (code == ""NetStream.Seek.Notify"" || code == ""NetStream.Seek.Complete"" || code == ""NetStream.Play.Start"")
             {{
-               if (m_vidLoopGuard <= 0)
+               m_vidSeeking = false;
+               if (m_vidLoopGuard > 4) m_vidLoopGuard = 4;
+            }}
+            else if (code == ""NetStream.Seek.Failed"")
+            {{
+               m_vidSeeking = false;
+               m_vidLoopGuard = 45;
+            }}
+            else if (code == ""NetStream.Play.Stop"" && m_vidNs && !m_vidFrozenLowQ)
+            {{
+               if (!m_vidSeeking && m_vidLoopGuard <= 0)
                {{
                   snapshotBgVideoFrame();
-                  m_vidLoopGuard = 10;
+                  if (m_vidFreezeBmp) m_vidFreezeBmp.visible = true;
+                  m_vidSeeking = true;
+                  m_vidLoopGuard = 90;
                   m_vidNs.seek(0);
                }}
             }}
@@ -6324,7 +6417,7 @@ namespace SSF2ModManager.Services.StagePorting
             if (camMC.height > 10) camH = camMC.height;
          }}
 
-         if (m_vidFreezeBmp)
+         if (m_vidFreezeBmp && m_vidFreezeBmp.visible)
          {{
             m_vidFreezeBmp.x = camX - camW * 0.5;
             m_vidFreezeBmp.y = camY - camH * 0.5;
@@ -6337,20 +6430,57 @@ namespace SSF2ModManager.Services.StagePorting
             m_vidObj.y = camY - camH * 0.5;
             m_vidObj.width = camW;
             m_vidObj.height = camH;
-            if (m_vidLoopGuard > 0) m_vidLoopGuard--;
-            m_vidSnapshotTick++;
-            if (m_vidNs)
+            if (m_vidLoopGuard > 0)
             {{
-               var vt:Number = Number(m_vidNs.time || 0);
-               if (m_vidSnapshotTick == 8 || (m_vidDuration > 0.6 && vt >= m_vidDuration - 0.35 && vt < m_vidDuration - 0.14))
+               m_vidLoopGuard--;
+               if (m_vidLoopGuard == 0)
                {{
-                  snapshotBgVideoFrame();
+                  m_vidSeeking = false;
+                  if (!m_vidFrozenLowQ && m_vidFreezeBmp) m_vidFreezeBmp.visible = false;
                }}
-               if (m_vidDuration > 0.6 && vt >= m_vidDuration - 0.12 && m_vidLoopGuard <= 0)
+            }}
+            m_vidSnapshotTick++;
+            if (m_vidNs && !m_vidFrozenLowQ)
+            {{
+               // On Low quality, low-power iGPU, or 4+ players, capture a decoded frame and pause H.264 decode to save Flash CPU!
+               if (m_vidSnapshotTick >= 12 && m_vidObj.videoWidth > 0 && (m_lowQuality || m_vidLowGpu || safeGetCharacters().length >= 4))
                {{
                   snapshotBgVideoFrame();
-                  m_vidLoopGuard = 12;
-                  m_vidNs.seek(0);
+                  if (m_vidFreezeBmp)
+                  {{
+                     m_vidFreezeBmp.x = camX - camW * 0.5;
+                     m_vidFreezeBmp.y = camY - camH * 0.5;
+                     m_vidFreezeBmp.width = camW;
+                     m_vidFreezeBmp.height = camH;
+                     m_vidFreezeBmp.visible = true;
+                  }}
+                  m_vidObj.visible = false;
+                  try {{ m_vidNs.pause(); }} catch (ePv:*) {{}}
+                  m_vidFrozenLowQ = true;
+               }}
+               else
+               {{
+                  var vt:Number = Number(m_vidNs.time || 0);
+                  if (m_vidSeeking && m_vidDuration > 0.8 && vt < m_vidDuration * 0.5)
+                  {{
+                     m_vidSeeking = false;
+                     if (m_vidLoopGuard > 3) m_vidLoopGuard = 3;
+                  }}
+                  if (!m_vidSeeking && m_vidDuration > 0.8 && vt >= m_vidDuration - 0.15 && m_vidLoopGuard <= 0)
+                  {{
+                     snapshotBgVideoFrame();
+                     if (m_vidFreezeBmp)
+                     {{
+                        m_vidFreezeBmp.x = camX - camW * 0.5;
+                        m_vidFreezeBmp.y = camY - camH * 0.5;
+                        m_vidFreezeBmp.width = camW;
+                        m_vidFreezeBmp.height = camH;
+                        m_vidFreezeBmp.visible = true;
+                     }}
+                     m_vidSeeking = true;
+                     m_vidLoopGuard = 90;
+                     m_vidNs.seek(0);
+                  }}
                }}
             }}
          }}
@@ -8292,13 +8422,15 @@ namespace SSF2ModManager.Services.StagePorting
          var cfg:Object = StagePackRuntime.config;
          if (!cfg || !cfg.glbModel || !cfg.glbModel.animated) return;
          m_glbAnimTime += 1.0 / 30.0;
+         m_glbAnimTick++;
          try
          {{
             var hasGlb3d:Boolean = Boolean(m_s3dCls && m_glbHandle > 0);
             if (hasGlb3d && cfg.glbModel.relPath && (""setAnimTime"" in m_s3dCls))
             {{
                m_s3dCls.setAnimTime(m_glbHandle, m_glbAnimTime);
-               m_glbAnimDirty = true;
+               // Full 30 FPS whenever camera moves (renderGlb3D checks camX/Y/W/H); steady-camera water/shimmer at 15 FPS halves GPU readbacks!
+               if ((m_glbAnimTick & 1) == 0) m_glbAnimDirty = true;
             }}
             if (hasGlb3d && cfg.glbModel.studioMode)
             {{
@@ -8388,7 +8520,7 @@ namespace SSF2ModManager.Services.StagePorting
                      }}
                   }}
                }}
-               if (hazardsOn) m_glbAnimDirty = true;
+               if (hazardsOn && ((m_glbAnimTick & 1) == 0)) m_glbAnimDirty = true;
             }}
          }}
          catch (ea:*) {{}}
