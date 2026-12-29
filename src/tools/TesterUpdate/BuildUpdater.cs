@@ -111,13 +111,42 @@ namespace TesterUpdate
             "Ssf2DebugHost"
         };
 
-        // Bundled first-party echo fighters that ship with the build (exempt from PreservedPrefixes).
+        // Bundled first-party echo fighters that ship with Stable & Experimental (exempt from PreservedPrefixes).
         private static readonly string[] BundledExpansionPrefixes =
         {
             "SSF2 Shell/expansions/character/sandbag Command Bag/",
             "SSF2 Shell/expansions/character/sandbag Milk Bag/",
             "SSF2 Shell/expansions/character/sandbag Perhaps Sandbag/"
         };
+
+        // Showcase 3D & MUGEN stages bundled on the Experimental branch (exempt from PreservedPrefixes).
+        private static readonly string[] ExperimentalBundledExpansionPrefixes =
+        {
+            "SSF2 Shell/expansions/stages/Final_Destination_3D/",
+            "SSF2 Shell/expansions/stages/Fountain_of_Dreams_3D/",
+            "SSF2 Shell/expansions/stages/Squiggle_Battlefield/",
+            "SSF2 Shell/expansions/stages/Legacy Balcony/",
+            "SSF2 Shell/expansions/stages/TV Time/",
+            "SSF2 Shell/expansions/songs/Uploaded Songs/bgm_legacy_balcony_1.mp3",
+            "SSF2 Shell/expansions/songs/Uploaded Songs/bgm_tv_time_1.mp3"
+        };
+
+        private static bool HasMissingBundled(string root, bool isExperimental)
+        {
+            var prefixes = isExperimental
+                ? BundledExpansionPrefixes.Concat(ExperimentalBundledExpansionPrefixes)
+                : BundledExpansionPrefixes;
+            foreach (var prefix in prefixes)
+            {
+                var rel = prefix.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar);
+                var full = Path.Combine(root, rel);
+                var exists = prefix.EndsWith("/", StringComparison.Ordinal)
+                    ? Directory.Exists(full)
+                    : File.Exists(full);
+                if (!exists) return true;
+            }
+            return false;
+        }
 
         // Never overwrite or delete user-installed mods, saves, or local state
         private static readonly string[] PreservedPrefixes =
@@ -281,8 +310,7 @@ namespace TesterUpdate
                 // and no bundled expansion fighters are missing, treat the build as up to date.
                 // Only apply this shortcut when remote is strictly "ahead" of local — if switching
                 // branches (behind/diverged, e.g. Experimental -> Stable), always allow the update.
-                var missingBundled = BundledExpansionPrefixes.Any(prefix =>
-                    !Directory.Exists(Path.Combine(root, prefix.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar))));
+                var missingBundled = HasMissingBundled(root, isExp);
                 var isChannelSwitchRollback = false;
                 if (!upToDate && !missingBundled && !string.IsNullOrWhiteSpace(localSha))
                 {
@@ -451,9 +479,9 @@ namespace TesterUpdate
                     }
                 }
 
-                // Backfill bundled expansion fighters (e.g. Sandbag alts) if missing.
-                var missingBundled = BundledExpansionPrefixes.Any(prefix =>
-                    !Directory.Exists(Path.Combine(root, prefix.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar))));
+                // Backfill bundled expansion fighters (and experimental showcase stages) if missing.
+                var isExpInstall = string.Equals(check.Branch, ExperimentalBranch, StringComparison.OrdinalIgnoreCase);
+                var missingBundled = HasMissingBundled(root, isExpInstall);
 
                 // Run full repository tree SHA-1 verification when explicitly requested (Verify & Repair),
                 // when incremental compare had no diff (first run / branch switch / rollback), or to backfill missing bundled files.
@@ -583,6 +611,13 @@ namespace TesterUpdate
             foreach (var prefix in BundledExpansionPrefixes)
             {
                 if (norm.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            foreach (var prefix in ExperimentalBundledExpansionPrefixes)
+            {
+                if (prefix.EndsWith("/", StringComparison.Ordinal)
+                    ? norm.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    : norm.Equals(prefix, StringComparison.OrdinalIgnoreCase))
                     return true;
             }
             return false;

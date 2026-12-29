@@ -186,6 +186,8 @@ namespace SSF2ModManager.Services.StagePorting
         public double PlatformWidth { get; set; }
         public double EyeLiftFactor { get; set; } = 0.65;
         public bool Animated { get; set; }
+        public bool StudioMode { get; set; }
+        public bool StageBuilderRuntime { get; set; }
         public List<PortedMoving3DPlatform> MovingPlatforms { get; } = new();
     }
 

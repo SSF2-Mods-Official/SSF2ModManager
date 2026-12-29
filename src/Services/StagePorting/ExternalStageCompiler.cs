@@ -671,7 +671,9 @@ namespace SSF2ModManager.Services.StagePorting
                     ["platCenterX"] = spec.GlbModel.PlatformCenterX,
                     ["platWidth"] = spec.GlbModel.PlatformWidth,
                     ["eyeLift"] = spec.GlbModel.EyeLiftFactor,
-                    ["animated"] = spec.GlbModel.Animated || movingGlbPlatsArr.Count > 0,
+                    ["animated"] = spec.GlbModel.Animated || movingGlbPlatsArr.Count > 0 || spec.GlbModel.StudioMode || spec.GlbModel.StageBuilderRuntime,
+                    ["studioMode"] = spec.GlbModel.StudioMode,
+                    ["stageBuilder"] = spec.GlbModel.StageBuilderRuntime,
                     ["movingPlats"] = movingGlbPlatsArr.Count > 0 ? movingGlbPlatsArr : null,
                     ["baseW"] = camW,
                     ["baseH"] = camH
@@ -1251,15 +1253,6 @@ namespace SSF2ModManager.Services.StagePorting
             }
          }
          s_frameCache = {};
-         s_meta = [];
-         s_sfxMeta = {};
-         s_sfxSounds = {};
-         config = null;
-         if (s_raw)
-         {
-            try { s_raw.clear(); } catch (e3:*) {}
-            s_raw = null;
-         }
       }
 
       public static function isSmooth() : Boolean
@@ -1676,6 +1669,8 @@ namespace SSF2ModManager.Services.StagePorting
       public var background:MovieClip;
       public var terrain:MovieClip;
       public var foreground:MovieClip;
+      public var shadowMask:MovieClip;
+      public var reflectionMask:MovieClip;
       public var worldLayers:Array = [];
       public var basicWorldLayers:Array = [];
       public var aetherWorldLayers:Array = [];
@@ -1769,7 +1764,7 @@ namespace SSF2ModManager.Services.StagePorting
 
          var sameSolidLayout:Boolean = hasAlt && Boolean(cfg.aetherLayout.sameSolid);
          var sameLedgeLayout:Boolean = hasAlt && Boolean(cfg.aetherLayout.sameLedges);
-         var hasMovingGlbPlats:Boolean = Boolean(cfg && cfg.glbModel && cfg.glbModel.movingPlats && (cfg.glbModel.movingPlats as Array).length > 0);
+         var hasMovingGlbPlats:Boolean = Boolean(cfg && cfg.glbModel && ((cfg.glbModel.movingPlats && (cfg.glbModel.movingPlats as Array).length > 0) || cfg.glbModel.studioMode));
          var hasPictoHazards:Boolean = Boolean(cfg && cfg.pictoHazards);
          buildLayoutCollision(cfg, hasAlt ? ""basic"" : null, hasAlt || hasMovingGlbPlats || hasPictoHazards, hasAlt && !sameSolidLayout, true);
          if (hasAlt)
@@ -1825,6 +1820,8 @@ namespace SSF2ModManager.Services.StagePorting
                addPoint(""beacon"", Number(bc.x), Number(bc.y), 1);
             }}
          }}
+
+         buildShadowMaskAndLight(cfg);
 
          this.addEventListener(Event.ENTER_FRAME, onSafetyHide);
          this.addEventListener(Event.EXIT_FRAME, onStageExitFrame);
@@ -1897,6 +1894,106 @@ namespace SSF2ModManager.Services.StagePorting
                var lg:Object = lgs[i];
                addLedge(this.terrain, String(lg.type), lg.x, lg.y, includeLedges && tag && !(tag == ""basic"" && cfgSameLedges()) ? tag : null);
             }}
+         }}
+      }}
+
+      private function buildShadowMaskAndLight(cfg:Object) : void
+      {{
+         if (!cfg) return;
+         var sm:Object = cfg.solidMask;
+         var pms:Array = cfg.platMasks as Array;
+         if (!sm && (!pms || pms.length == 0)) return;
+
+         var maskMc:MovieClip = new MovieClip();
+         maskMc.name = ""shadowMask"";
+         maskMc.mouseEnabled = false;
+         maskMc.mouseChildren = false;
+         maskMc.graphics.beginFill(0xFFFFFF, 1);
+
+         var lightX:Number = 0;
+         var lightY:Number = -340;
+         if (sm)
+         {{
+            var smBmp:BitmapData = StagePackRuntime.getBitmapData(int(sm.img));
+            var smW:Number = (smBmp ? smBmp.width : 64) * Number(sm.sx);
+            var smX:Number = Number(sm.x);
+            var smY:Number = Number(sm.y);
+            maskMc.graphics.drawRect(smX, smY - 40, smW, 64);
+            lightX = smX + smW * 0.5;
+            lightY = smY - 380;
+         }}
+         if (pms)
+         {{
+            for (var pi:int = 0; pi < pms.length; pi++)
+            {{
+               var pm:Object = pms[pi];
+               var pmBmp:BitmapData = StagePackRuntime.getBitmapData(int(pm.img));
+               var pmW:Number = (pmBmp ? pmBmp.width : 64) * Number(pm.sx);
+               maskMc.graphics.drawRect(Number(pm.x), Number(pm.y) - 28, pmW, 44);
+            }}
+         }}
+         maskMc.graphics.endFill();
+         this.addChild(maskMc);
+         this.shadowMask = maskMc;
+
+         var reflMc:MovieClip = new MovieClip();
+         reflMc.name = ""reflectionMask"";
+         reflMc.mouseEnabled = false;
+         reflMc.mouseChildren = false;
+         reflMc.graphics.beginFill(0xFFFFFF, 1);
+         if (sm)
+         {{
+            var rSmBmp:BitmapData = StagePackRuntime.getBitmapData(int(sm.img));
+            var rSmW:Number = (rSmBmp ? rSmBmp.width : 64) * Number(sm.sx);
+            reflMc.graphics.drawRect(Number(sm.x), Number(sm.y) - 6, rSmW, 88);
+         }}
+         if (pms)
+         {{
+            for (var rpi:int = 0; rpi < pms.length; rpi++)
+            {{
+               var rpm:Object = pms[rpi];
+               var rPmBmp:BitmapData = StagePackRuntime.getBitmapData(int(rpm.img));
+               var rPmW:Number = (rPmBmp ? rPmBmp.width : 64) * Number(rpm.sx);
+               reflMc.graphics.drawRect(Number(rpm.x), Number(rpm.y) - 4, rPmW, 28);
+            }}
+         }}
+         reflMc.graphics.endFill();
+         this.addChild(reflMc);
+         this.reflectionMask = reflMc;
+
+         var ls:MovieClip = new MovieClip();
+         ls.name = ""light_source"";
+         ls.type = ""light_source"";
+         ls.x = lightX;
+         ls.y = lightY;
+         ls.visible = false;
+         this.terrain.addChild(ls);
+      }}
+
+      public function rebuildFloorMasks(rects:Array) : void
+      {{
+         if (!rects) return;
+         if (this.shadowMask)
+         {{
+            this.shadowMask.graphics.clear();
+            this.shadowMask.graphics.beginFill(0xFFFFFF, 1);
+            for (var si:int = 0; si < rects.length; si++)
+            {{
+               var sr:Object = rects[si];
+               this.shadowMask.graphics.drawRect(Number(sr.x), Number(sr.y) - 36, Number(sr.w), 58);
+            }}
+            this.shadowMask.graphics.endFill();
+         }}
+         if (this.reflectionMask)
+         {{
+            this.reflectionMask.graphics.clear();
+            this.reflectionMask.graphics.beginFill(0xFFFFFF, 1);
+            for (var ri:int = 0; ri < rects.length; ri++)
+            {{
+               var rr:Object = rects[ri];
+               this.reflectionMask.graphics.drawRect(Number(rr.x), Number(rr.y) - 36, Number(rr.w), Number(rr.h || 64) + 96);
+            }}
+            this.reflectionMask.graphics.endFill();
          }}
       }}
 
@@ -2389,6 +2486,39 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_vidNc:* = null;
       private var m_vidNs:* = null;
       private var m_vidObj:* = null;
+      private var m_studioInited:Boolean = false;
+      private var m_studioLayout:int = 0;
+      private var m_studioStageCol:int = 0;
+      private var m_studioBgCol:int = 0;
+      private var m_studioHueMode:int = 0;
+      private var m_studioFxMode:int = 0;
+      private var m_studioHueDeg:Number = 0;
+      private var m_studioHidden:Boolean = false;
+      private var m_studioSelRow:int = 0;
+      private var m_studioPrevDx:int = 0;
+      private var m_studioPrevDy:int = 0;
+      private var m_studioPrevOk:Boolean = false;
+      private var m_studioPrevToggle:Boolean = false;
+      private var m_studioPanel:* = null;
+      private var m_studioRowLabels:Array = [];
+      private var m_studioRowBgs:Array = [];
+      private var m_drawOpen:Boolean = false;
+      private var m_drawOverlay:* = null;
+      private var m_drawCanvas:* = null;
+      private var m_drawTool:int = 0;
+      private var m_drawToolBtns:Array = [];
+      private var m_drawSolids:Array = [];
+      private var m_drawPlats:Array = [];
+      private var m_drawLedges:Array = [];
+      private var m_drawSpawns:Array = [];
+      private var m_drawDrag:Boolean = false;
+      private var m_drawX0:Number = 0;
+      private var m_drawY0:Number = 0;
+      private var m_drawX1:Number = 0;
+      private var m_drawY1:Number = 0;
+      private var m_studioPlatBaseX:Array = null;
+      private var m_studioPlatBaseY:Array = null;
+      private var m_sbMovers:Array = [];
 
       public function {scriptClassName}(api:*) : void
       {{
@@ -2641,8 +2771,12 @@ namespace SSF2ModManager.Services.StagePorting
             }}
          }}
 
-         // 2. Live 3D glTF/GLB terrain via trusted Mesh3DRenderer ANE bridge (960x540 + 4x MSAA)
-         if (cfg.glbModel && cfg.glbModel.relPath)
+         // 2. Live 3D glTF/GLB terrain OR Stage Builder Runtime (2D / 3D from stage.json)
+         if (cfg.glbModel && cfg.glbModel.stageBuilder)
+         {{
+            initStageBuilderRuntime(root, s3dCls, cfg);
+         }}
+         else if (cfg.glbModel && cfg.glbModel.relPath)
          {{
             try
             {{
@@ -2664,6 +2798,10 @@ namespace SSF2ModManager.Services.StagePorting
                      root.background.addChild(m_glbBmp);
                   }}
                   m_lastGlbCamX = NaN;
+                  if (cfg.glbModel && cfg.glbModel.studioMode)
+                  {{
+                     initSquiggleStudio();
+                  }}
                   renderGlb3D();
                }}
             }}
@@ -2748,6 +2886,10 @@ namespace SSF2ModManager.Services.StagePorting
                   m_s3dCls.setOrbit(m_glbHandle, m_orbitYaw, m_orbitPitch);
                }}
                syncPauseMidground3D(Number(gm.platCenterX || 0), Number(gm.floorY || 0), Number(gm.platWidth || 350));
+               if (gm.studioMode)
+               {{
+                  stepSquigglePauseUi(pi);
+               }}
             }}
             catch (eOrb:*) {{}}
          }}
@@ -2838,6 +2980,22 @@ namespace SSF2ModManager.Services.StagePorting
             {{
                var refSpace:* = m_glbRoot ? m_glbRoot : (mid.parent ? mid.parent : mid);
                var b:Rectangle = mid.getBounds(refSpace);
+               var cfgCb:Object = StagePackRuntime.config ? StagePackRuntime.config.camBounds : null;
+               if (b && cfgCb)
+               {{
+                  var clL:Number = Number(cfgCb.x) - 160;
+                  var clT:Number = Number(cfgCb.y) - 160;
+                  var clR:Number = Number(cfgCb.x) + Number(cfgCb.w) + 160;
+                  var clB:Number = Number(cfgCb.y) + Number(cfgCb.h) + 160;
+                  var ix0:Number = Math.max(b.x, clL);
+                  var iy0:Number = Math.max(b.y, clT);
+                  var ix1:Number = Math.min(b.x + b.width, clR);
+                  var iy1:Number = Math.min(b.y + b.height, clB);
+                  if (ix1 > ix0 + 8 && iy1 > iy0 + 8)
+                  {{
+                     b = new Rectangle(ix0, iy0, ix1 - ix0, iy1 - iy0);
+                  }}
+               }}
                if (b && b.width > 1 && b.height > 1)
                {{
                   var pad:Number = 8;
@@ -2878,8 +3036,254 @@ namespace SSF2ModManager.Services.StagePorting
          catch (eMid:*) {{}}
       }}
 
+      private function initStageBuilderRuntime(root:*, s3dCls:Class, cfg:Object) : void
+      {{
+         try
+         {{
+            var id:String = (cfg && cfg.id) ? String(cfg.id) : ""Custom_Stage"";
+            var baseDir:String = ""expansions/stages/"" + id + ""/"";
+            var raw:String = (""readStageFile"" in s3dCls) ? String(s3dCls.readStageFile(baseDir + ""stage.json"") || """") : """";
+            if (!raw || raw.length < 2) return;
+            var doc:Object = JSON.parse(raw);
+            if (!doc) return;
+
+            var is3D:Boolean = (String(doc.mode || ""3d"").toLowerCase() == ""3d"");
+            var hasStockBg:Boolean = Boolean(doc.stockBg && String(doc.stockBg) != ""None"" && String(doc.stockBg).length > 0);
+            if (hasStockBg && m_glbRoot && m_glbRoot.basicBackdrop)
+            {{
+               m_glbRoot.basicBackdrop.visible = false;
+            }}
+            else
+            {{
+               if (m_glbRoot && m_glbRoot.basicBackdrop) m_glbRoot.basicBackdrop.visible = true;
+               var bgHex:uint = (doc.bgColor !== undefined) ? uint(doc.bgColor) : 0x55A8DC;
+               setBackdropColor(bgHex);
+            }}
+            if (doc.hueMode !== undefined) m_studioHueMode = int(doc.hueMode);
+            if (doc.fxMode !== undefined) m_studioFxMode = int(doc.fxMode);
+            applyStudioFloorFx();
+
+            // Load uploaded BG / MG / Terrain / FG PNGs (2D or 3D)
+            var loadImgInto:Function = function(relFile:String, parentMc:*, dx:Number, dy:Number, sx:Number, sy:Number, onBmp:Function = null):void
+            {{
+               if (!relFile || !(""resolveFileUrl"" in s3dCls)) return;
+               var u:String = String(s3dCls.resolveFileUrl(baseDir + ""assets/"" + relFile) || """");
+               if (!u) return;
+               var ldrCls:Class = flash.utils.getDefinitionByName(""flash.display.Loader"") as Class;
+               var reqCls:Class = flash.utils.getDefinitionByName(""flash.net.URLRequest"") as Class;
+               var evCls:Class = flash.utils.getDefinitionByName(""flash.events.Event"") as Class;
+               var ldr:* = new ldrCls();
+               ldr.contentLoaderInfo.addEventListener(evCls.COMPLETE, function(ev:*):void
+               {{
+                  try
+                  {{
+                     var content:* = ldr.content;
+                     if (content && parentMc)
+                     {{
+                        content.x = dx; content.y = dy;
+                        content.scaleX = sx; content.scaleY = sy;
+                        parentMc.addChild(content);
+                        if (onBmp != null && content is Bitmap && (content as Bitmap).bitmapData)
+                        {{
+                           onBmp((content as Bitmap).bitmapData);
+                        }}
+                     }}
+                  }}
+                  catch (eImg:*) {{}}
+               }});
+               ldr.load(new reqCls(u));
+            }};
+
+            // Optional uploaded BG video
+            if (doc.bgVideoFile && (""resolveFileUrl"" in s3dCls))
+            {{
+               try
+               {{
+                  var vUrl:String = String(s3dCls.resolveFileUrl(baseDir + ""assets/"" + String(doc.bgVideoFile)) || """");
+                  if (vUrl)
+                  {{
+                     var ncCls2:Class = flash.utils.getDefinitionByName(""flash.net.NetConnection"") as Class;
+                     var nsCls2:Class = flash.utils.getDefinitionByName(""flash.net.NetStream"") as Class;
+                     var vidCls2:Class = flash.utils.getDefinitionByName(""flash.media.Video"") as Class;
+                     var nseCls2:Class = flash.utils.getDefinitionByName(""flash.events.NetStatusEvent"") as Class;
+                     m_vidNc = new ncCls2(); m_vidNc.connect(null);
+                     m_vidNs = new nsCls2(m_vidNc);
+                     m_vidNs.client = {{ onMetaData: function(info:Object):void {{}} }};
+                     m_vidNs.addEventListener(nseCls2.NET_STATUS, onBgVideoNetStatus);
+                     m_vidObj = new vidCls2(640, 360);
+                     m_vidObj.smoothing = false;
+                     m_vidObj.attachNetStream(m_vidNs);
+                     root.background.addChild(m_vidObj);
+                     m_vidNs.play(vUrl);
+                  }}
+               }}
+               catch (eVid:*) {{}}
+            }}
+            else if (doc.bgImg)
+            {{
+               loadImgInto(String(doc.bgImg), root.background, -450, -290, 1, 1);
+            }}
+
+            var shapes:Array = doc.shapes is Array ? (doc.shapes as Array) : [];
+            var solids:Array = [];
+            var plats:Array = [];
+            var maskRects:Array = [];
+            var lines3d:Array = [];
+            m_sbMovers = [];
+            var nextShapeId:int = 0;
+
+            var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+            var layer2dBg:* = !is3D ? new sprCls() : null;
+            var layer2dPlay:* = !is3D ? new sprCls() : null;
+            var layer2dFg:* = !is3D ? new sprCls() : null;
+            if (!is3D)
+            {{
+               root.background.addChild(layer2dBg);
+               root.background.addChild(layer2dPlay);
+               root.foreground.addChild(layer2dFg);
+            }}
+
+            for (var i:int = 0; i < shapes.length; i++)
+            {{
+               var sh:Object = shapes[i];
+               var pts:Array = sh.pts as Array;
+               if (!pts || pts.length < 3) continue;
+               var layer:String = String(sh.layer || ""play"");
+               var kind:String = String(sh.kind || ""solid"");
+               var mat:String = String(sh.mat || ""squiggle"");
+               var col:uint = (sh.color !== undefined) ? uint(sh.color) : 0x0D1CE0;
+               var outline:int = (sh.outline === false) ? 0 : 1;
+
+               var minX:Number = 1e9; var maxX:Number = -1e9;
+               var minY:Number = 1e9; var maxY:Number = -1e9;
+               var ptTokens:Array = [];
+               for (var pi:int = 0; pi < pts.length; pi++)
+               {{
+                  var px:Number = Number(pts[pi].x);
+                  var py:Number = Number(pts[pi].y);
+                  if (px < minX) minX = px; if (px > maxX) maxX = px;
+                  if (py < minY) minY = py; if (py > maxY) maxY = py;
+                  ptTokens.push(px.toFixed(1) + "","" + py.toFixed(1));
+               }}
+
+               var curSid:int = nextShapeId++;
+               if (layer == ""play"")
+               {{
+                  if (kind == ""plat"")
+                  {{
+                     plats.push({{ pts:pts, shapeId:curSid }});
+                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:28 }});
+                  }}
+                  else
+                  {{
+                     solids.push({{ pts:pts, shapeId:curSid }});
+                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:Math.max(40, maxY - minY) }});
+                  }}
+               }}
+               if (sh.moveMode && String(sh.moveMode) != ""off"")
+               {{
+                  m_sbMovers.push({{ shapeId:curSid, mode:String(sh.moveMode), amp:Number(sh.moveAmp || 90), speed:Number(sh.moveSpeed || 0.9) }});
+               }}
+
+               if (is3D)
+               {{
+                  var z0:Number = (layer == ""bg"") ? -240 : ((layer == ""fg"") ? 90 : (kind == ""plat"" ? -42 : -70));
+                  var z1:Number = (layer == ""bg"") ? -130 : ((layer == ""fg"") ? 170 : (kind == ""plat"" ? 42 : 70));
+                  var matSpec:String = mat;
+                  if (sh.texFile && (""resolveNativePath"" in s3dCls))
+                  {{
+                     var np:String = String(s3dCls.resolveNativePath(baseDir + ""assets/"" + String(sh.texFile)) || """");
+                     if (np) matSpec = ""file:"" + np;
+                  }}
+                  var cr:Number = ((col >> 16) & 0xFF) / 255.0;
+                  var cg:Number = ((col >> 8) & 0xFF) / 255.0;
+                  var cb:Number = (col & 0xFF) / 255.0;
+                  if (mat != ""squiggle"" && mat != ""solid"") {{ cr = 1; cg = 1; cb = 1; }}
+                  lines3d.push(matSpec + ""|"" + z0 + ""|"" + z1 + ""|"" + outline + ""|"" + cr.toFixed(3) + "","" + cg.toFixed(3) + "","" + cb.toFixed(3) + ""|"" + ptTokens.join("";""));
+               }}
+               else
+               {{
+                  var tgt:* = (layer == ""bg"") ? layer2dBg : ((layer == ""fg"") ? layer2dFg : layer2dPlay);
+                  tgt.graphics.beginFill(col, layer == ""bg"" ? 0.78 : 1.0);
+                  if (outline) tgt.graphics.lineStyle(2.5, 0x0A0A0E, 1.0);
+                  else tgt.graphics.lineStyle();
+                  tgt.graphics.moveTo(Number(pts[0].x), Number(pts[0].y));
+                  for (var di:int = 1; di < pts.length; di++) tgt.graphics.lineTo(Number(pts[di].x), Number(pts[di].y));
+                  tgt.graphics.lineTo(Number(pts[0].x), Number(pts[0].y));
+                  tgt.graphics.endFill();
+               }}
+            }}
+
+            if (is3D && (""createBlankScene"" in s3dCls) && (""setCustomScene"" in s3dCls))
+            {{
+               m_glbHandle = int(s3dCls.createBlankScene(960, 540));
+               if (m_glbHandle > 0)
+               {{
+                  s3dCls.setCustomScene(m_glbHandle, lines3d.join(""\n""), 0, 62, 469);
+                  m_glbBmd = new BitmapData(960, 540, true, 0);
+                  m_glbBmp = new Bitmap(m_glbBmd, ""auto"", false);
+                  root.background.addChild(m_glbBmp);
+                  m_lastGlbCamX = NaN;
+                  renderGlb3D();
+               }}
+            }}
+            else if (!is3D)
+            {{
+               if (doc.mgImg) loadImgInto(String(doc.mgImg), root.background, -320, -220, 1, 1);
+               if (doc.fgImg) loadImgInto(String(doc.fgImg), root.foreground, -320, -220, 1, 1);
+               if (doc.terrainImg)
+               {{
+                  loadImgInto(String(doc.terrainImg), root.background, -320, -220, 1, 1, function(tbmp:BitmapData):void
+                  {{
+                     if (root.hasOwnProperty(""__mesh3dSetPolyCollision"") && root[""__mesh3dSetPolyCollision""] is Function)
+                     {{
+                        root[""__mesh3dSetPolyCollision""](solids, plats, doc.ledges as Array, tbmp, -320, -220);
+                     }}
+                  }});
+               }}
+            }}
+
+            if (root.hasOwnProperty(""__mesh3dSetPolyCollision"") && root[""__mesh3dSetPolyCollision""] is Function)
+            {{
+               root[""__mesh3dSetPolyCollision""](solids, plats, doc.ledges as Array, null, 0, 0, {{
+                  camBounds: doc.camBounds,
+                  deathBounds: doc.deathBounds,
+                  smashBallBounds: doc.smashBallBounds,
+                  itemBounds: doc.itemBounds
+               }});
+            }}
+            if (""rebuildFloorMasks"" in root) root.rebuildFloorMasks(maskRects);
+
+            var spArr:Array = doc.spawns as Array;
+            if (spArr && spArr.length > 0)
+            {{
+               var chars:Array = safeGetCharacters();
+               for (var ci:int = 0; ci < chars.length; ci++)
+               {{
+                  var ch:* = chars[ci];
+                  var sp:Object = spArr[ci % spArr.length];
+                  if (ch && sp)
+                  {{
+                     try
+                     {{
+                        ch.setX(Number(sp.x)); ch.setY(Number(sp.y));
+                        ch.setStartPosition(new Point(Number(sp.x), Number(sp.y)));
+                        ch.setSpawnPosition(new Point(Number(sp.x), Number(sp.y) - 90));
+                     }}
+                     catch (eSp2:*) {{}}
+                  }}
+               }}
+            }}
+         }}
+         catch (eSb:*)
+         {{
+            log3d(""stageBuilder err: "" + eSb);
+         }}
+      }}
+
       private function disposeGlb3D() : void
       {{
+         disposeSquiggleStudio();
          m_orbitYaw = 0;
          m_orbitPitch = 0;
          syncPauseMidground3D(0, 0, 350);
@@ -2901,6 +3305,794 @@ namespace SSF2ModManager.Services.StagePorting
          m_glbHandle = -1;
          m_glbBmp = null;
          m_glbBmd = null;
+      }}
+
+      // =========================================================================
+      // Squiggle Studio: Auto-Show Pause Menu + Hue Shift + Glass Reflection +
+      //                  Live Layout Switcher + Draw-Your-Own-3D-Stage Editor
+      // =========================================================================
+      private static const STUDIO_LAYOUTS:Array = [""Battlefield"", ""Final Dest."", ""Smashville"", ""Tower of Salv."", ""Custom""];
+      private static const STUDIO_STAGE_NAMES:Array = [""Royal Blue"", ""Crimson"", ""Emerald"", ""Gold"", ""Violet"", ""Cyan"", ""Snow"", ""Charcoal""];
+      private static const STUDIO_STAGE_HEX:Array = [0x0D1CE0, 0xD91E36, 0x16A34A, 0xEAB308, 0x7C3AED, 0x06B6D4, 0xF1F5F9, 0x27272A];
+      private static const STUDIO_BG_NAMES:Array = [""Sky Blue"", ""Midnight"", ""Sunset"", ""Mint"", ""Cream"", ""Slate"", ""Void"", ""Lavender""];
+      private static const STUDIO_BG_HEX:Array = [0x55A8DC, 0x0F172A, 0xF97316, 0x5EEAD4, 0xFEF3C7, 0x334155, 0x050509, 0xC4B5FD];
+      private static const STUDIO_HUE_NAMES:Array = [""Off"", ""Stage"", ""BG"", ""Both""];
+      private static const STUDIO_FX_NAMES:Array = [""Shadow"", ""Glass Refl."", ""Both"", ""Off""];
+      private static const DRAW_TOOLS:Array = [""Solid"", ""Plat"", ""Ledge L"", ""Ledge R"", ""Spawn""];
+
+      private function studioSettingsPath() : String
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         var id:String = (cfg && cfg.id) ? String(cfg.id) : ""Squiggle_Battlefield"";
+         return ""expansions/stages/"" + id + ""/settings.json"";
+      }}
+
+      private function initSquiggleStudio() : void
+      {{
+         if (m_studioInited) return;
+         m_studioInited = true;
+         resetDefaultDrawStage();
+         loadSquiggleSettings();
+         applySquiggleSettings(false);
+      }}
+
+      private function resetDefaultDrawStage() : void
+      {{
+         m_drawSolids = [{{ x0:-232, y0:62, x1:232, y1:146 }}];
+         m_drawPlats = [
+            {{ x0:-186, y0:-14, x1:-68, y1:2 }},
+            {{ x0:68, y0:-14, x1:186, y1:2 }},
+            {{ x0:-58, y0:-104, x1:58, y1:-88 }}
+         ];
+         m_drawLedges = [{{ x:-232, y:62, right:false }}, {{ x:232, y:62, right:true }}];
+         m_drawSpawns = [{{ x:-120, y:58 }}, {{ x:120, y:58 }}, {{ x:-48, y:58 }}, {{ x:48, y:58 }}];
+      }}
+
+      private function loadSquiggleSettings() : void
+      {{
+         try
+         {{
+            if (!m_s3dCls || !(""readStageFile"" in m_s3dCls)) return;
+            var raw:String = String(m_s3dCls.readStageFile(studioSettingsPath()) || """");
+            if (!raw || raw.length < 2) return;
+            var d:Object = JSON.parse(raw);
+            if (!d) return;
+            if (d.layout !== undefined) m_studioLayout = Math.max(0, Math.min(STUDIO_LAYOUTS.length - 1, int(d.layout)));
+            if (d.stageCol !== undefined) m_studioStageCol = Math.max(0, Math.min(STUDIO_STAGE_HEX.length - 1, int(d.stageCol)));
+            if (d.bgCol !== undefined) m_studioBgCol = Math.max(0, Math.min(STUDIO_BG_HEX.length - 1, int(d.bgCol)));
+            if (d.hueMode !== undefined) m_studioHueMode = Math.max(0, Math.min(STUDIO_HUE_NAMES.length - 1, int(d.hueMode)));
+            if (d.fxMode !== undefined) m_studioFxMode = Math.max(0, Math.min(STUDIO_FX_NAMES.length - 1, int(d.fxMode)));
+            if (d.solids is Array && (d.solids as Array).length > 0) m_drawSolids = d.solids as Array;
+            if (d.plats is Array) m_drawPlats = d.plats as Array;
+            if (d.ledges is Array) m_drawLedges = d.ledges as Array;
+            if (d.spawns is Array) m_drawSpawns = d.spawns as Array;
+         }}
+         catch (eL:*) {{}}
+      }}
+
+      private function saveSquiggleSettings() : void
+      {{
+         try
+         {{
+            if (!m_s3dCls || !(""writeStageFile"" in m_s3dCls)) return;
+            var obj:Object = {{
+               layout: m_studioLayout,
+               stageCol: m_studioStageCol,
+               bgCol: m_studioBgCol,
+               hueMode: m_studioHueMode,
+               fxMode: m_studioFxMode,
+               solids: m_drawSolids,
+               plats: m_drawPlats,
+               ledges: m_drawLedges,
+               spawns: m_drawSpawns
+            }};
+            m_s3dCls.writeStageFile(studioSettingsPath(), JSON.stringify(obj));
+         }}
+         catch (eS:*) {{}}
+      }}
+
+      private function hsvToRgbHex(hDeg:Number, s:Number, v:Number) : uint
+      {{
+         var h:Number = ((hDeg % 360) + 360) % 360;
+         var c:Number = v * s;
+         var x:Number = c * (1 - Math.abs(((h / 60) % 2) - 1));
+         var m:Number = v - c;
+         var r:Number = 0; var g:Number = 0; var b:Number = 0;
+         if (h < 60) {{ r = c; g = x; }}
+         else if (h < 120) {{ r = x; g = c; }}
+         else if (h < 180) {{ g = c; b = x; }}
+         else if (h < 240) {{ g = x; b = c; }}
+         else if (h < 300) {{ r = x; b = c; }}
+         else {{ r = c; b = x; }}
+         var ri:int = Math.max(0, Math.min(255, int(Math.round((r + m) * 255))));
+         var gi:int = Math.max(0, Math.min(255, int(Math.round((g + m) * 255))));
+         var bi:int = Math.max(0, Math.min(255, int(Math.round((b + m) * 255))));
+         return uint((ri << 16) | (gi << 8) | bi);
+      }}
+
+      private function setBackdropColor(rgb:uint) : void
+      {{
+         try
+         {{
+            if (!m_glbRoot || !m_glbRoot.basicBackdrop) return;
+            var cfg:Object = StagePackRuntime.config;
+            var dbRect:Object = cfg && cfg.deathBounds ? cfg.deathBounds : null;
+            var bdX:Number = dbRect ? (Number(dbRect.x) - 400) : -2400;
+            var bdY:Number = dbRect ? (Number(dbRect.y) - 400) : -1800;
+            var bdW:Number = dbRect ? (Number(dbRect.w) + 800) : 4800;
+            var bdH:Number = dbRect ? (Number(dbRect.h) + 800) : 3600;
+            var sh:* = m_glbRoot.basicBackdrop;
+            sh.graphics.clear();
+            sh.graphics.beginFill(rgb, 1);
+            sh.graphics.drawRect(bdX, bdY, bdW, bdH);
+            sh.graphics.endFill();
+         }}
+         catch (eB:*) {{}}
+      }}
+
+      private function setStageTintHex(rgb:uint) : void
+      {{
+         try
+         {{
+            if (!m_s3dCls || m_glbHandle <= 0 || !(""setTint"" in m_s3dCls)) return;
+            var r:Number = ((rgb >> 16) & 0xFF) / 255.0;
+            var g:Number = ((rgb >> 8) & 0xFF) / 255.0;
+            var b:Number = (rgb & 0xFF) / 255.0;
+            m_s3dCls.setTint(m_glbHandle, r, g, b);
+            m_glbAnimDirty = true;
+         }}
+         catch (eT:*) {{}}
+      }}
+
+      private function applyStudioFloorFx() : void
+      {{
+         try
+         {{
+            var sd:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dStageData"")) ? m_glbRoot[""__mesh3dStageData""] : null;
+            if (!sd) return;
+            var showShadow:Boolean = (m_studioFxMode == 0 || m_studioFxMode == 2);
+            var showRefl:Boolean = (m_studioFxMode == 1 || m_studioFxMode == 2);
+            if (sd.ShadowsRef) sd.ShadowsRef.visible = showShadow;
+            if (sd.ReflectionsRef)
+            {{
+               sd.ReflectionsRef.visible = showRefl;
+               sd.ReflectionsRef.alpha = 0.72;
+               if (showRefl)
+               {{
+                  for (var ri:int = 0; ri < sd.ReflectionsRef.numChildren; ri++)
+                  {{
+                     sd.ReflectionsRef.getChildAt(ri).visible = true;
+                  }}
+               }}
+            }}
+         }}
+         catch (eFx:*) {{}}
+      }}
+
+      private function ensureStudioPlatBases() : Array
+      {{
+         var plats:Array = safeGetPlatforms();
+         if (!m_studioPlatBaseX && plats && plats.length > 0)
+         {{
+            m_studioPlatBaseX = [];
+            m_studioPlatBaseY = [];
+            for (var i:int = 0; i < plats.length; i++)
+            {{
+               m_studioPlatBaseX.push(plats[i] ? Number(plats[i].getX()) : 0);
+               m_studioPlatBaseY.push(plats[i] ? Number(plats[i].getY()) : 0);
+            }}
+         }}
+         return plats;
+      }}
+
+      private function applyStudioLayout() : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         var gm:Object = cfg ? cfg.glbModel : null;
+         if (!m_s3dCls || m_glbHandle <= 0 || !gm) return;
+         var plats:Array = ensureStudioPlatBases();
+         var maskRects:Array = [];
+
+         if (m_studioLayout == 4 && (m_drawSolids.length > 0 || m_drawPlats.length > 0))
+         {{
+            // Custom Drawn 3D Stage -> extrude all drawn solid & platform boxes in Mesh3DANE!
+            var parts:Array = [];
+            var si:int = 0;
+            for (si = 0; si < m_drawSolids.length; si++)
+            {{
+               var sb:Object = m_drawSolids[si];
+               parts.push(Number(sb.x0) + "","" + Number(sb.y0) + "","" + Number(sb.x1) + "","" + Number(sb.y1) + "",140"");
+               maskRects.push({{ x:Math.min(sb.x0, sb.x1), y:Math.min(sb.y0, sb.y1), w:Math.abs(sb.x1 - sb.x0), h:Math.max(40, Math.abs(sb.y1 - sb.y0)) }});
+            }}
+            for (si = 0; si < m_drawPlats.length; si++)
+            {{
+               var pb:Object = m_drawPlats[si];
+               var py0:Number = Math.min(pb.y0, pb.y1);
+               var py1:Number = Math.max(py0 + 14, Math.max(pb.y0, pb.y1));
+               parts.push(Number(pb.x0) + "","" + py0 + "","" + Number(pb.x1) + "","" + py1 + "",85"");
+               maskRects.push({{ x:Math.min(pb.x0, pb.x1), y:py0, w:Math.abs(pb.x1 - pb.x0), h:28 }});
+            }}
+            if (""setCustomBoxes"" in m_s3dCls)
+            {{
+               m_s3dCls.setCustomBoxes(m_glbHandle, parts.join("";""), Number(gm.platCenterX || 0), Number(gm.floorY || 62), Number(gm.platWidth || 469));
+            }}
+            if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dSetStudioCollision"") && m_glbRoot[""__mesh3dSetStudioCollision""] is Function)
+            {{
+               m_glbRoot[""__mesh3dSetStudioCollision""](true, m_drawSolids, m_drawPlats, m_drawLedges, []);
+            }}
+            if (m_drawSpawns && m_drawSpawns.length > 0)
+            {{
+               var charsC:Array = safeGetCharacters();
+               for (var ciC:int = 0; ciC < charsC.length; ciC++)
+               {{
+                  var chC:* = charsC[ciC];
+                  var spC:Object = m_drawSpawns[ciC % m_drawSpawns.length];
+                  if (chC && spC)
+                  {{
+                     try
+                     {{
+                        chC.setStartPosition(new Point(Number(spC.x), Number(spC.y)));
+                        chC.setSpawnPosition(new Point(Number(spC.x), Number(spC.y) - 90));
+                     }}
+                     catch (eSp:*) {{}}
+                  }}
+               }}
+            }}
+         }}
+         else
+         {{
+            if (""setCustomBoxes"" in m_s3dCls)
+            {{
+               m_s3dCls.setCustomBoxes(m_glbHandle, """", 0, 62, 469);
+            }}
+            // Built-in 3D GLB nodes: 0=MainDeck, 1=PlatLeft, 2=PlatRight, 3=PlatTop, 4=PlatSmashville
+            var showL:Boolean = (m_studioLayout == 0 || m_studioLayout == 3);
+            var showR:Boolean = (m_studioLayout == 0 || m_studioLayout == 3);
+            var showT:Boolean = (m_studioLayout == 0);
+            var showSV:Boolean = (m_studioLayout == 2);
+            if (""setNodeOffset"" in m_s3dCls)
+            {{
+               m_s3dCls.setNodeOffset(m_glbHandle, 1, 0, showL ? 0 : -999, 0);
+               m_s3dCls.setNodeOffset(m_glbHandle, 2, 0, showR ? 0 : -999, 0);
+               m_s3dCls.setNodeOffset(m_glbHandle, 3, 0, showT ? 0 : -999, 0);
+               m_s3dCls.setNodeOffset(m_glbHandle, 4, 0, showSV ? 0 : -999, 0);
+            }}
+            maskRects.push({{ x:-232, y:62, w:464, h:88 }});
+            var activeIds:Array = [];
+            if (showL) {{ maskRects.push({{ x:-186, y:-14, w:118, h:28 }}); activeIds.push(0); }}
+            if (showR) {{ maskRects.push({{ x:68, y:-14, w:118, h:28 }}); activeIds.push(1); }}
+            if (showT) {{ maskRects.push({{ x:-58, y:-104, w:116, h:28 }}); activeIds.push(2); }}
+            if (showSV) {{ maskRects.push({{ x:-175, y:-22, w:350, h:28 }}); activeIds.push(3); }}
+
+            if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dSetStudioCollision"") && m_glbRoot[""__mesh3dSetStudioCollision""] is Function)
+            {{
+               m_glbRoot[""__mesh3dSetStudioCollision""](false, null, null, null, activeIds);
+            }}
+         }}
+
+         if (m_glbRoot && (""rebuildFloorMasks"" in m_glbRoot))
+         {{
+            m_glbRoot.rebuildFloorMasks(maskRects);
+         }}
+         m_glbAnimDirty = true;
+      }}
+
+      private function applySquiggleSettings(doSave:Boolean) : void
+      {{
+         applyStudioLayout();
+         if (m_studioHueMode != 1 && m_studioHueMode != 3)
+         {{
+            setStageTintHex(uint(STUDIO_STAGE_HEX[m_studioStageCol]));
+         }}
+         if (m_studioHueMode != 2 && m_studioHueMode != 3)
+         {{
+            setBackdropColor(uint(STUDIO_BG_HEX[m_studioBgCol]));
+         }}
+         applyStudioFloorFx();
+         refreshStudioMenuText();
+         if (doSave) saveSquiggleSettings();
+      }}
+
+      private function stepSquiggleStudioAnim() : void
+      {{
+         if (!m_studioInited) initSquiggleStudio();
+         // Smooth Hue Shifting (gentle drift)
+         if (m_studioHueMode > 0)
+         {{
+            m_studioHueDeg = (m_studioHueDeg + 0.28) % 360;
+            if (m_studioHueMode == 1 || m_studioHueMode == 3)
+            {{
+               setStageTintHex(hsvToRgbHex(m_studioHueDeg, 0.88, 0.92));
+            }}
+            if (m_studioHueMode == 2 || m_studioHueMode == 3)
+            {{
+               setBackdropColor(hsvToRgbHex((m_studioHueDeg + 180) % 360, 0.58, 0.86));
+            }}
+         }}
+         // Smashville moving center 3D platform
+         if (m_studioLayout == 2 && m_s3dCls && m_glbHandle > 0 && (""setNodeOffset"" in m_s3dCls))
+         {{
+            var svDxSsf2:Number = Math.sin(m_glbAnimTime * 0.9) * 115.0;
+            var svDx3d:Number = svDxSsf2 / 38.6667;
+            m_s3dCls.setNodeOffset(m_glbHandle, 4, svDx3d, 0, 0);
+            var plats:Array = ensureStudioPlatBases();
+            if (plats && m_studioPlatBaseX)
+            {{
+               for (var i:int = 0; i < plats.length; i++)
+               {{
+                  var pl:* = plats[i];
+                  var pmc:* = pl ? pl.getMC() : null;
+                  if (pmc && pmc.hasOwnProperty(""glbPlatIdx"") && int(pmc.glbPlatIdx) == 3)
+                  {{
+                     pl.setX(Number(m_studioPlatBaseX[i]) + svDxSsf2);
+                     break;
+                  }}
+               }}
+            }}
+            m_glbAnimDirty = true;
+         }}
+      }}
+
+      private function makeStudioLabel(txt:String, sz:int, col:uint, w:Number, h:Number, bold:Boolean = true, align:String = ""left"") : *
+      {{
+         var tfCls:Class = flash.utils.getDefinitionByName(""flash.text.TextField"") as Class;
+         var fmtCls:Class = flash.utils.getDefinitionByName(""flash.text.TextFormat"") as Class;
+         var tf:* = new tfCls();
+         var fmt:* = new fmtCls(""_sans"", sz, col, bold);
+         fmt.align = align;
+         tf.defaultTextFormat = fmt;
+         tf.selectable = false;
+         tf.mouseEnabled = false;
+         tf.width = w;
+         tf.height = h;
+         tf.text = txt;
+         return tf;
+      }}
+
+      private function buildStudioPausePanel() : void
+      {{
+         if (m_studioPanel) return;
+         var ovRoot:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
+         if (!ovRoot) return;
+         var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+         var meCls:Class = flash.utils.getDefinitionByName(""flash.events.MouseEvent"") as Class;
+
+         var panel:* = new sprCls();
+         panel.x = 12;
+         panel.y = 46;
+         panel.scaleX = 0.72;
+         panel.scaleY = 0.72;
+         panel.graphics.beginFill(0x0B1020, 0.90);
+         panel.graphics.lineStyle(2, 0x3B82F6, 0.95);
+         panel.graphics.drawRoundRect(0, 0, 276, 268, 12, 12);
+         panel.graphics.endFill();
+
+         var title:* = makeStudioLabel(""SQUIGGLE 3D STUDIO"", 13, 0x93C5FD, 256, 22, true, ""center"");
+         title.x = 10; title.y = 8;
+         panel.addChild(title);
+
+         m_studioRowLabels = [];
+         m_studioRowBgs = [];
+         for (var r:int = 0; r < 7; r++)
+         {{
+            var rowSpr:* = new sprCls();
+            rowSpr.name = ""r"" + r;
+            rowSpr.x = 10;
+            rowSpr.y = 34 + r * 31;
+            rowSpr.buttonMode = true;
+            rowSpr.addEventListener(meCls.CLICK, onStudioRowClick);
+            var lbl:* = makeStudioLabel("""", 12, 0xF8FAFC, 248, 22, true, ""left"");
+            lbl.x = 8; lbl.y = 4;
+            rowSpr.addChild(lbl);
+            panel.addChild(rowSpr);
+            m_studioRowBgs.push(rowSpr);
+            m_studioRowLabels.push(lbl);
+         }}
+
+         var hint:* = makeStudioLabel(""Click or D-Pad/Attack | C-Stick: 3D Cam"", 10, 0x94A3B8, 256, 18, false, ""center"");
+         hint.x = 10; hint.y = 248;
+         panel.addChild(hint);
+
+         ovRoot.addChild(panel);
+         m_studioPanel = panel;
+         refreshStudioMenuText();
+      }}
+
+      private function refreshStudioMenuText() : void
+      {{
+         if (!m_studioRowLabels || m_studioRowLabels.length < 7) return;
+         var texts:Array = [
+            ""Layout:  < "" + STUDIO_LAYOUTS[m_studioLayout] + "" >"",
+            ""Stage:   < "" + STUDIO_STAGE_NAMES[m_studioStageCol] + "" >"",
+            ""BG:      < "" + STUDIO_BG_NAMES[m_studioBgCol] + "" >"",
+            ""Hue:     < "" + STUDIO_HUE_NAMES[m_studioHueMode] + "" >"",
+            ""Floor:   < "" + STUDIO_FX_NAMES[m_studioFxMode] + "" >"",
+            ""[ Draw Custom 3D Stage ]"",
+            ""[ Hide Menu (Taunt) ]""
+         ];
+         for (var i:int = 0; i < 7; i++)
+         {{
+            m_studioRowLabels[i].text = texts[i];
+            var bg:* = m_studioRowBgs[i];
+            var sel:Boolean = (i == m_studioSelRow);
+            bg.graphics.clear();
+            bg.graphics.beginFill(i == 5 ? (sel ? 0x2563EB : 0x1D4ED8) : (sel ? 0x1E3A8A : 0x151D33), sel ? 0.95 : 0.72);
+            bg.graphics.lineStyle(1, sel ? 0x60A5FA : 0x293548, 0.9);
+            bg.graphics.drawRoundRect(0, 0, 256, 26, 6, 6);
+            bg.graphics.endFill();
+         }}
+      }}
+
+      private function onStudioRowClick(e:*) : void
+      {{
+         try
+         {{
+            var nm:String = String(e.currentTarget.name || """");
+            var idx:int = int(nm.substr(1));
+            m_studioSelRow = idx;
+            activateStudioRow(idx, 1);
+         }}
+         catch (err:*) {{}}
+      }}
+
+      private function onDrawToolClick(e:*) : void
+      {{
+         try
+         {{
+            var nm:String = String(e.currentTarget.name || """");
+            m_drawTool = int(nm.substr(1));
+            redrawBlueprint();
+         }}
+         catch (err:*) {{}}
+      }}
+
+      private function onDrawActionClick(e:*) : void
+      {{
+         try
+         {{
+            var nm:String = String(e.currentTarget.name || """");
+            if (nm == ""undo"")
+            {{
+               if (m_drawTool == 0 && m_drawSolids.length > 0) m_drawSolids.pop();
+               else if (m_drawTool == 1 && m_drawPlats.length > 0) m_drawPlats.pop();
+               else if ((m_drawTool == 2 || m_drawTool == 3) && m_drawLedges.length > 0) m_drawLedges.pop();
+               else if (m_drawTool == 4 && m_drawSpawns.length > 0) m_drawSpawns.pop();
+               redrawBlueprint();
+            }}
+            else if (nm == ""clear"")
+            {{
+               m_drawSolids = []; m_drawPlats = []; m_drawLedges = []; m_drawSpawns = [];
+               redrawBlueprint();
+            }}
+            else if (nm == ""reset"")
+            {{
+               resetDefaultDrawStage();
+               redrawBlueprint();
+            }}
+            else if (nm == ""apply"")
+            {{
+               m_studioLayout = 4;
+               closeDraw3DEditor(true);
+            }}
+            else if (nm == ""cancel"")
+            {{
+               closeDraw3DEditor(false);
+            }}
+         }}
+         catch (err:*) {{}}
+      }}
+
+      private function activateStudioRow(row:int, dir:int) : void
+      {{
+         if (row == 0) m_studioLayout = (m_studioLayout + dir + STUDIO_LAYOUTS.length) % STUDIO_LAYOUTS.length;
+         else if (row == 1) m_studioStageCol = (m_studioStageCol + dir + STUDIO_STAGE_HEX.length) % STUDIO_STAGE_HEX.length;
+         else if (row == 2) m_studioBgCol = (m_studioBgCol + dir + STUDIO_BG_HEX.length) % STUDIO_BG_HEX.length;
+         else if (row == 3) m_studioHueMode = (m_studioHueMode + dir + STUDIO_HUE_NAMES.length) % STUDIO_HUE_NAMES.length;
+         else if (row == 4) m_studioFxMode = (m_studioFxMode + dir + STUDIO_FX_NAMES.length) % STUDIO_FX_NAMES.length;
+         else if (row == 5) {{ openDraw3DEditor(); return; }}
+         else if (row == 6) {{ m_studioHidden = true; if (m_studioPanel) m_studioPanel.visible = false; return; }}
+         applySquiggleSettings(true);
+      }}
+
+      private function stepSquigglePauseUi(pi:Object) : void
+      {{
+         if (!m_studioInited) initSquiggleStudio();
+         var isPaused:Boolean = Boolean(pi && pi.paused);
+         if (!isPaused)
+         {{
+            m_studioHidden = false;
+            if (m_studioPanel) m_studioPanel.visible = false;
+            if (m_drawOpen) closeDraw3DEditor(false);
+            return;
+         }}
+
+         var tog:Boolean = Boolean(pi.toggle);
+         if (tog && !m_studioPrevToggle && !m_drawOpen)
+         {{
+            m_studioHidden = !m_studioHidden;
+         }}
+         m_studioPrevToggle = tog;
+
+         if (m_drawOpen)
+         {{
+            if (m_studioPanel) m_studioPanel.visible = false;
+            return;
+         }}
+
+         if (!m_studioPanel) buildStudioPausePanel();
+         if (m_studioPanel)
+         {{
+            m_studioPanel.visible = !m_studioHidden;
+            if (m_studioPanel.parent) m_studioPanel.parent.setChildIndex(m_studioPanel, m_studioPanel.parent.numChildren - 1);
+         }}
+         if (m_studioHidden) return;
+
+         var dx:int = int(pi.dx || 0);
+         var dy:int = int(pi.dy || 0);
+         var ok:Boolean = Boolean(pi.ok);
+         if (dy != 0 && dy != m_studioPrevDy)
+         {{
+            m_studioSelRow = (m_studioSelRow + (dy > 0 ? 1 : -1) + 7) % 7;
+            refreshStudioMenuText();
+         }}
+         if (dx != 0 && dx != m_studioPrevDx && m_studioSelRow < 5)
+         {{
+            activateStudioRow(m_studioSelRow, dx > 0 ? 1 : -1);
+         }}
+         if (ok && !m_studioPrevOk)
+         {{
+            activateStudioRow(m_studioSelRow, 1);
+         }}
+         m_studioPrevDx = dx;
+         m_studioPrevDy = dy;
+         m_studioPrevOk = ok;
+      }}
+
+      // --- Interactive 2D -> Live 3D Stage Draw Editor ---
+      private function openDraw3DEditor() : void
+      {{
+         var ovRoot:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
+         if (!ovRoot) return;
+         m_drawOpen = true;
+         if (m_studioPanel) m_studioPanel.visible = false;
+         if (m_drawOverlay)
+         {{
+            m_drawOverlay.visible = true;
+            ovRoot.setChildIndex(m_drawOverlay, ovRoot.numChildren - 1);
+            redrawBlueprint();
+            return;
+         }}
+
+         var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+         var meCls:Class = flash.utils.getDefinitionByName(""flash.events.MouseEvent"") as Class;
+
+         var ov:* = new sprCls();
+         ov.scaleX = 640.0 / 960.0;
+         ov.scaleY = 360.0 / 540.0;
+         ov.graphics.beginFill(0x070B16, 0.94);
+         ov.graphics.drawRect(0, 0, 960, 540);
+         ov.graphics.endFill();
+
+         var barTitle:* = makeStudioLabel(""DRAW 3D STAGE EDITOR  (Drag boxes | Click ledges/spawns)"", 13, 0x93C5FD, 480, 22, true, ""left"");
+         barTitle.x = 16; barTitle.y = 10;
+         ov.addChild(barTitle);
+
+         m_drawToolBtns = [];
+         for (var ti:int = 0; ti < DRAW_TOOLS.length; ti++)
+         {{
+            var tb:* = new sprCls();
+            tb.name = ""t"" + ti;
+            tb.x = 16 + ti * 86;
+            tb.y = 38;
+            tb.buttonMode = true;
+            tb.addEventListener(meCls.CLICK, onDrawToolClick);
+            var tLbl:* = makeStudioLabel(DRAW_TOOLS[ti], 11, 0xF8FAFC, 78, 20, true, ""center"");
+            tLbl.y = 4;
+            tb.addChild(tLbl);
+            ov.addChild(tb);
+            m_drawToolBtns.push(tb);
+         }}
+
+         var actions:Array = [
+            {{ id:""undo"", label:""Undo"", col:0x475569, x:468, w:68 }},
+            {{ id:""clear"", label:""Clear"", col:0x991B1B, x:544, w:68 }},
+            {{ id:""reset"", label:""Reset BF"", col:0x334155, x:620, w:84 }},
+            {{ id:""apply"", label:""Apply 3D & Save"", col:0x16A34A, x:712, w:136 }},
+            {{ id:""cancel"", label:""Cancel"", col:0x64748B, x:858, w:78 }}
+         ];
+         for (var ai:int = 0; ai < actions.length; ai++)
+         {{
+            var act:Object = actions[ai];
+            var bw:Number = Number(act.w);
+            var ab:* = new sprCls();
+            ab.name = String(act.id);
+            ab.x = act.x; ab.y = 38; ab.buttonMode = true;
+            ab.graphics.beginFill(act.col, 0.95);
+            ab.graphics.drawRoundRect(0, 0, bw, 24, 6, 6);
+            ab.graphics.endFill();
+            var aLbl:* = makeStudioLabel(act.label, 11, 0xFFFFFF, bw, 20, true, ""center"");
+            aLbl.y = 4;
+            ab.addChild(aLbl);
+            ab.addEventListener(meCls.CLICK, onDrawActionClick);
+            ov.addChild(ab);
+         }}
+
+         var canvas:* = new sprCls();
+         canvas.x = 30;
+         canvas.y = 74;
+         canvas.addEventListener(meCls.MOUSE_DOWN, onDrawMouseDown);
+         canvas.addEventListener(meCls.MOUSE_MOVE, onDrawMouseMove);
+         canvas.addEventListener(meCls.MOUSE_UP, onDrawMouseUp);
+         ov.addChild(canvas);
+         m_drawCanvas = canvas;
+
+         ovRoot.addChild(ov);
+         m_drawOverlay = ov;
+         redrawBlueprint();
+      }}
+
+      private function closeDraw3DEditor(apply:Boolean) : void
+      {{
+         m_drawOpen = false;
+         m_drawDrag = false;
+         if (m_drawOverlay) m_drawOverlay.visible = false;
+         if (apply)
+         {{
+            applySquiggleSettings(true);
+         }}
+      }}
+
+      private function screenToSsf2X(cx:Number) : Number {{ return (cx - 450) * (640.0 / 900.0); }}
+      private function screenToSsf2Y(cy:Number) : Number {{ return (cy - 245) * (380.0 / 440.0); }}
+      private function ssf2ToScreenX(sx:Number) : Number {{ return 450 + sx * (900.0 / 640.0); }}
+      private function ssf2ToScreenY(sy:Number) : Number {{ return 245 + sy * (440.0 / 380.0); }}
+
+      private function onDrawMouseDown(e:*) : void
+      {{
+         var sx:Number = Math.round(screenToSsf2X(m_drawCanvas.mouseX) / 4) * 4;
+         var sy:Number = Math.round(screenToSsf2Y(m_drawCanvas.mouseY) / 4) * 4;
+         if (m_drawTool == 0 || m_drawTool == 1)
+         {{
+            m_drawDrag = true;
+            m_drawX0 = m_drawX1 = sx;
+            m_drawY0 = m_drawY1 = sy;
+         }}
+         else if (m_drawTool == 2 || m_drawTool == 3)
+         {{
+            m_drawLedges.push({{ x:sx, y:sy, right:(m_drawTool == 3) }});
+            redrawBlueprint();
+         }}
+         else if (m_drawTool == 4)
+         {{
+            if (m_drawSpawns.length >= 4) m_drawSpawns.shift();
+            m_drawSpawns.push({{ x:sx, y:sy }});
+            redrawBlueprint();
+         }}
+      }}
+
+      private function onDrawMouseMove(e:*) : void
+      {{
+         if (!m_drawDrag) return;
+         m_drawX1 = Math.round(screenToSsf2X(m_drawCanvas.mouseX) / 4) * 4;
+         m_drawY1 = Math.round(screenToSsf2Y(m_drawCanvas.mouseY) / 4) * 4;
+         redrawBlueprint();
+      }}
+
+      private function onDrawMouseUp(e:*) : void
+      {{
+         if (!m_drawDrag) return;
+         m_drawDrag = false;
+         var x0:Number = Math.min(m_drawX0, m_drawX1);
+         var x1:Number = Math.max(m_drawX0, m_drawX1);
+         var y0:Number = Math.min(m_drawY0, m_drawY1);
+         var y1:Number = Math.max(m_drawY0, m_drawY1);
+         if (x1 - x0 >= 16)
+         {{
+            if (m_drawTool == 0)
+            {{
+               m_drawSolids.push({{ x0:x0, y0:y0, x1:x1, y1:Math.max(y0 + 20, y1) }});
+            }}
+            else if (m_drawTool == 1 && m_drawPlats.length < 8)
+            {{
+               m_drawPlats.push({{ x0:x0, y0:y0, x1:x1, y1:Math.max(y0 + 14, y1) }});
+            }}
+         }}
+         redrawBlueprint();
+      }}
+
+      private function redrawBlueprint() : void
+      {{
+         if (!m_drawCanvas) return;
+         var ti:int = 0;
+         for (ti = 0; ti < m_drawToolBtns.length; ti++)
+         {{
+            var tb:* = m_drawToolBtns[ti];
+            var on:Boolean = (ti == m_drawTool);
+            tb.graphics.clear();
+            tb.graphics.beginFill(on ? 0x2563EB : 0x1E293B, 0.95);
+            tb.graphics.lineStyle(1, on ? 0x93C5FD : 0x334155, 1);
+            tb.graphics.drawRoundRect(0, 0, 78, 24, 6, 6);
+            tb.graphics.endFill();
+         }}
+
+         var g:* = m_drawCanvas.graphics;
+         g.clear();
+         g.beginFill(0x0F172A, 0.96);
+         g.lineStyle(2, 0x334155, 1);
+         g.drawRect(0, 0, 900, 440);
+         g.endFill();
+
+         // Grid lines
+         g.lineStyle(1, 0x1E293B, 0.8);
+         for (var gx:int = 45; gx < 900; gx += 45) {{ g.moveTo(gx, 0); g.lineTo(gx, 440); }}
+         for (var gy:int = 44; gy < 440; gy += 44) {{ g.moveTo(0, gy); g.lineTo(900, gy); }}
+         // Center axes
+         g.lineStyle(1, 0x3B82F6, 0.35);
+         g.moveTo(450, 0); g.lineTo(450, 440);
+         g.moveTo(0, ssf2ToScreenY(62)); g.lineTo(900, ssf2ToScreenY(62));
+
+         // Solid blocks (royal blue)
+         var i:int = 0;
+         for (i = 0; i < m_drawSolids.length; i++)
+         {{
+            var sb:Object = m_drawSolids[i];
+            g.beginFill(0x1D4ED8, 0.85);
+            g.lineStyle(2, 0x000000, 1);
+            g.drawRect(ssf2ToScreenX(sb.x0), ssf2ToScreenY(sb.y0), ssf2ToScreenX(sb.x1) - ssf2ToScreenX(sb.x0), ssf2ToScreenY(sb.y1) - ssf2ToScreenY(sb.y0));
+            g.endFill();
+         }}
+         // Soft platforms (cyan)
+         for (i = 0; i < m_drawPlats.length; i++)
+         {{
+            var pb:Object = m_drawPlats[i];
+            g.beginFill(0x06B6D4, 0.85);
+            g.lineStyle(2, 0x000000, 1);
+            g.drawRect(ssf2ToScreenX(pb.x0), ssf2ToScreenY(pb.y0), ssf2ToScreenX(pb.x1) - ssf2ToScreenX(pb.x0), Math.max(10, ssf2ToScreenY(pb.y1) - ssf2ToScreenY(pb.y0)));
+            g.endFill();
+         }}
+         // Ledges (orange triangles)
+         for (i = 0; i < m_drawLedges.length; i++)
+         {{
+            var lg:Object = m_drawLedges[i];
+            var lx:Number = ssf2ToScreenX(lg.x);
+            var ly:Number = ssf2ToScreenY(lg.y);
+            g.beginFill(0xF97316, 1);
+            g.lineStyle(1, 0xFFFFFF, 1);
+            g.drawCircle(lx, ly, 6);
+            g.endFill();
+         }}
+         // Spawns (green circles)
+         for (i = 0; i < m_drawSpawns.length; i++)
+         {{
+            var sp:Object = m_drawSpawns[i];
+            g.beginFill(0x22C55E, 1);
+            g.lineStyle(2, 0xFFFFFF, 1);
+            g.drawCircle(ssf2ToScreenX(sp.x), ssf2ToScreenY(sp.y), 8);
+            g.endFill();
+         }}
+         // Active drag preview
+         if (m_drawDrag)
+         {{
+            var px0:Number = ssf2ToScreenX(Math.min(m_drawX0, m_drawX1));
+            var py0:Number = ssf2ToScreenY(Math.min(m_drawY0, m_drawY1));
+            var px1:Number = ssf2ToScreenX(Math.max(m_drawX0, m_drawX1));
+            var py1:Number = ssf2ToScreenY(Math.max(m_drawY0, m_drawY1));
+            g.beginFill(m_drawTool == 0 ? 0x3B82F6 : 0x22D3EE, 0.45);
+            g.lineStyle(2, 0xFFFFFF, 0.9);
+            g.drawRect(px0, py0, px1 - px0, Math.max(10, py1 - py0));
+            g.endFill();
+         }}
+      }}
+
+      private function disposeSquiggleStudio() : void
+      {{
+         try {{ if (m_studioPanel && m_studioPanel.parent) m_studioPanel.parent.removeChild(m_studioPanel); }} catch (e1:*) {{}}
+         try {{ if (m_drawOverlay && m_drawOverlay.parent) m_drawOverlay.parent.removeChild(m_drawOverlay); }} catch (e2:*) {{}}
+         m_studioPanel = null;
+         m_drawOverlay = null;
+         m_drawCanvas = null;
+         m_drawOpen = false;
+         m_studioInited = false;
       }}
 
       private function postCameraSync() : void
@@ -3112,6 +4304,42 @@ namespace SSF2ModManager.Services.StagePorting
             if (""setAnimTime"" in m_s3dCls)
             {{
                m_s3dCls.setAnimTime(m_glbHandle, m_glbAnimTime);
+            }}
+            if (cfg.glbModel.studioMode)
+            {{
+               stepSquiggleStudioAnim();
+            }}
+            if (cfg.glbModel.stageBuilder)
+            {{
+               applyStudioFloorFx();
+               if (m_studioHueMode > 0)
+               {{
+                  m_studioHueDeg = (m_studioHueDeg + 0.28) % 360;
+                  if (m_studioHueMode == 1 || m_studioHueMode == 3) setStageTintHex(hsvToRgbHex(m_studioHueDeg, 0.88, 0.92));
+                  if (m_studioHueMode == 2 || m_studioHueMode == 3) setBackdropColor(hsvToRgbHex((m_studioHueDeg + 180) % 360, 0.58, 0.86));
+               }}
+               if (m_sbMovers && m_sbMovers.length > 0)
+               {{
+                  for (var mvi:int = 0; mvi < m_sbMovers.length; mvi++)
+                  {{
+                     var mv:Object = m_sbMovers[mvi];
+                     var ang:Number = m_glbAnimTime * Number(mv.speed || 0.9);
+                     var amp:Number = Number(mv.amp || 90);
+                     var dxSsf2:Number = 0; var dySsf2:Number = 0;
+                     if (mv.mode == ""horiz"") dxSsf2 = Math.sin(ang) * amp;
+                     else if (mv.mode == ""vert"") dySsf2 = Math.sin(ang) * amp;
+                     else if (mv.mode == ""circle"") {{ dxSsf2 = Math.cos(ang) * amp; dySsf2 = Math.sin(ang) * amp * 0.65; }}
+                     if (""setCustomBatchOffset"" in m_s3dCls)
+                     {{
+                        m_s3dCls.setCustomBatchOffset(m_glbHandle, int(mv.shapeId), dxSsf2 / 38.6667, -dySsf2 / 38.6667, 0);
+                     }}
+                     if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dMoveCustomShape"") && m_glbRoot[""__mesh3dMoveCustomShape""] is Function)
+                     {{
+                        m_glbRoot[""__mesh3dMoveCustomShape""](int(mv.shapeId), dxSsf2, dySsf2);
+                     }}
+                  }}
+                  m_glbAnimDirty = true;
+               }}
             }}
             var mps:Array = cfg.glbModel.movingPlats as Array;
             if (mps && mps.length > 0 && (""setNodeOffset"" in m_s3dCls))
@@ -4032,6 +5260,39 @@ namespace SSF2ModManager.Services.StagePorting
       private var m_vidNc:* = null;
       private var m_vidNs:* = null;
       private var m_vidObj:* = null;
+      private var m_studioInited:Boolean = false;
+      private var m_studioLayout:int = 0;
+      private var m_studioStageCol:int = 0;
+      private var m_studioBgCol:int = 0;
+      private var m_studioHueMode:int = 0;
+      private var m_studioFxMode:int = 0;
+      private var m_studioHueDeg:Number = 0;
+      private var m_studioHidden:Boolean = false;
+      private var m_studioSelRow:int = 0;
+      private var m_studioPrevDx:int = 0;
+      private var m_studioPrevDy:int = 0;
+      private var m_studioPrevOk:Boolean = false;
+      private var m_studioPrevToggle:Boolean = false;
+      private var m_studioPanel:* = null;
+      private var m_studioRowLabels:Array = [];
+      private var m_studioRowBgs:Array = [];
+      private var m_drawOpen:Boolean = false;
+      private var m_drawOverlay:* = null;
+      private var m_drawCanvas:* = null;
+      private var m_drawTool:int = 0;
+      private var m_drawToolBtns:Array = [];
+      private var m_drawSolids:Array = [];
+      private var m_drawPlats:Array = [];
+      private var m_drawLedges:Array = [];
+      private var m_drawSpawns:Array = [];
+      private var m_drawDrag:Boolean = false;
+      private var m_drawX0:Number = 0;
+      private var m_drawY0:Number = 0;
+      private var m_drawX1:Number = 0;
+      private var m_drawY1:Number = 0;
+      private var m_studioPlatBaseX:Array = null;
+      private var m_studioPlatBaseY:Array = null;
+      private var m_sbMovers:Array = [];
 
       public function {scriptClassName}(api:*) : void
       {{
@@ -4284,8 +5545,12 @@ namespace SSF2ModManager.Services.StagePorting
             }}
          }}
 
-         // 2. Live 3D glTF/GLB terrain via trusted Mesh3DRenderer ANE bridge (960x540 + 4x MSAA)
-         if (cfg.glbModel && cfg.glbModel.relPath)
+         // 2. Live 3D glTF/GLB terrain OR Stage Builder Runtime (2D / 3D from stage.json)
+         if (cfg.glbModel && cfg.glbModel.stageBuilder)
+         {{
+            initStageBuilderRuntime(root, s3dCls, cfg);
+         }}
+         else if (cfg.glbModel && cfg.glbModel.relPath)
          {{
             try
             {{
@@ -4307,6 +5572,10 @@ namespace SSF2ModManager.Services.StagePorting
                      root.background.addChild(m_glbBmp);
                   }}
                   m_lastGlbCamX = NaN;
+                  if (cfg.glbModel && cfg.glbModel.studioMode)
+                  {{
+                     initSquiggleStudio();
+                  }}
                   renderGlb3D();
                }}
             }}
@@ -4391,6 +5660,10 @@ namespace SSF2ModManager.Services.StagePorting
                   m_s3dCls.setOrbit(m_glbHandle, m_orbitYaw, m_orbitPitch);
                }}
                syncPauseMidground3D(Number(gm.platCenterX || 0), Number(gm.floorY || 0), Number(gm.platWidth || 350));
+               if (gm.studioMode)
+               {{
+                  stepSquigglePauseUi(pi);
+               }}
             }}
             catch (eOrb:*) {{}}
          }}
@@ -4481,6 +5754,22 @@ namespace SSF2ModManager.Services.StagePorting
             {{
                var refSpace:* = m_glbRoot ? m_glbRoot : (mid.parent ? mid.parent : mid);
                var b:Rectangle = mid.getBounds(refSpace);
+               var cfgCb:Object = StagePackRuntime.config ? StagePackRuntime.config.camBounds : null;
+               if (b && cfgCb)
+               {{
+                  var clL:Number = Number(cfgCb.x) - 160;
+                  var clT:Number = Number(cfgCb.y) - 160;
+                  var clR:Number = Number(cfgCb.x) + Number(cfgCb.w) + 160;
+                  var clB:Number = Number(cfgCb.y) + Number(cfgCb.h) + 160;
+                  var ix0:Number = Math.max(b.x, clL);
+                  var iy0:Number = Math.max(b.y, clT);
+                  var ix1:Number = Math.min(b.x + b.width, clR);
+                  var iy1:Number = Math.min(b.y + b.height, clB);
+                  if (ix1 > ix0 + 8 && iy1 > iy0 + 8)
+                  {{
+                     b = new Rectangle(ix0, iy0, ix1 - ix0, iy1 - iy0);
+                  }}
+               }}
                if (b && b.width > 1 && b.height > 1)
                {{
                   var pad:Number = 8;
@@ -4521,8 +5810,254 @@ namespace SSF2ModManager.Services.StagePorting
          catch (eMid:*) {{}}
       }}
 
+      private function initStageBuilderRuntime(root:*, s3dCls:Class, cfg:Object) : void
+      {{
+         try
+         {{
+            var id:String = (cfg && cfg.id) ? String(cfg.id) : ""Custom_Stage"";
+            var baseDir:String = ""expansions/stages/"" + id + ""/"";
+            var raw:String = (""readStageFile"" in s3dCls) ? String(s3dCls.readStageFile(baseDir + ""stage.json"") || """") : """";
+            if (!raw || raw.length < 2) return;
+            var doc:Object = JSON.parse(raw);
+            if (!doc) return;
+
+            var is3D:Boolean = (String(doc.mode || ""3d"").toLowerCase() == ""3d"");
+            var hasStockBg:Boolean = Boolean(doc.stockBg && String(doc.stockBg) != ""None"" && String(doc.stockBg).length > 0);
+            if (hasStockBg && m_glbRoot && m_glbRoot.basicBackdrop)
+            {{
+               m_glbRoot.basicBackdrop.visible = false;
+            }}
+            else
+            {{
+               if (m_glbRoot && m_glbRoot.basicBackdrop) m_glbRoot.basicBackdrop.visible = true;
+               var bgHex:uint = (doc.bgColor !== undefined) ? uint(doc.bgColor) : 0x55A8DC;
+               setBackdropColor(bgHex);
+            }}
+            if (doc.hueMode !== undefined) m_studioHueMode = int(doc.hueMode);
+            if (doc.fxMode !== undefined) m_studioFxMode = int(doc.fxMode);
+            applyStudioFloorFx();
+
+            // Load uploaded BG / MG / Terrain / FG PNGs (2D or 3D)
+            var loadImgInto:Function = function(relFile:String, parentMc:*, dx:Number, dy:Number, sx:Number, sy:Number, onBmp:Function = null):void
+            {{
+               if (!relFile || !(""resolveFileUrl"" in s3dCls)) return;
+               var u:String = String(s3dCls.resolveFileUrl(baseDir + ""assets/"" + relFile) || """");
+               if (!u) return;
+               var ldrCls:Class = flash.utils.getDefinitionByName(""flash.display.Loader"") as Class;
+               var reqCls:Class = flash.utils.getDefinitionByName(""flash.net.URLRequest"") as Class;
+               var evCls:Class = flash.utils.getDefinitionByName(""flash.events.Event"") as Class;
+               var ldr:* = new ldrCls();
+               ldr.contentLoaderInfo.addEventListener(evCls.COMPLETE, function(ev:*):void
+               {{
+                  try
+                  {{
+                     var content:* = ldr.content;
+                     if (content && parentMc)
+                     {{
+                        content.x = dx; content.y = dy;
+                        content.scaleX = sx; content.scaleY = sy;
+                        parentMc.addChild(content);
+                        if (onBmp != null && content is Bitmap && (content as Bitmap).bitmapData)
+                        {{
+                           onBmp((content as Bitmap).bitmapData);
+                        }}
+                     }}
+                  }}
+                  catch (eImg:*) {{}}
+               }});
+               ldr.load(new reqCls(u));
+            }};
+
+            // Optional uploaded BG video
+            if (doc.bgVideoFile && (""resolveFileUrl"" in s3dCls))
+            {{
+               try
+               {{
+                  var vUrl:String = String(s3dCls.resolveFileUrl(baseDir + ""assets/"" + String(doc.bgVideoFile)) || """");
+                  if (vUrl)
+                  {{
+                     var ncCls2:Class = flash.utils.getDefinitionByName(""flash.net.NetConnection"") as Class;
+                     var nsCls2:Class = flash.utils.getDefinitionByName(""flash.net.NetStream"") as Class;
+                     var vidCls2:Class = flash.utils.getDefinitionByName(""flash.media.Video"") as Class;
+                     var nseCls2:Class = flash.utils.getDefinitionByName(""flash.events.NetStatusEvent"") as Class;
+                     m_vidNc = new ncCls2(); m_vidNc.connect(null);
+                     m_vidNs = new nsCls2(m_vidNc);
+                     m_vidNs.client = {{ onMetaData: function(info:Object):void {{}} }};
+                     m_vidNs.addEventListener(nseCls2.NET_STATUS, onBgVideoNetStatus);
+                     m_vidObj = new vidCls2(640, 360);
+                     m_vidObj.smoothing = false;
+                     m_vidObj.attachNetStream(m_vidNs);
+                     root.background.addChild(m_vidObj);
+                     m_vidNs.play(vUrl);
+                  }}
+               }}
+               catch (eVid:*) {{}}
+            }}
+            else if (doc.bgImg)
+            {{
+               loadImgInto(String(doc.bgImg), root.background, -450, -290, 1, 1);
+            }}
+
+            var shapes:Array = doc.shapes is Array ? (doc.shapes as Array) : [];
+            var solids:Array = [];
+            var plats:Array = [];
+            var maskRects:Array = [];
+            var lines3d:Array = [];
+            m_sbMovers = [];
+            var nextShapeId:int = 0;
+
+            var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+            var layer2dBg:* = !is3D ? new sprCls() : null;
+            var layer2dPlay:* = !is3D ? new sprCls() : null;
+            var layer2dFg:* = !is3D ? new sprCls() : null;
+            if (!is3D)
+            {{
+               root.background.addChild(layer2dBg);
+               root.background.addChild(layer2dPlay);
+               root.foreground.addChild(layer2dFg);
+            }}
+
+            for (var i:int = 0; i < shapes.length; i++)
+            {{
+               var sh:Object = shapes[i];
+               var pts:Array = sh.pts as Array;
+               if (!pts || pts.length < 3) continue;
+               var layer:String = String(sh.layer || ""play"");
+               var kind:String = String(sh.kind || ""solid"");
+               var mat:String = String(sh.mat || ""squiggle"");
+               var col:uint = (sh.color !== undefined) ? uint(sh.color) : 0x0D1CE0;
+               var outline:int = (sh.outline === false) ? 0 : 1;
+
+               var minX:Number = 1e9; var maxX:Number = -1e9;
+               var minY:Number = 1e9; var maxY:Number = -1e9;
+               var ptTokens:Array = [];
+               for (var pi:int = 0; pi < pts.length; pi++)
+               {{
+                  var px:Number = Number(pts[pi].x);
+                  var py:Number = Number(pts[pi].y);
+                  if (px < minX) minX = px; if (px > maxX) maxX = px;
+                  if (py < minY) minY = py; if (py > maxY) maxY = py;
+                  ptTokens.push(px.toFixed(1) + "","" + py.toFixed(1));
+               }}
+
+               var curSid:int = nextShapeId++;
+               if (layer == ""play"")
+               {{
+                  if (kind == ""plat"")
+                  {{
+                     plats.push({{ pts:pts, shapeId:curSid }});
+                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:28 }});
+                  }}
+                  else
+                  {{
+                     solids.push({{ pts:pts, shapeId:curSid }});
+                     maskRects.push({{ x:minX, y:minY, w:maxX - minX, h:Math.max(40, maxY - minY) }});
+                  }}
+               }}
+               if (sh.moveMode && String(sh.moveMode) != ""off"")
+               {{
+                  m_sbMovers.push({{ shapeId:curSid, mode:String(sh.moveMode), amp:Number(sh.moveAmp || 90), speed:Number(sh.moveSpeed || 0.9) }});
+               }}
+
+               if (is3D)
+               {{
+                  var z0:Number = (layer == ""bg"") ? -240 : ((layer == ""fg"") ? 90 : (kind == ""plat"" ? -42 : -70));
+                  var z1:Number = (layer == ""bg"") ? -130 : ((layer == ""fg"") ? 170 : (kind == ""plat"" ? 42 : 70));
+                  var matSpec:String = mat;
+                  if (sh.texFile && (""resolveNativePath"" in s3dCls))
+                  {{
+                     var np:String = String(s3dCls.resolveNativePath(baseDir + ""assets/"" + String(sh.texFile)) || """");
+                     if (np) matSpec = ""file:"" + np;
+                  }}
+                  var cr:Number = ((col >> 16) & 0xFF) / 255.0;
+                  var cg:Number = ((col >> 8) & 0xFF) / 255.0;
+                  var cb:Number = (col & 0xFF) / 255.0;
+                  if (mat != ""squiggle"" && mat != ""solid"") {{ cr = 1; cg = 1; cb = 1; }}
+                  lines3d.push(matSpec + ""|"" + z0 + ""|"" + z1 + ""|"" + outline + ""|"" + cr.toFixed(3) + "","" + cg.toFixed(3) + "","" + cb.toFixed(3) + ""|"" + ptTokens.join("";""));
+               }}
+               else
+               {{
+                  var tgt:* = (layer == ""bg"") ? layer2dBg : ((layer == ""fg"") ? layer2dFg : layer2dPlay);
+                  tgt.graphics.beginFill(col, layer == ""bg"" ? 0.78 : 1.0);
+                  if (outline) tgt.graphics.lineStyle(2.5, 0x0A0A0E, 1.0);
+                  else tgt.graphics.lineStyle();
+                  tgt.graphics.moveTo(Number(pts[0].x), Number(pts[0].y));
+                  for (var di:int = 1; di < pts.length; di++) tgt.graphics.lineTo(Number(pts[di].x), Number(pts[di].y));
+                  tgt.graphics.lineTo(Number(pts[0].x), Number(pts[0].y));
+                  tgt.graphics.endFill();
+               }}
+            }}
+
+            if (is3D && (""createBlankScene"" in s3dCls) && (""setCustomScene"" in s3dCls))
+            {{
+               m_glbHandle = int(s3dCls.createBlankScene(960, 540));
+               if (m_glbHandle > 0)
+               {{
+                  s3dCls.setCustomScene(m_glbHandle, lines3d.join(""\n""), 0, 62, 469);
+                  m_glbBmd = new BitmapData(960, 540, true, 0);
+                  m_glbBmp = new Bitmap(m_glbBmd, ""auto"", false);
+                  root.background.addChild(m_glbBmp);
+                  m_lastGlbCamX = NaN;
+                  renderGlb3D();
+               }}
+            }}
+            else if (!is3D)
+            {{
+               if (doc.mgImg) loadImgInto(String(doc.mgImg), root.background, -320, -220, 1, 1);
+               if (doc.fgImg) loadImgInto(String(doc.fgImg), root.foreground, -320, -220, 1, 1);
+               if (doc.terrainImg)
+               {{
+                  loadImgInto(String(doc.terrainImg), root.background, -320, -220, 1, 1, function(tbmp:BitmapData):void
+                  {{
+                     if (root.hasOwnProperty(""__mesh3dSetPolyCollision"") && root[""__mesh3dSetPolyCollision""] is Function)
+                     {{
+                        root[""__mesh3dSetPolyCollision""](solids, plats, doc.ledges as Array, tbmp, -320, -220);
+                     }}
+                  }});
+               }}
+            }}
+
+            if (root.hasOwnProperty(""__mesh3dSetPolyCollision"") && root[""__mesh3dSetPolyCollision""] is Function)
+            {{
+               root[""__mesh3dSetPolyCollision""](solids, plats, doc.ledges as Array, null, 0, 0, {{
+                  camBounds: doc.camBounds,
+                  deathBounds: doc.deathBounds,
+                  smashBallBounds: doc.smashBallBounds,
+                  itemBounds: doc.itemBounds
+               }});
+            }}
+            if (""rebuildFloorMasks"" in root) root.rebuildFloorMasks(maskRects);
+
+            var spArr:Array = doc.spawns as Array;
+            if (spArr && spArr.length > 0)
+            {{
+               var chars:Array = safeGetCharacters();
+               for (var ci:int = 0; ci < chars.length; ci++)
+               {{
+                  var ch:* = chars[ci];
+                  var sp:Object = spArr[ci % spArr.length];
+                  if (ch && sp)
+                  {{
+                     try
+                     {{
+                        ch.setX(Number(sp.x)); ch.setY(Number(sp.y));
+                        ch.setStartPosition(new Point(Number(sp.x), Number(sp.y)));
+                        ch.setSpawnPosition(new Point(Number(sp.x), Number(sp.y) - 90));
+                     }}
+                     catch (eSp2:*) {{}}
+                  }}
+               }}
+            }}
+         }}
+         catch (eSb:*)
+         {{
+            log3d(""stageBuilder err: "" + eSb);
+         }}
+      }}
+
       private function disposeGlb3D() : void
       {{
+         disposeSquiggleStudio();
          m_orbitYaw = 0;
          m_orbitPitch = 0;
          syncPauseMidground3D(0, 0, 350);
@@ -4544,6 +6079,794 @@ namespace SSF2ModManager.Services.StagePorting
          m_glbHandle = -1;
          m_glbBmp = null;
          m_glbBmd = null;
+      }}
+
+      // =========================================================================
+      // Squiggle Studio: Auto-Show Pause Menu + Hue Shift + Glass Reflection +
+      //                  Live Layout Switcher + Draw-Your-Own-3D-Stage Editor
+      // =========================================================================
+      private static const STUDIO_LAYOUTS:Array = [""Battlefield"", ""Final Dest."", ""Smashville"", ""Tower of Salv."", ""Custom""];
+      private static const STUDIO_STAGE_NAMES:Array = [""Royal Blue"", ""Crimson"", ""Emerald"", ""Gold"", ""Violet"", ""Cyan"", ""Snow"", ""Charcoal""];
+      private static const STUDIO_STAGE_HEX:Array = [0x0D1CE0, 0xD91E36, 0x16A34A, 0xEAB308, 0x7C3AED, 0x06B6D4, 0xF1F5F9, 0x27272A];
+      private static const STUDIO_BG_NAMES:Array = [""Sky Blue"", ""Midnight"", ""Sunset"", ""Mint"", ""Cream"", ""Slate"", ""Void"", ""Lavender""];
+      private static const STUDIO_BG_HEX:Array = [0x55A8DC, 0x0F172A, 0xF97316, 0x5EEAD4, 0xFEF3C7, 0x334155, 0x050509, 0xC4B5FD];
+      private static const STUDIO_HUE_NAMES:Array = [""Off"", ""Stage"", ""BG"", ""Both""];
+      private static const STUDIO_FX_NAMES:Array = [""Shadow"", ""Glass Refl."", ""Both"", ""Off""];
+      private static const DRAW_TOOLS:Array = [""Solid"", ""Plat"", ""Ledge L"", ""Ledge R"", ""Spawn""];
+
+      private function studioSettingsPath() : String
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         var id:String = (cfg && cfg.id) ? String(cfg.id) : ""Squiggle_Battlefield"";
+         return ""expansions/stages/"" + id + ""/settings.json"";
+      }}
+
+      private function initSquiggleStudio() : void
+      {{
+         if (m_studioInited) return;
+         m_studioInited = true;
+         resetDefaultDrawStage();
+         loadSquiggleSettings();
+         applySquiggleSettings(false);
+      }}
+
+      private function resetDefaultDrawStage() : void
+      {{
+         m_drawSolids = [{{ x0:-232, y0:62, x1:232, y1:146 }}];
+         m_drawPlats = [
+            {{ x0:-186, y0:-14, x1:-68, y1:2 }},
+            {{ x0:68, y0:-14, x1:186, y1:2 }},
+            {{ x0:-58, y0:-104, x1:58, y1:-88 }}
+         ];
+         m_drawLedges = [{{ x:-232, y:62, right:false }}, {{ x:232, y:62, right:true }}];
+         m_drawSpawns = [{{ x:-120, y:58 }}, {{ x:120, y:58 }}, {{ x:-48, y:58 }}, {{ x:48, y:58 }}];
+      }}
+
+      private function loadSquiggleSettings() : void
+      {{
+         try
+         {{
+            if (!m_s3dCls || !(""readStageFile"" in m_s3dCls)) return;
+            var raw:String = String(m_s3dCls.readStageFile(studioSettingsPath()) || """");
+            if (!raw || raw.length < 2) return;
+            var d:Object = JSON.parse(raw);
+            if (!d) return;
+            if (d.layout !== undefined) m_studioLayout = Math.max(0, Math.min(STUDIO_LAYOUTS.length - 1, int(d.layout)));
+            if (d.stageCol !== undefined) m_studioStageCol = Math.max(0, Math.min(STUDIO_STAGE_HEX.length - 1, int(d.stageCol)));
+            if (d.bgCol !== undefined) m_studioBgCol = Math.max(0, Math.min(STUDIO_BG_HEX.length - 1, int(d.bgCol)));
+            if (d.hueMode !== undefined) m_studioHueMode = Math.max(0, Math.min(STUDIO_HUE_NAMES.length - 1, int(d.hueMode)));
+            if (d.fxMode !== undefined) m_studioFxMode = Math.max(0, Math.min(STUDIO_FX_NAMES.length - 1, int(d.fxMode)));
+            if (d.solids is Array && (d.solids as Array).length > 0) m_drawSolids = d.solids as Array;
+            if (d.plats is Array) m_drawPlats = d.plats as Array;
+            if (d.ledges is Array) m_drawLedges = d.ledges as Array;
+            if (d.spawns is Array) m_drawSpawns = d.spawns as Array;
+         }}
+         catch (eL:*) {{}}
+      }}
+
+      private function saveSquiggleSettings() : void
+      {{
+         try
+         {{
+            if (!m_s3dCls || !(""writeStageFile"" in m_s3dCls)) return;
+            var obj:Object = {{
+               layout: m_studioLayout,
+               stageCol: m_studioStageCol,
+               bgCol: m_studioBgCol,
+               hueMode: m_studioHueMode,
+               fxMode: m_studioFxMode,
+               solids: m_drawSolids,
+               plats: m_drawPlats,
+               ledges: m_drawLedges,
+               spawns: m_drawSpawns
+            }};
+            m_s3dCls.writeStageFile(studioSettingsPath(), JSON.stringify(obj));
+         }}
+         catch (eS:*) {{}}
+      }}
+
+      private function hsvToRgbHex(hDeg:Number, s:Number, v:Number) : uint
+      {{
+         var h:Number = ((hDeg % 360) + 360) % 360;
+         var c:Number = v * s;
+         var x:Number = c * (1 - Math.abs(((h / 60) % 2) - 1));
+         var m:Number = v - c;
+         var r:Number = 0; var g:Number = 0; var b:Number = 0;
+         if (h < 60) {{ r = c; g = x; }}
+         else if (h < 120) {{ r = x; g = c; }}
+         else if (h < 180) {{ g = c; b = x; }}
+         else if (h < 240) {{ g = x; b = c; }}
+         else if (h < 300) {{ r = x; b = c; }}
+         else {{ r = c; b = x; }}
+         var ri:int = Math.max(0, Math.min(255, int(Math.round((r + m) * 255))));
+         var gi:int = Math.max(0, Math.min(255, int(Math.round((g + m) * 255))));
+         var bi:int = Math.max(0, Math.min(255, int(Math.round((b + m) * 255))));
+         return uint((ri << 16) | (gi << 8) | bi);
+      }}
+
+      private function setBackdropColor(rgb:uint) : void
+      {{
+         try
+         {{
+            if (!m_glbRoot || !m_glbRoot.basicBackdrop) return;
+            var cfg:Object = StagePackRuntime.config;
+            var dbRect:Object = cfg && cfg.deathBounds ? cfg.deathBounds : null;
+            var bdX:Number = dbRect ? (Number(dbRect.x) - 400) : -2400;
+            var bdY:Number = dbRect ? (Number(dbRect.y) - 400) : -1800;
+            var bdW:Number = dbRect ? (Number(dbRect.w) + 800) : 4800;
+            var bdH:Number = dbRect ? (Number(dbRect.h) + 800) : 3600;
+            var sh:* = m_glbRoot.basicBackdrop;
+            sh.graphics.clear();
+            sh.graphics.beginFill(rgb, 1);
+            sh.graphics.drawRect(bdX, bdY, bdW, bdH);
+            sh.graphics.endFill();
+         }}
+         catch (eB:*) {{}}
+      }}
+
+      private function setStageTintHex(rgb:uint) : void
+      {{
+         try
+         {{
+            if (!m_s3dCls || m_glbHandle <= 0 || !(""setTint"" in m_s3dCls)) return;
+            var r:Number = ((rgb >> 16) & 0xFF) / 255.0;
+            var g:Number = ((rgb >> 8) & 0xFF) / 255.0;
+            var b:Number = (rgb & 0xFF) / 255.0;
+            m_s3dCls.setTint(m_glbHandle, r, g, b);
+            m_glbAnimDirty = true;
+         }}
+         catch (eT:*) {{}}
+      }}
+
+      private function applyStudioFloorFx() : void
+      {{
+         try
+         {{
+            var sd:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dStageData"")) ? m_glbRoot[""__mesh3dStageData""] : null;
+            if (!sd) return;
+            var showShadow:Boolean = (m_studioFxMode == 0 || m_studioFxMode == 2);
+            var showRefl:Boolean = (m_studioFxMode == 1 || m_studioFxMode == 2);
+            if (sd.ShadowsRef) sd.ShadowsRef.visible = showShadow;
+            if (sd.ReflectionsRef)
+            {{
+               sd.ReflectionsRef.visible = showRefl;
+               sd.ReflectionsRef.alpha = 0.72;
+               if (showRefl)
+               {{
+                  for (var ri:int = 0; ri < sd.ReflectionsRef.numChildren; ri++)
+                  {{
+                     sd.ReflectionsRef.getChildAt(ri).visible = true;
+                  }}
+               }}
+            }}
+         }}
+         catch (eFx:*) {{}}
+      }}
+
+      private function ensureStudioPlatBases() : Array
+      {{
+         var plats:Array = safeGetPlatforms();
+         if (!m_studioPlatBaseX && plats && plats.length > 0)
+         {{
+            m_studioPlatBaseX = [];
+            m_studioPlatBaseY = [];
+            for (var i:int = 0; i < plats.length; i++)
+            {{
+               m_studioPlatBaseX.push(plats[i] ? Number(plats[i].getX()) : 0);
+               m_studioPlatBaseY.push(plats[i] ? Number(plats[i].getY()) : 0);
+            }}
+         }}
+         return plats;
+      }}
+
+      private function applyStudioLayout() : void
+      {{
+         var cfg:Object = StagePackRuntime.config;
+         var gm:Object = cfg ? cfg.glbModel : null;
+         if (!m_s3dCls || m_glbHandle <= 0 || !gm) return;
+         var plats:Array = ensureStudioPlatBases();
+         var maskRects:Array = [];
+
+         if (m_studioLayout == 4 && (m_drawSolids.length > 0 || m_drawPlats.length > 0))
+         {{
+            // Custom Drawn 3D Stage -> extrude all drawn solid & platform boxes in Mesh3DANE!
+            var parts:Array = [];
+            var si:int = 0;
+            for (si = 0; si < m_drawSolids.length; si++)
+            {{
+               var sb:Object = m_drawSolids[si];
+               parts.push(Number(sb.x0) + "","" + Number(sb.y0) + "","" + Number(sb.x1) + "","" + Number(sb.y1) + "",140"");
+               maskRects.push({{ x:Math.min(sb.x0, sb.x1), y:Math.min(sb.y0, sb.y1), w:Math.abs(sb.x1 - sb.x0), h:Math.max(40, Math.abs(sb.y1 - sb.y0)) }});
+            }}
+            for (si = 0; si < m_drawPlats.length; si++)
+            {{
+               var pb:Object = m_drawPlats[si];
+               var py0:Number = Math.min(pb.y0, pb.y1);
+               var py1:Number = Math.max(py0 + 14, Math.max(pb.y0, pb.y1));
+               parts.push(Number(pb.x0) + "","" + py0 + "","" + Number(pb.x1) + "","" + py1 + "",85"");
+               maskRects.push({{ x:Math.min(pb.x0, pb.x1), y:py0, w:Math.abs(pb.x1 - pb.x0), h:28 }});
+            }}
+            if (""setCustomBoxes"" in m_s3dCls)
+            {{
+               m_s3dCls.setCustomBoxes(m_glbHandle, parts.join("";""), Number(gm.platCenterX || 0), Number(gm.floorY || 62), Number(gm.platWidth || 469));
+            }}
+            if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dSetStudioCollision"") && m_glbRoot[""__mesh3dSetStudioCollision""] is Function)
+            {{
+               m_glbRoot[""__mesh3dSetStudioCollision""](true, m_drawSolids, m_drawPlats, m_drawLedges, []);
+            }}
+            if (m_drawSpawns && m_drawSpawns.length > 0)
+            {{
+               var charsC:Array = safeGetCharacters();
+               for (var ciC:int = 0; ciC < charsC.length; ciC++)
+               {{
+                  var chC:* = charsC[ciC];
+                  var spC:Object = m_drawSpawns[ciC % m_drawSpawns.length];
+                  if (chC && spC)
+                  {{
+                     try
+                     {{
+                        chC.setStartPosition(new Point(Number(spC.x), Number(spC.y)));
+                        chC.setSpawnPosition(new Point(Number(spC.x), Number(spC.y) - 90));
+                     }}
+                     catch (eSp:*) {{}}
+                  }}
+               }}
+            }}
+         }}
+         else
+         {{
+            if (""setCustomBoxes"" in m_s3dCls)
+            {{
+               m_s3dCls.setCustomBoxes(m_glbHandle, """", 0, 62, 469);
+            }}
+            // Built-in 3D GLB nodes: 0=MainDeck, 1=PlatLeft, 2=PlatRight, 3=PlatTop, 4=PlatSmashville
+            var showL:Boolean = (m_studioLayout == 0 || m_studioLayout == 3);
+            var showR:Boolean = (m_studioLayout == 0 || m_studioLayout == 3);
+            var showT:Boolean = (m_studioLayout == 0);
+            var showSV:Boolean = (m_studioLayout == 2);
+            if (""setNodeOffset"" in m_s3dCls)
+            {{
+               m_s3dCls.setNodeOffset(m_glbHandle, 1, 0, showL ? 0 : -999, 0);
+               m_s3dCls.setNodeOffset(m_glbHandle, 2, 0, showR ? 0 : -999, 0);
+               m_s3dCls.setNodeOffset(m_glbHandle, 3, 0, showT ? 0 : -999, 0);
+               m_s3dCls.setNodeOffset(m_glbHandle, 4, 0, showSV ? 0 : -999, 0);
+            }}
+            maskRects.push({{ x:-232, y:62, w:464, h:88 }});
+            var activeIds:Array = [];
+            if (showL) {{ maskRects.push({{ x:-186, y:-14, w:118, h:28 }}); activeIds.push(0); }}
+            if (showR) {{ maskRects.push({{ x:68, y:-14, w:118, h:28 }}); activeIds.push(1); }}
+            if (showT) {{ maskRects.push({{ x:-58, y:-104, w:116, h:28 }}); activeIds.push(2); }}
+            if (showSV) {{ maskRects.push({{ x:-175, y:-22, w:350, h:28 }}); activeIds.push(3); }}
+
+            if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dSetStudioCollision"") && m_glbRoot[""__mesh3dSetStudioCollision""] is Function)
+            {{
+               m_glbRoot[""__mesh3dSetStudioCollision""](false, null, null, null, activeIds);
+            }}
+         }}
+
+         if (m_glbRoot && (""rebuildFloorMasks"" in m_glbRoot))
+         {{
+            m_glbRoot.rebuildFloorMasks(maskRects);
+         }}
+         m_glbAnimDirty = true;
+      }}
+
+      private function applySquiggleSettings(doSave:Boolean) : void
+      {{
+         applyStudioLayout();
+         if (m_studioHueMode != 1 && m_studioHueMode != 3)
+         {{
+            setStageTintHex(uint(STUDIO_STAGE_HEX[m_studioStageCol]));
+         }}
+         if (m_studioHueMode != 2 && m_studioHueMode != 3)
+         {{
+            setBackdropColor(uint(STUDIO_BG_HEX[m_studioBgCol]));
+         }}
+         applyStudioFloorFx();
+         refreshStudioMenuText();
+         if (doSave) saveSquiggleSettings();
+      }}
+
+      private function stepSquiggleStudioAnim() : void
+      {{
+         if (!m_studioInited) initSquiggleStudio();
+         // Smooth Hue Shifting (gentle drift)
+         if (m_studioHueMode > 0)
+         {{
+            m_studioHueDeg = (m_studioHueDeg + 0.28) % 360;
+            if (m_studioHueMode == 1 || m_studioHueMode == 3)
+            {{
+               setStageTintHex(hsvToRgbHex(m_studioHueDeg, 0.88, 0.92));
+            }}
+            if (m_studioHueMode == 2 || m_studioHueMode == 3)
+            {{
+               setBackdropColor(hsvToRgbHex((m_studioHueDeg + 180) % 360, 0.58, 0.86));
+            }}
+         }}
+         // Smashville moving center 3D platform
+         if (m_studioLayout == 2 && m_s3dCls && m_glbHandle > 0 && (""setNodeOffset"" in m_s3dCls))
+         {{
+            var svDxSsf2:Number = Math.sin(m_glbAnimTime * 0.9) * 115.0;
+            var svDx3d:Number = svDxSsf2 / 38.6667;
+            m_s3dCls.setNodeOffset(m_glbHandle, 4, svDx3d, 0, 0);
+            var plats:Array = ensureStudioPlatBases();
+            if (plats && m_studioPlatBaseX)
+            {{
+               for (var i:int = 0; i < plats.length; i++)
+               {{
+                  var pl:* = plats[i];
+                  var pmc:* = pl ? pl.getMC() : null;
+                  if (pmc && pmc.hasOwnProperty(""glbPlatIdx"") && int(pmc.glbPlatIdx) == 3)
+                  {{
+                     pl.setX(Number(m_studioPlatBaseX[i]) + svDxSsf2);
+                     break;
+                  }}
+               }}
+            }}
+            m_glbAnimDirty = true;
+         }}
+      }}
+
+      private function makeStudioLabel(txt:String, sz:int, col:uint, w:Number, h:Number, bold:Boolean = true, align:String = ""left"") : *
+      {{
+         var tfCls:Class = flash.utils.getDefinitionByName(""flash.text.TextField"") as Class;
+         var fmtCls:Class = flash.utils.getDefinitionByName(""flash.text.TextFormat"") as Class;
+         var tf:* = new tfCls();
+         var fmt:* = new fmtCls(""_sans"", sz, col, bold);
+         fmt.align = align;
+         tf.defaultTextFormat = fmt;
+         tf.selectable = false;
+         tf.mouseEnabled = false;
+         tf.width = w;
+         tf.height = h;
+         tf.text = txt;
+         return tf;
+      }}
+
+      private function buildStudioPausePanel() : void
+      {{
+         if (m_studioPanel) return;
+         var ovRoot:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
+         if (!ovRoot) return;
+         var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+         var meCls:Class = flash.utils.getDefinitionByName(""flash.events.MouseEvent"") as Class;
+
+         var panel:* = new sprCls();
+         panel.x = 12;
+         panel.y = 46;
+         panel.scaleX = 0.72;
+         panel.scaleY = 0.72;
+         panel.graphics.beginFill(0x0B1020, 0.90);
+         panel.graphics.lineStyle(2, 0x3B82F6, 0.95);
+         panel.graphics.drawRoundRect(0, 0, 276, 268, 12, 12);
+         panel.graphics.endFill();
+
+         var title:* = makeStudioLabel(""SQUIGGLE 3D STUDIO"", 13, 0x93C5FD, 256, 22, true, ""center"");
+         title.x = 10; title.y = 8;
+         panel.addChild(title);
+
+         m_studioRowLabels = [];
+         m_studioRowBgs = [];
+         for (var r:int = 0; r < 7; r++)
+         {{
+            var rowSpr:* = new sprCls();
+            rowSpr.name = ""r"" + r;
+            rowSpr.x = 10;
+            rowSpr.y = 34 + r * 31;
+            rowSpr.buttonMode = true;
+            rowSpr.addEventListener(meCls.CLICK, onStudioRowClick);
+            var lbl:* = makeStudioLabel("""", 12, 0xF8FAFC, 248, 22, true, ""left"");
+            lbl.x = 8; lbl.y = 4;
+            rowSpr.addChild(lbl);
+            panel.addChild(rowSpr);
+            m_studioRowBgs.push(rowSpr);
+            m_studioRowLabels.push(lbl);
+         }}
+
+         var hint:* = makeStudioLabel(""Click or D-Pad/Attack | C-Stick: 3D Cam"", 10, 0x94A3B8, 256, 18, false, ""center"");
+         hint.x = 10; hint.y = 248;
+         panel.addChild(hint);
+
+         ovRoot.addChild(panel);
+         m_studioPanel = panel;
+         refreshStudioMenuText();
+      }}
+
+      private function refreshStudioMenuText() : void
+      {{
+         if (!m_studioRowLabels || m_studioRowLabels.length < 7) return;
+         var texts:Array = [
+            ""Layout:  < "" + STUDIO_LAYOUTS[m_studioLayout] + "" >"",
+            ""Stage:   < "" + STUDIO_STAGE_NAMES[m_studioStageCol] + "" >"",
+            ""BG:      < "" + STUDIO_BG_NAMES[m_studioBgCol] + "" >"",
+            ""Hue:     < "" + STUDIO_HUE_NAMES[m_studioHueMode] + "" >"",
+            ""Floor:   < "" + STUDIO_FX_NAMES[m_studioFxMode] + "" >"",
+            ""[ Draw Custom 3D Stage ]"",
+            ""[ Hide Menu (Taunt) ]""
+         ];
+         for (var i:int = 0; i < 7; i++)
+         {{
+            m_studioRowLabels[i].text = texts[i];
+            var bg:* = m_studioRowBgs[i];
+            var sel:Boolean = (i == m_studioSelRow);
+            bg.graphics.clear();
+            bg.graphics.beginFill(i == 5 ? (sel ? 0x2563EB : 0x1D4ED8) : (sel ? 0x1E3A8A : 0x151D33), sel ? 0.95 : 0.72);
+            bg.graphics.lineStyle(1, sel ? 0x60A5FA : 0x293548, 0.9);
+            bg.graphics.drawRoundRect(0, 0, 256, 26, 6, 6);
+            bg.graphics.endFill();
+         }}
+      }}
+
+      private function onStudioRowClick(e:*) : void
+      {{
+         try
+         {{
+            var nm:String = String(e.currentTarget.name || """");
+            var idx:int = int(nm.substr(1));
+            m_studioSelRow = idx;
+            activateStudioRow(idx, 1);
+         }}
+         catch (err:*) {{}}
+      }}
+
+      private function onDrawToolClick(e:*) : void
+      {{
+         try
+         {{
+            var nm:String = String(e.currentTarget.name || """");
+            m_drawTool = int(nm.substr(1));
+            redrawBlueprint();
+         }}
+         catch (err:*) {{}}
+      }}
+
+      private function onDrawActionClick(e:*) : void
+      {{
+         try
+         {{
+            var nm:String = String(e.currentTarget.name || """");
+            if (nm == ""undo"")
+            {{
+               if (m_drawTool == 0 && m_drawSolids.length > 0) m_drawSolids.pop();
+               else if (m_drawTool == 1 && m_drawPlats.length > 0) m_drawPlats.pop();
+               else if ((m_drawTool == 2 || m_drawTool == 3) && m_drawLedges.length > 0) m_drawLedges.pop();
+               else if (m_drawTool == 4 && m_drawSpawns.length > 0) m_drawSpawns.pop();
+               redrawBlueprint();
+            }}
+            else if (nm == ""clear"")
+            {{
+               m_drawSolids = []; m_drawPlats = []; m_drawLedges = []; m_drawSpawns = [];
+               redrawBlueprint();
+            }}
+            else if (nm == ""reset"")
+            {{
+               resetDefaultDrawStage();
+               redrawBlueprint();
+            }}
+            else if (nm == ""apply"")
+            {{
+               m_studioLayout = 4;
+               closeDraw3DEditor(true);
+            }}
+            else if (nm == ""cancel"")
+            {{
+               closeDraw3DEditor(false);
+            }}
+         }}
+         catch (err:*) {{}}
+      }}
+
+      private function activateStudioRow(row:int, dir:int) : void
+      {{
+         if (row == 0) m_studioLayout = (m_studioLayout + dir + STUDIO_LAYOUTS.length) % STUDIO_LAYOUTS.length;
+         else if (row == 1) m_studioStageCol = (m_studioStageCol + dir + STUDIO_STAGE_HEX.length) % STUDIO_STAGE_HEX.length;
+         else if (row == 2) m_studioBgCol = (m_studioBgCol + dir + STUDIO_BG_HEX.length) % STUDIO_BG_HEX.length;
+         else if (row == 3) m_studioHueMode = (m_studioHueMode + dir + STUDIO_HUE_NAMES.length) % STUDIO_HUE_NAMES.length;
+         else if (row == 4) m_studioFxMode = (m_studioFxMode + dir + STUDIO_FX_NAMES.length) % STUDIO_FX_NAMES.length;
+         else if (row == 5) {{ openDraw3DEditor(); return; }}
+         else if (row == 6) {{ m_studioHidden = true; if (m_studioPanel) m_studioPanel.visible = false; return; }}
+         applySquiggleSettings(true);
+      }}
+
+      private function stepSquigglePauseUi(pi:Object) : void
+      {{
+         if (!m_studioInited) initSquiggleStudio();
+         var isPaused:Boolean = Boolean(pi && pi.paused);
+         if (!isPaused)
+         {{
+            m_studioHidden = false;
+            if (m_studioPanel) m_studioPanel.visible = false;
+            if (m_drawOpen) closeDraw3DEditor(false);
+            return;
+         }}
+
+         var tog:Boolean = Boolean(pi.toggle);
+         if (tog && !m_studioPrevToggle && !m_drawOpen)
+         {{
+            m_studioHidden = !m_studioHidden;
+         }}
+         m_studioPrevToggle = tog;
+
+         if (m_drawOpen)
+         {{
+            if (m_studioPanel) m_studioPanel.visible = false;
+            return;
+         }}
+
+         if (!m_studioPanel) buildStudioPausePanel();
+         if (m_studioPanel)
+         {{
+            m_studioPanel.visible = !m_studioHidden;
+            if (m_studioPanel.parent) m_studioPanel.parent.setChildIndex(m_studioPanel, m_studioPanel.parent.numChildren - 1);
+         }}
+         if (m_studioHidden) return;
+
+         var dx:int = int(pi.dx || 0);
+         var dy:int = int(pi.dy || 0);
+         var ok:Boolean = Boolean(pi.ok);
+         if (dy != 0 && dy != m_studioPrevDy)
+         {{
+            m_studioSelRow = (m_studioSelRow + (dy > 0 ? 1 : -1) + 7) % 7;
+            refreshStudioMenuText();
+         }}
+         if (dx != 0 && dx != m_studioPrevDx && m_studioSelRow < 5)
+         {{
+            activateStudioRow(m_studioSelRow, dx > 0 ? 1 : -1);
+         }}
+         if (ok && !m_studioPrevOk)
+         {{
+            activateStudioRow(m_studioSelRow, 1);
+         }}
+         m_studioPrevDx = dx;
+         m_studioPrevDy = dy;
+         m_studioPrevOk = ok;
+      }}
+
+      // --- Interactive 2D -> Live 3D Stage Draw Editor ---
+      private function openDraw3DEditor() : void
+      {{
+         var ovRoot:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
+         if (!ovRoot) return;
+         m_drawOpen = true;
+         if (m_studioPanel) m_studioPanel.visible = false;
+         if (m_drawOverlay)
+         {{
+            m_drawOverlay.visible = true;
+            ovRoot.setChildIndex(m_drawOverlay, ovRoot.numChildren - 1);
+            redrawBlueprint();
+            return;
+         }}
+
+         var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+         var meCls:Class = flash.utils.getDefinitionByName(""flash.events.MouseEvent"") as Class;
+
+         var ov:* = new sprCls();
+         ov.scaleX = 640.0 / 960.0;
+         ov.scaleY = 360.0 / 540.0;
+         ov.graphics.beginFill(0x070B16, 0.94);
+         ov.graphics.drawRect(0, 0, 960, 540);
+         ov.graphics.endFill();
+
+         var barTitle:* = makeStudioLabel(""DRAW 3D STAGE EDITOR  (Drag boxes | Click ledges/spawns)"", 13, 0x93C5FD, 480, 22, true, ""left"");
+         barTitle.x = 16; barTitle.y = 10;
+         ov.addChild(barTitle);
+
+         m_drawToolBtns = [];
+         for (var ti:int = 0; ti < DRAW_TOOLS.length; ti++)
+         {{
+            var tb:* = new sprCls();
+            tb.name = ""t"" + ti;
+            tb.x = 16 + ti * 86;
+            tb.y = 38;
+            tb.buttonMode = true;
+            tb.addEventListener(meCls.CLICK, onDrawToolClick);
+            var tLbl:* = makeStudioLabel(DRAW_TOOLS[ti], 11, 0xF8FAFC, 78, 20, true, ""center"");
+            tLbl.y = 4;
+            tb.addChild(tLbl);
+            ov.addChild(tb);
+            m_drawToolBtns.push(tb);
+         }}
+
+         var actions:Array = [
+            {{ id:""undo"", label:""Undo"", col:0x475569, x:468, w:68 }},
+            {{ id:""clear"", label:""Clear"", col:0x991B1B, x:544, w:68 }},
+            {{ id:""reset"", label:""Reset BF"", col:0x334155, x:620, w:84 }},
+            {{ id:""apply"", label:""Apply 3D & Save"", col:0x16A34A, x:712, w:136 }},
+            {{ id:""cancel"", label:""Cancel"", col:0x64748B, x:858, w:78 }}
+         ];
+         for (var ai:int = 0; ai < actions.length; ai++)
+         {{
+            var act:Object = actions[ai];
+            var bw:Number = Number(act.w);
+            var ab:* = new sprCls();
+            ab.name = String(act.id);
+            ab.x = act.x; ab.y = 38; ab.buttonMode = true;
+            ab.graphics.beginFill(act.col, 0.95);
+            ab.graphics.drawRoundRect(0, 0, bw, 24, 6, 6);
+            ab.graphics.endFill();
+            var aLbl:* = makeStudioLabel(act.label, 11, 0xFFFFFF, bw, 20, true, ""center"");
+            aLbl.y = 4;
+            ab.addChild(aLbl);
+            ab.addEventListener(meCls.CLICK, onDrawActionClick);
+            ov.addChild(ab);
+         }}
+
+         var canvas:* = new sprCls();
+         canvas.x = 30;
+         canvas.y = 74;
+         canvas.addEventListener(meCls.MOUSE_DOWN, onDrawMouseDown);
+         canvas.addEventListener(meCls.MOUSE_MOVE, onDrawMouseMove);
+         canvas.addEventListener(meCls.MOUSE_UP, onDrawMouseUp);
+         ov.addChild(canvas);
+         m_drawCanvas = canvas;
+
+         ovRoot.addChild(ov);
+         m_drawOverlay = ov;
+         redrawBlueprint();
+      }}
+
+      private function closeDraw3DEditor(apply:Boolean) : void
+      {{
+         m_drawOpen = false;
+         m_drawDrag = false;
+         if (m_drawOverlay) m_drawOverlay.visible = false;
+         if (apply)
+         {{
+            applySquiggleSettings(true);
+         }}
+      }}
+
+      private function screenToSsf2X(cx:Number) : Number {{ return (cx - 450) * (640.0 / 900.0); }}
+      private function screenToSsf2Y(cy:Number) : Number {{ return (cy - 245) * (380.0 / 440.0); }}
+      private function ssf2ToScreenX(sx:Number) : Number {{ return 450 + sx * (900.0 / 640.0); }}
+      private function ssf2ToScreenY(sy:Number) : Number {{ return 245 + sy * (440.0 / 380.0); }}
+
+      private function onDrawMouseDown(e:*) : void
+      {{
+         var sx:Number = Math.round(screenToSsf2X(m_drawCanvas.mouseX) / 4) * 4;
+         var sy:Number = Math.round(screenToSsf2Y(m_drawCanvas.mouseY) / 4) * 4;
+         if (m_drawTool == 0 || m_drawTool == 1)
+         {{
+            m_drawDrag = true;
+            m_drawX0 = m_drawX1 = sx;
+            m_drawY0 = m_drawY1 = sy;
+         }}
+         else if (m_drawTool == 2 || m_drawTool == 3)
+         {{
+            m_drawLedges.push({{ x:sx, y:sy, right:(m_drawTool == 3) }});
+            redrawBlueprint();
+         }}
+         else if (m_drawTool == 4)
+         {{
+            if (m_drawSpawns.length >= 4) m_drawSpawns.shift();
+            m_drawSpawns.push({{ x:sx, y:sy }});
+            redrawBlueprint();
+         }}
+      }}
+
+      private function onDrawMouseMove(e:*) : void
+      {{
+         if (!m_drawDrag) return;
+         m_drawX1 = Math.round(screenToSsf2X(m_drawCanvas.mouseX) / 4) * 4;
+         m_drawY1 = Math.round(screenToSsf2Y(m_drawCanvas.mouseY) / 4) * 4;
+         redrawBlueprint();
+      }}
+
+      private function onDrawMouseUp(e:*) : void
+      {{
+         if (!m_drawDrag) return;
+         m_drawDrag = false;
+         var x0:Number = Math.min(m_drawX0, m_drawX1);
+         var x1:Number = Math.max(m_drawX0, m_drawX1);
+         var y0:Number = Math.min(m_drawY0, m_drawY1);
+         var y1:Number = Math.max(m_drawY0, m_drawY1);
+         if (x1 - x0 >= 16)
+         {{
+            if (m_drawTool == 0)
+            {{
+               m_drawSolids.push({{ x0:x0, y0:y0, x1:x1, y1:Math.max(y0 + 20, y1) }});
+            }}
+            else if (m_drawTool == 1 && m_drawPlats.length < 8)
+            {{
+               m_drawPlats.push({{ x0:x0, y0:y0, x1:x1, y1:Math.max(y0 + 14, y1) }});
+            }}
+         }}
+         redrawBlueprint();
+      }}
+
+      private function redrawBlueprint() : void
+      {{
+         if (!m_drawCanvas) return;
+         var ti:int = 0;
+         for (ti = 0; ti < m_drawToolBtns.length; ti++)
+         {{
+            var tb:* = m_drawToolBtns[ti];
+            var on:Boolean = (ti == m_drawTool);
+            tb.graphics.clear();
+            tb.graphics.beginFill(on ? 0x2563EB : 0x1E293B, 0.95);
+            tb.graphics.lineStyle(1, on ? 0x93C5FD : 0x334155, 1);
+            tb.graphics.drawRoundRect(0, 0, 78, 24, 6, 6);
+            tb.graphics.endFill();
+         }}
+
+         var g:* = m_drawCanvas.graphics;
+         g.clear();
+         g.beginFill(0x0F172A, 0.96);
+         g.lineStyle(2, 0x334155, 1);
+         g.drawRect(0, 0, 900, 440);
+         g.endFill();
+
+         // Grid lines
+         g.lineStyle(1, 0x1E293B, 0.8);
+         for (var gx:int = 45; gx < 900; gx += 45) {{ g.moveTo(gx, 0); g.lineTo(gx, 440); }}
+         for (var gy:int = 44; gy < 440; gy += 44) {{ g.moveTo(0, gy); g.lineTo(900, gy); }}
+         // Center axes
+         g.lineStyle(1, 0x3B82F6, 0.35);
+         g.moveTo(450, 0); g.lineTo(450, 440);
+         g.moveTo(0, ssf2ToScreenY(62)); g.lineTo(900, ssf2ToScreenY(62));
+
+         // Solid blocks (royal blue)
+         var i:int = 0;
+         for (i = 0; i < m_drawSolids.length; i++)
+         {{
+            var sb:Object = m_drawSolids[i];
+            g.beginFill(0x1D4ED8, 0.85);
+            g.lineStyle(2, 0x000000, 1);
+            g.drawRect(ssf2ToScreenX(sb.x0), ssf2ToScreenY(sb.y0), ssf2ToScreenX(sb.x1) - ssf2ToScreenX(sb.x0), ssf2ToScreenY(sb.y1) - ssf2ToScreenY(sb.y0));
+            g.endFill();
+         }}
+         // Soft platforms (cyan)
+         for (i = 0; i < m_drawPlats.length; i++)
+         {{
+            var pb:Object = m_drawPlats[i];
+            g.beginFill(0x06B6D4, 0.85);
+            g.lineStyle(2, 0x000000, 1);
+            g.drawRect(ssf2ToScreenX(pb.x0), ssf2ToScreenY(pb.y0), ssf2ToScreenX(pb.x1) - ssf2ToScreenX(pb.x0), Math.max(10, ssf2ToScreenY(pb.y1) - ssf2ToScreenY(pb.y0)));
+            g.endFill();
+         }}
+         // Ledges (orange triangles)
+         for (i = 0; i < m_drawLedges.length; i++)
+         {{
+            var lg:Object = m_drawLedges[i];
+            var lx:Number = ssf2ToScreenX(lg.x);
+            var ly:Number = ssf2ToScreenY(lg.y);
+            g.beginFill(0xF97316, 1);
+            g.lineStyle(1, 0xFFFFFF, 1);
+            g.drawCircle(lx, ly, 6);
+            g.endFill();
+         }}
+         // Spawns (green circles)
+         for (i = 0; i < m_drawSpawns.length; i++)
+         {{
+            var sp:Object = m_drawSpawns[i];
+            g.beginFill(0x22C55E, 1);
+            g.lineStyle(2, 0xFFFFFF, 1);
+            g.drawCircle(ssf2ToScreenX(sp.x), ssf2ToScreenY(sp.y), 8);
+            g.endFill();
+         }}
+         // Active drag preview
+         if (m_drawDrag)
+         {{
+            var px0:Number = ssf2ToScreenX(Math.min(m_drawX0, m_drawX1));
+            var py0:Number = ssf2ToScreenY(Math.min(m_drawY0, m_drawY1));
+            var px1:Number = ssf2ToScreenX(Math.max(m_drawX0, m_drawX1));
+            var py1:Number = ssf2ToScreenY(Math.max(m_drawY0, m_drawY1));
+            g.beginFill(m_drawTool == 0 ? 0x3B82F6 : 0x22D3EE, 0.45);
+            g.lineStyle(2, 0xFFFFFF, 0.9);
+            g.drawRect(px0, py0, px1 - px0, Math.max(10, py1 - py0));
+            g.endFill();
+         }}
+      }}
+
+      private function disposeSquiggleStudio() : void
+      {{
+         try {{ if (m_studioPanel && m_studioPanel.parent) m_studioPanel.parent.removeChild(m_studioPanel); }} catch (e1:*) {{}}
+         try {{ if (m_drawOverlay && m_drawOverlay.parent) m_drawOverlay.parent.removeChild(m_drawOverlay); }} catch (e2:*) {{}}
+         m_studioPanel = null;
+         m_drawOverlay = null;
+         m_drawCanvas = null;
+         m_drawOpen = false;
+         m_studioInited = false;
       }}
 
       private function postCameraSync() : void
@@ -4755,6 +7078,42 @@ namespace SSF2ModManager.Services.StagePorting
             if (""setAnimTime"" in m_s3dCls)
             {{
                m_s3dCls.setAnimTime(m_glbHandle, m_glbAnimTime);
+            }}
+            if (cfg.glbModel.studioMode)
+            {{
+               stepSquiggleStudioAnim();
+            }}
+            if (cfg.glbModel.stageBuilder)
+            {{
+               applyStudioFloorFx();
+               if (m_studioHueMode > 0)
+               {{
+                  m_studioHueDeg = (m_studioHueDeg + 0.28) % 360;
+                  if (m_studioHueMode == 1 || m_studioHueMode == 3) setStageTintHex(hsvToRgbHex(m_studioHueDeg, 0.88, 0.92));
+                  if (m_studioHueMode == 2 || m_studioHueMode == 3) setBackdropColor(hsvToRgbHex((m_studioHueDeg + 180) % 360, 0.58, 0.86));
+               }}
+               if (m_sbMovers && m_sbMovers.length > 0)
+               {{
+                  for (var mvi:int = 0; mvi < m_sbMovers.length; mvi++)
+                  {{
+                     var mv:Object = m_sbMovers[mvi];
+                     var ang:Number = m_glbAnimTime * Number(mv.speed || 0.9);
+                     var amp:Number = Number(mv.amp || 90);
+                     var dxSsf2:Number = 0; var dySsf2:Number = 0;
+                     if (mv.mode == ""horiz"") dxSsf2 = Math.sin(ang) * amp;
+                     else if (mv.mode == ""vert"") dySsf2 = Math.sin(ang) * amp;
+                     else if (mv.mode == ""circle"") {{ dxSsf2 = Math.cos(ang) * amp; dySsf2 = Math.sin(ang) * amp * 0.65; }}
+                     if (""setCustomBatchOffset"" in m_s3dCls)
+                     {{
+                        m_s3dCls.setCustomBatchOffset(m_glbHandle, int(mv.shapeId), dxSsf2 / 38.6667, -dySsf2 / 38.6667, 0);
+                     }}
+                     if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dMoveCustomShape"") && m_glbRoot[""__mesh3dMoveCustomShape""] is Function)
+                     {{
+                        m_glbRoot[""__mesh3dMoveCustomShape""](int(mv.shapeId), dxSsf2, dySsf2);
+                     }}
+                  }}
+                  m_glbAnimDirty = true;
+               }}
             }}
             var mps:Array = cfg.glbModel.movingPlats as Array;
             if (mps && mps.length > 0 && (""setNodeOffset"" in m_s3dCls))
