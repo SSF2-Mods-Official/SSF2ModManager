@@ -127,6 +127,17 @@ namespace TesterUpdate
             "SSF2 Shell/expansions/stages/Squiggle_Battlefield/",
             "SSF2 Shell/expansions/stages/Legacy Balcony/",
             "SSF2 Shell/expansions/stages/TV Time/",
+            "SSF2 Shell/expansions/stages/Prism_Sanctuary_3D/",
+            "SSF2 Shell/expansions/stages/Orbit_Foundry_3D/",
+            "SSF2 Shell/expansions/stages/Glacier_Spire_3D/",
+            "SSF2 Shell/expansions/stages/Skyline_Drift_3D/",
+            "SSF2 Shell/expansions/stages/Clockwork_Observatory_3D/",
+            "SSF2 Shell/expansions/stages/Emerald_Canopy_3D/",
+            "SSF2 Shell/expansions/stages/Small_Town_Square_3D/",
+            "SSF2 Shell/expansions/stages/Big_City_Rooftops_3D/",
+            "SSF2 Shell/expansions/stages/Metropolis_Arena_3D/",
+            "SSF2 Shell/expansions/stages/Neon_Target_Gauntlet_3D/",
+            "SSF2 Shell/expansions/songs/Uploaded Songs/bgm_final_destination_3d_1.mp3",
             "SSF2 Shell/expansions/songs/Uploaded Songs/bgm_legacy_balcony_1.mp3",
             "SSF2 Shell/expansions/songs/Uploaded Songs/bgm_tv_time_1.mp3"
         };

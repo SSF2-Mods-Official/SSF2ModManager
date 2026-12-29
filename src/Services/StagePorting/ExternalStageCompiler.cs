@@ -242,7 +242,8 @@ namespace SSF2ModManager.Services.StagePorting
             if (spec.GlbModel != null && File.Exists(spec.GlbModel.SourcePath))
             {
                 var glbDest = Path.Combine(outDir, "stage_model.glb");
-                File.Copy(spec.GlbModel.SourcePath, glbDest, overwrite: true);
+                if (!string.Equals(Path.GetFullPath(spec.GlbModel.SourcePath), Path.GetFullPath(glbDest), StringComparison.OrdinalIgnoreCase))
+                    File.Copy(spec.GlbModel.SourcePath, glbDest, overwrite: true);
                 glbRelPath = Path.GetRelativePath(shellRoot, glbDest).Replace('\\', '/');
             }
 
@@ -267,7 +268,8 @@ namespace SSF2ModManager.Services.StagePorting
             {
                 if (srcVideo.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
                 {
-                    File.Copy(srcVideo, dstMp4, overwrite: true);
+                    if (!string.Equals(Path.GetFullPath(srcVideo), Path.GetFullPath(dstMp4), StringComparison.OrdinalIgnoreCase))
+                        File.Copy(srcVideo, dstMp4, overwrite: true);
                     return true;
                 }
                 var ffmpeg = AppPaths.FfmpegExe;
@@ -704,6 +706,7 @@ namespace SSF2ModManager.Services.StagePorting
                 ["dynPlats"] = dynPlatsArr,
                 ["roaSfxNames"] = sfxNamesArr,
                 ["roaGml"] = spec.RoaGmlProgram,
+                ["enableReflection"] = spec.EnableReflection || (spec.GlbModel != null && (spec.GlbModel.StudioMode || spec.GlbModel.StageBuilderRuntime)),
                 ["pictoHazards"] = !string.IsNullOrWhiteSpace(spec.PictoHazardsJson) ? JToken.Parse(spec.PictoHazardsJson) : null
             };
 
@@ -823,10 +826,10 @@ namespace SSF2ModManager.Services.StagePorting
             var dTop = Math.Min(db.Y - 600.0, floorY - 900.0);
             var dBot = Math.Max((db.Y + db.Height) + 600.0, floorY + 900.0);
 
-            var lEdge = stageLeft - 14.0;
-            var rEdge = stageRight + 14.0;
-            var splitY = floorY + 12.0;
-            var underY = floorY + 56.0;
+            var lEdge = stageLeft - 2.0;
+            var rEdge = stageRight + 2.0;
+            var splitY = floorY - 10.0;
+            var underY = floorY + 52.0;
 
             void AddBound(string type, double x0, double y0, double x1, double y1)
             {
@@ -842,17 +845,19 @@ namespace SSF2ModManager.Services.StagePorting
                 });
             }
 
+            // Off-stage left/right: push INWARD toward the nearest ledge
             AddBound("l_bound_upper", dLeft, dTop, lEdge, splitY);
             AddBound("r_bound_upper", rEdge, dTop, dRight, splitY);
             AddBound("l_bound_lower", dLeft, splitY, lEdge, dBot);
             AddBound("r_bound_lower", rEdge, splitY, dRight, dBot);
-            AddBound("l_bound_lower", lEdge, underY, stageMidX, dBot);
-            AddBound("r_bound_lower", stageMidX, underY, rEdge, dBot);
+            // Directly underneath the solid deck: push OUTWARD around the nearest ledge (never into the center underside!)
+            AddBound("r_bound_lower", lEdge, underY, stageMidX, dBot);
+            AddBound("l_bound_lower", stageMidX, underY, rEdge, dBot);
 
-            var span = Math.Max(80.0, (stageRight - stageLeft) - 56.0);
+            var span = Math.Max(80.0, (stageRight - stageLeft) - 28.0);
             for (var k = 0; k < 5; k++)
             {
-                var bx = (stageLeft + 28.0) + span * (k / 4.0);
+                var bx = (stageLeft + 14.0) + span * (k / 4.0);
                 beacons.Add(new JObject { ["x"] = bx, ["y"] = floorY - 22.0 });
             }
 
@@ -1918,7 +1923,7 @@ namespace SSF2ModManager.Services.StagePorting
             var smW:Number = (smBmp ? smBmp.width : 64) * Number(sm.sx);
             var smX:Number = Number(sm.x);
             var smY:Number = Number(sm.y);
-            maskMc.graphics.drawRect(smX, smY - 40, smW, 64);
+            maskMc.graphics.drawRect(smX, smY - 14, smW, 28);
             lightX = smX + smW * 0.5;
             lightY = smY - 380;
          }}
@@ -1929,37 +1934,41 @@ namespace SSF2ModManager.Services.StagePorting
                var pm:Object = pms[pi];
                var pmBmp:BitmapData = StagePackRuntime.getBitmapData(int(pm.img));
                var pmW:Number = (pmBmp ? pmBmp.width : 64) * Number(pm.sx);
-               maskMc.graphics.drawRect(Number(pm.x), Number(pm.y) - 28, pmW, 44);
+               maskMc.graphics.drawRect(Number(pm.x), Number(pm.y) - 10, pmW, 22);
             }}
          }}
          maskMc.graphics.endFill();
          this.addChild(maskMc);
          this.shadowMask = maskMc;
 
-         var reflMc:MovieClip = new MovieClip();
-         reflMc.name = ""reflectionMask"";
-         reflMc.mouseEnabled = false;
-         reflMc.mouseChildren = false;
-         reflMc.graphics.beginFill(0xFFFFFF, 1);
-         if (sm)
+         if (Boolean(cfg.enableReflection))
          {{
-            var rSmBmp:BitmapData = StagePackRuntime.getBitmapData(int(sm.img));
-            var rSmW:Number = (rSmBmp ? rSmBmp.width : 64) * Number(sm.sx);
-            reflMc.graphics.drawRect(Number(sm.x), Number(sm.y) - 6, rSmW, 88);
-         }}
-         if (pms)
-         {{
-            for (var rpi:int = 0; rpi < pms.length; rpi++)
+            var reflMc:MovieClip = new MovieClip();
+            reflMc.name = ""reflectionMask"";
+            reflMc.mouseEnabled = false;
+            reflMc.mouseChildren = false;
+            reflMc.graphics.beginFill(0xFFFFFF, 1);
+            if (sm)
             {{
-               var rpm:Object = pms[rpi];
-               var rPmBmp:BitmapData = StagePackRuntime.getBitmapData(int(rpm.img));
-               var rPmW:Number = (rPmBmp ? rPmBmp.width : 64) * Number(rpm.sx);
-               reflMc.graphics.drawRect(Number(rpm.x), Number(rpm.y) - 4, rPmW, 28);
+               var rSmBmp:BitmapData = StagePackRuntime.getBitmapData(int(sm.img));
+               var rSmW:Number = (rSmBmp ? rSmBmp.width : 64) * Number(sm.sx);
+               var rSmH:Number = (rSmBmp ? rSmBmp.height : 64) * Number(sm.sy);
+               reflMc.graphics.drawRect(Number(sm.x), Number(sm.y), rSmW, Math.max(18, Math.min(rSmH, 54)));
             }}
+            if (pms)
+            {{
+               for (var rpi:int = 0; rpi < pms.length; rpi++)
+               {{
+                  var rpm:Object = pms[rpi];
+                  var rPmBmp:BitmapData = StagePackRuntime.getBitmapData(int(rpm.img));
+                  var rPmW:Number = (rPmBmp ? rPmBmp.width : 64) * Number(rpm.sx);
+                  reflMc.graphics.drawRect(Number(rpm.x), Number(rpm.y), rPmW, 14);
+               }}
+            }}
+            reflMc.graphics.endFill();
+            this.addChild(reflMc);
+            this.reflectionMask = reflMc;
          }}
-         reflMc.graphics.endFill();
-         this.addChild(reflMc);
-         this.reflectionMask = reflMc;
 
          var ls:MovieClip = new MovieClip();
          ls.name = ""light_source"";
@@ -1980,7 +1989,7 @@ namespace SSF2ModManager.Services.StagePorting
             for (var si:int = 0; si < rects.length; si++)
             {{
                var sr:Object = rects[si];
-               this.shadowMask.graphics.drawRect(Number(sr.x), Number(sr.y) - 36, Number(sr.w), 58);
+               this.shadowMask.graphics.drawRect(Number(sr.x), Number(sr.y) - 12, Number(sr.w), 24);
             }}
             this.shadowMask.graphics.endFill();
          }}
@@ -1991,7 +2000,9 @@ namespace SSF2ModManager.Services.StagePorting
             for (var ri:int = 0; ri < rects.length; ri++)
             {{
                var rr:Object = rects[ri];
-               this.reflectionMask.graphics.drawRect(Number(rr.x), Number(rr.y) - 36, Number(rr.w), Number(rr.h || 64) + 96);
+               var rh:Number = Number(rr.h || 44);
+               // Strictly inside the glossy floor surface (never above floorY or dangling below the deck!)
+               this.reflectionMask.graphics.drawRect(Number(rr.x), Number(rr.y), Number(rr.w), Math.max(12, Math.min(rh, 52)));
             }}
             this.reflectionMask.graphics.endFill();
          }}
@@ -2572,7 +2583,17 @@ namespace SSF2ModManager.Services.StagePorting
 
       override public function __dispose() : void
       {{
+         m_disposed = true;
          m_gml = null;
+         try
+         {{
+            if (m_glbRoot)
+            {{
+               m_glbRoot.onPostCameraSync = null;
+               if (m_glbRoot.disposeStageListeners is Function) m_glbRoot.disposeStageListeners();
+            }}
+         }}
+         catch (eR0:*) {{}}
          disposeGlb3D();
          try
          {{
@@ -2673,7 +2694,21 @@ namespace SSF2ModManager.Services.StagePorting
       }}
 
       private var m_glbInited:Boolean = false;
+      private var m_disposed:Boolean = false;
       private var m_glbRoot:* = null;
+      private var m_sbTargetMode:Boolean = false;
+      private var m_sbTargetStageId:String = """";
+      private var m_sbTargets:Array = [];
+      private var m_sbTargetBursts:Array = [];
+      private var m_sbTargetLayer:* = null;
+      private var m_sbTargetHud:* = null;
+      private var m_sbTargetTf:* = null;
+      private var m_sbTargetBanner:* = null;
+      private var m_sbTargetTotal:int = 0;
+      private var m_sbTargetBroken:int = 0;
+      private var m_sbTargetFrames:int = 0;
+      private var m_sbTargetDone:Boolean = false;
+      private var m_sbTargetDoneTicks:int = 0;
       private var m_lastGlbCamX:Number = NaN;
       private var m_lastGlbCamY:Number = NaN;
       private var m_lastGlbCamW:Number = NaN;
@@ -2829,6 +2864,7 @@ namespace SSF2ModManager.Services.StagePorting
 
       private function renderGlb3D() : void
       {{
+         if (m_disposed) return;
          var cfg:Object = StagePackRuntime.config;
          if (!cfg) return;
          var camX:Number = 0;
@@ -3198,7 +3234,7 @@ namespace SSF2ModManager.Services.StagePorting
                   var cr:Number = ((col >> 16) & 0xFF) / 255.0;
                   var cg:Number = ((col >> 8) & 0xFF) / 255.0;
                   var cb:Number = (col & 0xFF) / 255.0;
-                  if (mat != ""squiggle"" && mat != ""solid"") {{ cr = 1; cg = 1; cb = 1; }}
+                  if (mat != ""squiggle"" && mat != ""solid"" && mat != ""glass"" && mat != ""ice"" && mat != ""neon"" && mat != ""crystal"") {{ cr = 1; cg = 1; cb = 1; }}
                   lines3d.push(matSpec + ""|"" + z0 + ""|"" + z1 + ""|"" + outline + ""|"" + cr.toFixed(3) + "","" + cg.toFixed(3) + "","" + cb.toFixed(3) + ""|"" + ptTokens.join("";""));
                }}
                else
@@ -3253,6 +3289,7 @@ namespace SSF2ModManager.Services.StagePorting
                }});
             }}
             if (""rebuildFloorMasks"" in root) root.rebuildFloorMasks(maskRects);
+            initStageBuilderTargets(doc, root, id);
 
             var spArr:Array = doc.spawns as Array;
             if (spArr && spArr.length > 0)
@@ -3281,12 +3318,287 @@ namespace SSF2ModManager.Services.StagePorting
          }}
       }}
 
+      private function initStageBuilderTargets(doc:Object, root:*, stageId:String) : void
+      {{
+         disposeStageBuilderTargets();
+         try
+         {{
+            if (!doc || !doc.targetTest) return;
+            var tList:Array = doc.targets as Array;
+            if (!tList || tList.length == 0) return;
+            var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+            var tfCls:Class = flash.utils.getDefinitionByName(""flash.text.TextField"") as Class;
+            var fmtCls:Class = flash.utils.getDefinitionByName(""flash.text.TextFormat"") as Class;
+            m_sbTargetMode = true;
+            m_sbTargetStageId = stageId;
+            m_sbTargets = [];
+            m_sbTargetBursts = [];
+            m_sbTargetTotal = tList.length;
+            m_sbTargetBroken = 0;
+            m_sbTargetFrames = 0;
+            m_sbTargetDone = false;
+            m_sbTargetDoneTicks = 0;
+
+            var mid:* = this.getMidground();
+            m_sbTargetLayer = new sprCls();
+            if (mid) mid.addChild(m_sbTargetLayer);
+            else if (root && root.foreground) root.foreground.addChild(m_sbTargetLayer);
+
+            for (var i:int = 0; i < tList.length; i++)
+            {{
+               var td:Object = tList[i];
+               var r:Number = Math.max(12, Number(td.r || 18));
+               var sp:* = new sprCls();
+               sp.graphics.lineStyle(2, 0x1E293B, 0.95);
+               sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r); sp.graphics.endFill();
+               sp.graphics.lineStyle();
+               sp.graphics.beginFill(0xFFFFFF, 1.0); sp.graphics.drawCircle(0, 0, r * 0.68); sp.graphics.endFill();
+               sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r * 0.36); sp.graphics.endFill();
+               sp.graphics.beginFill(0xFFFFFF, 0.75); sp.graphics.drawCircle(-r * 0.25, -r * 0.25, r * 0.16); sp.graphics.endFill();
+               sp.x = Number(td.x || 0);
+               sp.y = Number(td.y || 0);
+               m_sbTargetLayer.addChild(sp);
+               m_sbTargets.push({{
+                  sp: sp, bx: Number(td.x || 0), by: Number(td.y || 0),
+                  x: Number(td.x || 0), y: Number(td.y || 0), r: r,
+                  mode: String(td.moveMode || ""off""), amp: Number(td.moveAmp || 65),
+                  speed: Number(td.moveSpeed || 1.2), phase: Number(td.phase || (i * 0.8)),
+                  broken: false
+               }});
+            }}
+
+            var overlayRoot:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
+            if (overlayRoot)
+            {{
+               m_sbTargetHud = new sprCls();
+               m_sbTargetHud.x = 12; m_sbTargetHud.y = 10;
+               m_sbTargetHud.graphics.beginFill(0x0B1120, 0.84);
+               m_sbTargetHud.graphics.lineStyle(1.5, 0xEF4444, 0.95);
+               m_sbTargetHud.graphics.drawRoundRect(0, 0, 212, 34, 8, 8);
+               m_sbTargetHud.graphics.endFill();
+               m_sbTargetTf = new tfCls();
+               m_sbTargetTf.defaultTextFormat = new fmtCls(""_sans"", 13, 0xF8FAFC, true);
+               m_sbTargetTf.selectable = false; m_sbTargetTf.mouseEnabled = false;
+               m_sbTargetTf.x = 10; m_sbTargetTf.y = 7; m_sbTargetTf.width = 196; m_sbTargetTf.height = 24;
+               m_sbTargetTf.text = ""TARGETS: 0/"" + m_sbTargetTotal + ""   0:00'00"";
+               m_sbTargetHud.addChild(m_sbTargetTf);
+               overlayRoot.addChild(m_sbTargetHud);
+            }}
+         }}
+         catch (eTt:*) {{ log3d(""targetTest init err: "" + eTt); }}
+      }}
+
+      private function formatTargetTime(frames:int) : String
+      {{
+         var totalMs:int = int(Math.round((frames * 1000.0) / 30.0));
+         var mins:int = int(totalMs / 60000);
+         var secs:int = int((totalMs % 60000) / 1000);
+         var cs:int = int((totalMs % 1000) / 10);
+         return mins + "":"" + (secs < 10 ? ""0"" : """") + secs + ""'"" + (cs < 10 ? ""0"" : """") + cs;
+      }}
+
+      private function stepStageBuilderTargets() : void
+      {{
+         if (m_disposed || !m_sbTargetMode) return;
+         try
+         {{
+            var sd:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dStageData"")) ? m_glbRoot[""__mesh3dStageData""] : null;
+            if (sd && sd.Paused) return;
+            var bi:int = 0;
+            for (bi = m_sbTargetBursts.length - 1; bi >= 0; bi--)
+            {{
+               var bObj:Object = m_sbTargetBursts[bi];
+               bObj.t++;
+               if (bObj.sp)
+               {{
+                  bObj.sp.scaleX = 1.0 + bObj.t * 0.14;
+                  bObj.sp.scaleY = 1.0 + bObj.t * 0.14;
+                  bObj.sp.alpha = Math.max(0, 1.0 - bObj.t / 12.0);
+               }}
+               if (bObj.t >= 12)
+               {{
+                  if (bObj.sp && bObj.sp.parent) bObj.sp.parent.removeChild(bObj.sp);
+                  m_sbTargetBursts.splice(bi, 1);
+               }}
+            }}
+
+            if (m_sbTargetDone)
+            {{
+               m_sbTargetDoneTicks++;
+               if (m_sbTargetDoneTicks == 85 && m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dEndTargetTest"") && m_glbRoot[""__mesh3dEndTargetTest""] is Function)
+               {{
+                  m_glbRoot[""__mesh3dEndTargetTest""]();
+               }}
+               return;
+            }}
+
+            m_sbTargetFrames++;
+            var tSec:Number = m_sbTargetFrames / 30.0;
+            var chars:Array = safeGetCharacters();
+            var projs:Array = [];
+            try {{ if (sd && sd.Projectiles) projs = sd.Projectiles; }} catch (eP:*) {{}}
+            var mid:* = this.getMidground();
+            var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+
+            for (var i:int = 0; i < m_sbTargets.length; i++)
+            {{
+               var tg:Object = m_sbTargets[i];
+               if (!tg || tg.broken) continue;
+               var ang:Number = tSec * Number(tg.speed) + Number(tg.phase);
+               var tx:Number = Number(tg.bx);
+               var ty:Number = Number(tg.by);
+               if (tg.mode == ""horiz"") tx += Math.sin(ang) * Number(tg.amp);
+               else if (tg.mode == ""vert"") ty += Math.sin(ang) * Number(tg.amp);
+               else if (tg.mode == ""circle"") {{ tx += Math.cos(ang) * Number(tg.amp); ty += Math.sin(ang) * Number(tg.amp) * 0.7; }}
+               tg.x = tx; tg.y = ty;
+               if (tg.sp)
+               {{
+                  tg.sp.x = tx; tg.sp.y = ty;
+                  tg.sp.rotation = (tSec * 90 + i * 25) % 360;
+               }}
+
+               var hit:Boolean = false;
+               var rad:Number = Number(tg.r);
+               for (var ci:int = 0; ci < chars.length && !hit; ci++)
+               {{
+                  var ch:* = chars[ci];
+                  if (!ch) continue;
+                  var isAtk:Boolean = false;
+                  try {{ isAtk = Boolean(ch.isAttacking && ch.isAttacking()) || (int(ch.getState()) >= 20); }} catch (eSt:*) {{}}
+                  if (!isAtk)
+                  {{
+                     try {{ var stMC:* = ch.getMC(); if (stMC && stMC.currentLabel && String(stMC.currentLabel).indexOf(""attack"") >= 0) isAtk = true; }} catch (eSt2:*) {{}}
+                  }}
+                  var cx:Number = Number(ch.getX());
+                  var cy:Number = Number(ch.getY()) - 20;
+                  var reach:Number = isAtk ? (rad + 44) : (rad + 14);
+                  var dx:Number = cx - tx;
+                  var dy:Number = cy - ty;
+                  if (isAtk && (dx * dx + dy * dy) <= reach * reach) hit = true;
+                  if (!hit && isAtk && mid)
+                  {{
+                     try
+                     {{
+                        var chMc:* = ch.getMC();
+                        if (chMc)
+                        {{
+                           var b:Rectangle = chMc.getBounds(mid);
+                           if (b && tx >= b.x - rad - 10 && tx <= b.x + b.width + rad + 10 && ty >= b.y - rad - 10 && ty <= b.y + b.height + rad + 10) hit = true;
+                        }}
+                     }}
+                     catch (eB:*) {{}}
+                  }}
+               }}
+               for (var pi:int = 0; pi < projs.length && !hit; pi++)
+               {{
+                  var pr:* = projs[pi];
+                  if (!pr || !pr.MC) continue;
+                  var px:Number = Number(pr.MC.x);
+                  var py:Number = Number(pr.MC.y);
+                  var pdx:Number = px - tx;
+                  var pdy:Number = py - ty;
+                  if (pdx * pdx + pdy * pdy <= (rad + 26) * (rad + 26)) hit = true;
+               }}
+
+               if (hit)
+               {{
+                  tg.broken = true;
+                  m_sbTargetBroken++;
+                  if (tg.sp && tg.sp.parent) tg.sp.parent.removeChild(tg.sp);
+                  try {{ if (sd && sd.playSpecificSound is Function) sd.playSpecificSound(""targetbreak""); }} catch (eSfx:*) {{}}
+                  if (m_sbTargetLayer)
+                  {{
+                     var ring:* = new sprCls();
+                     ring.x = tx; ring.y = ty;
+                     ring.graphics.lineStyle(3, 0xFEF08A, 1);
+                     ring.graphics.drawCircle(0, 0, rad * 0.9);
+                     ring.graphics.lineStyle(2, 0xEF4444, 0.95);
+                     ring.graphics.drawCircle(0, 0, rad * 0.55);
+                     m_sbTargetLayer.addChild(ring);
+                     m_sbTargetBursts.push({{ sp: ring, t: 0 }});
+                  }}
+               }}
+            }}
+
+            if (m_sbTargetTf)
+            {{
+               m_sbTargetTf.text = ""TARGETS: "" + m_sbTargetBroken + ""/"" + m_sbTargetTotal + ""   "" + formatTargetTime(m_sbTargetFrames);
+            }}
+
+            if (m_sbTargetTotal > 0 && m_sbTargetBroken >= m_sbTargetTotal && !m_sbTargetDone)
+            {{
+               m_sbTargetDone = true;
+               m_sbTargetDoneTicks = 0;
+               var isRec:Boolean = false;
+               try
+               {{
+                  if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dSaveTargetRecord"") && m_glbRoot[""__mesh3dSaveTargetRecord""] is Function)
+                  {{
+                     isRec = Boolean(m_glbRoot[""__mesh3dSaveTargetRecord""](m_sbTargetStageId, m_sbTargetFrames));
+                  }}
+               }}
+               catch (eRec:*) {{}}
+               try {{ if (sd && sd.SoundQueueRef && sd.SoundQueueRef.playMusic) sd.SoundQueueRef.playMusic(""bgm_complete"", 0); }} catch (eM:*) {{}}
+               var overlayRoot2:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
+               if (overlayRoot2)
+               {{
+                  var tfCls2:Class = flash.utils.getDefinitionByName(""flash.text.TextField"") as Class;
+                  var fmtCls2:Class = flash.utils.getDefinitionByName(""flash.text.TextFormat"") as Class;
+                  m_sbTargetBanner = new sprCls();
+                  m_sbTargetBanner.x = 120; m_sbTargetBanner.y = 125;
+                  m_sbTargetBanner.graphics.beginFill(0x0B1120, 0.92);
+                  m_sbTargetBanner.graphics.lineStyle(3, 0x22C55E, 1);
+                  m_sbTargetBanner.graphics.drawRoundRect(0, 0, 400, 92, 12, 12);
+                  m_sbTargetBanner.graphics.endFill();
+                  var bt:* = new tfCls2();
+                  var bf:* = new fmtCls2(""_sans"", 24, 0x4ADE80, true); bf.align = ""center"";
+                  bt.defaultTextFormat = bf; bt.selectable = false; bt.mouseEnabled = false;
+                  bt.width = 400; bt.height = 36; bt.y = 12;
+                  bt.text = ""COMPLETE!"";
+                  m_sbTargetBanner.addChild(bt);
+                  var bt2:* = new tfCls2();
+                  var bf2:* = new fmtCls2(""_sans"", 15, 0xF8FAFC, true); bf2.align = ""center"";
+                  bt2.defaultTextFormat = bf2; bt2.selectable = false; bt2.mouseEnabled = false;
+                  bt2.width = 400; bt2.height = 30; bt2.y = 50;
+                  bt2.text = ""TIME: "" + formatTargetTime(m_sbTargetFrames) + (isRec ? ""   ★ NEW RECORD!"" : """");
+                  m_sbTargetBanner.addChild(bt2);
+                  overlayRoot2.addChild(m_sbTargetBanner);
+               }}
+            }}
+         }}
+         catch (eStep:*) {{}}
+      }}
+
+      private function disposeStageBuilderTargets() : void
+      {{
+         try {{ if (m_sbTargetLayer && m_sbTargetLayer.parent) m_sbTargetLayer.parent.removeChild(m_sbTargetLayer); }} catch (e1:*) {{}}
+         try {{ if (m_sbTargetHud && m_sbTargetHud.parent) m_sbTargetHud.parent.removeChild(m_sbTargetHud); }} catch (e2:*) {{}}
+         try {{ if (m_sbTargetBanner && m_sbTargetBanner.parent) m_sbTargetBanner.parent.removeChild(m_sbTargetBanner); }} catch (e3:*) {{}}
+         m_sbTargetLayer = null;
+         m_sbTargetHud = null;
+         m_sbTargetTf = null;
+         m_sbTargetBanner = null;
+         m_sbTargets = [];
+         m_sbTargetBursts = [];
+         m_sbTargetMode = false;
+      }}
+
       private function disposeGlb3D() : void
       {{
+         m_disposed = true;
+         disposeStageBuilderTargets();
          disposeSquiggleStudio();
          m_orbitYaw = 0;
          m_orbitPitch = 0;
-         syncPauseMidground3D(0, 0, 350);
+         try
+         {{
+            if (m_glbRoot)
+            {{
+               m_glbRoot.onPostCameraSync = null;
+               if (m_glbRoot.disposeStageListeners is Function) m_glbRoot.disposeStageListeners();
+            }}
+         }}
+         catch (eR:*) {{}}
          try
          {{
             if (m_s3dCls && m_glbHandle > 0) m_s3dCls.unload(m_glbHandle);
@@ -3305,6 +3617,7 @@ namespace SSF2ModManager.Services.StagePorting
          m_glbHandle = -1;
          m_glbBmp = null;
          m_glbBmd = null;
+         m_glbRoot = null;
       }}
 
       // =========================================================================
@@ -3456,7 +3769,7 @@ namespace SSF2ModManager.Services.StagePorting
             if (sd.ReflectionsRef)
             {{
                sd.ReflectionsRef.visible = showRefl;
-               sd.ReflectionsRef.alpha = 0.72;
+               sd.ReflectionsRef.alpha = 0.42;
                if (showRefl)
                {{
                   for (var ri:int = 0; ri < sd.ReflectionsRef.numChildren; ri++)
@@ -3595,6 +3908,7 @@ namespace SSF2ModManager.Services.StagePorting
 
       private function stepSquiggleStudioAnim() : void
       {{
+         if (m_disposed) return;
          if (!m_studioInited) initSquiggleStudio();
          // Smooth Hue Shifting (gentle drift)
          if (m_studioHueMode > 0)
@@ -4097,6 +4411,7 @@ namespace SSF2ModManager.Services.StagePorting
 
       private function postCameraSync() : void
       {{
+         if (m_disposed) return;
          updateMugenCamera(false);
          var cam:* = safeGetCamera();
          if (!cam) return;
@@ -4590,6 +4905,7 @@ namespace SSF2ModManager.Services.StagePorting
 
       override public function update() : void
       {{
+         if (m_disposed) return;
          m_qualityTick++;
          if (m_qualityTick % 30 == 0) refreshQualitySetting();
          updateMugenCamera(false);
@@ -4597,6 +4913,7 @@ namespace SSF2ModManager.Services.StagePorting
          enforceLockedCameraZoom();
          syncWorldLayers(true);
          stepGlbAnim();
+         stepStageBuilderTargets();
          stepPictoHazards();
          if (m_gml)
          {{
@@ -5346,7 +5663,17 @@ namespace SSF2ModManager.Services.StagePorting
 
       override public function __dispose() : void
       {{
+         m_disposed = true;
          m_gml = null;
+         try
+         {{
+            if (m_glbRoot)
+            {{
+               m_glbRoot.onPostCameraSync = null;
+               if (m_glbRoot.disposeStageListeners is Function) m_glbRoot.disposeStageListeners();
+            }}
+         }}
+         catch (eR0:*) {{}}
          disposeGlb3D();
          try
          {{
@@ -5447,7 +5774,21 @@ namespace SSF2ModManager.Services.StagePorting
       }}
 
       private var m_glbInited:Boolean = false;
+      private var m_disposed:Boolean = false;
       private var m_glbRoot:* = null;
+      private var m_sbTargetMode:Boolean = false;
+      private var m_sbTargetStageId:String = """";
+      private var m_sbTargets:Array = [];
+      private var m_sbTargetBursts:Array = [];
+      private var m_sbTargetLayer:* = null;
+      private var m_sbTargetHud:* = null;
+      private var m_sbTargetTf:* = null;
+      private var m_sbTargetBanner:* = null;
+      private var m_sbTargetTotal:int = 0;
+      private var m_sbTargetBroken:int = 0;
+      private var m_sbTargetFrames:int = 0;
+      private var m_sbTargetDone:Boolean = false;
+      private var m_sbTargetDoneTicks:int = 0;
       private var m_lastGlbCamX:Number = NaN;
       private var m_lastGlbCamY:Number = NaN;
       private var m_lastGlbCamW:Number = NaN;
@@ -5603,6 +5944,7 @@ namespace SSF2ModManager.Services.StagePorting
 
       private function renderGlb3D() : void
       {{
+         if (m_disposed) return;
          var cfg:Object = StagePackRuntime.config;
          if (!cfg) return;
          var camX:Number = 0;
@@ -5972,7 +6314,7 @@ namespace SSF2ModManager.Services.StagePorting
                   var cr:Number = ((col >> 16) & 0xFF) / 255.0;
                   var cg:Number = ((col >> 8) & 0xFF) / 255.0;
                   var cb:Number = (col & 0xFF) / 255.0;
-                  if (mat != ""squiggle"" && mat != ""solid"") {{ cr = 1; cg = 1; cb = 1; }}
+                  if (mat != ""squiggle"" && mat != ""solid"" && mat != ""glass"" && mat != ""ice"" && mat != ""neon"" && mat != ""crystal"") {{ cr = 1; cg = 1; cb = 1; }}
                   lines3d.push(matSpec + ""|"" + z0 + ""|"" + z1 + ""|"" + outline + ""|"" + cr.toFixed(3) + "","" + cg.toFixed(3) + "","" + cb.toFixed(3) + ""|"" + ptTokens.join("";""));
                }}
                else
@@ -6027,6 +6369,7 @@ namespace SSF2ModManager.Services.StagePorting
                }});
             }}
             if (""rebuildFloorMasks"" in root) root.rebuildFloorMasks(maskRects);
+            initStageBuilderTargets(doc, root, id);
 
             var spArr:Array = doc.spawns as Array;
             if (spArr && spArr.length > 0)
@@ -6055,12 +6398,287 @@ namespace SSF2ModManager.Services.StagePorting
          }}
       }}
 
+      private function initStageBuilderTargets(doc:Object, root:*, stageId:String) : void
+      {{
+         disposeStageBuilderTargets();
+         try
+         {{
+            if (!doc || !doc.targetTest) return;
+            var tList:Array = doc.targets as Array;
+            if (!tList || tList.length == 0) return;
+            var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+            var tfCls:Class = flash.utils.getDefinitionByName(""flash.text.TextField"") as Class;
+            var fmtCls:Class = flash.utils.getDefinitionByName(""flash.text.TextFormat"") as Class;
+            m_sbTargetMode = true;
+            m_sbTargetStageId = stageId;
+            m_sbTargets = [];
+            m_sbTargetBursts = [];
+            m_sbTargetTotal = tList.length;
+            m_sbTargetBroken = 0;
+            m_sbTargetFrames = 0;
+            m_sbTargetDone = false;
+            m_sbTargetDoneTicks = 0;
+
+            var mid:* = this.getMidground();
+            m_sbTargetLayer = new sprCls();
+            if (mid) mid.addChild(m_sbTargetLayer);
+            else if (root && root.foreground) root.foreground.addChild(m_sbTargetLayer);
+
+            for (var i:int = 0; i < tList.length; i++)
+            {{
+               var td:Object = tList[i];
+               var r:Number = Math.max(12, Number(td.r || 18));
+               var sp:* = new sprCls();
+               sp.graphics.lineStyle(2, 0x1E293B, 0.95);
+               sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r); sp.graphics.endFill();
+               sp.graphics.lineStyle();
+               sp.graphics.beginFill(0xFFFFFF, 1.0); sp.graphics.drawCircle(0, 0, r * 0.68); sp.graphics.endFill();
+               sp.graphics.beginFill(0xEF4444, 1.0); sp.graphics.drawCircle(0, 0, r * 0.36); sp.graphics.endFill();
+               sp.graphics.beginFill(0xFFFFFF, 0.75); sp.graphics.drawCircle(-r * 0.25, -r * 0.25, r * 0.16); sp.graphics.endFill();
+               sp.x = Number(td.x || 0);
+               sp.y = Number(td.y || 0);
+               m_sbTargetLayer.addChild(sp);
+               m_sbTargets.push({{
+                  sp: sp, bx: Number(td.x || 0), by: Number(td.y || 0),
+                  x: Number(td.x || 0), y: Number(td.y || 0), r: r,
+                  mode: String(td.moveMode || ""off""), amp: Number(td.moveAmp || 65),
+                  speed: Number(td.moveSpeed || 1.2), phase: Number(td.phase || (i * 0.8)),
+                  broken: false
+               }});
+            }}
+
+            var overlayRoot:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
+            if (overlayRoot)
+            {{
+               m_sbTargetHud = new sprCls();
+               m_sbTargetHud.x = 12; m_sbTargetHud.y = 10;
+               m_sbTargetHud.graphics.beginFill(0x0B1120, 0.84);
+               m_sbTargetHud.graphics.lineStyle(1.5, 0xEF4444, 0.95);
+               m_sbTargetHud.graphics.drawRoundRect(0, 0, 212, 34, 8, 8);
+               m_sbTargetHud.graphics.endFill();
+               m_sbTargetTf = new tfCls();
+               m_sbTargetTf.defaultTextFormat = new fmtCls(""_sans"", 13, 0xF8FAFC, true);
+               m_sbTargetTf.selectable = false; m_sbTargetTf.mouseEnabled = false;
+               m_sbTargetTf.x = 10; m_sbTargetTf.y = 7; m_sbTargetTf.width = 196; m_sbTargetTf.height = 24;
+               m_sbTargetTf.text = ""TARGETS: 0/"" + m_sbTargetTotal + ""   0:00'00"";
+               m_sbTargetHud.addChild(m_sbTargetTf);
+               overlayRoot.addChild(m_sbTargetHud);
+            }}
+         }}
+         catch (eTt:*) {{ log3d(""targetTest init err: "" + eTt); }}
+      }}
+
+      private function formatTargetTime(frames:int) : String
+      {{
+         var totalMs:int = int(Math.round((frames * 1000.0) / 30.0));
+         var mins:int = int(totalMs / 60000);
+         var secs:int = int((totalMs % 60000) / 1000);
+         var cs:int = int((totalMs % 1000) / 10);
+         return mins + "":"" + (secs < 10 ? ""0"" : """") + secs + ""'"" + (cs < 10 ? ""0"" : """") + cs;
+      }}
+
+      private function stepStageBuilderTargets() : void
+      {{
+         if (m_disposed || !m_sbTargetMode) return;
+         try
+         {{
+            var sd:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dStageData"")) ? m_glbRoot[""__mesh3dStageData""] : null;
+            if (sd && sd.Paused) return;
+            var bi:int = 0;
+            for (bi = m_sbTargetBursts.length - 1; bi >= 0; bi--)
+            {{
+               var bObj:Object = m_sbTargetBursts[bi];
+               bObj.t++;
+               if (bObj.sp)
+               {{
+                  bObj.sp.scaleX = 1.0 + bObj.t * 0.14;
+                  bObj.sp.scaleY = 1.0 + bObj.t * 0.14;
+                  bObj.sp.alpha = Math.max(0, 1.0 - bObj.t / 12.0);
+               }}
+               if (bObj.t >= 12)
+               {{
+                  if (bObj.sp && bObj.sp.parent) bObj.sp.parent.removeChild(bObj.sp);
+                  m_sbTargetBursts.splice(bi, 1);
+               }}
+            }}
+
+            if (m_sbTargetDone)
+            {{
+               m_sbTargetDoneTicks++;
+               if (m_sbTargetDoneTicks == 85 && m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dEndTargetTest"") && m_glbRoot[""__mesh3dEndTargetTest""] is Function)
+               {{
+                  m_glbRoot[""__mesh3dEndTargetTest""]();
+               }}
+               return;
+            }}
+
+            m_sbTargetFrames++;
+            var tSec:Number = m_sbTargetFrames / 30.0;
+            var chars:Array = safeGetCharacters();
+            var projs:Array = [];
+            try {{ if (sd && sd.Projectiles) projs = sd.Projectiles; }} catch (eP:*) {{}}
+            var mid:* = this.getMidground();
+            var sprCls:Class = flash.utils.getDefinitionByName(""flash.display.Sprite"") as Class;
+
+            for (var i:int = 0; i < m_sbTargets.length; i++)
+            {{
+               var tg:Object = m_sbTargets[i];
+               if (!tg || tg.broken) continue;
+               var ang:Number = tSec * Number(tg.speed) + Number(tg.phase);
+               var tx:Number = Number(tg.bx);
+               var ty:Number = Number(tg.by);
+               if (tg.mode == ""horiz"") tx += Math.sin(ang) * Number(tg.amp);
+               else if (tg.mode == ""vert"") ty += Math.sin(ang) * Number(tg.amp);
+               else if (tg.mode == ""circle"") {{ tx += Math.cos(ang) * Number(tg.amp); ty += Math.sin(ang) * Number(tg.amp) * 0.7; }}
+               tg.x = tx; tg.y = ty;
+               if (tg.sp)
+               {{
+                  tg.sp.x = tx; tg.sp.y = ty;
+                  tg.sp.rotation = (tSec * 90 + i * 25) % 360;
+               }}
+
+               var hit:Boolean = false;
+               var rad:Number = Number(tg.r);
+               for (var ci:int = 0; ci < chars.length && !hit; ci++)
+               {{
+                  var ch:* = chars[ci];
+                  if (!ch) continue;
+                  var isAtk:Boolean = false;
+                  try {{ isAtk = Boolean(ch.isAttacking && ch.isAttacking()) || (int(ch.getState()) >= 20); }} catch (eSt:*) {{}}
+                  if (!isAtk)
+                  {{
+                     try {{ var stMC:* = ch.getMC(); if (stMC && stMC.currentLabel && String(stMC.currentLabel).indexOf(""attack"") >= 0) isAtk = true; }} catch (eSt2:*) {{}}
+                  }}
+                  var cx:Number = Number(ch.getX());
+                  var cy:Number = Number(ch.getY()) - 20;
+                  var reach:Number = isAtk ? (rad + 44) : (rad + 14);
+                  var dx:Number = cx - tx;
+                  var dy:Number = cy - ty;
+                  if (isAtk && (dx * dx + dy * dy) <= reach * reach) hit = true;
+                  if (!hit && isAtk && mid)
+                  {{
+                     try
+                     {{
+                        var chMc:* = ch.getMC();
+                        if (chMc)
+                        {{
+                           var b:Rectangle = chMc.getBounds(mid);
+                           if (b && tx >= b.x - rad - 10 && tx <= b.x + b.width + rad + 10 && ty >= b.y - rad - 10 && ty <= b.y + b.height + rad + 10) hit = true;
+                        }}
+                     }}
+                     catch (eB:*) {{}}
+                  }}
+               }}
+               for (var pi:int = 0; pi < projs.length && !hit; pi++)
+               {{
+                  var pr:* = projs[pi];
+                  if (!pr || !pr.MC) continue;
+                  var px:Number = Number(pr.MC.x);
+                  var py:Number = Number(pr.MC.y);
+                  var pdx:Number = px - tx;
+                  var pdy:Number = py - ty;
+                  if (pdx * pdx + pdy * pdy <= (rad + 26) * (rad + 26)) hit = true;
+               }}
+
+               if (hit)
+               {{
+                  tg.broken = true;
+                  m_sbTargetBroken++;
+                  if (tg.sp && tg.sp.parent) tg.sp.parent.removeChild(tg.sp);
+                  try {{ if (sd && sd.playSpecificSound is Function) sd.playSpecificSound(""targetbreak""); }} catch (eSfx:*) {{}}
+                  if (m_sbTargetLayer)
+                  {{
+                     var ring:* = new sprCls();
+                     ring.x = tx; ring.y = ty;
+                     ring.graphics.lineStyle(3, 0xFEF08A, 1);
+                     ring.graphics.drawCircle(0, 0, rad * 0.9);
+                     ring.graphics.lineStyle(2, 0xEF4444, 0.95);
+                     ring.graphics.drawCircle(0, 0, rad * 0.55);
+                     m_sbTargetLayer.addChild(ring);
+                     m_sbTargetBursts.push({{ sp: ring, t: 0 }});
+                  }}
+               }}
+            }}
+
+            if (m_sbTargetTf)
+            {{
+               m_sbTargetTf.text = ""TARGETS: "" + m_sbTargetBroken + ""/"" + m_sbTargetTotal + ""   "" + formatTargetTime(m_sbTargetFrames);
+            }}
+
+            if (m_sbTargetTotal > 0 && m_sbTargetBroken >= m_sbTargetTotal && !m_sbTargetDone)
+            {{
+               m_sbTargetDone = true;
+               m_sbTargetDoneTicks = 0;
+               var isRec:Boolean = false;
+               try
+               {{
+                  if (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dSaveTargetRecord"") && m_glbRoot[""__mesh3dSaveTargetRecord""] is Function)
+                  {{
+                     isRec = Boolean(m_glbRoot[""__mesh3dSaveTargetRecord""](m_sbTargetStageId, m_sbTargetFrames));
+                  }}
+               }}
+               catch (eRec:*) {{}}
+               try {{ if (sd && sd.SoundQueueRef && sd.SoundQueueRef.playMusic) sd.SoundQueueRef.playMusic(""bgm_complete"", 0); }} catch (eM:*) {{}}
+               var overlayRoot2:* = (m_glbRoot && m_glbRoot.hasOwnProperty(""__mesh3dOverlayRoot"")) ? m_glbRoot[""__mesh3dOverlayRoot""] : null;
+               if (overlayRoot2)
+               {{
+                  var tfCls2:Class = flash.utils.getDefinitionByName(""flash.text.TextField"") as Class;
+                  var fmtCls2:Class = flash.utils.getDefinitionByName(""flash.text.TextFormat"") as Class;
+                  m_sbTargetBanner = new sprCls();
+                  m_sbTargetBanner.x = 120; m_sbTargetBanner.y = 125;
+                  m_sbTargetBanner.graphics.beginFill(0x0B1120, 0.92);
+                  m_sbTargetBanner.graphics.lineStyle(3, 0x22C55E, 1);
+                  m_sbTargetBanner.graphics.drawRoundRect(0, 0, 400, 92, 12, 12);
+                  m_sbTargetBanner.graphics.endFill();
+                  var bt:* = new tfCls2();
+                  var bf:* = new fmtCls2(""_sans"", 24, 0x4ADE80, true); bf.align = ""center"";
+                  bt.defaultTextFormat = bf; bt.selectable = false; bt.mouseEnabled = false;
+                  bt.width = 400; bt.height = 36; bt.y = 12;
+                  bt.text = ""COMPLETE!"";
+                  m_sbTargetBanner.addChild(bt);
+                  var bt2:* = new tfCls2();
+                  var bf2:* = new fmtCls2(""_sans"", 15, 0xF8FAFC, true); bf2.align = ""center"";
+                  bt2.defaultTextFormat = bf2; bt2.selectable = false; bt2.mouseEnabled = false;
+                  bt2.width = 400; bt2.height = 30; bt2.y = 50;
+                  bt2.text = ""TIME: "" + formatTargetTime(m_sbTargetFrames) + (isRec ? ""   ★ NEW RECORD!"" : """");
+                  m_sbTargetBanner.addChild(bt2);
+                  overlayRoot2.addChild(m_sbTargetBanner);
+               }}
+            }}
+         }}
+         catch (eStep:*) {{}}
+      }}
+
+      private function disposeStageBuilderTargets() : void
+      {{
+         try {{ if (m_sbTargetLayer && m_sbTargetLayer.parent) m_sbTargetLayer.parent.removeChild(m_sbTargetLayer); }} catch (e1:*) {{}}
+         try {{ if (m_sbTargetHud && m_sbTargetHud.parent) m_sbTargetHud.parent.removeChild(m_sbTargetHud); }} catch (e2:*) {{}}
+         try {{ if (m_sbTargetBanner && m_sbTargetBanner.parent) m_sbTargetBanner.parent.removeChild(m_sbTargetBanner); }} catch (e3:*) {{}}
+         m_sbTargetLayer = null;
+         m_sbTargetHud = null;
+         m_sbTargetTf = null;
+         m_sbTargetBanner = null;
+         m_sbTargets = [];
+         m_sbTargetBursts = [];
+         m_sbTargetMode = false;
+      }}
+
       private function disposeGlb3D() : void
       {{
+         m_disposed = true;
+         disposeStageBuilderTargets();
          disposeSquiggleStudio();
          m_orbitYaw = 0;
          m_orbitPitch = 0;
-         syncPauseMidground3D(0, 0, 350);
+         try
+         {{
+            if (m_glbRoot)
+            {{
+               m_glbRoot.onPostCameraSync = null;
+               if (m_glbRoot.disposeStageListeners is Function) m_glbRoot.disposeStageListeners();
+            }}
+         }}
+         catch (eR:*) {{}}
          try
          {{
             if (m_s3dCls && m_glbHandle > 0) m_s3dCls.unload(m_glbHandle);
@@ -6079,6 +6697,7 @@ namespace SSF2ModManager.Services.StagePorting
          m_glbHandle = -1;
          m_glbBmp = null;
          m_glbBmd = null;
+         m_glbRoot = null;
       }}
 
       // =========================================================================
@@ -6230,7 +6849,7 @@ namespace SSF2ModManager.Services.StagePorting
             if (sd.ReflectionsRef)
             {{
                sd.ReflectionsRef.visible = showRefl;
-               sd.ReflectionsRef.alpha = 0.72;
+               sd.ReflectionsRef.alpha = 0.42;
                if (showRefl)
                {{
                   for (var ri:int = 0; ri < sd.ReflectionsRef.numChildren; ri++)
@@ -6369,6 +6988,7 @@ namespace SSF2ModManager.Services.StagePorting
 
       private function stepSquiggleStudioAnim() : void
       {{
+         if (m_disposed) return;
          if (!m_studioInited) initSquiggleStudio();
          // Smooth Hue Shifting (gentle drift)
          if (m_studioHueMode > 0)
@@ -6871,6 +7491,7 @@ namespace SSF2ModManager.Services.StagePorting
 
       private function postCameraSync() : void
       {{
+         if (m_disposed) return;
          updateMugenCamera(false);
          var cam:* = safeGetCamera();
          if (!cam) return;
@@ -7364,6 +7985,7 @@ namespace SSF2ModManager.Services.StagePorting
 
       override public function update() : void
       {{
+         if (m_disposed) return;
          m_qualityTick++;
          if (m_qualityTick % 30 == 0) refreshQualitySetting();
          updateMugenCamera(false);
@@ -7371,6 +7993,7 @@ namespace SSF2ModManager.Services.StagePorting
          enforceLockedCameraZoom();
          syncWorldLayers(true);
          stepGlbAnim();
+         stepStageBuilderTargets();
          stepPictoHazards();
          if (m_gml)
          {{

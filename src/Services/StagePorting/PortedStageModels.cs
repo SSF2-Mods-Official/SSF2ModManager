@@ -227,6 +227,7 @@ namespace SSF2ModManager.Services.StagePorting
         public List<PortedStageVisualVariant> VisualVariants { get; } = new();
         public string? PreviewImagePath { get; set; }
         public uint? BackdropColorRgb { get; set; }
+        public bool EnableReflection { get; set; }
         public List<PortedAudioTrack> MusicTracks { get; } = new();
     }
 

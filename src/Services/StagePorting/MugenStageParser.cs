@@ -113,6 +113,7 @@ namespace SSF2ModManager.Services.StagePorting
             public double ModelScaleZ { get; set; } = 1.0;
             public string? BgMusicRaw { get; set; }
             public uint? BgClearColor { get; set; }
+            public int ReflectionIntensity { get; set; }
             public List<MugenBgElement> BgElements { get; } = new();
             public Dictionary<int, List<MugenActionFrame>> Actions { get; } = new();
             public HashSet<int> InitiallyHiddenBgIds { get; } = new();
@@ -346,7 +347,8 @@ namespace SSF2ModManager.Services.StagePorting
                     WallLeft = camLeft + 14.0,
                     WallRight = camRight - 14.0
                 },
-                BackdropColorRgb = parsed.BgClearColor ?? 0x000000u
+                BackdropColorRgb = parsed.BgClearColor ?? 0x000000u,
+                EnableReflection = parsed.ReflectionIntensity > 0
             };
 
             // IKEMEN GO 3D glTF/GLB stage model (rendered live via Mesh3DANE in SSF2 Shell)
@@ -1301,6 +1303,11 @@ namespace SSF2ModManager.Services.StagePorting
                                              | (uint)Math.Clamp(b, 0, 255);
                         }
                     }
+                }
+                else if (currentSection.Equals("Reflection", StringComparison.OrdinalIgnoreCase))
+                {
+                    if ((key == "intensity" || key == "reflect") && TryParseInt(val, out var rInt))
+                        def.ReflectionIntensity = Math.Clamp(rInt, 0, 256);
                 }
                 else if (currentSection.Equals("Music", StringComparison.OrdinalIgnoreCase))
                 {
