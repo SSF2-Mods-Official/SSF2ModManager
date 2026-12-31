@@ -25,7 +25,7 @@ Click the **📄 Open log** icon on Mod Manager’s right sidebar anytime to ope
 SSF2 Shell ships with the built-in **`Debug Tools`** (`debug.swf`) mod and lazy debug hooks:
 
 - **Press `F5` in-game:** Toggles lazy debug / FPS counter overlay on or off without restarting the game.
-- **Debug Console (`ShellDebugConsole`):** Replaces the internal debug console so missing hitbox linkage warnings and script alerts log cleanly without silent crashes.
+- **Debug Console (`ShellDebugConsole`):** Press **`` ` ``** (backtick/tilde) while launched in Debug Mode to open or close the in-game debug console; missing hitbox linkage warnings and script alerts also log cleanly without silent crashes.
 - **Hitbox Test Menu (`HitBoxTestMenu`):** Built-in hitbox testing menu wired into SSF2 Shell’s `debug_hitbox.menu` patch for inspecting character hitboxes and hurtboxes while developing or testing movesets.
 - **Frame-Drop Logger:** Automatically notes significant gameplay hitches in the game log (ignoring pause screens) to help diagnose slow stages or heavy custom mods.
 
