@@ -27,6 +27,12 @@
     // Allow explicit <br> / <br/> breaks and unescape \| cleanly inside cells & text.
     s = s.replace(/&lt;br\s*\/?&gt;/gi, "<br>");
     s = s.replace(/\\\|/g, "|");
+    // Inline images (rare, standalone images are handled at block level)
+    s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, function (_, alt, src) {
+      var imgSrc = src.trim();
+      if (/^[a-z]+:/i.test(imgSrc)) return "";
+      return '<img class="inline-img" alt="' + (alt.trim() || "Image") + '" data-rel="' + imgSrc + '" loading="lazy">';
+    });
     // Links
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (_, label, href) {
       var target = rewriteHref(href);
@@ -275,24 +281,292 @@
         continue;
       }
 
+      // Collect lines of a fenced :::block (depth-aware, code-fence-aware)
+      function collectFencedBlock(startIdx) {
+        var buf = [];
+        var idx = startIdx;
+        var depth = 0;
+        var fenceOpen = false;
+        while (idx < lines.length) {
+          var l = lines[idx];
+          if (/^```/.test(l)) {
+            fenceOpen = !fenceOpen;
+            buf.push(l);
+            idx++;
+            continue;
+          }
+          if (!fenceOpen) {
+            if (/^:::(steps|stuck|details|compare)(?:\s+.*)?\s*$/.test(l)) {
+              depth++;
+              buf.push(l);
+              idx++;
+              continue;
+            }
+            if (/^:::\s*$/.test(l)) {
+              if (depth === 0) {
+                idx++;
+                break;
+              }
+              depth--;
+              buf.push(l);
+              idx++;
+              continue;
+            }
+          }
+          buf.push(l);
+          idx++;
+        }
+        return { lines: buf, next: idx };
+      }
+
+      // Interactive Step-by-Step Story Player (:::steps ... :::step ... :::)
+      var stepsOpen = line.match(/^:::steps(?:\s+(.*))?\s*$/);
+      if (stepsOpen) {
+        closeAllLists();
+        dropPending();
+        var steps = [];
+        var curStep = null;
+        var sNested = 0;
+        var sFence = false;
+        var explicitStepClosers = false;
+        i++;
+        while (i < lines.length) {
+          var sl = lines[i];
+          if (/^```/.test(sl)) {
+            sFence = !sFence;
+            if (!curStep) {
+              curStep = { title: "Step 1", lines: [] };
+              steps.push(curStep);
+            }
+            curStep.lines.push(sl);
+            i++;
+            continue;
+          }
+          if (!sFence) {
+            var stepMatch = sl.match(/^:::step(?:\s+(.*))?\s*$/);
+            if (stepMatch) {
+              while (sNested > 0 && curStep) {
+                curStep.lines.push(":::");
+                sNested--;
+              }
+              curStep = { title: (stepMatch[1] || "").trim(), lines: [] };
+              steps.push(curStep);
+              i++;
+              continue;
+            }
+            if (/^:::(stuck|details|compare)(?:\s+.*)?\s*$/.test(sl)) {
+              if (!curStep) {
+                curStep = { title: "Step 1", lines: [] };
+                steps.push(curStep);
+              }
+              sNested++;
+              curStep.lines.push(sl);
+              i++;
+              continue;
+            }
+            if (/^:::\s*$/.test(sl)) {
+              if (sNested > 0) {
+                sNested--;
+                if (curStep) curStep.lines.push(sl);
+                i++;
+                continue;
+              }
+              // Peek past blank lines: if another :::step follows, treat this ::: as an optional step-closer.
+              var pk = i + 1;
+              while (pk < lines.length && /^\s*$/.test(lines[pk])) pk++;
+              if (pk < lines.length && /^:::step(?:\s|$)/.test(lines[pk])) {
+                explicitStepClosers = true;
+                i++;
+                continue;
+              }
+              if (explicitStepClosers && pk < lines.length && /^:::\s*$/.test(lines[pk])) {
+                i = pk + 1;
+                break;
+              }
+              i++;
+              break;
+            }
+          }
+          if (!curStep) {
+            if (!/^\s*$/.test(sl)) {
+              curStep = { title: "Step 1", lines: [sl] };
+              steps.push(curStep);
+            }
+          } else {
+            curStep.lines.push(sl);
+          }
+          i++;
+        }
+        while (sNested > 0 && curStep) {
+          curStep.lines.push(":::");
+          sNested--;
+        }
+        if (steps.length) {
+          var total = steps.length;
+          var pct = Math.round((1 / total) * 100);
+          var cleanStepTitle = function (rawTitle, idx) {
+            var cleaned = String(rawTitle || "").trim().replace(/^(?:step\s+\d+\s*[:.\-\u2013\u2014]?\s*|\d+[.)]\s+)/i, "").trim();
+            return cleaned || "Step " + (idx + 1);
+          };
+          var dotsHtml = steps
+            .map(function (st, si) {
+              var stTitle = stripMd(cleanStepTitle(st.title, si));
+              var lbl = "Step " + (si + 1) + ": " + stTitle;
+              return (
+                '<button type="button" class="step-dot' +
+                (si === 0 ? " is-active" : "") +
+                '" data-step="' +
+                si +
+                '" role="tab" aria-selected="' +
+                (si === 0 ? "true" : "false") +
+                '" aria-label="' +
+                escapeHtml(lbl) +
+                '" title="' +
+                escapeHtml(lbl) +
+                '"><span>' +
+                (si + 1) +
+                "</span></button>"
+              );
+            })
+            .join("");
+          var slidesHtml = steps
+            .map(function (st, si) {
+              var headingText = inline(cleanStepTitle(st.title, si));
+              return (
+                '<div class="step-slide' +
+                (si === 0 ? " is-active" : "") +
+                '" data-step="' +
+                si +
+                '" role="tabpanel">' +
+                '<div class="step-slide-head">' +
+                '<span class="step-num-badge">Step ' +
+                (si + 1) +
+                "</span>" +
+                '<h4 class="step-title">' +
+                headingText +
+                "</h4>" +
+                "</div>" +
+                '<div class="step-slide-body">' +
+                renderMarkdown(st.lines.join("\n")) +
+                "</div>" +
+                "</div>"
+              );
+            })
+            .join("\n");
+          html.push(
+            '<section class="step-player" data-mode="slide" data-index="0" data-total="' +
+              total +
+              '" tabindex="0" aria-label="Interactive step-by-step walkthrough">' +
+              '<div class="step-topbar">' +
+              '<div class="step-counter" aria-live="polite">Step <strong>1</strong> of <strong>' +
+              total +
+              "</strong></div>" +
+              '<div class="step-dots" role="tablist" aria-label="Walkthrough steps">' +
+              dotsHtml +
+              "</div>" +
+              '<button type="button" class="step-mode-btn" aria-pressed="false">View All Steps</button>' +
+              "</div>" +
+              '<div class="step-progress-bar" aria-hidden="true"><div class="step-progress-fill" style="width:' +
+              pct +
+              '%"></div></div>' +
+              '<div class="step-slides">' +
+              slidesHtml +
+              "</div>" +
+              '<div class="step-controls">' +
+              '<button type="button" class="step-btn step-prev" disabled>&#9664; Prev Step</button>' +
+              '<span class="step-controls-status" aria-hidden="true">1 / ' +
+              total +
+              "</span>" +
+              '<button type="button" class="step-btn step-next"' +
+              (total <= 1 ? " disabled" : "") +
+              ">Next Step &#9654;</button>" +
+              "</div>" +
+              "</section>"
+          );
+        }
+        continue;
+      }
+
+      // Side-by-Side Before/After Visual Comparison (:::compare Left | Right ... === ... :::)
+      var compareOpen = line.match(/^:::compare(?:\s+(.*))?\s*$/);
+      if (compareOpen) {
+        closeAllLists();
+        dropPending();
+        var rawLabels = (compareOpen[1] || "").trim();
+        var splitPipe = rawLabels.indexOf("|");
+        var leftLabel = splitPipe >= 0 ? rawLabels.slice(0, splitPipe).trim() : rawLabels;
+        var rightLabel = splitPipe >= 0 ? rawLabels.slice(splitPipe + 1).trim() : "";
+        if (!leftLabel) leftLabel = "Before";
+        if (!rightLabel) rightLabel = "After";
+        var cmpBlock = collectFencedBlock(i + 1);
+        i = cmpBlock.next;
+        var leftLines = [];
+        var rightLines = [];
+        var onRight = false;
+        var cFence = false;
+        cmpBlock.lines.forEach(function (cl) {
+          if (/^```/.test(cl)) cFence = !cFence;
+          if (!cFence && !onRight && /^={3,}\s*$/.test(cl.trim())) {
+            onRight = true;
+            return;
+          }
+          if (onRight) rightLines.push(cl);
+          else leftLines.push(cl);
+        });
+        html.push(
+          '<div class="compare-grid">' +
+            '<div class="compare-pane compare-before">' +
+            '<div class="compare-head"><span class="compare-badge compare-badge-before">' +
+            inline(leftLabel) +
+            "</span></div>" +
+            '<div class="compare-body">' +
+            renderMarkdown(leftLines.join("\n")) +
+            "</div>" +
+            "</div>" +
+            '<div class="compare-pane compare-after">' +
+            '<div class="compare-head"><span class="compare-badge compare-badge-after">' +
+            inline(rightLabel) +
+            "</span></div>" +
+            '<div class="compare-body">' +
+            renderMarkdown(rightLines.join("\n")) +
+            "</div>" +
+            "</div>" +
+            "</div>"
+        );
+        continue;
+      }
+
+      // Collapsible troubleshooting tip inside steps or articles (:::stuck Title ... :::)
+      var stuckOpen = line.match(/^:::stuck(?:\s+(.+))?\s*$/);
+      if (stuckOpen) {
+        closeAllLists();
+        dropPending();
+        var stuckSummary = (stuckOpen[1] || "Stuck on this step?").trim();
+        var stuckBlock = collectFencedBlock(i + 1);
+        i = stuckBlock.next;
+        html.push(
+          '<details class="stuck-tip"><summary><span class="stuck-badge" aria-hidden="true">?</span><span class="stuck-title">' +
+            inline(stuckSummary) +
+            '</span></summary><div class="stuck-body">' +
+            renderMarkdown(stuckBlock.lines.join("\n")) +
+            "</div></details>"
+        );
+        continue;
+      }
+
       // Collapsible details block
       var details = line.match(/^:::details(?:\s+(.+))?\s*$/);
       if (details) {
         closeAllLists();
         dropPending();
         var summary = details[1] || "Details";
-        var buf = [];
-        i++;
-        while (i < lines.length && !/^:::\s*$/.test(lines[i])) {
-          buf.push(lines[i]);
-          i++;
-        }
-        if (i < lines.length) i++;
+        var detBlock = collectFencedBlock(i + 1);
+        i = detBlock.next;
         html.push(
           '<details class="fold"><summary>' +
             inline(summary) +
             "</summary>" +
-            renderMarkdown(buf.join("\n")) +
+            renderMarkdown(detBlock.lines.join("\n")) +
             "</details>"
         );
         continue;
@@ -391,7 +665,24 @@
 
       closeAllLists();
       dropPending();
-      html.push("<p>" + inline(line) + "</p>");
+      var pHtml = inline(line);
+      var doCue = pHtml.match(/^<strong>(Do this):?<\/strong>:?\s*([\s\S]*)$/i);
+      var seeCue = !doCue && pHtml.match(/^<strong>(You should see):?<\/strong>:?\s*([\s\S]*)$/i);
+      if (doCue) {
+        html.push(
+          '<div class="step-cue step-do"><span class="step-cue-badge">Do this</span>' +
+            (doCue[2] ? '<div class="step-cue-text">' + doCue[2] + "</div>" : "") +
+            "</div>"
+        );
+      } else if (seeCue) {
+        html.push(
+          '<div class="step-cue step-see"><span class="step-cue-badge">&#10003; You should see</span>' +
+            (seeCue[2] ? '<div class="step-cue-text">' + seeCue[2] + "</div>" : "") +
+            "</div>"
+        );
+      } else {
+        html.push("<p>" + pHtml + "</p>");
+      }
       i++;
     }
 

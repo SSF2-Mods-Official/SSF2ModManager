@@ -64,6 +64,19 @@
     ["what are all the buttons in Mod Manager", "Start Here/launcher-overview.md"],
     ["hotkeys shortcuts troubleshooting FAQ", "Start Here/shortcuts-and-faq.md"],
     ["how do I join the discord", "Start Here/discord.md"],
+    ["walkthrough: how do I build my first mod pack", "Walkthroughs/first-mod-pack.md"],
+    ["walkthrough: how do I set up custom music and jukebox", "Walkthroughs/custom-music-setup.md"],
+    ["walkthrough: how do I make a custom stage and menu background", "Walkthroughs/custom-stage-and-menu-bg.md"],
+    ["walkthrough: how do I set up optimal settings and match recording", "Walkthroughs/perfect-setup-and-recording.md"],
+    ["walkthrough: how do I port Rivals of Aether Crusade or 0.9b mods", "Walkthroughs/port-roa-crusade-09b.md"],
+    ["walkthrough: how do I build my first 3D stage", "Walkthroughs/first-3d-stage.md"],
+    ["walkthrough: how do I texture a 3D stage", "Walkthroughs/textured-stage-guide.md"],
+    ["walkthrough: how do I make a custom fighter skin or costume recolor", "Walkthroughs/custom-fighter-skin.md"],
+    ["walkthrough: how do I make custom Target Test and Classic Mode", "Walkthroughs/custom-target-test-and-classic.md"],
+    ["walkthrough: how do I make my first buddy mod", "Walkthroughs/make-your-first-buddy.md"],
+    ["walkthrough: how do I make my first event mod", "Walkthroughs/make-your-first-event.md"],
+    ["walkthrough: how do I make my first character mod", "Walkthroughs/make-your-first-character-mod.md"],
+    ["walkthrough: how do I package and upload a mod to GameBanana", "Walkthroughs/package-and-upload-gamebanana.md"],
     ["how do I download and install mods", "Mod Manager/download-mods.md"],
     ["how do I use 1-Click or download queue", "Mod Manager/download-mods.md"],
     ["how do I port Rivals of Aether stages or buddies", "Mod Manager/porting-roa.md"],
@@ -170,7 +183,7 @@
       var visiblePages = (sec.pages || []).filter(function (p) { return p.nav !== false; });
       if (!visiblePages.length) return;
       var hasCurrent = visiblePages.some(function (p) { return p.file === currentFile; });
-      var defaultOpen = hasCurrent || sec.id === "Start Here" || (!currentFile && (sec.id === "Mod Manager" || sec.id === "SSF2 Shell"));
+      var defaultOpen = hasCurrent || sec.id === "Start Here" || (!currentFile && (sec.id === "Walkthroughs" || sec.id === "Mod Manager" || sec.id === "SSF2 Shell"));
       var isOpen = hasCurrent ? true : (saved[sec.id] !== undefined ? !!saved[sec.id] : defaultOpen);
       var isExpSec = sec.id === "Experimental";
       html +=
@@ -261,6 +274,46 @@
           '<a class="quickstart-card" href="' + pageHref("Start Here/shortcuts-and-faq.md") + '"><strong>4. Hotkeys &amp; Fixes</strong><span>Every keyboard/controller shortcut plus fixes for common issues.</span></a>' +
         "</div>"
       );
+
+      var featuredWalkthroughs = [
+        { file: "Walkthroughs/first-mod-pack.md", tag: "Beginner", title: "Build Your First Mod Pack", summary: "Download mods, stack Echo fighters, and launch a clean custom roster." },
+        { file: "Walkthroughs/custom-music-setup.md", tag: "Audio", title: "Custom Music & Jukebox", summary: "Add custom songs to stages and menus with My Jukebox." },
+        { file: "Walkthroughs/custom-fighter-skin.md", tag: "Costumes", title: "Make a Custom Fighter Skin", summary: "Recolor fighters in Palette Maker and test your new skin live." },
+        { file: "Walkthroughs/port-roa-crusade-09b.md", tag: "Porting", title: "Port RoA, Crusade & 0.9b", summary: "Bring Rivals of Aether, Crusade, and legacy v0.9b mods into SSF2." },
+        { file: "Walkthroughs/first-3d-stage.md", tag: "3D Stages", title: "Build Your First 3D Stage", summary: "Build and test a custom 3D stage step by step in Stage Builder." },
+        { file: "Walkthroughs/make-your-first-character-mod.md", tag: "Modding", title: "Make Your First Character Mod", summary: "Clone, customize, and play your own custom SSF2 fighter." }
+      ];
+      var pageLookup = {};
+      (manifest.sections || []).forEach(function (sec) {
+        (sec.pages || []).forEach(function (p) { pageLookup[p.file] = p; });
+      });
+      var hasWalkthroughSec = (manifest.sections || []).some(function (s) { return s.id === "Walkthroughs"; });
+      var wtCards = featuredWalkthroughs.map(function (item) {
+        var meta = pageLookup[item.file];
+        var t = (meta && meta.title) || item.title;
+        var s = (meta && meta.summary) || item.summary;
+        return (
+          '<a class="walkthrough-card" href="' + pageHref(item.file) + '">' +
+            '<span class="wt-tag">' + escape(item.tag) + "</span>" +
+            "<strong>" + escape(t) + "</strong>" +
+            '<span class="wt-desc">' + escape(s) + "</span>" +
+            '<span class="wt-cta">Follow step by step &rarr;</span>' +
+          "</a>"
+        );
+      });
+      parts.push(
+        '<section class="walkthrough-shelf" aria-label="Follow-Along Walkthroughs">' +
+          '<div class="walkthrough-shelf-head">' +
+            '<div class="walkthrough-shelf-title">' +
+              '<h2>Follow-Along Walkthroughs <span class="wt-pill">No YouTube Needed</span></h2>' +
+              '<p>Interactive step-by-step slides with screenshots, before/after visuals, and built-in fixes if you get stuck.</p>' +
+            "</div>" +
+            (hasWalkthroughSec ? '<a class="wt-all-link" href="#sec-walkthroughs">All Walkthroughs &darr;</a>' : "") +
+          "</div>" +
+          '<div class="walkthrough-shelf-grid">' + wtCards.join("") + "</div>" +
+        "</section>"
+      );
+
       parts.push(
         '<div class="tip"><strong>Get the build</strong> from ' +
           '<a href="https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/releases/latest">GitHub Releases (latest)</a> · ' +
@@ -270,8 +323,9 @@
       (manifest.sections || []).forEach(function (sec) {
         if (sec.id === "Dev Wiki" && localStorage.getItem("wiki-dev") !== "1") return;
         var isExpSec = sec.id === "Experimental";
+        var secSlug = "sec-" + String(sec.id || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
         parts.push(
-          "<h2>" +
+          '<h2 id="' + escape(secSlug) + '">' +
             escape(sec.title) +
             (isExpSec ? ' <span class="badge-exp">Experimental</span>' : "") +
             "</h2>"
@@ -401,10 +455,17 @@
   }
 
   function pictureSrc(file, rel) {
-    var name = String(rel || "").split("/").pop().split("\\").pop();
+    var raw = String(rel || "").trim();
+    if (!raw) return "";
+    if (/^(https?:|data:|blob:)/i.test(raw)) return raw;
+    var clean = raw.replace(/\\/g, "/").replace(/[?#].*$/, "");
+    var name = clean.split("/").pop();
     var item = localStore()[file];
     if (item && item.images && item.images[name]) return item.images[name];
-    var enc = encodeURIComponent(name);
+    var sub = name;
+    var match = clean.match(/(?:^|\/)_images\/(.+)$/i);
+    if (match && match[1]) sub = match[1];
+    var enc = sub.split("/").map(encodeURIComponent).join("/");
     if (location.protocol === "file:") return "../_images/" + enc;
     return "images/" + enc;
   }
@@ -597,6 +658,8 @@
         preview.querySelectorAll("img[data-rel]").forEach(function (img) {
           img.setAttribute("src", pictureSrc(file, img.getAttribute("data-rel") || ""));
         });
+        initStepPlayers(preview);
+        bindLightboxImages(preview);
       }
     }
 
@@ -1155,7 +1218,9 @@
             var name = e.name.split("/").pop();
             var bin = "";
             for (var i = 0; i < e.data.length; i++) bin += String.fromCharCode(e.data[i]);
-            images[name] = "data:image/" + (name.split(".").pop() || "png") + ";base64," + btoa(bin);
+            var ext = (name.split(".").pop() || "png").toLowerCase();
+            var mime = ext === "jpg" ? "jpeg" : ext;
+            images[name] = "data:image/" + mime + ";base64," + btoa(bin);
           });
           var store = localStore();
           store[path] = { md: text, images: images };
@@ -1237,12 +1302,181 @@
       }
     });
 
-    // 3. Tap-to-zoom lightbox on every guide screenshot
-    article.querySelectorAll("figure.shot img, p > img").forEach(function (img) {
+    // 3. Interactive Step-by-Step Story Players
+    initStepPlayers(article);
+
+    // 4. Tap-to-zoom lightbox on every guide screenshot, GIF, and WebP
+    bindLightboxImages(article);
+  }
+
+  function bindLightboxImages(rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll("figure.shot img, p > img, .step-slide img, .compare-pane img").forEach(function (img) {
+      if (img.dataset.lightboxBound) return;
+      img.dataset.lightboxBound = "1";
       img.classList.add("zoomable");
       img.addEventListener("click", function () {
         openLightbox(img.getAttribute("src") || "", img.getAttribute("alt") || "");
       });
+    });
+  }
+
+  function initStepPlayers(rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll(".step-player").forEach(function (player) {
+      if (player.dataset.playerBound) return;
+      player.dataset.playerBound = "1";
+      var slides = Array.prototype.slice.call(player.querySelectorAll(":scope > .step-slides > .step-slide"));
+      if (!slides.length) return;
+      var dots = Array.prototype.slice.call(player.querySelectorAll(":scope > .step-topbar .step-dot"));
+      var counter = player.querySelector(":scope > .step-topbar .step-counter");
+      var modeBtn = player.querySelector(":scope > .step-topbar .step-mode-btn");
+      var fill = player.querySelector(":scope > .step-progress-bar .step-progress-fill");
+      var prevBtn = player.querySelector(":scope > .step-controls .step-prev");
+      var nextBtn = player.querySelector(":scope > .step-controls .step-next");
+      var statusEl = player.querySelector(":scope > .step-controls .step-controls-status");
+      var slidesWrap = player.querySelector(":scope > .step-slides");
+      var total = slides.length;
+      var index = 0;
+
+      function eagerSlideImages(idx) {
+        if (idx < 0 || idx >= total) return;
+        slides[idx].querySelectorAll("img").forEach(function (img) {
+          img.loading = "eager";
+        });
+      }
+
+      function renderState(scrollToTop) {
+        player.setAttribute("data-index", String(index));
+        slides.forEach(function (slide, si) {
+          slide.classList.toggle("is-active", si === index);
+        });
+        dots.forEach(function (dot, di) {
+          dot.classList.toggle("is-active", di === index);
+          dot.classList.toggle("is-done", di < index);
+          dot.setAttribute("aria-selected", di === index ? "true" : "false");
+        });
+        if (counter) {
+          counter.innerHTML = "Step <strong>" + (index + 1) + "</strong> of <strong>" + total + "</strong>";
+        }
+        if (fill) {
+          fill.style.width = Math.round(((index + 1) / total) * 100) + "%";
+        }
+        if (prevBtn) prevBtn.disabled = index <= 0;
+        if (nextBtn) nextBtn.disabled = index >= total - 1;
+        if (statusEl) statusEl.textContent = (index + 1) + " / " + total;
+        eagerSlideImages(index);
+        eagerSlideImages(index + 1);
+        if (scrollToTop && player.getAttribute("data-mode") !== "all") {
+          var rect = player.getBoundingClientRect();
+          if (rect.top < 64) {
+            player.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }
+      }
+
+      function goTo(nextIdx, scrollToTop) {
+        var clamped = Math.max(0, Math.min(total - 1, nextIdx));
+        if (clamped === index && player.getAttribute("data-mode") !== "all") return;
+        index = clamped;
+        renderState(scrollToTop);
+        if (player.getAttribute("data-mode") === "all" && slides[index]) {
+          slides[index].scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+
+      function setMode(mode) {
+        var isAll = mode === "all";
+        player.setAttribute("data-mode", isAll ? "all" : "slide");
+        if (modeBtn) {
+          modeBtn.textContent = isAll ? "Slide Mode" : "View All Steps";
+          modeBtn.setAttribute("aria-pressed", isAll ? "true" : "false");
+        }
+        if (isAll) {
+          for (var s = 0; s < total; s++) eagerSlideImages(s);
+        }
+      }
+
+      dots.forEach(function (dot) {
+        dot.addEventListener("click", function () {
+          var target = parseInt(dot.getAttribute("data-step"), 10);
+          if (!isNaN(target)) goTo(target, false);
+        });
+      });
+
+      if (prevBtn) {
+        prevBtn.addEventListener("click", function () {
+          goTo(index - 1, true);
+        });
+      }
+      if (nextBtn) {
+        nextBtn.addEventListener("click", function () {
+          goTo(index + 1, true);
+        });
+      }
+      if (modeBtn) {
+        modeBtn.addEventListener("click", function () {
+          var cur = player.getAttribute("data-mode") || "slide";
+          setMode(cur === "all" ? "slide" : "all");
+        });
+      }
+
+      player.addEventListener("keydown", function (ev) {
+        if (player.getAttribute("data-mode") === "all") return;
+        if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        var tag = ev.target && ev.target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (ev.key === "ArrowRight") {
+          ev.preventDefault();
+          goTo(index + 1, true);
+        } else if (ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          goTo(index - 1, true);
+        } else if (ev.key === "Home") {
+          ev.preventDefault();
+          goTo(0, true);
+        } else if (ev.key === "End") {
+          ev.preventDefault();
+          goTo(total - 1, true);
+        }
+      });
+
+      if (slidesWrap) {
+        var touchStartX = 0;
+        var touchStartY = 0;
+        var touchStartTime = 0;
+        var trackingTouch = false;
+        slidesWrap.addEventListener("touchstart", function (ev) {
+          if (player.getAttribute("data-mode") === "all") return;
+          if (!ev.touches || ev.touches.length !== 1) {
+            trackingTouch = false;
+            return;
+          }
+          if (ev.target && ev.target.closest && ev.target.closest("pre, .table-wrap")) {
+            trackingTouch = false;
+            return;
+          }
+          touchStartX = ev.touches[0].clientX;
+          touchStartY = ev.touches[0].clientY;
+          touchStartTime = Date.now();
+          trackingTouch = true;
+        }, { passive: true });
+        slidesWrap.addEventListener("touchend", function (ev) {
+          if (!trackingTouch) return;
+          trackingTouch = false;
+          if (player.getAttribute("data-mode") === "all") return;
+          if (!ev.changedTouches || !ev.changedTouches.length) return;
+          var dx = ev.changedTouches[0].clientX - touchStartX;
+          var dy = ev.changedTouches[0].clientY - touchStartY;
+          var dt = Date.now() - touchStartTime;
+          if (dt < 800 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+            if (dx < 0) goTo(index + 1, true);
+            else goTo(index - 1, true);
+          }
+        }, { passive: true });
+      }
+
+      renderState(false);
     });
   }
 
