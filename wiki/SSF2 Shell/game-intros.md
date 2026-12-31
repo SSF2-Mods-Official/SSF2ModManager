@@ -1,37 +1,93 @@
 ---
 title: Manage Game Intros
-summary: Switch between Single Intro, Random Pool, or Skip Intro, preview intros with real audio/video, and add custom MP4/FLV boot intros.
+summary: Complete guide to switching SSF2 Shell's boot intro between Single Intro, Random Pool, or Skip Intro, previewing intros live, and uploading custom MP4/FLV videos.
 order: 60
 ---
 
 > **Quick Launch:** [Open "Manage game intros" in Mod Manager](ssf2mm://open/make-mods/intros)
 
-Vanilla SSF2 always plays the single Beta boot intro on launch. **SSF2 Shell** lets you choose any stock intro (**Beta**, **v0.9b**, **v0.8b**), skip the intro completely, shuffle a **Random Pool**, preview intros live, and add your own custom `.mp4` or `.flv` videos.
-
-## Quick Start
-
-1. Open **Options → `Mod Menu` → `Manage Game Intros`** in-game — *or* click **Make Mods → `Manage game intros`** in Mod Manager.
-2. Pick a playback mode across the top (**`SINGLE INTRO`**, **`RANDOM POOL`**, or **`SKIP INTRO`**).
-3. Select any intro on the left and use the buttons on the right to set it active, preview it, or upload new videos!
+In vanilla SSF2 Beta, the game always plays the single Beta boot intro when launching. **SSF2 Shell** lets you choose any stock SSF2 intro (**Beta**, **v0.9b**, **v0.8b**), shuffle a **Random Pool** of stock and community intros, skip the boot intro entirely, preview any intro live with audio, and upload your own custom `.mp4` or `.flv` boot intro videos!
 
 ---
 
-## Screen Overview — Every Button Explained
+## Part 1: Overview & Complete Visual Breakdown
 
-![Annotated Manage Game Intros screen inside SSF2 Shell](../_images/shell-mod-menu-intros-annotated.png)
+### How to Open Manage Game Intros (2 Ways)
 
-### ① Playback Mode Tabs (Top)
-- **`SINGLE INTRO`** — Always plays the one intro marked **`ACTIVE`** when SSF2 launches to the title screen.
-- **`RANDOM POOL`** — Picks a random intro each launch from the intros you have toggled **On** in your pool. *(SSF2 Shell comes pre-loaded with community intros in the Random pool by default.)*
-- **`SKIP INTRO`** — Skips the boot intro completely and goes straight to the title screen.
+1. **From Inside SSF2 Shell:** Go to **Options → `MOD MENU` → `MANAGE GAME INTROS`** (**⑦** below).
+2. **From Mod Manager:** Open **Make Mods → `Manage game intros`** (or click **`Manage game intros…`** inside **Configure**).
 
-### ② Intro List (Left)
-Lists all stock SSF2 intros (`Default (Beta)`, `SSF2 v0.9b`, `SSF2 v0.8b`) plus every custom intro stored in `SSF2 Shell\expansions\intros\`. In **Single Intro** mode, the chosen intro displays an **`ACTIVE`** badge; in **Random Pool** mode, toggle individual intros on or off for the shuffle pool.
+![Annotated In-Game Mod Menu Hub highlighting MANAGE GAME INTROS](../_images/m-shell-mod-menu-hub.png)
 
-### ③ Action Panel (Right)
-- **`SET ACTIVE INTRO`** *(or pool toggle in Random Pool mode)* — Activates the selected intro (or includes/excludes it from the Random Pool).
-- **`PREVIEW INTRO`** — Immediately plays the selected intro with real game video and audio, then returns cleanly to **Manage Game Intros** when it finishes or when you skip it.
-- **`UPLOAD INTRO`** — Pick a custom video file from your PC to add to your intros library.
-- **`OPEN INTROS FOLDER`** — Opens `SSF2 Shell\expansions\intros\` in File Explorer so you can drop in or remove `.flv` / `.mp4` files directly.
+---
 
-> **Tip:** You can also manage custom intro videos and check which intros are installed under **Manage Mods → Intros** in Mod Manager. Adding a video through Mod Manager automatically converts it into a game-compatible `.flv` using the bundled `ffmpeg`.
+### Manage Game Intros Screen — Every Button Explained
+
+![Annotated Manage Game Intros screen showing Playback Mode tabs (SINGLE INTRO, RANDOM POOL, SKIP INTRO), Intro List, and Action Buttons (SET ACTIVE INTRO, PREVIEW INTRO, UPLOAD INTRO, OPEN INTROS FOLDER)](../_images/m-shell-intros.png)
+
+#### ① Playback Mode Tabs (Top)
+| Tab | What It Does |
+| --- | --- |
+| **`SINGLE INTRO`** | Always plays the single intro tagged **`ACTIVE`** every time SSF2 Shell boots to the title screen. |
+| **`RANDOM POOL`** | Randomly picks an intro each launch from every intro you have toggled **On** in your pool. *(SSF2 Shell comes pre-loaded with community intros in the Random Pool out of the box!)* |
+| **`SKIP INTRO`** | Skips the boot intro video completely and lands straight on the SSF2 Title Screen for the fastest possible startup. |
+
+#### ② Intro List (Left Column)
+Displays all built-in SSF2 intros (`Default (Beta)`, `SSF2 v0.9b`, `SSF2 v0.8b`) plus every custom intro video saved inside `SSF2 Shell\expansions\intros\`:
+- In **`SINGLE INTRO`** mode, your chosen intro shows a highlighted **`ACTIVE`** badge.
+- In **`RANDOM POOL`** mode, each row shows whether it is included in or excluded from the random shuffle pool.
+
+#### ③ Action Panel (Right Column)
+| Button | What It Does |
+| --- | --- |
+| **`SET ACTIVE INTRO`** *(or pool toggle in Random Pool mode)* | Marks the highlighted intro as **`ACTIVE`** (or toggles it On/Off inside your Random Pool). |
+| **`PREVIEW INTRO`** | Immediately plays the highlighted intro full-screen with real game audio and video, then returns cleanly back to **Manage Game Intros** when finished or skipped! |
+| **`UPLOAD INTRO`** | Opens a file picker so you can select any custom `.mp4` or `.flv` video from your PC and add it to your intros library. |
+| **`OPEN INTROS FOLDER`** | Opens `SSF2 Shell\expansions\intros\` directly in Windows Explorer so you can inspect, back up, or drop `.flv`/`.mp4` files in manually. |
+
+> **Tip:** Adding a custom `.mp4` video through Mod Manager (**Manage Mods → `Intros`** or **Make Mods → `Manage game intros`**) automatically converts it into an SSF2-compatible `.flv` using the bundled `ffmpeg`!
+
+---
+
+## Part 2: Step-by-Step How-To Guides
+
+### How Do I Skip the Boot Intro Completely for Faster Startups?
+
+1. Open **Options → `MOD MENU` → `MANAGE GAME INTROS`**.
+2. Click **`SKIP INTRO`** in the top mode bar (**①** above).
+3. Exit back to the menus — from now on, SSF2 Shell jumps straight to the Title Screen on launch!
+
+---
+
+### How Do I Switch to the Classic v0.9b or v0.8b Intro (or One Specific Custom Intro)?
+
+1. Open **Options → `MOD MENU` → `MANAGE GAME INTROS`**.
+2. Click **`SINGLE INTRO`** at the top-left (**①**).
+3. Click **`SSF2 v0.9b`**, **`SSF2 v0.8b`**, or any custom intro in the left list (**②**).
+4. Click **`SET ACTIVE INTRO`** (**③**) — the **`ACTIVE`** badge moves onto your selection.
+5. Click **`PREVIEW INTRO`** (**③**) to watch and hear it right away!
+
+---
+
+### How Do I Upload My Own Custom `.mp4` or `.flv` Intro Video?
+
+1. Open **Options → `MOD MENU` → `MANAGE GAME INTROS`** *(or **Make Mods → `Manage game intros`** in Mod Manager)*.
+2. Click **`UPLOAD INTRO`** (**③** above).
+3. Pick your `.mp4` or `.flv` video file from your computer.
+4. Your video appears in the **Intro List** (**②**):
+   - In **`SINGLE INTRO`** mode, highlight it and click **`SET ACTIVE INTRO`** so it plays every time.
+   - Or switch to **`RANDOM POOL`** mode and toggle it **On** so it shuffles with your other favorites!
+5. Click **`PREVIEW INTRO`** to verify audio and video playback right inside SSF2 Shell.
+
+---
+
+### How Do I Remove a Custom Intro I No Longer Want?
+
+- Open **Manage Mods → `Intros`** in Mod Manager and click **`Remove`** (or uncheck **`Enabled`** to keep it archived), **OR** click **`OPEN INTROS FOLDER`** (**③** above) and delete the file directly from `SSF2 Shell\expansions\intros\`.
+
+:::details Troubleshooting Game Intros
+
+- **I uploaded an `.mp4` manually into `expansions/intros/` and it won’t play:** Adobe AIR plays `.flv` intros natively. Upload your `.mp4` via **UPLOAD INTRO** or **Mod Manager → Make Mods → `Manage game intros`** so Mod Manager converts it cleanly with the bundled `ffmpeg`.
+- **Want to rewatch the vanilla v0.8, v0.9, or Beta intros anytime?** You can also watch them under **Main Menu → Vault** (`INTRO 0.8`, `INTRO 0.9`, `INTRO BETA`) or with **`PREVIEW INTRO`** right here!
+
+:::

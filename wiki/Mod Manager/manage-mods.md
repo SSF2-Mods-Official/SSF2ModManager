@@ -1,97 +1,136 @@
 ---
 title: Manage Mods
-summary: Enable or disable mods, stack Echo fighters, frame CSS icons inline, edit Voice Alts, copy credits, and launch in-game editors.
+summary: Complete guide to organizing installed mods — enabling/disabling packs, stacking Echo fighters, framing CSS icons inline, editing Voice Alts, copying credits, and launching in-game editors.
 order: 30
 ---
 
 > **Quick Launch:** [Open Manage Mods in Mod Manager](ssf2mm://open/manage-mods)
 
-**Manage Mods** is your central organizer for everything installed in **SSF2 Shell** — turning mods on or off without deleting them, stacking Echo fighters, tweaking character icons, editing Voice Alts, copying credits, and jumping straight into SSF2 Shell's in-game editors.
-
-## Quick Start
-
-1. Open **Manage Mods** from the home screen.
-2. Click one of the **3 top buttons** to launch directly into an in-game editor — **or** click any **category tile** (Characters, Stages, Voice Alts, etc.) to manage installed items.
-3. Uncheck **Enabled** to disable a mod (changes apply next time SSF2 Shell starts), or click **Remove** to delete it.
+**Manage Mods** is your control center for everything already installed inside **SSF2 Shell**. Without ever touching a file explorer or deleting mods you want to keep for later, you can toggle mods on/off, stack characters as Echo fighters, center CSS portraits with your mouse, edit Voice Alts clip-by-clip, copy formatted credits for YouTube/streams, and jump straight into SSF2 Shell’s in-game editors.
 
 ---
 
-## Screen Overview
+## Part 1: Overview & Complete Visual Breakdown
 
-![Annotated Manage Mods screen](../_images/ui-manage-mods-annotated.png)
+### Manage Mods Home Screen
 
-### ① Quick-Open In-Game Editors (Top Row)
+![Annotated Manage Mods Home screen showing the three top in-game editor launchers and all nine installed content category tiles](../_images/m-mm-manage-home.png)
 
-Clicking any of these three buttons launches SSF2 Shell straight into that editor *(closing and relaunching SSF2 automatically if it was already open)*:
+#### ① Top Bar — Quick-Launch In-Game Editors
+Clicking any of these three buttons opens **SSF2 Shell** directly into that in-game editor *(if SSF2 is already open, Mod Manager cleanly restarts it into that editor)*:
 
-- **`Open character select editor`** — Rearrange fighters, add benched characters, or manage CSS pages in-game. See [Character Select & Stage Select Editors](roster-editors.md).
-- **`Open stage select editor`** — Rearrange stages, add/remove stages from the grid, or manage pages in-game. See [Character Select & Stage Select Editors](roster-editors.md).
-- **`Open my jukebox`** — Upload MP3 songs and edit stage/menu playlists inside SSF2 Shell. See [My Jukebox & Stage Playlists](music-player.md).
+- **`Open character select editor`** — Rearrange fighters, add benched characters, or organize CSS pages in-game. See [Character Select Editor](character-select-editor.md).
+- **`Open stage select editor`** — Rearrange stages, move expansion stages onto Page 1, or hide unused stages. See [Stage Select Editor](stage-select-editor.md).
+- **`Open my jukebox`** — Upload MP3s and build custom stage and menu playlists inside SSF2 Shell. See [My Jukebox & Stage Playlists](music-player.md).
 
-### ② Installed Content Categories
+#### ② Installed Content Category Tiles
+Every installed mod is automatically sorted into one of nine category tiles with a live count badge:
 
-Every installed pack is sorted into its own tile with a live item count:
-
-| Category | What lives here |
-| --- | --- |
-| **Characters** | Expansion fighters (Beta, 0.9b, clones, and Echo fighters). Includes search, type filter, sort, inline CSS icon drag/zoom, and Echo stacking. |
-| **Stages** | Expansion stages (Beta, 0.9b, Stage Builder exports, Crusade/MUGEN/RoA ports). Includes search, type filter, and sort. |
-| **Voice Alts** | Alternate voice/SFX packs for fighters. Includes an **`Edit`** button to customize costume binding and individual voice clips. |
-| **Sounds** | Installed music/sound packs. |
-| **Buddies** | Companion buddies (ground, floating, or background). |
-| **Events** | Custom Event matches. |
-| **Intros** | Custom boot intro videos in `expansions/intros/`. |
-| **Mods** | Optional SSF2 Shell mods you can toggle on/off (such as **Menu Background** or **Perhaps Sandbag**). Some cards include inline settings controls with **`Save`** / **`Save and Apply`**. |
-| **Essentials** | Core built-in SSF2 Shell packs kept enabled so Shell features work reliably. |
-
----
-
-## Search, Filter, Sort & Copy Credits
-
-Inside **Characters** and **Stages**, a toolbar appears at the top of the list:
-
-- **Search box:** Instantly filter by character/stage name or creator.
-- **Type dropdown:** Filter by `All types` or a specific mod origin/type.
-- **Sort dropdown:** Sort alphabetically (`A-Z`, etc.).
-- **`Copy Credits` button:** Copies a cleanly formatted credits list of every **enabled** mod in that section (with creator names and links) straight to your clipboard — ideal for YouTube descriptions, streams, and modpacks.
-
-## What Every Button on a Mod Card Does
-
-| Control | What it does |
-| --- | --- |
-| **`Enabled`** checkbox | Turns the mod on or off without deleting its files. |
-| **`Echo`** checkbox + **Parent dropdown** *(Characters)* | Check **Echo** and pick a parent fighter to stack this expansion character inside the parent's CSS slot instead of giving it a separate slot. Uncheck to give it its own CSS slot again. |
-| **`Edit`** *(Voice Alts)* | Opens the **Edit alt** window (see below) to bind the voice pack to All costumes or a Specific costume and preview/replace/restore individual sound clips. |
-| **`Open folder`** | Opens that mod’s exact folder inside `SSF2 Shell\expansions\` in File Explorer. |
-| **`Credits`** *(when available)* | Opens the mod’s credits window so you can view and copy formatted credits for GameBanana or YouTube. |
-| **`Page`** / **`Share`** *(when available)* | Opens the mod’s original web page, or copies its link to your clipboard. |
-| **`Remove`** | Permanently deletes that installed mod from your SSF2 Shell folder (with confirmation). |
+| Tile | What Lives Here | Special Tools Inside |
+| --- | --- | --- |
+| **Characters** | All expansion fighters (Beta, v0.9b, clones, Echoes). | Search, Type filter, Sort, **`Copy Credits`**, **inline CSS icon drag/zoom**, and **`Echo` stacking** (`Parent` dropdown). |
+| **Stages** | All expansion stages (Beta, v0.9b, Stage Builder exports, RoA/Crusade/MUGEN ports). | Search, Type filter, Sort, and **`Copy Credits`**. |
+| **Voice Alts** | Alternate voice & SFX packs for fighters. | **`Edit`** button to bind costumes (`All costumes` vs `Specific costume`) and preview/replace/restore individual sound clips. |
+| **Sounds** | Installed music and audio packs. | Toggle on/off, inspect folder, remove. |
+| **Buddies** | Companion buddies (RoA ports and custom-made buddies). | Toggle on/off, inspect folder, remove. |
+| **Events** | Custom Event matches. | Toggle on/off, inspect folder, remove. |
+| **Intros** | Custom boot intro videos in `SSF2 Shell\expansions\intros\`. | Toggle on/off, inspect folder, remove. |
+| **Mods** | Optional SSF2 Shell feature mods (such as **Menu Background** or **Perhaps Sandbag**). | Some cards show inline setting controls with **`Save`** / **`Save and Apply`**. |
+| **Essentials** | Core built-in SSF2 Shell framework packs (Expansions loader, Mod Menu, Music Player, Palette Maker, etc.). | Read-only status list kept enabled so Shell features never break. |
 
 ---
 
-## Inline CSS Icon Drag & Zoom (Characters)
+### Inside Every Category View
 
-You can adjust any expansion fighter’s CSS icon right inside **Manage Mods → Characters** without opening another tool:
+#### Characters View
+![Annotated Manage Mods Characters view showing Search, Type/Sort filters, Copy Credits, inline portrait framing, Echo stacking, and card actions](../_images/m-mm-manage-characters.png)
 
-1. Hover your mouse over the character’s preview icon on the left of their card.
-2. **Left-click & drag** to reposition the portrait inside the CSS mask.
-3. **Scroll the mouse wheel** while hovering to zoom in or out.
-4. **Double-click** the icon to reset framing back to default.
+1. **① Search, Type Filter, Sort & `Copy Credits`:** Quickly filter large rosters by name/creator, filter by mod type, sort A–Z, or copy a complete formatted credits block of every **enabled** fighter to your clipboard.
+2. **② Inline CSS Portrait Preview:** Hover over any fighter’s portrait to **left-click & drag** (reposition), **scroll wheel** (zoom in/out), or **double-click** (reset).
+3. **③ `Enabled` & `Echo` Controls:** Check/uncheck **`Enabled`** to toggle the fighter without deleting files. Check **`Echo`** and select a **Parent** fighter to stack this character inside the parent’s Character Select slot.
+4. **④ Card Action Buttons:**
+   - **`Open folder`** — Opens that exact mod’s folder inside `SSF2 Shell\expansions\` in Windows Explorer.
+   - **`Credits`** *(when available)* — Opens the credits popup for that mod.
+   - **`Page`** / **`Share`** *(when available)* — Opens the original GameBanana/source page or copies its share link.
+   - **`Remove`** — Permanently deletes the mod (asks for confirmation first).
 
-Changes save automatically to `assets/select.png`. For custom nameplate text, line breaks, replacing the PNG portrait, horizontal flip, or Beta base recolor, use [Edit CSS Icon](edit-css-icon.md).
+#### Stages View
+![Annotated Manage Mods Stages view showing Search, Type filter, Sort, Copy Credits, and per-stage controls](../_images/m-mm-manage-stages.png)
 
-## Editing Voice Alts (`Voice Alts → Edit`)
+Works just like **Characters** — search by stage name or creator, filter by stage type (Beta, v0.9b, RoA, Crusade, MUGEN, Stage Builder), toggle **`Enabled`**, open the stage folder, copy credits, or **`Remove`**.
 
-Clicking **`Edit`** on any entry in **Voice Alts** opens the **Edit alt** editor:
+#### Voice Alts View
+![Annotated Manage Mods Voice Alts view showing installed voice packs, Edit button, Enabled toggle, and folder/remove actions](../_images/m-mm-manage-voice-alts.png)
 
-- **Scope:** Choose **`All costumes`** or **`Specific costume`**.
-  - When **`Specific costume`** is selected, enter the costume index (`-1` = base) or click **`Pick in game…`** to pick the costume directly inside SSF2 Shell. *(Pressing Jump on CSS still cycles the alt and picks its costume; choosing that costume alone also applies the voice.)*
-- **Sounds:** Pick any sound clip from the dropdown to **`Preview`**, compare **`Original`** vs. **`Current`** playback side-by-side, **`Replace…`** individual clips, or click **`Restore`** / **`Restore all`**.
+Shows every installed Voice Alt pack along with the **`Edit`** button (**①**) that opens the full **Edit alt** sound & costume binder.
+
+#### Essentials View
+![Annotated Manage Mods Essentials view showing core built-in SSF2 Shell framework packs](../_images/m-mm-manage-essentials.png)
+
+Lists every core SSF2 Shell system pack powering expansions, editors, Mod Menu, Jukebox, and Palette Maker. These are intentionally locked enabled so you never accidentally disable a core Shell system — if you want to toggle individual in-game gameplay mods (like Smart CPU Recovery, Controller Rumble, or RoA Buddies), use **Options → `MOD MENU` → `TURN MODS ON/OFF`** inside SSF2 Shell instead!
+
+---
+
+## Part 2: Step-by-Step How-To Guides
+
+### How Do I Disable a Mod Without Deleting It?
+
+1. Open **Manage Mods** and click the category tile for that mod (for example, **`Characters`** or **`Stages`**).
+2. Find the mod using the **Search** box if needed.
+3. Uncheck the **`Enabled`** checkbox on its card.
+4. Close and relaunch **SSF2 Shell** — the mod is now hidden from the game, while all of its files remain safely stored so you can re-enable it anytime with one click.
+
+---
+
+### How Do I Stack a Character as an Echo Fighter?
+
+Want a second version of Goku, Mario, or Sonic to share the base character’s Character Select slot instead of taking up a separate square?
+
+1. Open **Manage Mods → `Characters`**.
+2. Locate the expansion character you want to stack (for example, *Ultra Instinct Goku*).
+3. Check the **`Echo`** checkbox on their card (**③** in the Characters image above).
+4. Click the **Parent** dropdown right beside `Echo` and pick the fighter whose slot they should share (for example, `Goku`).
+5. Launch **SSF2 Shell**, go to **Character Select**, hover over the parent fighter (`Goku`), and cycle alts to switch into your Echo fighter!
+6. *To undo:* Uncheck **`Echo`** in Manage Mods and relaunch — the fighter returns to their own standalone CSS slot.
+
+---
+
+### How Do I Center or Zoom a Character’s CSS Portrait Without Leaving Manage Mods?
+
+1. Open **Manage Mods → `Characters`**.
+2. Move your mouse over the character’s portrait thumbnail on the left side of their card (**②** in the Characters image above).
+3. **Left-click and drag** to slide the portrait into position inside the frame.
+4. **Scroll your mouse wheel** up/down while hovering to zoom in or out.
+5. **Double-click** the portrait anytime to snap back to default framing.
+6. Changes save automatically to `assets/select.png`! *(Need to replace the image, flip it horizontally, or change the nameplate text? Open [Edit CSS Icon](edit-css-icon.md).)*
+
+---
+
+### How Do I Bind a Voice Alt to a Specific Costume or Swap Individual Voice Clips?
+
+1. Open **Manage Mods → `Voice Alts`**.
+2. Click **`Edit`** (**①** in the Voice Alts image above) on the voice pack you want to customize.
+3. In the **Edit alt** window, choose **Scope**:
+   - **`All costumes`** — The voice pack plays on every costume for that character.
+   - **`Specific costume`** — Enter the costume index (`-1` = default base costume, `0`, `1`, `2`… = alt costumes) OR click **`Pick in game…`** to select the exact costume visually inside SSF2 Shell. *(Pressing Jump on CSS still cycles the alt and picks its costume; picking that costume normally also activates the voice.)*
+4. Under **Sounds**, pick any voice clip from the dropdown:
+   - Click **`Preview`** to hear it, and compare **`Original`** vs. **`Current`** side-by-side.
+   - Click **`Replace…`** to swap that single clip with your own audio file.
+   - Click **`Restore`** (one clip) or **`Restore all`** (entire pack) anytime to revert.
+5. Save and relaunch **SSF2 Shell**.
+
+---
+
+### How Do I Copy Credits for All My Installed Mods (YouTube / Streams / Modpacks)?
+
+1. Open **Manage Mods → `Characters`** (or **`Stages`**).
+2. Click **`Copy Credits`** in the top toolbar (**①** in the Characters/Stages images above).
+3. Paste (`Ctrl + V`) straight into your YouTube description, Twitch panel, or Discord post — Mod Manager automatically generates a clean, credit-complete list of every **enabled** mod in that section along with creator names and links.
 
 :::details Troubleshooting Manage Mods
 
-- **I unchecked a mod, why is it still in the game?** Close and relaunch SSF2 Shell — enabling or disabling packs takes effect on the next game launch.
-- **I stacked a character as an Echo, how do I switch to it on CSS?** Hover over the parent fighter on Character Select and press the costume/alt cycle button (or Jump for voice/alt slots) to cycle into the stacked Echo fighter.
-- **Why can’t I disable items under `Essentials`?** Core SSF2 Shell features (Expansions loader, Menu Editor, Mod Menu, Music Player, Palette Maker, etc.) live in Essentials so you can’t accidentally break the Shell UI. Optional mods like **Menu Background** and **Perhaps Sandbag** live under **Mods** so you can freely toggle them.
+- **I unchecked `Enabled`, why is the mod still showing in SSF2?** SSF2 Shell loads enabled packs when the game starts. Close `SSF2.exe` and relaunch for enable/disable or Echo changes to take effect.
+- **Why can’t I uncheck items in `Essentials`?** Essentials holds core SSF2 Shell infrastructure. To toggle optional gameplay features (Smart CPU Recovery, GPU Upscaler, RoA Buddies, Controller Rumble, Stadium TV, Game Log), open **Options → `MOD MENU` → `TURN MODS ON/OFF`** inside SSF2 Shell.
+- **I clicked `Remove` by accident — can I get the mod back?** `Remove` deletes the mod folder from `SSF2 Shell\expansions\`. If you downloaded it from **Download Mods**, just search for it there and click **`Download`** again.
 
 :::

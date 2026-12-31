@@ -1,54 +1,76 @@
 ---
 title: Package & Share a Mod
-summary: Fill in your mod's metadata and dependencies, export a clean .ssfe or shareable build .zip, test it, and upload to GameBanana.
+summary: Complete guide to filling in mod metadata and GameBanana dependencies with Edit mod info, exporting FLA-free .ssfe packages or shareable .zip builds (with RoA/Crusade creator references), testing locally, and uploading to GameBanana.
 order: 70
 ---
 
 > **Quick Launch:** [Open "Edit mod info" in Mod Manager](ssf2mm://open/make-mods/edit-mod-info) · [Open "Package a mod to share" in Mod Manager](ssf2mm://open/make-mods/package-mod)
 
-Mod Manager packages your locally created mods into a clean, self-contained **`.ssfe`** package that anyone can install in one click. *(Downloaded community mods are automatically hidden from these lists so you only package your own work.)*
-
-## Step 1: Fill in Your Mod Info (`Edit mod info`)
-
-![Edit mod info screen](../_images/ui-edit-mod-info.png)
-
-1. Open **Make Mods → `Edit mod info`** and pick your mod from the top dropdown.
-2. Fill in the metadata fields written to `info.json`:
-   - **`Name`** — Display name shown in Mod Manager and in-game.
-   - **`Creator`** — Your name / handle (used by **Copy Credits** and the Credits screen).
-   - **`Type`** — Category (`Character`, `Stage` — GameBanana calls stages *Maps* — `Event`, `Buddy`, `Mod`, etc.).
-   - **`Version`** — Version number such as `1.0`.
-   - **`Description`** — Short summary of what your mod does.
-3. **`Dependencies` *(Optional)*:** If your mod requires another GameBanana mod (e.g., an event requiring a custom character or stage), type a GameBanana mod name and **double-click** a search hit — *or* paste a GameBanana mod ID / URL and press **Enter**.
-4. Click **`Save info.json`**.
+When you finish creating a fighter, stage, buddy, event, or custom mod, **Mod Manager** packages your work into a clean, self-contained **`.ssfe`** file that any player can install in one click — automatically stripping heavy `FLA\` source folders and keeping downloaded community mods hidden from the list so you only package your own original work!
 
 ---
 
-## Step 2: Export an `.ssfe` Package (`Package a mod to share`)
+## Part 1: Overview & Complete Visual Breakdown
 
-![Package a mod to share screen](../_images/ui-package-mod.png)
+### Step 1 Screen — `Edit mod info` (`info.json`)
+
+![Annotated Edit mod info window showing Mod selector, Name/Creator/Type/Version/Description fields, GameBanana Dependencies search, and Save info.json button](../_images/m-ui-edit-mod-info.png)
+
+| Callout | Field / Control | What It Does |
+| --- | --- | --- |
+| **①** | **Mod Selector Dropdown** | Lists your locally created mods (downloaded community mods are automatically filtered out). |
+| **②** | **`Name`, `Creator`, `Type`, `Version`, `Description`** | Metadata saved into `info.json` — **`Creator`** powers Mod Manager’s **Copy Credits** and Credits viewer; **`Type`** sets the category (`Character`, `Stage` *(called **Map** on GameBanana)*, `Event`, `Buddy`, `Mod`, etc.). |
+| **③** | **`Dependencies` *(Optional)*** | Link required GameBanana mods (for example, if your custom Event requires a specific modded fighter or stage). Type a mod name and **double-click** a search result, **OR** paste a GameBanana mod ID / URL and press **Enter**. |
+| **④** | **`Save info.json`** | Writes your clean metadata file straight into the mod’s folder. |
+
+---
+
+### Step 2 Screen — `Package a mod to share` (`.ssfe` & Shareable Build `.zip`)
+
+![Annotated Package a mod top section showing local mods checkboxes for single-mod or multi-mod .ssfe export](../_images/m-mm-make-package-1.png)
+
+![Annotated Package a mod bottom section showing Ported RoA/Crusade creator download reference checkboxes, Package (.ssfe), and Export Shareable Build (.zip) buttons](../_images/m-mm-make-package-2.png)
+
+| Section / Button | What It Does |
+| --- | --- |
+| **Local Mods Checklist *(Top Image)*** | Check **one mod** to export an `.ssfe` keeping its exact name & metadata, **OR** check **multiple mods** to bundle them into one combined `.ssfe` pack (prompts for a bundle name & description). |
+| **Ported RoA / Crusade Download References *(Bottom Image)*** | Respects original creators by **never bundling ported RoA/Crusade files** directly. Instead, checking entries here saves lightweight **creator download references** (`ported-manifest.json`) so recipients re-fetch them cleanly from original creators! |
+| **`Package` Button** | Exports a clean, FLA-free **`.ssfe`** file ready for GameBanana or Discord. |
+| **`Export Shareable Build (.zip)` Button** | Zips your whole playable build **without** heavy ported RoA/Crusade asset folders, embedding `ported-manifest.json` so friends get the **Ported RoA Workshop Content** prompt on first launch to download those items straight from original creators. |
+
+---
+
+## Part 2: Step-by-Step How-To Guides
+
+### How Do I Package My Mod into a Clean `.ssfe` File?
+
+1. Open **Make Mods → `Edit mod info`**.
+2. Pick your mod from the top dropdown (**①** in the first image).
+3. Fill in **`Name`**, **`Creator`**, **`Type`**, **`Version`** (e.g., `1.0`), and **`Description`** (**②**).
+4. *(Optional)* Add any required GameBanana mods under **`Dependencies`** (**③**).
+5. Click **`Save info.json`** (**④**).
+6. Now open **Make Mods → `Package a mod to share`**.
+7. Check your mod in the top checklist *(check multiple mods if making a bundle)*.
+8. Click **`Package`** and pick where to save your **`.ssfe`** file! *(Mod Manager automatically excludes `FLA\` folders so your upload stays small and clean.)*
+
+---
+
+### How Do I Export My Entire Setup to Share with Friends (`Export Shareable Build`)?
 
 1. Open **Make Mods → `Package a mod to share`**.
-2. Check the local mod(s) you want to include:
-   - **One mod:** Keeps its own name and metadata.
-   - **Multiple mods:** Prompts you for a bundle name and description and writes one combined **`.ssfe`** pack.
-3. **Optional — Ported RoA / Crusade Download References:** If your pack references ported Rivals of Aether or Crusade items, check them under the ported-references list. **Their files are NOT bundled** — instead, lightweight creator links are saved so recipients re-fetch them cleanly from the original creators.
-4. Click **`Package`** and save your **`.ssfe`** file. *(Packaging automatically excludes heavy `FLA/` source folders so your download stays small and clean.)*
-
-### Exporting a Whole Shareable Build (`.zip`)
-Need to share your entire setup with friends? Click **`Export Shareable Build (.zip)`** beside **`Package`**:
-- Zips your build **without** heavy ported RoA/Crusade asset folders to save space and respect original creators.
-- Writes a **`ported-manifest.json`** inside the build so when a friend launches it, Mod Manager shows the **Ported RoA Workshop Content** prompt letting them re-fetch those items directly from original creators.
+2. Scroll to the bottom section (third image above).
+3. Confirm which ported RoA / Crusade reference entries should be listed in `ported-manifest.json`.
+4. Click **`Export Shareable Build (.zip)`** and choose a save destination.
+5. Send the `.zip` to your friends — when they open Mod Manager from that build, Mod Manager automatically prompts them to re-fetch the referenced ported RoA Workshop items directly from original creators!
 
 ---
 
-## Step 3: Verify Locally Before Uploading
+### How Do I Test My `.ssfe` Locally & Upload It to GameBanana?
 
-1. Open **Make Mods → [Import a Mod Pack](import-mod-pack.md)** and test-install your freshly exported `.ssfe` to confirm its preview, name, and assets import cleanly.
-2. Launch SSF2 Shell (ideally with **Debug** from the home screen) and verify your character, stage, buddy, or event plays with zero errors.
-
-## Step 4: Upload to GameBanana
-
-1. Sign in to [GameBanana](https://gamebanana.com/) and submit a mod under **Super Smash Flash 2**.
-2. Pick the matching category (**Character**, **Map** for a stage, **Event**, or **Mod**).
-3. Upload your **`.ssfe`** file, match your title/version/description, and list any dependencies. Once approved, players can install your mod straight from **Download Mods** or GameBanana **1-Click Install**!
+1. **Test locally first:** Open **Make Mods → [Import a Mod Pack](import-mod-pack.md)** and import your freshly exported `.ssfe` to confirm its preview, name, and assets load cleanly.
+2. **Verify zero errors:** Launch **SSF2 Shell** using **`Debug`** on the Mod Manager Home screen, playtest your mod in Training/Versus, and confirm zero errors in the [Log Window](debug-and-hitboxes.md).
+3. **Upload to GameBanana:**
+   - Sign in to [GameBanana](https://gamebanana.com/) and submit a new mod under **Super Smash Flash 2**.
+   - Pick the matching category (**Character**, **Map** for stages, **Event**, or **Mod**).
+   - Upload your **`.ssfe`** file, match your title/version/description, and list any dependencies.
+   - Once approved, players can install your mod straight from **Download Mods** or GameBanana **1-Click Install**!

@@ -1,65 +1,84 @@
 ---
 title: Install & Setup
-summary: Download, unzip, and launch modded Super Smash Flash 2 in under a minute — plus updating and folder layout.
+summary: Complete zero-to-playing guide — download, unzip, bypass Windows SmartScreen, understand your folders, and keep everything updated automatically.
 order: 10
 ---
 
-**SSF2 Mod Manager** comes ready to play with **SSF2 Shell** — a modded version of *Super Smash Flash 2* (Beta 1.4.0.1) that lets you install new characters, stages, buddies, costumes, music, events, and quality-of-life mods in one click.
+**SSF2 Mod Manager** is an all-in-one desktop launcher bundled with **SSF2 Shell** — a modded version of *Super Smash Flash 2* (Beta 1.4.0.1) that lets you install extra characters, stages, buddies, costumes, music, events, and quality-of-life features in one click. You do **not** need Adobe Flash, coding skills, or any separate game download to get started.
 
-> ⚠️ **Upgrading from a version older than v1.0?**
-> Delete your old Mod Manager files and download a fresh **v1.0+** build instead — pre-v1.0 builds cannot update in place to v1.0.
+> ⚠️ **Upgrading from an older build (prior to v1.0)?**
+> Delete your old Mod Manager folder and download a fresh **v1.0+** release instead — older pre-v1.0 builds cannot update in place to v1.0.
 
-![Mod Manager home screen](../_images/Mod Manager Beta.png)
+---
 
-## Quick Start (4 Steps)
+## Part 1: Overview & Folder Breakdown
 
-1. **Download:** Grab the latest `.zip` from [SSF2-Mod-Manager-Build Releases](https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/releases/latest).
-2. **Unzip:** Right-click the `.zip` file → **Extract All…** and extract it to a normal folder like `Desktop\SSF2 Mod Manager` or `Documents\SSF2 Mod Manager`.
-   - *Do not run `SSF2ModManager.exe` from inside the `.zip` preview window, and avoid `Program Files` (Windows blocks writing mods there).*
-3. **Open:** Double-click **`SSF2ModManager.exe`**.
-   - If Windows shows a blue **"Windows protected your PC"** SmartScreen pop-up, click **More info** → **Run anyway**.
-4. **Play or Download Mods:** Click **Play** to launch SSF2 Shell immediately, or click **Download Mods** to install characters, stages, buddies, and packs in one click.
+When you unzip Mod Manager, everything lives cleanly inside one portable folder — nothing is scattered across Windows or `Program Files`.
 
-## Your First 5 Minutes
+![Annotated Mod Manager home screen showing every main button](../_images/m-mm-home.png)
 
-Once Mod Manager is open, here are the best places to go next:
+### What’s Inside Your Extracted Folder
 
-| Goal | Where to go |
+| File / Folder | What it does |
 | --- | --- |
-| Learn what every button in the launcher does | [Tour of Mod Manager](launcher-overview.md) |
-| Browse & install characters, stages, and packs | [Download Mods](download-mods.md) |
-| Turn mods on/off, stack Echo fighters, or open in-game editors | [Manage Mods](manage-mods.md) |
-| Explore what SSF2 Shell adds inside the game | [In-Game Mod Menu & Features](in-game-features.md) |
-| See all hotkeys or fix a problem | [Hotkeys, FAQ & Troubleshooting](shortcuts-and-faq.md) |
+| **`SSF2ModManager.exe`** | The main launcher app you double-click to play, download mods, manage mods, or make mods. |
+| **`Check for Updates.exe`** | Standalone updater that downloads only the files that changed (no Git or GitHub login required) while keeping all your mods and settings safe. |
+| **`SSF2 Shell\`** | The ready-to-play modded SSF2 game (`SSF2.exe`, `data\`, and `expansions\`). |
+| **`SSF2 Shell\expansions\`** | Stores every character, stage, buddy, event, voice alt, intro, and stage background you install. |
+| **`SSF2 Shell\expansions\user\`** | Stores your personal SSF2 Shell save data (custom costumes, controller profiles, My Jukebox songs/playlists, CSS/SSS layouts). |
+| **`Next2Flash\`** | Bundled compiler/decompiler toolchain used automatically by **Make Mods** (you never have to install Java or Flex manually just to use Mod Manager). |
+| **`%AppData%\SSF2ModManager\`** | Stores launcher preferences (chosen theme, window background, update channel). |
 
-## Keeping Mod Manager & SSF2 Shell Updated
+---
 
-You have two easy ways to stay up to date:
+## Part 2: Step-by-Step How-To Guides
 
-- **Automatic updates (recommended):** Open **Settings** (gear icon on the right sidebar) and keep **Update Mod Manager / Shell automatically** checked. When an update is ready, Mod Manager hands off to **`Check for Updates.exe`**.
-- **Manual check:** Double-click **`Check for Updates.exe`** inside your Mod Manager folder anytime. It downloads only the individual files that changed over HTTPS — no Git or GitHub account required — while keeping your installed mods and settings intact.
+### How Do I Install and Launch Mod Manager for the First Time?
 
-> **Tip:** Want GameBanana mods you downloaded to update automatically too? Enable **Auto-update installed GameBanana mods** in [Settings, Themes & Updates](settings-and-updates.md).
+1. **Download the latest build:** Go to [SSF2-Mod-Manager-Build Releases](https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/releases/latest) and download the latest `.zip` file under **Assets**.
+2. **Unzip the ENTIRE folder properly:**
+   - Right-click the downloaded `.zip` file in File Explorer → click **Extract All…**.
+   - Choose a normal, easy-to-find location such as **`Desktop\SSF2 Mod Manager`** or **`Documents\SSF2 Mod Manager`**.
+   - *Important:* Never double-click `SSF2ModManager.exe` from inside the `.zip` preview window, and never extract into `C:\Program Files` (Windows blocks apps from writing mods there).
+3. **Open `SSF2ModManager.exe`:**
+   - Open your newly extracted folder and double-click **`SSF2ModManager.exe`**.
+   - If Windows displays a blue **"Windows protected your PC"** SmartScreen warning, click **`More info`** → **`Run anyway`**. *(This happens because community Windows apps aren’t signed with a paid corporate certificate.)*
+4. **Launch SSF2 Shell or grab your first mods:**
+   - Click **`Play`** (**③** above) to launch **SSF2 Shell** right away, OR click **`Download Mods`** (**④** above) to browse and install characters, stages, and buddies in one click!
 
-## What’s Inside Your Folder
+---
 
-Knowing the basic folder layout helps when backing up mods or dropping in custom files:
+### How Do I Keep Mod Manager & SSF2 Shell Updated?
 
-| File / Folder | What it is |
+1. Open **Settings** by clicking the **⚙️ gear icon** on the right sidebar (click **`Expand`** at the bottom-right if you want text labels next to every icon).
+
+![Expanded right sidebar showing Settings and all utility buttons](../_images/m-mm-sidebar.png)
+
+2. Scroll down to **Updates & Music** and leave **`Update Mod Manager / Shell automatically`** checked (callout **①** below).
+3. *(Optional)* Also check **`Auto-update installed GameBanana mods`** if you want Mod Manager to automatically download newer versions of GameBanana mods you installed.
+
+![Settings Updates & Music section highlighting automatic update checkboxes](../_images/m-mm-settings-mid.png)
+
+4. **Manual update anytime:** Double-click **`Check for Updates.exe`** inside your Mod Manager folder — or open **Settings → Advanced → `Check for Updates`** (callout **②** below). Close `SSF2.exe` first so no game files are locked.
+
+![Settings Advanced section highlighting the Check for Updates button and Update channel](../_images/m-mm-settings-channel.png)
+
+---
+
+### Where Should I Go Next?
+
+| What you want to do next | Step-by-step guide |
 | --- | --- |
-| `SSF2ModManager.exe` | The main desktop launcher. |
-| `Check for Updates.exe` | Standalone updater for Mod Manager and SSF2 Shell. |
-| `SSF2 Shell\` | The modded SSF2 game folder (`SSF2.exe`, `data\`, `expansions\`). |
-| `SSF2 Shell\expansions\` | Where your installed characters, stages, buddies, events, voice alts, intros, and stage backgrounds live. |
-| `SSF2 Shell\expansions\user\` | Your saved SSF2 Shell user data (custom costumes, controller profiles, My Jukebox playlists, CSS/SSS layouts). |
-| `Next2Flash\` | Bundled compiler/decompiler toolchain used by **Make Mods** (no manual Java/Flex setup needed). |
-| `%AppData%\SSF2ModManager\` | Launcher settings, themes, and cache. |
+| Learn every button on the home screen & drag-and-drop | [Tour of Mod Manager](launcher-overview.md) |
+| Download your first characters, stages, and packs | [How to Download & Play Mods](download-mods.md) |
+| Turn mods on/off, stack Echo fighters, or edit Voice Alts | [Manage Mods](manage-mods.md) |
+| Explore everything SSF2 Shell adds inside the game | [In-Game Mod Menu & Built-in Mods](in-game-features.md) |
+| Look up a hotkey or fix a problem | [Hotkeys, FAQ & Troubleshooting](shortcuts-and-faq.md) |
 
-:::details Troubleshooting Install & First Launch
+:::details Troubleshooting Install & Startup Issues
 
-- **"Windows protected your PC" (SmartScreen):** Click **More info** → **Run anyway**. This appears on new unsigned Windows apps.
-- **Antivirus flags or deletes a file:** Add your extracted Mod Manager folder as an exclusion in Windows Security / your antivirus, then re-extract or run `Check for Updates.exe`.
-- **"Could not find SSF2 Shell" message:** Make sure you extracted the entire `.zip` (not just the `.exe`) so the `SSF2 Shell` folder sits right next to `SSF2ModManager.exe`. You can also point Mod Manager to it under **Settings → Advanced → SSF2 Shell folder**.
-- **Game won’t open or closes immediately:** Click **Debug** on the Mod Manager home screen to launch with the live **SSF2** log window open, then check [Hotkeys, FAQ & Troubleshooting](shortcuts-and-faq.md) or share the log in [Discord](discord.md).
+- **Windows Defender / Antivirus quarantined a file:** Open Windows Security → Virus & threat protection → Protection history, restore the file, and add your extracted Mod Manager folder as an **Exclusion**, then run `Check for Updates.exe`.
+- **"Could not find SSF2 Shell" error:** Make sure you extracted the **entire** `.zip` so the `SSF2 Shell` folder sits right next to `SSF2ModManager.exe`. If you moved `SSF2 Shell` elsewhere, point Mod Manager to it under **Settings → Advanced → `SSF2 Shell folder` → `Change`**.
+- **Game opens and immediately closes:** Click **`Debug`** (**⑧** on the home screen) to launch SSF2 with the live **Log** window open, click **`Copy all`**, and share the log in [Discord](discord.md) or [GitHub Issues](https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/issues).
 
 :::
