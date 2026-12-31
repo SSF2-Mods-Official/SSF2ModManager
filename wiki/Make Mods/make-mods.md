@@ -6,11 +6,61 @@ order: 10
 
 > **Quick Launch:** [Open Make Mods in Mod Manager](ssf2mm://open/make-mods)
 
-**Make Mods** is your all-in-one creator workshop inside Mod Manager. Whether you have never touched Flash in your life (and just want to recolor a character, upload MP3s, or build a custom Event) or you are an experienced modder cloning `.fla` files and compiling ActionScript 3 Shell mods, **Make Mods** gives every tool a plain, verb-first button — and every sub-screen has a **`?` / `Open Wiki ↗`** button that opens its guide directly.
+**Make Mods** is your all-in-one creator workshop inside Mod Manager. Whether you have never touched Flash in your life (and just want to recolor a character, upload MP3s, draw a companion Buddy, or build a custom Event) or you are an experienced modder cloning `.fla` files and compiling ActionScript 3 Shell mods, **Make Mods** gives every tool a plain, verb-first button — and every sub-screen has a **`?` / `Open Wiki ↗`** button that opens its guide directly.
 
 ---
 
-## Part 1: Overview & Complete Visual Breakdown
+## Step-by-Step Guide
+
+:::steps
+:::step 1. Open Make Mods & Pick Your First Project
+![Annotated Make Mods top section showing Compress data folder toggle, CREATE tools, and MUSIC & MENUS shortcuts](../_images/m-mm-make-top.png)
+
+**Do this:** Click **`Make Mods`** in Mod Manager (or click the **Quick Launch** button above) and pick a project under **`CREATE`** or **`MUSIC & MENUS`** that matches your tools:
+- **0 External Tools:** **`Make a costume recolor`**, **`Manage music & stage playlists`**, **`Edit the menu background`**, or **`Make a new event`**.
+- **Any Free Image Editor:** **`Edit CSS icon`** or **`Create a buddy`**.
+- **Adobe Animate / Flash CS6 (or Experimental Peptide):** **`Create a character`** or **`Create a stage`**.
+
+**You should see:** Every creation tool organized cleanly into **`CREATE`** and **`MUSIC & MENUS`** — with **`Compress data folder (.ssf)`** checked at the top for normal play.
+
+:::stuck Stuck on this step?
+Not sure what to build first? Start with [Create a Buddy](create-a-buddy.md) (just PNG sprites!) or [Make a New Event](add-event.md) (0 external tools!) — both take under 20 minutes from start to playable!
+:::
+:::step 2. Build or Import Your Content Inside Make Mods
+![Annotated Make Mods bottom section showing IMPORT & SHARE actions and advanced TOOLS including Convert to FLA, Compile a mod folder, Pressor, and Experimental Peptide](../_images/m-mm-make-bottom.png)
+
+**Do this:** Click the button for your project (or scroll down to **`IMPORT & SHARE`** if you already have `.swf`, `.ssf`, `.ssfe`, or `.zip` files on disk, or **`TOOLS`** for decompiling, compiling AS3, Pressor, or Experimental Peptide).
+
+**You should see:** The dedicated sub-screen opens with clear fields and a built-in **`?` / `Open Wiki ↗`** button if you want step-by-step help for that tool.
+
+:::stuck Stuck on this step?
+Keep **`Compress data folder (.ssf)`** at the top **checked** while playing normally — only uncheck it when you specifically want to inspect uncompressed `.swf` files inside `SSF2 Shell\data\`.
+:::
+:::step 3. Polish Visuals & Playtest in Training or Debug Mode
+![Annotated Edit CSS Icon screen showing interactive portrait framing, nameplate controls, and Save CSS icon button](../_images/m-mm-make-edit-css.png)
+
+**Do this:** Polish fighter portraits with **`Edit CSS icon`** (or swap `stagepreview.png` for stages), then click **`Debug`** on the Mod Manager Home screen (or use [Configure](configure.md) → **`Training`** + **`Load match immediately`**) to test your mod and confirm zero errors in the [Log Window](debug-and-hitboxes.md).
+
+**You should see:** Your custom character, stage, buddy, event, or audio loads cleanly in-game with crisp portraits and zero ActionScript errors.
+
+:::stuck Stuck on this step?
+Don’t see your new mod in-game? Restart SSF2 Shell after creating or importing, check **Manage Mods** to verify it is **`Enabled`**, and check **Page 2+** on Character Select or Stage Select!
+:::
+:::step 4. Fill In Credits (`Edit mod info`) & Export a Clean `.ssfe`
+![Visual 4-step release pipeline from Edit mod info to Package .ssfe, Test Import, and Upload to GameBanana](../_images/w-package-flow-diagram.png)
+
+**Do this:** Scroll to **`IMPORT & SHARE`**, open **`Edit mod info`** to save your Name, Creator, Type, Version, Description, and Dependencies into `info.json`, then open **`Package a mod to share`** and click **`Package`**!
+
+**You should see:** Mod Manager exports a lightweight, FLA-free **`.ssfe`** file ready for Discord or GameBanana **1-Click Install**!
+
+:::stuck Stuck on this step?
+Want the full release and GameBanana submission checklist? Open [Package & Share a Mod](package-mods.md)!
+:::
+:::
+
+---
+
+## Complete Visual Reference
 
 ### Top Half of Make Mods (`Compress data folder`, `CREATE`, `MUSIC & MENUS`)
 
@@ -59,7 +109,7 @@ Each button launches SSF2 Shell straight into that in-game editor *(cleanly rest
 
 ---
 
-## Part 2: Step-by-Step How-To Guides
+## More How-To Guides
 
 ### How Do I Pick the Right First Mod Project for My Skill Level?
 
@@ -70,12 +120,9 @@ Each button launches SSF2 Shell straight into that in-game editor *(cleanly rest
 | **Intermediate (No Flash)** | Build a custom Event match with your own fighters/rules/music, or package a modpack to share with friends. | **None** — Mod Manager bundles the compiler! | [Make a New Event](add-event.md) · [Package & Share a Mod](package-mods.md) |
 | **Advanced (Full Modding)** | Clone a character or stage `.fla` to edit movesets/sprites/hitboxes, or write ActionScript 3 Shell mods. | **Adobe Animate** / **Flash CS6** *(or Experimental [Peptide](peptide.md))* | [Create a Character](add-character.md) · [Create a Stage](add-stage.md) · [Compile a Mod Folder](compile-mod-folder.md) |
 
----
+:::details Troubleshooting Make Mods
 
-### How Do I Go from Idea to Published Mod on GameBanana?
+- **Why is `Compile an event` greyed out?** It automatically enables as soon as you create at least one custom Event with [Make a New Event](add-event.md).
+- **Should I leave `Compress data folder (.ssf)` checked?** Yes — keep it checked for normal playing. Only uncheck it temporarily when inspecting raw `.swf` files in `SSF2 Shell\data\`.
 
-1. **Create:** Build your fighter, stage, buddy, or event using the matching tool under **`CREATE`**.
-2. **Polish visuals:** Use [Edit CSS Icon](edit-css-icon.md) for crisp character portraits/nameplates and verify `stagepreview.png` for stages.
-3. **Playtest cleanly:** Launch with **`Debug`** on the Mod Manager Home screen (or **`Configure`** → Training + `Load match immediately`) and check the [Log Window](debug-and-hitboxes.md) to verify zero errors.
-4. **Add metadata:** Open **`Edit mod info`** to set your Display Name, Creator handle, Version, Description, and any GameBanana Dependencies.
-5. **Export & Share:** Open **`Package a mod to share`** to export a clean, FLA-free **`.ssfe`** file and upload it to GameBanana!
+:::

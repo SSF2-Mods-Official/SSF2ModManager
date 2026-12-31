@@ -10,7 +10,49 @@ order: 24
 
 ---
 
-## Part 1: Overview & Complete Breakdown
+## Step-by-Step Guide
+
+:::steps
+:::step 1. Open Download Mods & Switch Category to `Crusade Stages`
+![Annotated Download Mods filtered to Crusade Stages showing category selector, search, and Download buttons](../_images/m-mm-dl-crusade.png)
+**Do this:** Open **Mod Manager → `Download Mods`**, click the top-left **Category** dropdown (**①**), and select **`Crusade Stages`**.
+**You should see:** The catalog switches to convertible *Super Smash Bros. Crusade* stages with thumbnails, creator names, and **`Download`** buttons.
+:::stuck Stuck on this step?
+Looking for a specific stage or creator? Type a keyword or `from:CreatorName` in the **Search** box (**②**) — or paste a direct Crusade stage GameBanana URL straight into Search!
+:::
+:::step 2. Click `Download` to Auto-Convert the Stage
+![Annotated Download Mods showing a queued card switched to Un-queue and the View queue (1) button](../_images/m-mm-dl-queued-card.png)
+**Do this:** Click **`Download`** on the Crusade stage you want *(or click **`Queue`** on multiple stages and run **`View queue`** → **`Start queue`** to convert several back-to-back)*.
+**You should see:** Mod Manager downloads the archive, converts floors/platforms/parallax art, compiles the SSF2 `.swf`, imports bundled music to My Jukebox, captures `stagepreview.png`, and marks the card **`Installed`**.
+:::stuck Stuck on this step?
+Installed while **SSF2 Shell** was already open? Close `SSF2.exe` and click **`Play`** again so the game loads the newly compiled stage folder.
+:::
+:::step 3. Launch SSF2 Shell & Flip to Page 2+ on Stage Select
+![Annotated Stage Select bottom bar showing the Page arrows to reach expansion and ported stages](../_images/m-shell-sss-bar.png)
+**Do this:** Click **`Home`** → **`Play`**, open **Versus** or **Training** → **Stage Select**, and click **`← PAGE 1 →`** (**②**) or press **`SXP`** to flip to **Page 2+**.
+**You should see:** Your converted Crusade stage sits ready on Page 2+ with its generated thumbnail and converted music!
+:::stuck Stuck on this step?
+Still don't see your stage on Page 2+? Open **Manage Mods → `Stages`** to verify **`Enabled`** is checked, or open **Stage Select Editor → `ADD`** to place it from the bench.
+:::
+:::step 4. Move Your Favorite Crusade Stages Onto Page 1 (Optional)
+![Step guide highlighting NEXT PAGE, RESTORE, SORT | REMOVE, BACK, and ADD in Stage Select Editor](../_images/m-step-sss-sort-remove.png)
+**Do this:** Open **Options → `MOD MENU` → `EDIT STAGE SELECT`** *(or **Manage Mods → `Open stage select editor`**)*. Bench an unused Page 1 stage in **`REMOVE`** mode, click **`ADD`** on Page 1 to place your Crusade stage, switch to **`SORT`** to drag it into position, and click **`BACK`** to save!
+**You should see:** Your favorite Crusade stages now appear right on Page 1 every time you launch SSF2 Shell.
+:::stuck Stuck on this step?
+Want to customize the music on your ported Crusade stage? Hover over it on Stage Select and press **`Grab`** (or press **`F3`**) to open **My Jukebox** straight to its playlist!
+:::
+:::step 5. Manage, Disable, or Copy Creator Credits Anytime
+![Annotated Manage Mods Stages list showing Search, Type filter, Sort, Copy Credits, and per-stage card buttons](../_images/m-mm-manage-stages.png)
+**Do this:** Open **Manage Mods → `Stages`** to search or filter by **Type** (**②**), uncheck **`Enabled`** to temporarily hide a stage without deleting it, click **`Open folder`** to inspect its `.swf`/`meta.json`, or click **`Copy Credits`** for YouTube/stream attribution!
+**You should see:** Every converted Crusade stage preserves its original creator's name and source link cleanly inside `meta.json`.
+:::stuck Stuck on this step?
+Want to port **Rivals of Aether** stages/buddies or classic **v0.9b** mods too? Follow [Cross-Game Roster: Port RoA Stages & Buddies, Crusade Stages & v0.9b Mods](port-roa-crusade-09b.md)!
+:::
+:::
+
+---
+
+## Complete Visual Reference
 
 ### What Gets Converted Automatically
 
@@ -25,7 +67,7 @@ When you click **`Download`** on a Crusade stage in **Download Mods**, Mod Manag
 | **Stage Select preview (`stagepreview.png`)** | Captures a crisp Stage Select thumbnail so the stage looks clean on Page 2+ of Stage Select. |
 | **Stage metadata & credits** | Saves the original Crusade creator’s name and source link into `meta.json` so **Manage Mods → Copy Credits** always credits them properly. |
 
-### Annotated Crusade Browser Screen
+### Annotated Crusade Browser Controls
 
 ![Annotated Download Mods filtered to Crusade Stages showing category selector, search, and Download buttons](../_images/m-mm-dl-crusade.png)
 
@@ -35,46 +77,13 @@ When you click **`Download`** on a Crusade stage in **Download Mods**, Mod Manag
 
 ---
 
-## Part 2: Step-by-Step How-To Guides
-
-### How Do I Browse & Install a Crusade Stage?
-
-1. Open **Mod Manager** and click **`Download Mods`** on the Home screen.
-2. Click the **Category** dropdown at the top-left (**①** above) and select **`Crusade Stages`**.
-3. Type a stage name into the **Search** box (for example, `Final Destination`, `Castle`, or a creator name with `from:Name`) or browse the pages.
-4. Click **`Download`** (**③**) on the stage you want.
-5. Watch the progress indicator while Mod Manager downloads the Crusade archive, converts the stage layout, compiles the SSF2 `.swf`, imports the music, and generates `stagepreview.png`.
-6. Once the button changes to **`Installed`**, click **`Home`** → **`Play`** to launch **SSF2 Shell**.
-7. Go to **Versus** or **Training** → **Stage Select**, then click **`← PAGE 1 →`** at the bottom bar (**②** below) to flip to Page 2+ and pick your new Crusade stage!
-
-![Annotated Stage Select bottom bar showing the Page arrows to reach expansion and ported stages](../_images/m-shell-sss-bar.png)
-
----
-
-### How Do I Find, Disable, Credit, or Remove a Ported Crusade Stage?
-
-Ported Crusade stages live alongside all other expansion stages in **Manage Mods → Stages**:
-
-1. Click **`Manage Mods`** on the Mod Manager Home screen, then click the **`Stages`** tile.
-2. Use the **Search** bar (**①** below) or the **Type** filter (**②**) to narrow the list to your ported stage.
-
-![Annotated Manage Mods Stages list showing Search, Type filter, Sort, Copy Credits, and per-stage card buttons](../_images/m-mm-manage-stages.png)
-
-3. From the stage card (**③**), you can:
-   - **Uncheck `Enabled`** to temporarily hide the stage without deleting it.
-   - Click **`Open folder`** to inspect its converted `.swf`, `stagepreview.png`, and `meta.json` inside `SSF2 Shell\expansions\stages\`.
-   - Click **`Credits`** (or **`Copy Credits`** at the top) to copy formatted creator attribution for YouTube descriptions or streams.
-   - Click **`Remove`** to uninstall the stage cleanly.
-
----
+## More How-To Guides
 
 ### How Do I Organize or Move My Crusade Stages onto Page 1 of Stage Select?
 
 1. Launch **SSF2 Shell** and go to **Options → `MOD MENU` → `EDIT STAGE SELECT`** (or click **`Open stage select editor`** inside **Manage Mods**).
 2. Navigate to the page holding your Crusade stage, select it, and rearrange or swap it onto Page 1.
 3. For a full walkthrough of every editor button, see [Stage Select Editor](stage-select-editor.md).
-
----
 
 ### How Do I Change the Music on a Ported Crusade Stage?
 
@@ -86,6 +95,6 @@ Ported Crusade stages live alongside all other expansion stages in **Manage Mods
 
 - **My Crusade stage downloaded, where is it on Stage Select?** All expansion and ported stages start on **Page 2+** of Stage Select. Click **`← PAGE 1 →`** at the bottom of Stage Select (or use **Edit Stage Select** to move it to Page 1).
 - **A Crusade stage’s camera feels zoomed differently than in SSBC:** Crusade and SSF2 use slightly different base stage scales; Mod Manager auto-fits blast zones and camera bounds to match SSF2 proportions cleanly.
-- **I want to port a Rivals of Aether or MUGEN stage instead:** See [Porting Rivals of Aether (Stages & Buddies)](porting-roa.md) or [Porting MUGEN Stages](porting-mugen.md).
+- **I want to port a Rivals of Aether or MUGEN stage instead:** See [Porting Rivals of Aether (Stages & Buddies)](porting-roa.md) or *(Experimental)* [Porting MUGEN Stages](porting-mugen.md).
 
 :::

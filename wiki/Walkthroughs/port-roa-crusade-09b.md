@@ -92,6 +92,6 @@ Browse convertible SSBC stages directly in **`Crusade Stages`** — converts sol
 ---
 
 ### Where to Go Next
-- Want to make your **own** animated companion buddy from any sprite sheet (zero coding!)? Try [Turn Any Sprite Sheet Into an In-Game Companion Buddy](make-your-first-buddy.md).
+- Want to make your **own** animated companion buddy from any sprite sheet (zero coding!)? Try [Create a Buddy](create-a-buddy.md).
 - Want to borrow a ported stage's scenic backdrop behind Battlefield or Final Destination? Follow [Put Any Wallpaper, GIF, Video, or Stage Behind Matches & Menus](custom-stage-and-menu-bg.md).
 - Looking for deep-dive reference docs? See [Porting Rivals of Aether](porting-roa.md), [Porting Crusade Stages](porting-crusade.md), [Playing Legacy v0.9b Mods](playing-09b-mods.md), and *(Experimental)* [Porting MUGEN Stages](porting-mugen.md).

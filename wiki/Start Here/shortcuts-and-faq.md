@@ -120,6 +120,6 @@ Open **Options → Quality → `ADVANCED SETTINGS`** inside SSF2 Shell and set *
 
 1. Click **`Debug`** on the Mod Manager home screen and reproduce the issue.
 2. In the live **Log** window, click **`Copy all`**.
-3. Share the log (plus your Mod Manager version/channel from the bottom-right corner and the mod name) on [GitHub Issues](https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/issues) or in [Discord](discord.md).
+3. Open a report with your log (plus your Mod Manager version/channel from the bottom-right corner and the mod name) on [GitHub Issues](https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/issues) *(for Peptide-editor bugs, report on [Peptide GitHub Issues](https://github.com/otsono/Peptide/issues))*.
 
 :::

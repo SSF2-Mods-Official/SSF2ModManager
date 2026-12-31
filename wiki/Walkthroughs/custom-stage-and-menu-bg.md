@@ -78,6 +78,6 @@ Uploaded a GIF or video to Mod Manager and don't see it? Make sure **`Use as Mod
 ---
 
 ### Where to Go Next
-- Want custom **`.mp3`** music to match your new backgrounds? Follow [Build Your Ultimate Soundtrack: Custom MP3s on Any Stage & Menu](custom-music-setup.md).
+- Want custom **`.mp3`** music to match your new backgrounds? Follow [My Jukebox & Stage Playlists](music-player.md).
 - Ready to dial in **Controller Profiles, Rumble, GPU 2x Fullscreen, and Auto-Recording Clips**? Continue to [Pro Setup: Profiles, Rumble, GPU Fullscreen & Auto-Recording Clips](perfect-setup-and-recording.md).
 - Need full reference docs? See [Stage & Camera Backgrounds](stage-backgrounds.md), [Menu Backgrounds](menu-background.md), and [Settings, Themes & Updates](settings-and-updates.md).

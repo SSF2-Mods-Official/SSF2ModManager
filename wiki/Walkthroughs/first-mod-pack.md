@@ -92,6 +92,6 @@ Zoomed-in framing + a double space (`  `) in **`Nameplate text`** creates an off
 ---
 
 ### Where to Go Next
-- Want your own custom **`.mp3`** songs on every stage and menu? Follow [Build Your Ultimate Soundtrack: Custom MP3s on Any Stage & Menu](custom-music-setup.md).
+- Want your own custom **`.mp3`** songs on every stage and menu? Follow [My Jukebox & Stage Playlists](music-player.md).
 - Ready to import stages & companion buddies from **Rivals of Aether**, **Crusade**, and **SSF2 v0.9b**? Jump to [Cross-Game Roster: Port RoA Stages & Buddies, Crusade Stages & v0.9b Mods](port-roa-crusade-09b.md).
 - Need full reference docs? See [How to Download & Play Mods](download-mods.md), [Manage Mods](manage-mods.md), [Edit CSS Icon](edit-css-icon.md), and [Character Select Editor](character-select-editor.md).
