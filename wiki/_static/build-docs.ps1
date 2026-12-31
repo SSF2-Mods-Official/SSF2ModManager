@@ -268,19 +268,25 @@ if (-not $PrivateOnly) {
 		return ($s -replace '&', '&amp;' -replace '<', '&lt;' -replace '>', '&gt;' -replace '"', '&quot;')
 	}
 	function Share-Text([string]$summary, [string]$raw) {
-		$body = $raw
-		if ($raw -match '(?s)\A---\r?\n.*?\r?\n---\r?\n(.*)\z') { $body = $Matches[1] }
-		$text = ""
-		if ($body -match '(?s)##\s+([^\r\n]+)\s+(?:[0-9]{4}-[0-9]{2}-[0-9]{2}\s+)?(.+?)(?:\r?\n){2,}') {
-			$blurb = ($Matches[1].Trim() + ". " + $Matches[2].Trim())
-			$blurb = [regex]::Replace($blurb, '(?m)^:::[a-zA-Z0-9_-]*[^\r\n]*$', '')
-			$blurb = [regex]::Replace($blurb, '(?m)^={3,}\s*$', '')
-			$blurb = [regex]::Replace($blurb, '!\[[^\]]*\]\([^)]*\)', '')
-			$blurb = [regex]::Replace($blurb, '\[([^\]]+)\]\([^)]*\)', '$1')
-			$blurb = [regex]::Replace($blurb, '[#>*_`|]', '')
-			$text = ([regex]::Replace($blurb, '\s+', ' ')).Trim()
+		$cleanSummary = if ($summary) { $summary.Trim() } else { "" }
+		if ($cleanSummary -and $cleanSummary -ne "The same posts as News in the Mod Manager.") {
+			$text = $cleanSummary
+		} else {
+			$body = $raw
+			if ($raw -match '(?s)\A---\r?\n.*?\r?\n---\r?\n(.*)\z') { $body = $Matches[1] }
+			$body = [regex]::Replace($body, '(?m)^:::[a-zA-Z0-9_-]*[^\r\n]*$', '')
+			$body = [regex]::Replace($body, '(?m)^={3,}\s*$', '')
+			$text = ""
+			if ($body -match '(?s)##\s+([^\r\n]+)\s+(?:[0-9]{4}-[0-9]{2}-[0-9]{2}\s+)?(.+?)(?:\r?\n){2,}') {
+				$blurb = ($Matches[1].Trim() + ". " + $Matches[2].Trim())
+				$blurb = [regex]::Replace($blurb, ':::\S*', '')
+				$blurb = [regex]::Replace($blurb, '!\[[^\]]*\]\([^)]*\)', '')
+				$blurb = [regex]::Replace($blurb, '\[([^\]]+)\]\([^)]*\)', '$1')
+				$blurb = [regex]::Replace($blurb, '[#>*_`|]', '')
+				$text = ([regex]::Replace($blurb, '\s+', ' ')).Trim()
+			}
+			if (-not $text) { $text = $cleanSummary }
 		}
-		if (-not $text) { $text = $summary }
 		if (-not $text) { $text = "SSF2 Mod Manager Wiki" }
 		if ($text.Length -gt 220) { $text = $text.Substring(0, 217).TrimEnd() + "..." }
 		return $text

@@ -16,11 +16,162 @@
     return href;
   }
 
+  // CommonMark multi-backtick code span scanner (handles `a`, `` ` ``, ``a `b` c``, etc.)
+  function replaceCodeSpans(str, fn) {
+    var out = "";
+    var i = 0;
+    var len = str.length;
+    while (i < len) {
+      if (str.charAt(i) !== "`") {
+        out += str.charAt(i);
+        i++;
+        continue;
+      }
+      var ticks = 0;
+      while (i + ticks < len && str.charAt(i + ticks) === "`") ticks++;
+      var j = i + ticks;
+      var closeAt = -1;
+      while (j < len) {
+        if (str.charAt(j) === "`") {
+          var run = 0;
+          while (j + run < len && str.charAt(j + run) === "`") run++;
+          if (run === ticks) {
+            closeAt = j;
+            break;
+          }
+          j += run;
+        } else {
+          j++;
+        }
+      }
+      if (closeAt >= 0) {
+        var inner = str.slice(i + ticks, closeAt);
+        if (inner.length >= 2 && inner.charAt(0) === " " && inner.charAt(inner.length - 1) === " " && /[^ ]/.test(inner)) {
+          inner = inner.slice(1, -1);
+        }
+        out += fn(inner);
+        i = closeAt + ticks;
+      } else {
+        out += str.slice(i, i + ticks);
+        i += ticks;
+      }
+    }
+    return out;
+  }
+
+  // CommonMark-style delimiter-stack emphasis for *, **, *** (supports nested bold + italic like **... *(note)***)
+  function renderEmphasis(str) {
+    if (str.indexOf("*") < 0) return str;
+    var tokens = [];
+    var delims = [];
+    var i = 0;
+    var len = str.length;
+    var isWs = function (ch) { return !ch || /\s/.test(ch); };
+    var isPunct = function (ch) {
+      return !!ch && /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~\u2013\u2014\u2018\u2019\u201C\u201D]/.test(ch);
+    };
+    var prevChar = function () {
+      if (!tokens.length) return "";
+      var t = tokens[tokens.length - 1];
+      if (t.type === "opaque") return "A";
+      return t.val.charAt(t.val.length - 1);
+    };
+    var peekChar = function (pos) {
+      if (pos >= len) return "";
+      if (str.charAt(pos) === "<" || str.charAt(pos) === "\x00") return "A";
+      return str.charAt(pos);
+    };
+    while (i < len) {
+      var ch = str.charAt(i);
+      if (ch === "<") {
+        var gt = str.indexOf(">", i + 1);
+        if (gt > i) {
+          tokens.push({ type: "opaque", val: str.slice(i, gt + 1) });
+          i = gt + 1;
+          continue;
+        }
+      }
+      if (ch === "\x00") {
+        var endNull = str.indexOf("\x00", i + 1);
+        if (endNull > i) {
+          tokens.push({ type: "opaque", val: str.slice(i, endNull + 1) });
+          i = endNull + 1;
+          continue;
+        }
+      }
+      if (ch === "*") {
+        var run = 0;
+        while (i + run < len && str.charAt(i + run) === "*") run++;
+        var before = prevChar();
+        var after = peekChar(i + run);
+        var bWs = isWs(before), aWs = isWs(after);
+        var bPunct = isPunct(before), aPunct = isPunct(after);
+        var leftFlanking = !aWs && (!aPunct || bWs || bPunct);
+        var rightFlanking = !bWs && (!bPunct || aWs || aPunct);
+        var tokIdx = tokens.length;
+        tokens.push({ type: "delim", val: str.slice(i, i + run) });
+        delims.push({
+          tokIdx: tokIdx,
+          rem: run,
+          orig: run,
+          canOpen: leftFlanking,
+          canClose: rightFlanking,
+          openTags: [],
+          closeTags: []
+        });
+        i += run;
+        continue;
+      }
+      var start = i;
+      i++;
+      while (i < len) {
+        var c = str.charAt(i);
+        if (c === "*" || c === "<" || c === "\x00") break;
+        i++;
+      }
+      tokens.push({ type: "text", val: str.slice(start, i) });
+    }
+    for (var ci = 0; ci < delims.length; ci++) {
+      var closer = delims[ci];
+      while (closer.canClose && closer.rem > 0) {
+        var matched = -1;
+        for (var oi = ci - 1; oi >= 0; oi--) {
+          var opener = delims[oi];
+          if (!opener.canOpen || opener.rem <= 0) continue;
+          if ((opener.canClose || closer.canOpen) && closer.orig % 3 !== 0 && (opener.orig + closer.orig) % 3 === 0) {
+            continue;
+          }
+          matched = oi;
+          break;
+        }
+        if (matched < 0) break;
+        var op = delims[matched];
+        var use = op.rem >= 2 && closer.rem >= 2 ? 2 : 1;
+        var tag = use === 2 ? "strong" : "em";
+        op.rem -= use;
+        closer.rem -= use;
+        op.openTags.unshift("<" + tag + ">");
+        closer.closeTags.push("</" + tag + ">");
+        // Clear any unclosed delimiters strictly between opener and closer
+        for (var k = matched + 1; k < ci; k++) {
+          delims[k].canOpen = false;
+          delims[k].canClose = false;
+        }
+      }
+    }
+    for (var di = 0; di < delims.length; di++) {
+      var d = delims[di];
+      var leftStars = d.rem > 0 ? "*".repeat(d.rem) : "";
+      tokens[d.tokIdx].val = d.closeTags.join("") + leftStars + d.openTags.join("");
+    }
+    return tokens.map(function (t) { return t.val; }).join("");
+  }
+
   function inline(text) {
     var codes = [];
     var s = escapeHtml(text);
-    // Preserve backtick code spans before running emphasis/link/br transforms.
-    s = s.replace(/`([^`]+)`/g, function (_, c) {
+    // Preserve backtick code spans (including multi-backtick spans like `` ` ``) before emphasis/link/br transforms.
+    s = replaceCodeSpans(s, function (c) {
       codes.push("<code>" + c + "</code>");
       return "\x00CODE" + (codes.length - 1) + "\x00";
     });
@@ -40,9 +191,8 @@
       var ext = /^https?:/i.test(target) ? ' target="_blank" rel="noopener"' : "";
       return '<a' + cls + ' href="' + target + '"' + ext + ">" + label + "</a>";
     });
-    // Bold, italic, strikethrough
-    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    s = s.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+    // Bold, italic (including nested bold+italic), strikethrough
+    s = renderEmphasis(s);
     s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
     // Restore code spans
     s = s.replace(/\x00CODE(\d+)\x00/g, function (_, i) {
@@ -52,11 +202,12 @@
   }
 
   function stripMd(text) {
-    return String(text || "")
-      .replace(/`([^`]+)`/g, "$1")
-      .replace(/\*\*([^*]+)\*\*/g, "$1")
-      .replace(/\*([^*]+)\*/g, "$1")
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    var s = String(text || "");
+    s = replaceCodeSpans(s, function (c) { return c; });
+    s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+    s = renderEmphasis(s).replace(/<\/?(?:strong|em)>/g, "");
+    return s
+      .replace(/~~([^~]+)~~/g, "$1")
       .replace(/<br\s*\/?>/gi, " ")
       .trim();
   }
