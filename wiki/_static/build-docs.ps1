@@ -207,7 +207,7 @@ Get-ChildItem -LiteralPath $docsRoot -Directory |
 		}
 	}
 
-$preferred = @("Start Here", "Mod Manager", "SSF2 Shell", "Make Mods", "Advanced", "Experimental")
+$preferred = @("Start Here", "Walkthroughs", "Mod Manager", "SSF2 Shell", "Make Mods", "Advanced", "Experimental")
 $sections = @(
 	$preferred | ForEach-Object {
 		$want = $_
@@ -240,8 +240,12 @@ $imgSrc = Join-Path $docsRoot "_images"
 $imgDest = Join-Path $staticRoot "images"
 if (Test-Path $imgSrc) {
 	New-Item -ItemType Directory -Force -Path $imgDest | Out-Null
-	Get-ChildItem $imgSrc -File | ForEach-Object {
-		Copy-Item $_.FullName (Join-Path $imgDest $_.Name) -Force
+	Get-ChildItem $imgSrc -File -Recurse | ForEach-Object {
+		$relImg = $_.FullName.Substring($imgSrc.Length).TrimStart('\', '/')
+		$destFile = Join-Path $imgDest $relImg
+		$destDir = Split-Path -Parent $destFile
+		if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
+		Copy-Item $_.FullName $destFile -Force
 	}
 	Write-Host "Copied images into $imgDest"
 }
@@ -265,6 +269,8 @@ if (-not $PrivateOnly) {
 		$text = ""
 		if ($body -match '(?s)##\s+([^\r\n]+)\s+(?:[0-9]{4}-[0-9]{2}-[0-9]{2}\s+)?(.+?)(?:\r?\n){2,}') {
 			$blurb = ($Matches[1].Trim() + ". " + $Matches[2].Trim())
+			$blurb = [regex]::Replace($blurb, '(?m)^:::[a-zA-Z0-9_-]*[^\r\n]*$', '')
+			$blurb = [regex]::Replace($blurb, '(?m)^={3,}\s*$', '')
 			$blurb = [regex]::Replace($blurb, '!\[[^\]]*\]\([^)]*\)', '')
 			$blurb = [regex]::Replace($blurb, '\[([^\]]+)\]\([^)]*\)', '$1')
 			$blurb = [regex]::Replace($blurb, '[#>*_`|]', '')
