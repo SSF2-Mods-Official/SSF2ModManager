@@ -17,6 +17,7 @@ function Get-FrontMatter([string]$text) {
 	$group = ""
 	$order = 100
 	$nav = $true
+	$experimental = $false
 	$body = $text
 	if ($text -match '(?s)\A---\r?\n(.*?)\r?\n---\r?\n(.*)\z') {
 		$fm = $Matches[1]
@@ -27,6 +28,7 @@ function Get-FrontMatter([string]$text) {
 			elseif ($line -match '^\s*order\s*:\s*(\d+)\s*$') { $order = [int]$Matches[1] }
 			elseif ($line -match '^\s*group\s*:\s*(.+)\s*$') { $group = $Matches[1].Trim().Trim('"').Trim("'") }
 			elseif ($line -match '^\s*nav\s*:\s*false\s*$') { $nav = $false }
+			elseif ($line -match '^\s*experimental\s*:\s*true\s*$') { $experimental = $true }
 		}
 	}
 	if (-not $title -and $body -match '(?m)^\s*#\s+(.+)\s*$') {
@@ -34,7 +36,7 @@ function Get-FrontMatter([string]$text) {
 	}
 	if (-not $title) { $title = "Untitled" }
 	if (-not $summary) { $summary = "" }
-	return @{ Title = $title; Summary = $summary; Order = $order; Group = $group; Nav = $nav }
+	return @{ Title = $title; Summary = $summary; Order = $order; Group = $group; Nav = $nav; Experimental = $experimental }
 }
 
 function Write-NewsChangelog {
@@ -174,12 +176,13 @@ Get-ChildItem -LiteralPath $docsRoot -Directory |
 				$rel = ($sectionDir.Name + "/" + $tail) -replace '\\', '/'
 				$pages[$rel] = $raw
 				$list += [ordered]@{
-					file    = $rel
-					title   = $fm.Title
-					summary = $fm.Summary
-					order   = $fm.Order
-					group   = $fm.Group
-					nav     = $fm.Nav
+					file         = $rel
+					title        = $fm.Title
+					summary      = $fm.Summary
+					order        = $fm.Order
+					group        = $fm.Group
+					nav          = $fm.Nav
+					experimental = ($fm.Experimental -or ($sectionDir.Name -eq "Experimental"))
 				}
 			}
 		$groupRank = @{
@@ -204,7 +207,7 @@ Get-ChildItem -LiteralPath $docsRoot -Directory |
 		}
 	}
 
-$preferred = @("Start Here", "Player", "Modder", "Advanced")
+$preferred = @("Start Here", "Mod Manager", "SSF2 Shell", "Make Mods", "Advanced", "Experimental")
 $sections = @(
 	$preferred | ForEach-Object {
 		$want = $_
