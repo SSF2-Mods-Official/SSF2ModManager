@@ -88,23 +88,26 @@
   <div class="issue-banner" role="region" aria-label="Issue reporting">
     <span>Found an issue? Report it here: <a href="https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/issues" target="_blank" rel="noopener">GitHub Issues</a></span>
   </div>
-  <div id="site-tools">
-    <button type="button" id="holiday-cycle" hidden>Auto</button>
-    <button type="button" id="credits-link">Credits</button>
-    <button type="button" id="theme-toggle">Dark</button>
-    <button type="button" id="a11y-toggle" aria-expanded="false" aria-controls="a11y-panel">Accessibility</button>
-    <div id="a11y-panel" hidden>
-      <p>Text size</p>
-      <div class="a11y-sizes">
-        <button type="button" data-font="16">Default</button>
-        <button type="button" data-font="18">Large</button>
-        <button type="button" data-font="20">Larger</button>
+  <div class="topbar">
+    <button type="button" class="mobile-toggle" id="nav-toggle" aria-label="Open menu">☰ Menu</button>
+    <div id="site-tools">
+      <button type="button" id="holiday-cycle" hidden>Auto</button>
+      <button type="button" id="credits-link">Credits</button>
+      <button type="button" id="theme-toggle">Dark</button>
+      <button type="button" id="a11y-toggle" aria-expanded="false" aria-controls="a11y-panel">A11y</button>
+      <div id="a11y-panel" hidden>
+        <p>Text size</p>
+        <div class="a11y-sizes">
+          <button type="button" data-font="16">Default</button>
+          <button type="button" data-font="18">Large</button>
+          <button type="button" data-font="20">Larger</button>
+        </div>
+        <label><input type="checkbox" id="a11y-contrast"> High contrast</label>
+        <label><input type="checkbox" id="a11y-dyslexic"> Dyslexia-friendly text</label>
       </div>
-      <label><input type="checkbox" id="a11y-contrast"> High contrast</label>
-      <label><input type="checkbox" id="a11y-dyslexic"> Dyslexia-friendly text</label>
     </div>
   </div>
-  <button type="button" class="mobile-toggle" id="nav-toggle">Menu</button>
+  <div class="nav-backdrop" id="nav-backdrop" hidden></div>
   <div class="layout">
     <aside class="sidebar">
       <div class="brand">

@@ -38,8 +38,11 @@ If your Event uses expansion fighters, expansion stages, or uploaded music, Mod 
 3. Type your **`Name`** and **`Description`** (**①**), and optionally click **`Change preview`** to pick a custom `.png` banner.
 4. Pick your **`Stage`**, optional **`Stage background`**, and **`Music`** (**②** — click **`Preview`** to hear the song).
 5. Set your **`Stocks`**, **`Minutes`**, **`Hazards`**, and **`Team damage`** rules (**③**).
-6. Configure each fighter row under **`Fighters`** (**④**) — pick characters, costumes, CPU levels, and stocks (or check **`Player chooses a character`**).
-7. Click **`Create and test`** (**⑤**) — Mod Manager compiles your Event’s `.swf` and launches SSF2 Shell directly into your Event match!
+6. Scroll down to configure each fighter row (**Fighter**, **Costume**, **Human**, **Level**, **Stocks**) — or check **`Player chooses a character`** — then click **`Create and test`**!
+
+![Annotated Make a new event bottom section showing Fighter row fields, Player chooses a character, Create, and Create and test buttons](../_images/m-mm-new-event-fighters.png)
+
+7. Mod Manager compiles your Event’s `.swf` and launches SSF2 Shell directly into your Event match!
 
 ---
 

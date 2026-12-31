@@ -53,7 +53,10 @@ SSF2 Shell includes the built-in **`Debug Tools`** (`debug.swf`) module and diag
 1. Close `SSF2.exe` if it’s open.
 2. On the Mod Manager Home screen, click **`Debug`** (bottom-right) instead of `Play`.
 3. Reproduce the exact action that froze or broke (e.g., picking a modded fighter or loading a custom stage).
-4. Look at the **Log Window** that opened beside the game and click **`SSF2 Errors only`** (**②** in the Log Window image above) with **`Only latest run`** (**③**) checked.
+4. Look at the **Log Window** that opened beside the game and click **`SSF2 Errors only`** with **`Only latest run`** checked.
+
+![Zoomed step highlighting SSF2 Errors only, Only latest run, and Copy all buttons in the Log Window](../_images/m-step-debug-copy-errors.png)
+
 5. Read the error line — it usually prints the exact mod ID, fighter/stage name, or ActionScript error right at the bottom!
 
 ---

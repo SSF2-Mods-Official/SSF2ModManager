@@ -49,9 +49,11 @@ If you try to play an older `.ssfrec` replay that references a custom stage you 
 ### How Do I Watch & Preview Saved Replays?
 
 1. From the Main Menu, go to **Vault → `LOAD REPLAY`**.
-2. Move your cursor over the rows in **`Choose Replay`** (**①** above) and watch the **live preview box** (**②**) update with each replay’s stage thumbnail and info.
-3. Click any replay row to play it immediately.
-4. When the replay finishes (or when you exit playback), you land right back in the Replay Browser ready to watch the next one!
+2. Move your cursor over the rows in **`Choose Replay`** to preview stage thumbnails live, click any row to watch, or use **`Manage Folders`** / **`Filter`** / **`Rename`** / **`Remove`** on the side.
+
+![Step guide highlighting Choose Replay previewing, Manage Folders, Rename, Remove, and Filter](../_images/m-step-replay-manage.png)
+
+3. When the replay finishes (or when you exit playback), you land right back in the Replay Browser ready to watch the next one!
 
 ---
 

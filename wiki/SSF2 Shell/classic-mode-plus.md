@@ -50,8 +50,11 @@ From the Main Menu, click **`Solo`** (**①** below) → **`Classic`**:
 ### How Do I Start a Classic Mode Plus (`Peril Roulette`) Run In-Game?
 
 1. From the SSF2 Shell Main Menu, click **`Solo`** → **`Classic`**.
-2. On the **DIFFICULTY** row (**①** in the Classic Mode screenshot above), click the right arrow **`►`** repeatedly past *Easy*, *Normal*, *Hard*, and *Insane* until it shows **`Peril Roulette`**.
-3. Set your stock count (**②**) and pick any vanilla or expansion fighter.
+2. On the **DIFFICULTY** row, click the right arrow **`►`** repeatedly past *Easy*, *Normal*, *Hard*, and *Insane* until it shows **`Peril Roulette`**.
+
+![Step guide highlighting flipping the Difficulty selector past Insane to Peril Roulette](../_images/m-step-classic-peril.png)
+
+3. Set your stock count and pick any vanilla or expansion fighter.
 4. Start the run! Read the **Match Start Card** before each round so you can adapt your strategy to your Good perks and Bad hazards.
 
 ---

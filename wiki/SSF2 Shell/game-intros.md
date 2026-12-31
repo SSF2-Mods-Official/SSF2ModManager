@@ -62,10 +62,11 @@ Displays all built-in SSF2 intros (`Default (Beta)`, `SSF2 v0.9b`, `SSF2 v0.8b`)
 ### How Do I Switch to the Classic v0.9b or v0.8b Intro (or One Specific Custom Intro)?
 
 1. Open **Options → `MOD MENU` → `MANAGE GAME INTROS`**.
-2. Click **`SINGLE INTRO`** at the top-left (**①**).
-3. Click **`SSF2 v0.9b`**, **`SSF2 v0.8b`**, or any custom intro in the left list (**②**).
-4. Click **`SET ACTIVE INTRO`** (**③**) — the **`ACTIVE`** badge moves onto your selection.
-5. Click **`PREVIEW INTRO`** (**③**) to watch and hear it right away!
+2. Click **`SINGLE INTRO`** at the top-left, pick **`SSF2 v0.9b`**, **`SSF2 v0.8b`**, or any custom intro, then click **`SET ACTIVE INTRO`** (or **`UPLOAD INTRO`** to add your own `.mp4`/`.flv`).
+
+![Step guide highlighting SINGLE INTRO, RANDOM POOL, SKIP INTRO, SET ACTIVE INTRO, PREVIEW INTRO, and UPLOAD INTRO](../_images/m-step-intros-modes.png)
+
+3. Click **`PREVIEW INTRO`** to watch and hear it right away!
 
 ---
 

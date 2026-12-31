@@ -85,7 +85,10 @@ order: 40
 2. Use the **Character Selector** (**②** above) to pick the fighter you want to recolor.
 3. Click **`PICK`** (**⑥**) and click right on the part of the fighter’s outfit you want to change (or click a named row like `GI TOP` in **⑤**).
 4. Click **`FLASH`** (**③**) if you want to confirm exactly which pixels belong to that group.
-5. Toggle **`HSV`** (**⑥**) and slide **Hue** to shift the color cleanly while keeping all shading intact (or paste a `#HEX` code).
+5. Toggle **`HSV`** and slide **Hue** to shift the color cleanly while keeping all shading intact (or paste a `#HEX` code), then click **`TEST`** and **`SAVE`**.
+
+![Step guide highlighting PICK, HSV sliders, TEST playtesting, COSTUME NAME, and SAVE in Custom Colors](../_images/m-step-colors-pick-hsv.png)
+
 6. Repeat for hair, eyes, shoes, gloves, or aura groups.
 7. Click **`TEST`** (**③**) to run around, jump, and throw moves to verify how your recolor looks in motion!
 8. Type a name in **`COSTUME NAME:`** (**①**) and click **`SAVE`**.

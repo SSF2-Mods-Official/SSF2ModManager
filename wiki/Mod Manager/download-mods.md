@@ -20,7 +20,7 @@ order: 20
   - **`All`** — Shows SSF2 GameBanana mods and archived community mods together.
   - **`Installed`** — Shows only mods already installed on your PC so you can check updates, visit their pages, or uninstall cleanly.
   - **`Crusade Stages`** — *Super Smash Bros. Crusade* stages ported automatically. See [Porting Crusade Stages](porting-crusade.md).
-  - **`MUGEN Stages`** — *M.U.G.E.N* stages ported automatically. See [Porting MUGEN Stages](porting-mugen.md).
+  - **`MUGEN Stages`** *(Experimental build)* — *M.U.G.E.N* stages ported automatically. See [Porting MUGEN Stages](porting-mugen.md).
   - **`RoA Stages`** — *Rivals of Aether* Workshop stages ported automatically. See [Porting Rivals of Aether](porting-roa.md).
   - **`RoA Buddies`** — *Rivals of Aether* Workshop companion buddies ported automatically. See [Porting Rivals of Aether](porting-roa.md).
 - **Sort dropdown** changes ordering: **`Newest`**, **`Oldest`**, **`Creator A–Z`**, **`Creator Z–A`**, **`Title A–Z`**, or **`Title Z–A`**.
@@ -102,9 +102,12 @@ Want to grab 10 characters or stages without waiting on each download one by one
 
 1. Browse or search inside **Download Mods** and click **`Queue`** on every mod you want (each button turns into **`Un-queue`**, and the counter on **`View queue`** increments — e.g. `View queue (1)`).
 
-![Annotated Download Mods showing Queue button and View queue counter](../_images/m-mm-dl-mugen.png)
+![Annotated Download Mods showing a queued card switched to Un-queue and the View queue (1) button](../_images/m-mm-dl-queued-card.png)
 
-2. Click **`View queue`** in the top-right action bar.
+2. Click **`View queue`** in the top-right action bar to open the **Download queue** dialog.
+
+![Annotated Download queue dialog showing Remove per item, Start queue, Clear, and Close buttons](../_images/m-mm-dl-queue-dlg.png)
+
 3. Review your queued list (click **`Remove`** on any row you changed your mind about, or **`Clear`** to empty the list).
 4. Click **`Start queue`** — Mod Manager downloads and installs each queued mod one by one automatically!
 

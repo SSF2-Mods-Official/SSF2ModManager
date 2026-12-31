@@ -71,8 +71,11 @@ Click **`▸ Advanced`** at the bottom of Settings to reveal update channels, fo
 ### How Do I Set a Custom Image, Animated GIF, or Video as My Launcher Background?
 
 1. Open **Settings** (**⚙️**).
-2. Make sure **`Use as Mod Manager background`** (**③** in the first image) is **unchecked** — this unlocks the separate **Mod Manager background** controls.
-3. Click **`Upload`** (**④**) and pick any image (`.png`, `.jpg`), animated `.gif`, or video (`.mp4`, `.webm`) from your PC.
+2. Make sure **`Use as Mod Manager background`** is **unchecked** — this unlocks the separate **Mod Manager background** controls and **`Upload`** button.
+
+![Zoomed step showing Theme picker and unchecking Use as Mod Manager background to Upload custom GIF or video](../_images/m-step-custom-launcher-bg.png)
+
+3. Click **`Upload`** and pick any image (`.png`, `.jpg`), animated `.gif`, or video (`.mp4`, `.webm`) from your PC.
 4. Your custom background appears immediately behind the launcher and loops automatically if it’s a GIF or video!
 5. *Want to go back to matching your in-game stage?* Just re-check **`Use as Mod Manager background`**.
 
@@ -90,8 +93,11 @@ Click **`▸ Advanced`** at the bottom of Settings to reveal update channels, fo
 
 1. Close **SSF2 Shell** (`SSF2.exe`) first so no game files are locked.
 2. Open **Settings** (**⚙️**), scroll down, and click **`▸ Advanced`** to expand it.
-3. Click **`Check for Updates`** (in the third image above) to run **`Check for Updates.exe`** immediately.
-4. To try early preview features (or return to Stable), change **`Update channel`** between **`Stable (Recommended)`** and **`Experimental (Early test builds)`** — see [Experimental Update Channel](experimental-channel.md) before opting in.
+3. Click **`Check for Updates`** to run **`Check for Updates.exe`** immediately, or change **`Update channel`** between **`Stable (Recommended)`** and **`Experimental (Early test builds)`**.
+
+![Zoomed step showing Update channel dropdown and Check for Updates button inside Settings Advanced](../_images/m-step-switch-channel.png)
+
+4. See [Experimental Update Channel](experimental-channel.md) before opting into Experimental test builds.
 
 :::details Troubleshooting Settings & Updates
 

@@ -1,4 +1,4 @@
-/* Minimal Markdown → HTML for SSF2 Shell docs (no CDN). */
+/* Markdown -> HTML for SSF2 Mod Manager Wiki (local, zero dependencies). */
 (function (global) {
   function escapeHtml(s) {
     return String(s)
@@ -19,41 +19,140 @@
   function inline(text) {
     var codes = [];
     var s = escapeHtml(text);
+    // Preserve backtick code spans before running emphasis/link/br transforms.
     s = s.replace(/`([^`]+)`/g, function (_, c) {
       codes.push("<code>" + c + "</code>");
       return "\x00CODE" + (codes.length - 1) + "\x00";
     });
+    // Allow explicit <br> / <br/> breaks and unescape \| cleanly inside cells & text.
+    s = s.replace(/&lt;br\s*\/?&gt;/gi, "<br>");
+    s = s.replace(/\\\|/g, "|");
+    // Links
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (_, label, href) {
       var target = rewriteHref(href);
       var cls = /^ssf2mm:/i.test(target) ? ' class="open-mm-btn"' : "";
-      return '<a' + cls + ' href="' + target + '">' + label + "</a>";
+      var ext = /^https?:/i.test(target) ? ' target="_blank" rel="noopener"' : "";
+      return '<a' + cls + ' href="' + target + '"' + ext + ">" + label + "</a>";
     });
+    // Bold, italic, strikethrough
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     s = s.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
     s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+    // Restore code spans
     s = s.replace(/\x00CODE(\d+)\x00/g, function (_, i) {
       return codes[Number(i)] || "";
     });
     return s;
   }
 
-  function slug(text) {
-    var s = String(text)
+  function stripMd(text) {
+    return String(text || "")
       .replace(/`([^`]+)`/g, "$1")
       .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/\*([^*]+)\*/g, "$1")
       .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/<br\s*\/?>/gi, " ")
+      .trim();
+  }
+
+  function slug(text) {
+    var s = stripMd(text)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
     return s || "section";
   }
 
+  // Split a Markdown table row on unescaped `|`, converting `\|` back to `|`.
+  function splitTableRow(line) {
+    var trimmed = line.trim();
+    if (trimmed.charAt(0) === "|") trimmed = trimmed.slice(1);
+    if (trimmed.length && trimmed.charAt(trimmed.length - 1) === "|" && trimmed.charAt(trimmed.length - 2) !== "\\") {
+      trimmed = trimmed.slice(0, -1);
+    }
+    var cells = [];
+    var cur = "";
+    for (var idx = 0; idx < trimmed.length; idx++) {
+      var ch = trimmed.charAt(idx);
+      if (ch === "\\" && idx + 1 < trimmed.length && trimmed.charAt(idx + 1) === "|") {
+        cur += "|";
+        idx++;
+      } else if (ch === "|") {
+        cells.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+
+  // Identify UI-breakdown / reference tables that read dramatically better as
+  // mobile-friendly visual callout cards instead of cramped multi-column tables.
+  function isCalloutBreakdownTable(header, tableClass) {
+    if (tableClass === "infobox") return false;
+    if (header.length < 2 || header.length > 3) return false;
+    var h0 = stripMd(header[0]).toLowerCase();
+    var hLast = stripMd(header[header.length - 1]).toLowerCase();
+    var firstKeys = [
+      "callout", "#", "control", "button", "field", "option", "section",
+      "tab", "tool", "setting", "tile", "area", "action", "callout / control",
+      "field / control", "option / control", "section / control", "section / button",
+      "toggle", "row", "column", "movement style", "crusade element", "mugen component",
+      "file / folder", "where you are", "method", "mode"
+    ];
+    if (firstKeys.indexOf(h0) >= 0) return true;
+    if (/callout|control|button|setting|tool|tab|option/.test(h0) && /what it|purpose|does|opens|how|behave/.test(hLast)) {
+      return true;
+    }
+    return false;
+  }
+
+  function renderCalloutCards(header, rows) {
+    var out = ['<div class="callout-list">'];
+    rows.forEach(function (cells) {
+      var c0 = cells[0] || "";
+      var c1 = cells[1] || "";
+      var c2 = cells[2] || "";
+      var hasBadgeCol = header.length === 3 && /^(callout|#|column|row)$/i.test(stripMd(header[0]));
+      out.push('<div class="callout-card">');
+      if (header.length === 2) {
+        out.push('<div class="callout-head">' + inline(c0) + "</div>");
+        out.push('<div class="callout-body">' + inline(c1) + "</div>");
+      } else if (hasBadgeCol) {
+        out.push(
+          '<div class="callout-head"><span class="callout-badge">' +
+            inline(c0) +
+            '</span><span class="callout-title">' +
+            inline(c1) +
+            "</span></div>"
+        );
+        out.push('<div class="callout-body">' + inline(c2) + "</div>");
+      } else {
+        // 3-column with middle tag (e.g. Toggle | Default | What It Does, or File | Purpose | How)
+        var midLabel = stripMd(header[1]);
+        out.push(
+          '<div class="callout-head"><span class="callout-title">' +
+            inline(c0) +
+            '</span>' +
+            (c1 ? '<span class="callout-meta">' + (midLabel ? escapeHtml(midLabel) + ": " : "") + inline(c1) + "</span>" : "") +
+            "</div>"
+        );
+        out.push('<div class="callout-body">' + inline(c2) + "</div>");
+      }
+      out.push("</div>");
+    });
+    out.push("</div>");
+    return out.join("\n");
+  }
+
   function renderMarkdown(md) {
     var lines = md.replace(/\r\n/g, "\n").split("\n");
     var html = [];
     var i = 0;
-    var inUl = false, inOl = false, inTable = false, inCode = false;
-    var codeLang = "";
+    var listStack = []; // [{ type: "ul"|"ol", indent: number }]
+    var inCode = false;
     var codeBuf = [];
     var pendingTable = "";
     var pendingList = "";
@@ -78,12 +177,35 @@
       pendingList = "";
     }
 
-    function closeLists() {
-      if (inUl) { html.push("</ul>"); inUl = false; }
-      if (inOl) { html.push("</ol>"); inOl = false; }
+    function closeAllLists() {
+      while (listStack.length) {
+        var top = listStack.pop();
+        html.push("</li></" + top.type + ">");
+      }
     }
-    function closeTable() {
-      if (inTable) { html.push("</tbody></table>"); inTable = false; }
+
+    function pushListItem(type, indent, contentHtml) {
+      // Unwind deeper lists
+      while (listStack.length && indent < listStack[listStack.length - 1].indent) {
+        var closed = listStack.pop();
+        html.push("</li></" + closed.type + ">");
+      }
+      // Switch type at same indent if ul <-> ol
+      if (listStack.length && indent === listStack[listStack.length - 1].indent && listStack[listStack.length - 1].type !== type) {
+        var swapped = listStack.pop();
+        html.push("</li></" + swapped.type + ">");
+      }
+      if (!listStack.length || indent > listStack[listStack.length - 1].indent) {
+        var listClass = "";
+        if (!listStack.length && type === "ol" && pendingList) {
+          listClass = pendingList;
+        }
+        dropPending();
+        html.push("<" + type + (listClass ? ' class="' + listClass + '"' : "") + "><li>" + contentHtml);
+        listStack.push({ type: type, indent: indent });
+      } else {
+        html.push("</li><li>" + contentHtml);
+      }
     }
 
     while (i < lines.length) {
@@ -104,40 +226,59 @@
 
       var fence = line.match(/^```([\w-]*)\s*$/);
       if (fence) {
-        closeLists();
-        closeTable();
+        closeAllLists();
         dropPending();
         inCode = true;
-        codeLang = fence[1] || "";
         i++;
         continue;
       }
 
       if (/^\s*$/.test(line)) {
-        closeLists();
-        closeTable();
+        // Keep open list if the next non-blank line is an indented continuation or list item
+        var peek = i + 1;
+        while (peek < lines.length && /^\s*$/.test(lines[peek])) peek++;
+        var nextLine = peek < lines.length ? lines[peek] : "";
+        var staysInList = listStack.length > 0 && (
+          /^\s+!\[[^\]]*\]\([^)]+\)\s*$/.test(nextLine) ||
+          /^(\s*)(?:[-*]|\d+\.)\s+/.test(nextLine)
+        );
+        if (!staysInList) closeAllLists();
         i++;
         continue;
       }
 
-      if (/^>\s?/.test(line)) {
-        closeLists();
-        closeTable();
+      // Horizontal rule: ---, ***, ___
+      if (/^(?:---+|\*\*\*+|___+)\s*$/.test(line.trim())) {
+        closeAllLists();
         dropPending();
-        var note = line.replace(/^>\s?/, "");
-        while (i + 1 < lines.length && /^>\s?/.test(lines[i + 1])) {
-          i++;
-          note += " " + lines[i].replace(/^>\s?/, "");
-        }
-        html.push('<div class="tip">' + inline(note) + "</div>");
+        html.push('<hr class="md-hr">');
         i++;
         continue;
       }
 
+      // Blockquote (supports multi-line paragraphs & nested bullets cleanly)
+      if (/^>\s?/.test(line)) {
+        closeAllLists();
+        dropPending();
+        var bqLines = [];
+        while (i < lines.length && /^>\s?/.test(lines[i])) {
+          bqLines.push(lines[i].replace(/^>\s?/, ""));
+          i++;
+        }
+        var bqBody = bqLines.join("\n");
+        var isSimple = bqLines.length === 1 && !/^[-*]\s+/.test(bqLines[0]);
+        html.push(
+          '<div class="tip">' +
+            (isSimple ? inline(bqLines[0]) : renderMarkdown(bqBody)) +
+            "</div>"
+        );
+        continue;
+      }
+
+      // Collapsible details block
       var details = line.match(/^:::details(?:\s+(.+))?\s*$/);
       if (details) {
-        closeLists();
-        closeTable();
+        closeAllLists();
         dropPending();
         var summary = details[1] || "Details";
         var buf = [];
@@ -157,10 +298,10 @@
         continue;
       }
 
-      var hm = line.match(/^(#{1,3})\s+(.+)$/);
+      // Headings h1 - h6
+      var hm = line.match(/^(#{1,6})\s+(.+)$/);
       if (hm) {
-        closeLists();
-        closeTable();
+        closeAllLists();
         var level = hm[1].length;
         var hid = headingId(hm[2]);
         html.push("<h" + level + ' id="' + hid + '">' + inline(hm[2]) + "</h" + level + ">");
@@ -168,84 +309,93 @@
         continue;
       }
 
-      if (/^\|/.test(line) && i + 1 < lines.length && /^\|?\s*-+/.test(lines[i + 1])) {
-        closeLists();
-        var header = line.split("|").slice(1, -1).map(function (c) { return c.trim(); });
+      // Markdown tables
+      if (/^\|/.test(line) && i + 1 < lines.length && /^\|?[\s:\-|]+$/.test(lines[i + 1]) && /-/.test(lines[i + 1])) {
+        closeAllLists();
+        var header = splitTableRow(line);
         i += 2;
-        var editHalf = header.some(function (c) { return c.indexOf("Edit from the official SWF") >= 0; });
-        var tableClass = pendingTable;
-        pendingTable = "";
-        pendingList = "";
-        var classes = [];
-        if (editHalf) classes.push("edit-half");
-        if (tableClass) classes.push(tableClass);
-        html.push("<table" + (classes.length ? ' class="' + classes.join(" ") + '"' : "") + "><thead><tr>");
-        header.forEach(function (c) {
-          var span = tableClass === "infobox" && header.length === 1 ? ' colspan="2"' : "";
-          html.push("<th" + span + ">" + inline(c) + "</th>");
-        });
-        html.push("</tr></thead><tbody>");
-        inTable = true;
+        var rows = [];
         while (i < lines.length && /^\|/.test(lines[i])) {
-          var cells = lines[i].split("|").slice(1, -1).map(function (c) { return c.trim(); });
-          html.push("<tr>");
-          cells.forEach(function (c) { html.push("<td>" + inline(c) + "</td>"); });
-          html.push("</tr>");
+          rows.push(splitTableRow(lines[i]));
           i++;
         }
-        closeTable();
-        continue;
-      }
-
-      var ul = line.match(/^[-*]\s+(.+)$/);
-      if (ul) {
-        closeTable();
-        if (inOl) { html.push("</ol>"); inOl = false; }
-        if (!inUl) { dropPending(); html.push("<ul>"); inUl = true; }
-        html.push("<li>" + inline(ul[1]) + "</li>");
-        i++;
-        continue;
-      }
-
-      var ol = line.match(/^\d+\.\s+(.+)$/);
-      if (ol) {
-        closeTable();
-        if (inUl) { html.push("</ul>"); inUl = false; }
-        if (!inOl) {
-          var listClass = pendingList;
-          pendingList = "";
-          pendingTable = "";
-          html.push(listClass ? '<ol class="' + listClass + '">' : "<ol>");
-          inOl = true;
-        }
-        html.push("<li>" + inline(ol[1]) + "</li>");
-        i++;
-        continue;
-      }
-
-      var imgLine = line.match(/^!\[([^\]]*)\]\(([^)]+)\)\s*$/);
-      if (imgLine) {
-        closeLists();
-        closeTable();
+        var tableClass = pendingTable;
         dropPending();
-        var alt = imgLine[1].trim() || "Image";
-        var imgSrc = imgLine[2].trim();
+        if (isCalloutBreakdownTable(header, tableClass)) {
+          html.push(renderCalloutCards(header, rows));
+        } else {
+          var editHalf = header.some(function (c) { return c.indexOf("Edit from the official SWF") >= 0; });
+          var classes = ["responsive-table"];
+          if (editHalf) classes.push("edit-half");
+          if (tableClass) classes.push(tableClass);
+          html.push('<div class="table-wrap"><table class="' + classes.join(" ") + '"><thead><tr>');
+          header.forEach(function (c) {
+            var span = tableClass === "infobox" && header.length === 1 ? ' colspan="2"' : "";
+            html.push("<th" + span + ">" + inline(c) + "</th>");
+          });
+          html.push("</tr></thead><tbody>");
+          rows.forEach(function (cells) {
+            html.push("<tr>");
+            cells.forEach(function (c, ci) {
+              var lbl = header[ci] ? stripMd(header[ci]) : "";
+              html.push('<td data-label="' + escapeHtml(lbl) + '">' + inline(c) + "</td>");
+            });
+            html.push("</tr>");
+          });
+          html.push("</tbody></table></div>");
+        }
+        continue;
+      }
+
+      // Standalone image line (including indented inside a numbered step)
+      var imgLine = line.match(/^(\s*)!\[([^\]]*)\]\(([^)]+)\)\s*$/);
+      if (imgLine) {
+        var imgIndent = imgLine[1].length;
+        var alt = imgLine[2].trim() || "Screenshot";
+        var imgSrc = imgLine[3].trim();
+        var figHtml = "";
         if (!/^[a-z]+:/i.test(imgSrc)) {
-          html.push('<p><img alt="' + escapeHtml(alt) + '" data-rel="' + escapeHtml(imgSrc) + '"></p>');
+          figHtml =
+            '<figure class="shot"><img alt="' +
+            escapeHtml(alt) +
+            '" data-rel="' +
+            escapeHtml(imgSrc) +
+            '" loading="lazy"><span class="shot-zoom-hint" aria-hidden="true">Tap to zoom</span></figure>';
+        }
+        if (listStack.length > 0 && imgIndent > 0) {
+          if (figHtml) html.push(figHtml);
+        } else {
+          closeAllLists();
+          dropPending();
+          if (figHtml) html.push(figHtml);
         }
         i++;
         continue;
       }
 
-      closeLists();
-      closeTable();
+      // Unordered list item (supports nested indentation)
+      var ul = line.match(/^(\s*)[-*]\s+(.+)$/);
+      if (ul) {
+        pushListItem("ul", ul[1].length, inline(ul[2]));
+        i++;
+        continue;
+      }
+
+      // Ordered list item (supports nested indentation)
+      var ol = line.match(/^(\s*)\d+\.\s+(.+)$/);
+      if (ol) {
+        pushListItem("ol", ol[1].length, inline(ol[2]));
+        i++;
+        continue;
+      }
+
+      closeAllLists();
       dropPending();
       html.push("<p>" + inline(line) + "</p>");
       i++;
     }
 
-    closeLists();
-    closeTable();
+    closeAllLists();
     if (inCode) {
       html.push("<pre><code>" + escapeHtml(codeBuf.join("\n")) + "</code></pre>");
     }

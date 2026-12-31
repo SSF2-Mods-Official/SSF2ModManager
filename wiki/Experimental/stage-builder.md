@@ -108,6 +108,9 @@ Click the **`TARGETS`** tab on the bottom dock to turn any stage into a custom *
 4. Select **`PLAY Walkable`** on the right, pick **`DRAW`** on the left rail, pick a material (e.g., `Grass` or `Metal`), and draw new platforms — toggle **`Solid`** or **`Move: Static`** on the bottom dock for pass-through or moving platforms!
 5. Click **`SKY BG`** and **`BGM/FX`** on the right panel to give your stage a backdrop and song.
 6. Click **`▶ TEST`** on the right panel to jump right onto your stage and test every jump, ledge grab, and blastzone!
+
+![Step guide highlighting drawing on PLAY Walkable, clicking TEST to playtest, and clicking SAVE](../_images/m-step-sb-build-test.png)
+
 7. Click **`NAME:`** at the top-left to name your stage, then click **`✓ SAVE`** on the right panel.
 8. Exit Stage Builder, go to **Versus → Stage Select**, and flip to **Page 2+** (`← PAGE 1 →`) to play your brand-new stage!
 
@@ -119,6 +122,9 @@ Click the **`TARGETS`** tab on the bottom dock to turn any stage into a custom *
 2. Click the **`TARGETS`** tab in the bottom dock (third image above).
 3. Flip **`Target Test: OFF (VS Stage)`** to **ON**.
 4. Pick any of the **26 Target Styles** (e.g., `Teal`, `Mario`, `Sonic`, `Goku`) and click **`+ Add Target`** / **`Place`** to position all your targets across the map.
+
+![Step guide highlighting the Target Test toggle, 26 target styles, and + Add Target button](../_images/m-step-sb-targets.png)
+
 5. Click **`▶ TEST`** to speedrun your own Target Test course, then click **`✓ SAVE`**!
 
 ---

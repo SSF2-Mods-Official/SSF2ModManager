@@ -60,7 +60,10 @@ Clicking **`+`** (or hovering your CSS hand over **`+`** and pressing Attack) op
 4. Once it says **`Installed`**, click **`Home`** → **`Play`** to launch **SSF2 Shell**.
 5. Go to **Versus** or **Training** → **Character Select**.
 6. On your **Human (`HMN`)** player card, click the round **`+`** button at the bottom-right corner (**③** in the second image).
-7. In the **3×2 Buddy Grid** (**②** in the third image), click your newly downloaded buddy!
+7. In the **3×2 Buddy Grid**, click your newly downloaded buddy (or click **`NONE`** anytime to unequip)!
+
+![Step guide highlighting picking a buddy inside the 3x2 Buddy Picker grid or selecting NONE](../_images/m-step-buddy-equip.png)
+
 8. Pick your fighter and stage and start the match — your Buddy spawns right next to you and reacts throughout the fight!
 
 ---

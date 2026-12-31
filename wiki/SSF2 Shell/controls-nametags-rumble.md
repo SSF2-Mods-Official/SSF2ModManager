@@ -56,10 +56,11 @@ Open **Main Menu → `Options` → `Controls`** (**①** below):
 
 1. Inside SSF2 Shell, go to **Options → `Controls`**.
 2. Pick your player slot (`P1`) and your input device (**①** in the Controls image above — e.g., `Keyboard` or your Xbox/PlayStation/GameCube USB controller).
-3. Open the **`Profiles`** dropdown (**②**) and create a new profile with your tag name (e.g., `ALEX`).
-4. Click **`Assign All`** (**④**) (or click individual actions) to bind your movement, Attack, Special, Jump, Shield, Grab, and Taunt buttons.
-5. Check or uncheck **`Tap Jump`**, **`Auto-Dash`**, **`D-Tap Dash`**, and **`Rumble`** (**③**) to match your playstyle.
-6. Exit Controls — your profile saves permanently to `SSF2 Shell\expansions\user\`!
+3. Open the **`Profiles`** dropdown and create a new profile with your tag name (e.g., `ALEX`), bind your controls, check **`Rumble`** if using a controller, and flip **`Auto-Tag`** to **`ON`** if you want your tag stamped automatically.
+
+![Step guide highlighting Device, Profiles dropdown, Tap Jump / Rumble toggles, Assign All, and Auto-Tag: ON/OFF](../_images/m-step-controls-profile.png)
+
+4. Exit Controls — your profile saves permanently to `SSF2 Shell\expansions\user\`!
 
 ---
 
