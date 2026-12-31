@@ -1,68 +1,103 @@
 ---
 title: Stage & Camera Backgrounds
-summary: Put another stage's moving backdrop (CAM BG or FULL STAGE), Space BG, or any custom PNG, JPG, GIF, MP4, FLV, or SWF behind any match.
+summary: Complete guide to swapping the moving backdrop behind any stage in SSF2 Shell using another stage's CAM BG or FULL STAGE, Space BG, or any custom PNG, JPG, GIF, MP4, FLV, or SWF media file.
 order: 50
 ---
 
 > **Quick Launch:** [Open Stage Background Folder in Mod Manager](ssf2mm://open/make-mods/stage-background)
 
-In vanilla SSF2 Beta, every stage only shows its own built-in background. **SSF2 Shell** lets you swap the moving backdrop behind *any* stage in seconds — using another stage’s animated background, the menu Space backdrop, or any custom image, GIF, video, or SWF file with zero Flash editing.
-
-## Quick Start
-
-1. On **Stage Select**, click **`SET STAGE BG`** in the bottom-left corner *(or hover any stage and press **`Shield`**)*.
-2. Pick another stage (choosing **`CAM BG`** or **`FULL STAGE`**), pick **`SPACE BG`**, or click **`MEDIA`** to choose a custom picture/video.
-3. Click the actual stage you want to fight on — your match plays on that stage with your chosen backdrop behind it!
-
-![Annotated Stage Select bar showing SET STAGE BG, Page arrows, and My Jukebox](../_images/shell-sss-annotated.png)
+In vanilla SSF2 Beta, every stage is locked to its own hardcoded background. **SSF2 Shell** lets you swap the background behind *any* stage right from Stage Select — borrowing another stage’s animated sky/camera backdrop, using SSF2’s Space backdrop, or dropping in any custom **image, animated GIF, MP4/FLV video, or Flash SWF** with zero Flash editing.
 
 ---
 
-## Method 1: Use Another Stage’s Animated Background (`Camera Background`)
+## Part 1: Overview & Complete Visual Breakdown
 
-You can play on **Final Destination** with **Pokémon Colosseum’s** animated sky behind it — the stage geometry, blastzones, and music stay from the stage you fight on.
+### Step 1 — The Stage Select Bottom Bar
 
-### Using the Stage Select Button (`SET STAGE BG`)
-1. On **Stage Select**, click **`SET STAGE BG`** (bottom-left, **①** above).
-2. Use the **`CAM BG` | `FULL STAGE`** toggle:
-   - **`CAM BG`** — Uses only that stage’s sky / moving camera backdrop layers.
-   - **`FULL STAGE`** — Shows all stage layers unified into one steady full-screen background.
-3. Click the stage whose backdrop you want to borrow, then pick the stage you want to fight on.
+![Annotated Stage Select bottom bar showing SET STAGE BG on the bottom-left, Page arrows, and MY JUKEBOX](../_images/m-shell-sss-bar.png)
 
-### Using the Controller / Keyboard Shortcut (`Shield`)
-- Hover over any stage on Stage Select and press **`Shield`** to lock its Camera Background for your next match.
-- **Hold `Shield` for 1 second** if you also want **My Jukebox** to pull a song from that background stage.
-- Press **`Shield`** again (or press **`Special`**) to clear the locked background.
-
-### `SPACE BG`
-Select **`SPACE BG`** inside the Stage BG picker to put SSF2’s animated menu space backdrop behind your match for the current session.
+Look at the bottom-left corner of **Stage Select**: **`SET STAGE BG`** (**①**) is your entry point to all stage background overrides.
 
 ---
 
-## Method 2: Use Any Custom Image, GIF, Video, or SWF (`MEDIA`)
+### Step 2 — The `SET STAGE BG` Overlay Controls
 
-No Flash, no pairing, and no config files required:
+Clicking **`SET STAGE BG`** turns Stage Select into background-picking mode with a dedicated bottom toolbar:
 
-1. Open **Make Mods → `Open stage background folder`** in Mod Manager (this opens `<SSF2 Shell>\expansions\stage_backgrounds\`).
-2. Drop any supported file into that folder:
-   - **Images:** `.png`, `.jpg`, `.jpeg`, `.gif`
-   - **Videos:** `.mp4`, `.flv`
-   - **Flash animations:** `.swf`
-3. In-game on **Stage Select**, click **`SET STAGE BG`** → **`MEDIA`** *(next to `SPACE BG`)*.
-   - You can also click **`BROWSE…`** right inside the in-game popup to pick a file from anywhere on your PC and copy it straight into `stage_backgrounds` automatically!
-4. Click your media file, then pick the stage you want to fight on.
-5. Click **`CLEAR BG`** anytime inside the Stage BG menu to return to normal stage backgrounds.
+![Annotated Stage Select in SET STAGE BG mode showing the prompt, CANCEL BG, SPACE BG, MEDIA, and CAM BG | FULL STAGE toggle](../_images/m-shell-stage-bg-popup.png)
+
+| Callout | Control | What It Does |
+| --- | --- | --- |
+| **①** | **`> Pick a stage to use as background`** | Confirms you are currently choosing the *backdrop* (not the playable stage yet). Click any vanilla or expansion stage tile to borrow its background! |
+| **②** | **`CANCEL BG`** | Exits background-picking mode or clears an active custom stage background override. |
+| **③** | **`SPACE BG`** | Puts SSF2’s animated menu **Space** backdrop behind your match for the current session. |
+| **④** | **`MEDIA`** | Opens the **Stage Background Media** browser to pick any custom `.png`, `.jpg`, `.jpeg`, `.gif`, `.mp4`, `.flv`, or `.swf` file! |
+| **⑤** | **`CAM BG` \| `FULL STAGE`** | Controls *which layers* are borrowed when you pick another stage:<br>• **`CAM BG`** — Uses only that stage’s sky / moving camera backdrop layers.<br>• **`FULL STAGE`** — Shows all stage layers unified into one steady full-screen background. |
 
 ---
 
-## Online Matches & Custom Events
+### Step 3 — The `Stage Background Media` Modal
 
-- **Online Matches:** In SSF2 Shell Online rooms, the **host’s** selected Camera Background is synced to guests automatically, while each player’s **My Jukebox** music stays independent.
-- **Custom Events:** You can also pre-assign any stage or custom media background when creating an Event in [Make a New Event](add-event.md).
+Clicking **`MEDIA`** (**④** above) opens your custom media library:
+
+![Annotated Stage Background Media modal showing file grid, BROWSE button, CLEAR BG, CLOSE, and PREV/NEXT pagination](../_images/m-shell-stage-bg-media.png)
+
+| Callout | Button | What It Does |
+| --- | --- | --- |
+| **①** | **Media File Grid** | Shows every image, GIF, video, and SWF inside `<SSF2 Shell>\expansions\stage_backgrounds\`. Click any tile to lock it as your backdrop! |
+| **②** | **`BROWSE…`** | Opens a Windows file picker so you can select any `.png`, `.jpg`, `.jpeg`, `.gif`, `.mp4`, `.flv`, or `.swf` anywhere on your PC — SSF2 Shell copies it automatically into `stage_backgrounds\`! |
+| **③** | **`CLEAR BG`** | Removes any active custom media background and restores normal stage backgrounds. |
+| **④** | **`CLOSE`** | Closes the media modal back to Stage Select. |
+| **⑤** | **`PREV` / `NEXT`** | Flips through pages if you have lots of saved background media files. |
+
+---
+
+### Fast Controller & Keyboard Shortcuts (No Mouse Needed!)
+
+- **Lock another stage’s Camera Background:** Hover over any stage on Stage Select and press **`Shield`**.
+- **Lock background AND borrow a song from that stage:** Hover over the stage and **hold `Shield` for 1 second** — **My Jukebox** also pulls a track from that background stage!
+- **Clear locked background:** Press **`Shield`** again (or press **`Special`**).
+
+---
+
+### Online Sync & Custom Events
+
+- **Online Matches:** In SSF2 Shell Online rooms, the **host’s** selected Camera Background syncs automatically to guests so everyone sees the same stage backdrop, while each player’s **My Jukebox** soundtrack stays independent.
+- **Custom Events:** You can permanently bake a stage or custom media background into any custom Event using [Make a New Event](add-event.md).
+
+---
+
+## Part 2: Step-by-Step How-To Guides
+
+### How Do I Play on Final Destination with Pokémon Colosseum’s (or Any Stage’s) Moving Background?
+
+1. Go to **Versus** or **Training** → **Stage Select**.
+2. Click **`SET STAGE BG`** in the bottom-left corner (**①** in the first image).
+3. Choose **`CAM BG`** (sky/camera layers only) or **`FULL STAGE`** (entire background scene) using the toggle on the bottom-right (**⑤** in the second image).
+4. Click **Pokémon Colosseum** (or any vanilla/expansion/MUGEN/RoA stage whose backdrop you want).
+5. Now click **Final Destination** (the actual playable stage you want to fight on).
+6. Your match loads on **Final Destination’s** exact platforms, ledges, and blastzones — with **Pokémon Colosseum’s** animated world moving behind you!
+
+---
+
+### How Do I Put a Custom Wallpaper, Animated GIF, or MP4 Video Behind Any Stage?
+
+1. On **Stage Select**, click **`SET STAGE BG`** → **`MEDIA`** (**④** in the second image).
+2. Click **`BROWSE…`** (**②** in the third image) and select any `.png`, `.jpg`, `.jpeg`, `.gif`, `.mp4`, `.flv`, or `.swf` file on your computer.
+   - *(Alternatively, in Mod Manager click **Make Mods → `Open stage background folder`** and drop multiple files straight into `<SSF2 Shell>\expansions\stage_backgrounds\`.)*
+3. Click your media file in the grid (**①** in the third image) to select it.
+4. Click the stage you want to fight on — your custom image, looping GIF, or video plays live behind the stage during the entire match!
+
+---
+
+### How Do I Turn Off a Custom Stage Background and Go Back to Normal?
+
+- Click **`SET STAGE BG`** → **`CANCEL BG`** (or **`MEDIA` → `CLEAR BG`**) on Stage Select — or simply press **`Shield`** / **`Special`** if you locked a stage via shortcut.
 
 :::details Troubleshooting Stage & Camera Backgrounds
 
-- **Changing the background didn't change the song:** That is intentional — music is controlled separately by [My Jukebox](music-player.md). Hold **`Shield` for 1 second** on a stage if you want to pull a song from that background stage too.
-- **My custom MP4/GIF isn’t showing up in `MEDIA`:** Make sure the file is inside `<SSF2 Shell>\expansions\stage_backgrounds\` (or import it using the in-game **`BROWSE…`** button) and uses a supported extension (`.png`, `.jpg`, `.jpeg`, `.gif`, `.mp4`, `.flv`, `.swf`).
+- **I changed the background, why didn’t the music change?** That’s intentional so you can mix visuals and music independently! To pull a song from the background stage too, **hold `Shield` for 1 second** on that stage, or pick any song via [My Jukebox](music-player.md).
+- **My custom video or GIF doesn’t appear in `MEDIA`:** Verify it has a supported extension (`.png`, `.jpg`, `.jpeg`, `.gif`, `.mp4`, `.flv`, `.swf`) and was added either via **`BROWSE…`** or placed directly inside `<SSF2 Shell>\expansions\stage_backgrounds\`.
+- **Want to change the *Main Menu* background instead?** See [Menu Backgrounds](menu-background.md).
 
 :::

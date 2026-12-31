@@ -1,65 +1,96 @@
 ---
 title: Controller Profiles, Nametags & Rumble
-summary: Save keyboard and controller bindings per nametag, toggle Auto-Tag on Character Select, share tags with Configure, and enable Controller Rumble.
+summary: Complete guide to saving reusable keyboard and controller bindings per nametag profile, toggling Auto-Tag, syncing tags with Configure, and enabling knockback-scaled Controller Rumble in SSF2 Shell.
 order: 70
 ---
 
-Vanilla SSF2 Beta lets you bind controls per player slot in **Options → Controls**, but bindings aren't tied to reusable player profiles and there is no controller rumble. **SSF2 Shell** adds **Controller Profiles + Nametags**, **Auto-Tag**, and **Controller Rumble** on top of vanilla Controls.
+In vanilla SSF2 Beta, **Options → Controls** binds buttons strictly to P1–P4 slots with no reusable player profiles, no CSS nametag selector, and no controller rumble. **SSF2 Shell** keeps vanilla Controls fully intact and upgrades it with **Controller Profiles + Nametags**, **`Auto-Tag (ON/OFF)`**, Mod Manager **Configure tag sync**, and **Controller Rumble**.
 
-## What SSF2 Shell Adds to Controls
+---
+
+## Part 1: Overview & Complete Visual Breakdown
+
+### Vanilla SSF2 Beta vs. SSF2 Shell Controls
 
 | Feature | Vanilla SSF2 Beta | Added by SSF2 Shell |
 | --- | --- | --- |
-| **Keyboard & Controller Binding** | Yes (per P1–P4 slot) | Saves bindings **per Nametag Profile** (including **Tap Jump**, **Auto-Dash**, and **D-Tap Dash**) so players never have to rebind when switching seats. |
-| **Nametags on CSS** | No profile picker | **Pencil icon** on each player’s CSS box picks or creates a saved tag/profile, synced with Mod Manager’s **Configure** window. |
-| **Auto-Tag** | — | **`Auto-Tag (ON / OFF)`** toggle beside **`Assign All`** controls whether your saved tag stamps automatically when entering Character Select. |
-| **Controller Rumble** | — | Per-player **`Rumble`** checkbox on **Options → Controls** adds vibration for menus, title screen, and match hits scaled by knockback. |
+| **Key & Gamepad Bindings** | Saved per P1–P4 slot only | Saved **per Nametag Profile** (including **Tap Jump**, **Auto-Dash**, and **D-Tap Dash**) so every player keeps their own controls regardless of port! |
+| **Nametag Picker on CSS** | Not available | **Pencil icon** on the bottom-left of every CSS player card picks or clears a saved tag & auto-loads that player’s controls. |
+| **`Auto-Tag: ON / OFF`** | Not available | Automatically stamps your last-used nametag/profile onto your slot whenever you enter Character Select. |
+| **Controller Rumble** | Not available | Per-player **`Rumble`** checkbox adds subtle menu vibration and knockback-scaled in-match hit vibration. |
+| **Configure Sync** | Not available | Every nametag created in-game syncs directly with Mod Manager’s [Configure](configure.md) **`Tag`** dropdown (even for CPU HUD names). |
 
 ---
 
-## Setting Up a Controller Profile (In-Game)
+### Annotated `Options → Controls` Screen
 
-1. Open **Options → Controls** inside SSF2 Shell.
-2. Select a player slot (P1–P4) and open the **Profiles** dropdown at the top of the Controls screen.
-3. Pick an existing nametag profile or create a new one.
-4. Bind your keyboard or controller buttons and configure **Tap Jump**, **Auto-Dash**, **D-Tap Dash**, and **Rumble**.
-5. Exit Controls — your bindings save automatically to that profile under `SSF2 Shell\expansions\user\`.
+Open **Main Menu → `Options` → `Controls`** (**①** below):
 
-### Using `Auto-Tag (ON / OFF)`
-Beside **`Assign All`** in **Options → Controls**, toggle **`Auto-Tag`**:
-- **`Auto-Tag: ON`** — Automatically stamps your last-used nametag/profile onto your player box whenever you enter Character Select.
-- **`Auto-Tag: OFF`** — Leaves player boxes untagged by default until you manually pick a tag on Character Select.
+![Annotated SSF2 Shell Options screen highlighting Controls in the top row](../_images/m-shell-options.png)
 
----
+![Annotated Options Controls screen showing Device selector, Profiles dropdown, Tap Jump / Auto-Dash / D-Tap Dash / Rumble toggles, Assign All, and Auto-Tag ON/OFF](../_images/m-shell-controls.png)
 
-## Picking Nametags on Character Select (and in Configure)
-
-![Character Select screen highlighting the Nametag pencil button (callout 4)](../_images/shell-css-annotated.png)
-
-### On Character Select (Callout ④ above)
-1. Click the **pencil icon** on the bottom-left of any player’s card (next to `P1`, `P2`, etc.).
-2. Pick any saved nametag from the list — your saved keyboard/controller profile loads automatically for that slot!
-3. Choose an empty/blank entry to clear the nametag from that slot.
-
-### Shared with Configure
-Every nametag you create in-game is shared directly with the **`Tag`** dropdown in Mod Manager’s [Configure](configure.md) screen (and tags created or deleted via **`Add new…`** / **`Manage tags…`** in Configure sync right back into the game). Even CPU slots can display a nametag in Configure.
+| Callout | Control | What It Does |
+| --- | --- | --- |
+| **①** | **Player Slot & Device Dropdown (`Keyboard` / Controller)** | Pick which player slot (`P1–P4`) and input device (`Keyboard` or plugged-in gamepad) you are configuring. |
+| **②** | **`Profiles` Dropdown *(SSF2 Shell)*** | Create, select, or manage reusable **Nametag Profiles**. Every binding and toggle you set saves automatically to the active profile! |
+| **③** | **Movement & Rumble Checkboxes** | **`Tap Jump`**, **`Auto-Dash`**, **`D-Tap Dash`** *(vanilla toggles saved per profile)*, plus **`Rumble`** *(SSF2 Shell addition shown when a controller is selected)*. |
+| **④** | **`Assign All` & `Auto-Tag: ON/OFF`** | **`Assign All`** steps through every button binding in order. **`Auto-Tag`** *(SSF2 Shell)* controls whether your saved tag automatically stamps onto your player box when entering Character Select. |
 
 ---
 
-## Enabling Controller Rumble
+### Picking Nametags on Character Select & in Configure
 
-1. Open **Options → Controls** in SSF2 Shell.
-2. Check the **`Rumble`** checkbox (to the right of **Tap Jump**) for each player using a vibration-capable controller.
+![Annotated Character Select Screen highlighting the Nametag pencil icon on P1's card](../_images/m-shell-css.png)
 
-**What triggers rumble:**
-- Short subtle pulses when navigating menus and on the title screen.
-- In-match hit vibration scaled dynamically by knockback strength.
-- Clean automatic stop when leaving a match or closing a menu.
+- **On Character Select (Callout ④ above):** Click the **pencil icon** on the bottom-left of any player box (next to `P1`, `P2`, etc.) to pick any saved nametag — SSF2 Shell immediately loads that player’s saved keyboard/controller profile! Pick the blank entry to clear the tag.
+- **In Mod Manager Configure (Callout ② below):** The **`Tag`** dropdown on every player row (`P1–P4`) shares the exact same tag list — use **`Add new…`** or **`Manage tags…`** to create or delete tags, or even assign display nametags to CPU players!
 
-:::details Troubleshooting Profiles & Rumble
+![Annotated Configure bottom section showing the shared Tag dropdown column for P1-P4](../_images/m-mm-configure-players.png)
 
-- **Rumble is checked, but my controller doesn’t vibrate:** Confirm your controller supports XInput/rumble on Windows and that its driver exposes vibration to Adobe AIR (the built-in `rumble` mod is already enabled by default in Essentials).
-- **My keyboard controls collided between P1 and P2:** Make sure each player has their own saved Profile name or separate key bindings in **Options → Controls** — v1.0+ also fixes P1→P2 keyboard profile collisions.
-- **Where are profiles stored?** Inside `SSF2 Shell\expansions\user\`, so Mod Manager updates keep all your profiles and bindings intact.
+---
+
+## Part 2: Step-by-Step How-To Guides
+
+### How Do I Create a Reusable Controller / Keyboard Profile (Nametag)?
+
+1. Inside SSF2 Shell, go to **Options → `Controls`**.
+2. Pick your player slot (`P1`) and your input device (**①** in the Controls image above — e.g., `Keyboard` or your Xbox/PlayStation/GameCube USB controller).
+3. Open the **`Profiles`** dropdown (**②**) and create a new profile with your tag name (e.g., `ALEX`).
+4. Click **`Assign All`** (**④**) (or click individual actions) to bind your movement, Attack, Special, Jump, Shield, Grab, and Taunt buttons.
+5. Check or uncheck **`Tap Jump`**, **`Auto-Dash`**, **`D-Tap Dash`**, and **`Rumble`** (**③**) to match your playstyle.
+6. Exit Controls — your profile saves permanently to `SSF2 Shell\expansions\user\`!
+
+---
+
+### How Do I Switch Profiles Quickly Between Friends on Character Select?
+
+1. On **Character Select**, click the **pencil icon** on the bottom-left of your player box (**④** in the CSS image above).
+2. Click your saved nametag in the popup list.
+3. Your exact button layout, Tap Jump, Auto-Dash, D-Tap Dash, and Rumble settings activate instantly for that port — even if you’re playing on `P2`, `P3`, or `P4` today!
+
+---
+
+### How Do I Make My Nametag Automatically Equip Every Time I Enter Character Select?
+
+1. Open **Options → `Controls`**.
+2. Make sure your preferred profile is selected in **`Profiles`** (**②**).
+3. Click **`Auto-Tag`** beside **`Assign All`** (**④**) so it reads **`Auto-Tag: ON`**.
+4. Next time you open Character Select, your nametag and bindings are already stamped onto your player box automatically! *(Set **`Auto-Tag: OFF`** if you share one PC with multiple players and prefer picking tags manually each session.)*
+
+---
+
+### How Do I Turn On Controller Rumble?
+
+1. Plug in your vibration-capable controller (Xbox / XInput / compatible USB controller) before launching SSF2 Shell.
+2. Go to **Options → `Controls`**, select your controller in the Device dropdown (**①**), and check **`Rumble`** (**③**).
+3. *(Verify **`CONTROLLER RUMBLE`** is **`ON`** under **Options → `MOD MENU` → `TURN MODS ON/OFF`** — it is on by default.)*
+4. Enjoy subtle pulses when navigating menus and dynamic knockback-scaled vibration on every hit during matches!
+
+:::details Troubleshooting Controls, Profiles & Rumble
+
+- **Rumble is checked, why doesn’t my controller vibrate?** Make sure your controller supports Windows XInput/rumble and that `CONTROLLER RUMBLE` is **`ON`** in **Options → `MOD MENU` → `TURN MODS ON/OFF`**. (Keyboard input never shows the Rumble checkbox.)
+- **P1 and P2 keyboard bindings collided:** Give P1 and P2 separate saved Profile names with non-overlapping keys in **Options → `Controls`**.
+- **Will Mod Manager updates erase my saved control profiles?** No — all profiles and nametags are stored in `SSF2 Shell\expansions\user\`, which updates never overwrite.
 
 :::

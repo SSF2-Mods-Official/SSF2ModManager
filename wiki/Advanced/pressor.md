@@ -1,26 +1,54 @@
 ---
 title: Use Pressor (Compress / Decompress)
-summary: Convert between plain .swf files and SSF2's compressed .ssf format, handle garbage headers, or create a moddable copy of a game folder.
+summary: Complete guide to converting files between plain .swf and SSF2's compressed .ssf format, handling SSF2's garbage header, creating a moddable build copy, or toggling build-wide data compression.
 order: 30
 ---
 
 > **Quick Launch:** [Open "Use Pressor" in Mod Manager](ssf2mm://open/make-mods/pressor)
 
-![Use Pressor screen](../_images/ui-pressor.png)
+**Pressor** converts files back and forth between standard uncompressed **`.swf`** Flash files and SSF2’s zlib-compressed **`.ssf`** data format — letting you inspect, hex-edit, decompile, or repack individual files or entire folders cleanly.
 
-**Pressor** converts between standard uncompressed **`.swf`** files and SSF2’s zlib-compressed **`.ssf`** data files.
+---
 
-## Options & Buttons Explained
+## Part 1: Overview & Complete Visual Breakdown
 
-- **`Take care of garbage header`** *(checked by default)* — Automatically strips/restores SSF2’s custom file header when uncompressing or compressing `.ssf` files. Leave this checked unless you specifically know a file doesn't use SSF2’s standard header.
-- **`Uncompress files`** — Pick one or more `.ssf` files to turn into editable `.swf` files.
-- **`Uncompress folder`** — Batch-uncompress all `.ssf` files inside a selected folder.
-- **`Compress files`** — Pick one or more `.swf` files to repack into `.ssf` format.
-- **`Compress folder`** — Batch-compress all `.swf` files inside a selected folder.
-- **`Create moddable build`** — Copies a game folder into `Documents` and sorts/prepares its `data` folder for manual modding.
+### Annotated `Use Pressor` Window
 
-> **File naming tip:** A filename that already contains a dash (`-`) is written back cleanly to its parent folder.
+![Annotated Use Pressor screen showing Take care of garbage header checkbox, Uncompress files/folder, Compress files/folder, and Create moddable build buttons](../_images/m-ui-pressor.png)
 
-## Quick Build-Wide Toggle in Make Mods
+| Callout | Control | What It Does |
+| --- | --- | --- |
+| **①** | **`Take care of garbage header`** *(Checked by default)* | Automatically strips SSF2’s custom header when uncompressing `.ssf` → `.swf` and restores it when compressing `.swf` → `.ssf`. **Leave this checked** unless you specifically know a file does not use SSF2’s standard header! |
+| **②** | **`Uncompress files` & `Uncompress folder`** | **`Uncompress files`** picks one or more `.ssf` files to turn into plain editable `.swf` files. **`Uncompress folder`** batch-uncompresses every `.ssf` inside a chosen folder at once. |
+| **③** | **`Compress files` & `Compress folder`** | **`Compress files`** packs one or more `.swf` files back into `.ssf`. **`Compress folder`** batch-compresses an entire folder of `.swf` files. |
+| **④** | **`Create moddable build`** | Copies a game folder into `Documents` and sorts/prepares its `data/` folder so you can experiment with raw files safely without touching your main installation. |
 
-If you simply want your active SSF2 Shell `data/` folder uncompressed as `.swf` while inspecting or editing files, use the **`Compress data folder (.ssf)`** checkbox at the very top of [Make Mods](make-mods.md) — uncheck it to keep `data/` uncompressed as `.swf`, and re-check it when finished.
+> **Filename Tip:** If an input filename already contains a dash (`-`), Pressor writes the converted output cleanly back into its parent folder!
+
+---
+
+### Fast Alternative: The Build-Wide `Compress data folder (.ssf)` Toggle
+
+If you simply want your active `SSF2 Shell\data\` folder kept uncompressed as `.swf` while studying or editing files — without running Pressor manually — uncheck **`Compress data folder (.ssf)`** (**①** below) at the very top of [Make Mods](make-mods.md), and re-check it whenever you want it compressed back!
+
+![Annotated Make Mods top section highlighting the Compress data folder (.ssf) checkbox](../_images/m-mm-make-top.png)
+
+---
+
+## Part 2: Step-by-Step How-To Guides
+
+### How Do I Decompress an `.ssf` File into an Editable `.swf`?
+
+1. Open **Mod Manager → `Make Mods` → `Use Pressor (compress / decompress)`**.
+2. Leave **`Take care of garbage header`** (**①** above) **checked**.
+3. Click **`Uncompress files`** (**②**) and pick your `.ssf` file(s) — or click **`Uncompress folder`** to convert a whole folder.
+4. Your uncompressed `.swf` file(s) are written right beside them — ready to open in JPEXS or [Convert to FLA](convert-to-fla.md)!
+
+---
+
+### How Do I Re-Compress a Modified `.swf` Back into `.ssf`?
+
+1. Open **Make Mods → `Use Pressor (compress / decompress)`**.
+2. Leave **`Take care of garbage header`** (**①**) **checked**.
+3. Click **`Compress files`** (**③**) (or **`Compress folder`**) and pick your `.swf` file(s).
+4. Pressor writes the compressed `.ssf` file(s) with SSF2’s valid header intact!
