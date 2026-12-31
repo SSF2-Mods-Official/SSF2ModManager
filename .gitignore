@@ -35,7 +35,7 @@ work/**/bin/
 work/**/obj/
 
 # Junction to Shell Base Build — never commit
-SSF2 Shell/
+/SSF2 Shell/
 
 # YouTube archive scrape cache (large yt-dlp dumps); keep overrides/CSV local or regenerable
 work/youtube-archive/cache/
