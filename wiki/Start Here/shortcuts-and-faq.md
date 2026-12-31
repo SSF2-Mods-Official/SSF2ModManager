@@ -14,10 +14,10 @@ Keep this page handy for every shortcut in **SSF2 Mod Manager** and **SSF2 Shell
 | --- | --- | --- |
 | **Anywhere in-game** | **`Ctrl + F`** (or Maximize) | Enter or exit **Fullscreen** (uses GPU 1x / 2x upscaler if selected in Options → Quality). |
 | **Fullscreen** | **`ESC`** | Cleanly exit Fullscreen back to your saved windowed size. |
-| **Anywhere in-game** | **`F1`** | Open the in-game **Mod Menu** shortcut hub. |
 | **Anywhere in-game** | **`F3`** | Open **My Jukebox** (music player & stage playlists). |
 | **Anywhere in-game** | **`Ctrl + Shift + M`** | Mute / unmute **My Jukebox** background music. |
 | **Anywhere in-game** | **`Ctrl + Shift + R`** | Manually start or stop **Match Recording** (MP4). |
+| **Anywhere in-game** | **`Ctrl + Shift + Q`** | Cycle **Match Recording** quality (`Discord` → `High` → `Max`). |
 | **Menus** | **`Taunt + Grab`** | Open **My Jukebox** from a menu. |
 | **Paused in match** | **`Taunt`** | Open **My Jukebox** mid-match. |
 | **Stage Select** | **`Grab`** (on a hovered stage) | Open **My Jukebox** straight to that stage’s playlist. |
