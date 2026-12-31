@@ -444,10 +444,11 @@ pre code {
     top: 0;
     z-index: 45;
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.45rem;
-    padding: 0.45rem 0.75rem;
+    gap: 0.38rem;
+    padding: 0.45rem 0.65rem;
     background: var(--bg-side);
     border-bottom: 1px solid #2a2c2e;
   }
@@ -456,18 +457,29 @@ pre code {
     font-size: 0.82rem;
     padding: 0.38rem 0.65rem;
   }
-  .mobile-toggle { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .mobile-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.38rem 0.62rem;
+    font-size: 0.82rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
   #site-tools {
     position: static !important;
     right: auto !important;
     top: auto !important;
     display: flex;
-    gap: 0.32rem;
+    flex-wrap: nowrap;
+    gap: 0.28rem;
     align-items: center;
+    min-width: 0;
   }
   #site-tools > button {
-    padding: 0.38rem 0.56rem;
-    font-size: 0.8rem;
+    padding: 0.38rem 0.52rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
   }
   #a11y-panel {
     position: fixed;
@@ -497,6 +509,12 @@ pre code {
   .main h1 { font-size: 1.48rem; }
   .main h2 { font-size: 1.2rem; }
   .main h3 { font-size: 1.04rem; }
+}
+@media (max-width: 420px) {
+  .topbar { padding: 0.42rem 0.5rem; gap: 0.28rem; }
+  .mobile-toggle { padding: 0.36rem 0.5rem; font-size: 0.76rem; }
+  #site-tools { gap: 0.22rem; }
+  #site-tools > button { padding: 0.36rem 0.42rem; font-size: 0.74rem; }
 }
 
 .wiki-tools { padding: 0.8rem 1rem 0.2rem; }
