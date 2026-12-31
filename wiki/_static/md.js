@@ -10,7 +10,7 @@
 
   function rewriteHref(href) {
     if (!href || /^(https?:|mailto:|ssf2mm:|#)/i.test(href)) return href;
-    if (/\.md$/i.test(href)) {
+    if (/\.md(?:#.*)?$/i.test(href)) {
       return "#md-rel:" + encodeURIComponent(href.replace(/\\/g, "/"));
     }
     return href;

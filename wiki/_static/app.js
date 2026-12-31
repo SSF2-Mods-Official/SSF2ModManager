@@ -60,35 +60,48 @@
   }
 
   var QUESTIONS = [
-    ["how do I set up", "Start Here/setup.md"],
+    ["how do I install or set up Mod Manager", "Start Here/setup.md"],
+    ["what are all the buttons in Mod Manager", "Start Here/launcher-overview.md"],
+    ["hotkeys shortcuts troubleshooting FAQ", "Start Here/shortcuts-and-faq.md"],
     ["how do I join the discord", "Start Here/discord.md"],
-    ["how do I download SSF2", "Start Here/setup.md"],
-    ["how do I download mods", "Player/download-mods.md"],
-    ["how do I configure a match", "Player/configure.md"],
-    ["how do I play Classic Plus", "Player/configure.md"],
-    ["how do I change how the game starts", "Player/configure.md"],
-    ["how do I record matches", "Player/in-game-features.md"],
-    ["how do I turn on GPU fullscreen", "Player/in-game-features.md"],
-    ["how do I make a mod", "Modder/make-mods.md"],
-    ["how do I turn mods on", "Player/manage-mods.md"],
-    ["how do I edit a CSS icon", "Modder/edit-css-icon.md"],
-    ["how do I add a stage background", "Player/stage-backgrounds.md"],
-    ["how do I make a costume recolor", "Player/costume-recolors.md"],
-    ["how do I upload music or use My Jukebox", "Player/music-player.md"],
-    ["how do I change the game intro", "Player/game-intros.md"],
-    ["how do I add a character", "Modder/add-character.md"],
-    ["how do I clone a character", "Modder/add-character.md"],
-    ["how do I import a character", "Modder/import-character.md"],
-    ["how do I add a stage", "Modder/add-stage.md"],
-    ["how do I clone a stage", "Modder/add-stage.md"],
-    ["how do I import a stage", "Modder/import-stage.md"],
-    ["how do I import a mod pack or folder", "Modder/import-mod-pack.md"],
-    ["how do I add an event", "Modder/add-event.md"],
-    ["how do I compile an event", "Modder/compile-event.md"],
-    ["how do I convert a SWF to FLA", "Advanced/convert-to-fla.md"],
-    ["how do I contribute to Mod Manager", "Advanced/developer-setup.md"],
-    ["how do I package a mod", "Modder/package-mods.md"],
-    ["how do I upload a mod to GameBanana", "Modder/package-mods.md"]
+    ["how do I download and install mods", "Mod Manager/download-mods.md"],
+    ["how do I use 1-Click or download queue", "Mod Manager/download-mods.md"],
+    ["how do I port Rivals of Aether Crusade MUGEN or 0.9b mods", "Mod Manager/porting-mods.md"],
+    ["how do I turn mods on off or stack Echo fighters", "Mod Manager/manage-mods.md"],
+    ["how do I edit Voice Alts or copy credits", "Mod Manager/manage-mods.md"],
+    ["how do I configure a match or skip menus", "Mod Manager/configure.md"],
+    ["how do I change themes settings or update channels", "Mod Manager/settings-and-updates.md"],
+    ["what does SSF2 Shell add or how do I open Mod Menu", "SSF2 Shell/in-game-features.md"],
+    ["how do I download Voices Plus or change announcer", "SSF2 Shell/in-game-features.md"],
+    ["how do I rearrange Character Select or Stage Select", "SSF2 Shell/roster-editors.md"],
+    ["how do I upload music or use My Jukebox", "SSF2 Shell/music-player.md"],
+    ["how do I make a costume recolor or use Palette Maker", "SSF2 Shell/costume-recolors.md"],
+    ["how do I change stage backgrounds or camera background", "SSF2 Shell/stage-backgrounds.md"],
+    ["how do I change the menu background", "SSF2 Shell/menu-background.md"],
+    ["how do I change or preview game intros", "SSF2 Shell/game-intros.md"],
+    ["how do I set controller profiles nametags auto-tag or rumble", "SSF2 Shell/controls-nametags-rumble.md"],
+    ["how do I record matches or browse replays", "SSF2 Shell/replays-and-recordings.md"],
+    ["how do I play Classic Plus or equip a Buddy", "SSF2 Shell/classic-plus-and-buddies.md"],
+    ["how do I turn on GPU fullscreen upscaling 1x 2x", "SSF2 Shell/performance-and-fullscreen.md"],
+    ["how do I start making mods", "Make Mods/make-mods.md"],
+    ["how do I create or clone a character", "Make Mods/add-character.md"],
+    ["how do I edit a CSS icon", "Make Mods/edit-css-icon.md"],
+    ["how do I create or clone a stage", "Make Mods/add-stage.md"],
+    ["how do I create a buddy", "Make Mods/create-a-buddy.md"],
+    ["how do I make a new event", "Make Mods/add-event.md"],
+    ["how do I compile an event", "Make Mods/compile-event.md"],
+    ["how do I import a character SWF or SSF", "Make Mods/import-character.md"],
+    ["how do I import a stage SWF or SSF", "Make Mods/import-stage.md"],
+    ["how do I import a mod pack archive or folder", "Make Mods/import-mod-pack.md"],
+    ["how do I package a mod or upload to GameBanana", "Make Mods/package-mods.md"],
+    ["how do I convert a SWF or SSF to FLA", "Advanced/convert-to-fla.md"],
+    ["how do I compile a mod folder", "Advanced/compile-mod-folder.md"],
+    ["how do I use Pressor to compress or decompress SSF", "Advanced/pressor.md"],
+    ["how do I use Debug mode logs or hitbox viewer", "Advanced/debug-and-hitboxes.md"],
+    ["how do I contribute or set up Developer Setup", "Advanced/developer-setup.md"],
+    ["how do I use the 2D and 3D Stage Builder", "Experimental/stage-builder.md"],
+    ["how do I use Peptide to edit characters or stages", "Experimental/peptide.md"],
+    ["how do I switch to the Experimental update channel", "Experimental/experimental-channel.md"]
   ];
 
   function localStore() {
@@ -131,17 +144,39 @@
     return text;
   }
 
+  function loadNavState() {
+    try { return JSON.parse(sessionStorage.getItem("wiki-nav-sections") || "{}"); }
+    catch (e) { return {}; }
+  }
+
+  function saveNavState(state) {
+    try { sessionStorage.setItem("wiki-nav-sections", JSON.stringify(state)); } catch (e) {}
+  }
+
   function buildNav(manifest, currentFile) {
     var html = "";
     var homeOn = !currentFile;
     html += '<a href="index.html"' + (homeOn ? ' class="current"' : "") + ">" + navLabel("Home", homeOn) + "</a>";
     var devOn = localStorage.getItem("wiki-dev") === "1";
+    var saved = loadNavState();
     (manifest.sections || []).forEach(function (sec) {
       if (sec.id === "Dev Wiki" && !devOn) return;
-      html += '<div class="section">' + escape(sec.title) + "</div>";
+      var visiblePages = (sec.pages || []).filter(function (p) { return p.nav !== false; });
+      if (!visiblePages.length) return;
+      var hasCurrent = visiblePages.some(function (p) { return p.file === currentFile; });
+      var defaultOpen = hasCurrent || sec.id === "Start Here" || (!currentFile && (sec.id === "Mod Manager" || sec.id === "SSF2 Shell"));
+      var isOpen = hasCurrent ? true : (saved[sec.id] !== undefined ? !!saved[sec.id] : defaultOpen);
+      var isExpSec = sec.id === "Experimental";
+      html +=
+        '<div class="nav-sec' + (isOpen ? " open" : "") + (isExpSec ? " nav-sec-exp" : "") + '" data-sec="' + escape(sec.id) + '">' +
+        '<button type="button" class="section-toggle" aria-expanded="' + (isOpen ? "true" : "false") + '">' +
+        '<span class="section-chev" aria-hidden="true">' + (isOpen ? "▾" : "▸") + "</span>" +
+        '<span class="section-title">' + escape(sec.title) + "</span>" +
+        (isExpSec ? '<span class="badge-exp-sm">EXP</span>' : '<span class="section-count">' + visiblePages.length + "</span>") +
+        "</button>" +
+        '<div class="section-links"' + (isOpen ? "" : " hidden") + ">";
       var lastGroup = "";
-      (sec.pages || []).forEach(function (p) {
-        if (p.nav === false) return;
+      visiblePages.forEach(function (p) {
         var g = p.group || "";
         if (g && g !== lastGroup) {
           html += '<div class="group">' + escape(g) + "</div>";
@@ -157,8 +192,24 @@
           navLabel(p.title, on) +
           "</a>";
       });
+      html += "</div></div>";
     });
     nav.innerHTML = html;
+    nav.querySelectorAll(".section-toggle").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var wrap = btn.parentElement;
+        var links = wrap.querySelector(".section-links");
+        var chev = btn.querySelector(".section-chev");
+        var open = !wrap.classList.contains("open");
+        wrap.classList.toggle("open", open);
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        if (links) links.hidden = !open;
+        if (chev) chev.textContent = open ? "▾" : "▸";
+        var st = loadNavState();
+        st[wrap.getAttribute("data-sec")] = open;
+        saveNavState(st);
+      });
+    });
     restoreNavScroll();
   }
 
@@ -194,27 +245,36 @@
       var parts = [];
       parts.push("<h1>SSF2 Mod Manager Wiki</h1>");
       parts.push(
-        '<p class="lead">Guides for the Mod Manager and for the features SSF2 Shell adds on top of the normal game.</p>'
+        '<p class="lead">Step-by-step guides for <strong>SSF2 Mod Manager</strong> and every feature <strong>SSF2 Shell</strong> adds on top of Super Smash Flash 2.</p>'
+      );
+      parts.push(
+        '<div class="quickstart-grid">' +
+          '<a class="quickstart-card" href="' + pageHref("Start Here/setup.md") + '"><strong>1. Install &amp; Play</strong><span>Download, unzip, and launch modded SSF2 in under a minute.</span></a>' +
+          '<a class="quickstart-card" href="' + pageHref("Mod Manager/download-mods.md") + '"><strong>2. Get Mods</strong><span>Browse, search, paste links, or 1-Click install characters, stages &amp; more.</span></a>' +
+          '<a class="quickstart-card" href="' + pageHref("SSF2 Shell/in-game-features.md") + '"><strong>3. Explore SSF2 Shell</strong><span>In-game Mod Menu, Jukebox, Custom Colors, Editors, Replays &amp; GPU Fullscreen.</span></a>' +
+          '<a class="quickstart-card" href="' + pageHref("Start Here/shortcuts-and-faq.md") + '"><strong>4. Hotkeys &amp; Fixes</strong><span>Every keyboard/controller shortcut plus fixes for common issues.</span></a>' +
+        "</div>"
       );
       parts.push(
         '<div class="tip"><strong>Get the build</strong> from ' +
-          '<a href="https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/releases/latest">GitHub Releases (latest)</a>.</div>'
-      );
-      parts.push(
-        '<div class="tip"><strong>Discord.</strong> <a href="' +
-          pageHref("Start Here/discord.md") +
-          '">Join SSF2 Mods Official</a>.</div>'
-      );
-      parts.push(
-        '<div class="warning"><strong>WARNING.</strong> The SSF2 Beta Mod Manager is in a beta release state. Features still need to be tested and improved on before being considered stable.</div>'
-      );
-      parts.push(
-        "<p>We are looking for developers to help contribute to the Mod Manager and SSF2 Shell. Reach out to justwex on the SSF2 Mods Official discord if you are interested in contributing.</p>"
+          '<a href="https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/releases/latest">GitHub Releases (latest)</a> · ' +
+          '<a href="' + pageHref("Start Here/discord.md") + '">Join the SSF2 Mods Official Discord</a>.</div>'
       );
 
       (manifest.sections || []).forEach(function (sec) {
         if (sec.id === "Dev Wiki" && localStorage.getItem("wiki-dev") !== "1") return;
-        parts.push("<h2>" + escape(sec.title) + "</h2>");
+        var isExpSec = sec.id === "Experimental";
+        parts.push(
+          "<h2>" +
+            escape(sec.title) +
+            (isExpSec ? ' <span class="badge-exp">Experimental</span>' : "") +
+            "</h2>"
+        );
+        if (isExpSec) {
+          parts.push(
+            '<div class="exp-banner"><strong>Experimental Features.</strong> Everything in this section is under active development, may change between updates, or may require the Experimental update channel.</div>'
+          );
+        }
         var lastGroup = "";
         var open = false;
         (sec.pages || []).forEach(function (p) {
@@ -228,10 +288,11 @@
             lastGroup = g;
           }
           parts.push(
-            '<a class="card" href="' +
+            '<a class="card' + (p.experimental ? " card-exp" : "") + '" href="' +
               pageHref(p.file) +
               '"><strong>' +
               escape(p.title) +
+              (p.experimental && !isExpSec ? ' <span class="badge-exp">Experimental</span>' : "") +
               "</strong><span>" +
               escape(p.summary || "") +
               "</span></a>"
@@ -274,12 +335,18 @@
     var title = parsed.meta.title || file;
     if (brandSub) brandSub.textContent = title;
     document.title = title + " — SSF2 Mod Manager Wiki";
+    var isExp = file.indexOf("Experimental/") === 0 || String(parsed.meta.experimental || "").toLowerCase() === "true";
+    var expBanner = isExp
+      ? '<div class="exp-banner"><strong>Experimental Feature.</strong> This feature is still in active development and may change or have bugs. It is kept separate from core stable features so you know what to expect.</div>'
+      : "";
     var bodyHtml = Ssf2DocsMd.renderMarkdown(parsed.body);
     content.innerHTML =
       '<article class="article"><h1>' +
       escape(title) +
+      (isExp ? ' <span class="badge-exp">Experimental</span>' : "") +
       "</h1>" +
       (parsed.meta.summary ? '<p class="lead">' + escape(parsed.meta.summary) + "</p>" : "") +
+      expBanner +
       bodyHtml +
       "</article>";
     var h1s = content.querySelectorAll("article h1");
@@ -341,7 +408,10 @@
     });
     content.querySelectorAll('a[href^="#md-rel:"]').forEach(function (a) {
       var rel = decodeURIComponent(a.getAttribute("href").slice(8));
-      a.setAttribute("href", pageHref(resolveRel(baseDir, rel)));
+      var hashIdx = rel.indexOf("#");
+      var relPath = hashIdx >= 0 ? rel.slice(0, hashIdx) : rel;
+      var relHash = hashIdx >= 0 ? rel.slice(hashIdx) : "";
+      a.setAttribute("href", pageHref(resolveRel(baseDir, relPath)) + relHash);
     });
     content.querySelectorAll("a[href]").forEach(function (a) {
       var href = a.getAttribute("href") || "";
