@@ -6,11 +6,63 @@ order: 20
 
 > **Quick Launch:** [Open Download Mods in Mod Manager](ssf2mm://open/download-mods)
 
-**Download Mods** is the easiest way to add new characters, stages, buddies, voice alts, and mod packs to **SSF2 Shell**. It searches **GameBanana**, the **YouTube Community Archive**, **Crusade Stages**, **MUGEN Stages**, and **Rivals of Aether Workshop** all from one screen — and handles unpacking, preview extraction, and installation automatically.
+**Download Mods** is the easiest way to add new characters, stages, buddies, voice alts, and mod packs to **SSF2 Shell**. It searches **GameBanana**, the **YouTube Community Archive**, **Crusade Stages**, **MUGEN Stages** *(Experimental)*, and **Rivals of Aether Workshop** all from one screen — handling unpacking, preview extraction, and installation automatically.
 
 ---
 
-## Part 1: Overview & Complete Screen Breakdown
+## Step-by-Step Guide
+
+:::steps
+:::step 1. Open Download Mods From the Home Screen
+![Annotated Mod Manager home screen highlighting the green Download Mods tile](../_images/m-mm-home.png)
+**Do this:** Open **Mod Manager** and click the green **`Download Mods`** tile (**④**) on the Home screen (or click the **Quick Launch** button above).
+**You should see:** The **Download Mods** catalog opens with the **Category** & **Sort** dropdowns at top-left, the **Search** box at top-right, and browsable mod cards below.
+:::stuck Stuck on this step?
+Already have a `.ssfe`, `.zip`, `.rar`, `.7z`, `.swf`, or `.ssf` mod downloaded on your PC? You don't even need to open Download Mods — just **drag and drop** the file straight onto the Mod Manager window!
+:::
+:::step 2. Pick a Category & Search (or Paste Any Direct Link!)
+![Annotated Download Mods main screen showing callouts 1 through 4](../_images/m-mm-dl-main.png)
+**Do this:** Leave **Category** on **`All`** (or switch to **`RoA Stages`**, **`RoA Buddies`**, **`Crusade Stages`**, **`Installed`**, or Experimental **`MUGEN Stages`**), then type a fighter/stage name or `from:CreatorName` into the **Search** box (**②**). *(You can also paste a GameBanana, YouTube, Google Drive, MediaFire, or archive.org URL straight into Search!)*
+**You should see:** Matching mod cards appear immediately showing thumbnails, creator names (click any blue author name to filter to them!), and **`Download`** / **`Queue`** buttons.
+:::stuck Stuck on this step?
+Looking for recent releases? Try `after:2025-01-01` in the Search box, or switch the **Sort** dropdown (**①**) to **`Newest`**.
+:::
+:::step 3. Click `Download` (or `Queue` Multiple Mods at Once)
+![Annotated Download Mods showing a queued card switched to Un-queue and the View queue (1) button](../_images/m-mm-dl-queued-card.png)
+**Do this:** Click **`Download`** on a card to install it right now — **OR** click **`Queue`** on several mods you want so you can batch-install them all in one shot.
+**You should see:** Single downloads start immediately, while queued cards flip to **`Un-queue`** and increment the **`View queue (N)`** counter in the middle action bar.
+:::stuck Stuck on this step?
+Clicked **`Queue`** on something by mistake? Click **`Un-queue`** right on that card (or click **`Remove`** inside the Download Queue dialog).
+:::
+:::step 4. Start Your Batch Queue & Handle Any Review Popup
+![Annotated Download queue dialog showing Remove per item, Start queue, Clear, and Close buttons](../_images/m-mm-dl-queue-dlg.png)
+**Do this:** If you queued multiple mods, click **`View queue`** and press **`Start queue`**. If an install review popup appears (**File Picker**, **Extra Alts Review**, **Unnamed Stage Prompt**, or **Inline CSS Icon Framing**), check only the items you want and confirm.
+**You should see:** Mod Manager downloads, extracts, and installs each mod automatically one by one until the card shows the **`Installed`** badge.
+:::stuck Stuck on this step?
+Saw a **Security Audit Warning**? Click **`Cancel`** (recommended) unless you trust the creator and know it is a safe false positive. External link (MediaFire/Drive) timed out or hit a quota? Click **`Page`** on the card to download in your browser, then **drag and drop** the archive onto Mod Manager!
+:::
+:::step 5. Launch SSF2 Shell & Find Your New Mods on Page 2+
+![Step guide highlighting the Page 2+ arrow and the + Add to Roster button on Character Select](../_images/m-step-css-pages-add.png)
+**Do this:** Click **`Home`** in the top-left breadcrumb bar, click **`Play`**, and open **Versus** or **Training**. On **Character Select** click the **`→`** page arrow (or **`← PAGE 1 →`** on **Stage Select**) to flip to **Page 2+**.
+**You should see:** Your newly installed fighters and stages appear ready to play!
+:::stuck Stuck on this step?
+Installed a mod while **SSF2 Shell** was already open? Close `SSF2.exe` and click **`Play`** again so the game loads the new expansion folder. Still missing? Click **`+`** on Character Select (or **`ADD`** in Stage Select Editor) to check the bench, and confirm **`Enabled`** is checked in [Manage Mods](manage-mods.md).
+:::
+:::
+
+---
+
+:::compare Instant Single Install (`Download`) | Batch Multi-Mod Install (`Queue` + `Start queue`)
+![Annotated mod cards showing Installed badge, Uninstall, Download, Queue, Page, and Share buttons](../_images/m-mm-dl-crusade.png)
+Best when grabbing one fighter or stage — click **`Download`** and let Mod Manager install it immediately.
+===
+![Annotated Download queue dialog showing Remove per item, Start queue, Clear, and Close buttons](../_images/m-mm-dl-queue-dlg.png)
+Best when building a whole roster — click **`Queue`** on 5–10 mods, then **`View queue`** → **`Start queue`** to install them unattended!
+:::
+
+---
+
+## Complete Visual Reference
 
 ![Annotated Download Mods main screen showing callouts 1 through 4](../_images/m-mm-dl-main.png)
 
@@ -24,8 +76,6 @@ order: 20
   - **`RoA Stages`** — *Rivals of Aether* Workshop stages ported automatically. See [Porting Rivals of Aether](porting-roa.md).
   - **`RoA Buddies`** — *Rivals of Aether* Workshop companion buddies ported automatically. See [Porting Rivals of Aether](porting-roa.md).
 - **Sort dropdown** changes ordering: **`Newest`**, **`Oldest`**, **`Creator A–Z`**, **`Creator Z–A`**, **`Title A–Z`**, or **`Title Z–A`**.
-
----
 
 ### ② Search & Direct Link Box (Top-Right)
 
@@ -42,15 +92,11 @@ The search bar accepts both **plain search filters** and **direct download links
 
 > **Tip:** Clicking any blue **Author name** on a mod card automatically filters the list to that creator.
 
----
-
 ### ③ Action Bar (Middle Row)
 
 - **`Import RoA stages`** — Scans Rivals of Aether Workshop & vanilla stages already downloaded via Steam on your PC. See [Porting Rivals of Aether](porting-roa.md).
 - **`Import RoA buddies`** — Scans Rivals of Aether Workshop buddies already downloaded via Steam on your PC.
 - **`View queue`** *(shows count like `View queue (1)`)* — Opens your batch download queue so you can install multiple mods one after another.
-
----
 
 ### ④ Mod Card Badges & Buttons
 
@@ -65,8 +111,6 @@ The search bar accepts both **plain search filters** and **direct download links
 | **`Page`** | Opens the mod’s original GameBanana, Workshop, or source page in your web browser. |
 | **`Share`** | Copies the mod’s page URL to your clipboard to send to friends. |
 | **`Load more`** *(at bottom of list)* | Loads the next batch of search results. |
-
----
 
 ### What Every Install Popup Means
 
@@ -83,35 +127,7 @@ Most mods finish with zero extra clicks. If Mod Manager pops up a review dialog 
 
 ---
 
-## Part 2: Step-by-Step How-To Guides
-
-### How Do I Download and Play My First Mod?
-
-1. From the Home screen, click the green **`Download Mods`** tile.
-2. Leave **Category** on **`All`**, then type a character or stage name into the **Search** box (**②** in the first image) — or scroll down to browse newest uploads.
-3. Click **`Download`** on the right side of the mod card.
-4. Wait for the progress bar to finish. If a review popup appears (extra alts, unnamed stage, or CSS icon framing), check what you want and confirm.
-5. Click **`Home`** in the top-left breadcrumb bar, then click **`Play`**!
-6. On Character Select or Stage Select, check **Page 2+** (click the **`→`** arrow) if your Page 1 grid is full.
-
----
-
-### How Do I Batch-Download Multiple Mods with the Queue?
-
-Want to grab 10 characters or stages without waiting on each download one by one?
-
-1. Browse or search inside **Download Mods** and click **`Queue`** on every mod you want (each button turns into **`Un-queue`**, and the counter on **`View queue`** increments — e.g. `View queue (1)`).
-
-![Annotated Download Mods showing a queued card switched to Un-queue and the View queue (1) button](../_images/m-mm-dl-queued-card.png)
-
-2. Click **`View queue`** in the top-right action bar to open the **Download queue** dialog.
-
-![Annotated Download queue dialog showing Remove per item, Start queue, Clear, and Close buttons](../_images/m-mm-dl-queue-dlg.png)
-
-3. Review your queued list (click **`Remove`** on any row you changed your mind about, or **`Clear`** to empty the list).
-4. Click **`Start queue`** — Mod Manager downloads and installs each queued mod one by one automatically!
-
----
+## More How-To Guides
 
 ### How Do I Install a Mod From a Link (YouTube, Google Drive, MediaFire, GameBanana, or archive.org)?
 
@@ -119,16 +135,12 @@ Want to grab 10 characters or stages without waiting on each download one by one
 2. Open **Download Mods** and paste the URL straight into the **Search** box (**②**).
 3. Mod Manager resolves the link and starts the same clean download & review flow automatically.
 
----
-
 ### How Do I Use GameBanana 1-Click Install (`ssf2mm:`)?
 
 1. Make sure you have opened `SSF2ModManager.exe` at least once so Windows knows how to open `ssf2mm://` links.
 2. On [GameBanana](https://gamebanana.com/), open any Super Smash Flash 2 mod and click the **SSF2 Mod Manager 1-Click Install** button next to the file.
 3. When your web browser asks **"Open SSF2 Beta Mod Manager?"**, check **Always allow** and click **Open**.
 4. Mod Manager pops up the **1-Click Install** receiver, downloads the file, and installs it directly into `SSF2 Shell\expansions\`.
-
----
 
 ### How Do I Keep Downloaded GameBanana Mods Updated Automatically?
 

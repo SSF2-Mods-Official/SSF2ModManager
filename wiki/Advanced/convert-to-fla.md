@@ -12,7 +12,56 @@ order: 10
 
 ---
 
-## Part 1: Overview & Complete Visual Breakdown
+## Step-by-Step Guide
+
+:::steps
+:::step 1. Open Make Mods → Convert a SSF2 file to FLA
+![Annotated Make Mods bottom section highlighting Convert a SSF2 file to FLA under TOOLS](../_images/m-mm-make-bottom.png)
+
+**Do this:** Open **Mod Manager → `Make Mods`**, scroll down to **`TOOLS`**, and click **`Convert a SSF2 file to FLA`** *(or click the **Quick Launch** button above)*.
+
+**You should see:** The **`Convert a SSF2 file to FLA`** window opens with two source modes: **`From game data`** and **`Custom file on disk (.swf / .ssf)`**.
+
+:::stuck Stuck on this step?
+Only need to quickly inspect sprites, sounds, or ActionScript inside a `.swf` *without* exporting a full `.fla`? Click the **⚡ JPEXS** icon on Mod Manager’s right sidebar to launch JPEXS directly!
+:::
+:::step 2. Pick a Built-In SSF2 Asset — OR Choose a `.swf` / `.ssf` on Disk
+![Annotated Convert a SSF2 file to FLA screen showing From game data picker, Custom file on disk (.swf/.ssf) picker, Convert to FLA button, and Open decompiled folder shortcut](../_images/m-ui-convert-to-fla.png)
+
+**Do this:** Choose which file you want to decompile:
+- **Built-in SSF2 file:** Select **`From game data`** (**①**), choose the category in **`Data folder`** (Characters, Stages, Effects, Menus, etc.), and pick the exact item in **`File`**.
+- **External file:** Select **`Custom file on disk (.swf / .ssf)`** (**②**), click **`Choose file…`**, and pick any `.swf` or `.ssf` file *(no need to decompress `.ssf` first!)*.
+
+**You should see:** Your chosen asset is selected and ready for decompilation.
+
+:::stuck Stuck on this step?
+Decompiling a built-in character or stage just to make your own standalone mod? Switch to [Create a Character](add-character.md) or [Create a Stage](add-stage.md) — they set up the entire expansion folder for you automatically!
+:::
+:::step 3. Click `Convert to FLA` & Open the Decompiled Folder
+![Zoomed step highlighting From game data, Custom file picker, Convert to FLA, and Open decompiled folder](../_images/m-step-convert-fla.png)
+
+**Do this:** Click **`Convert to FLA`** (**③**), wait for the bundled JPEXS decompiler progress log to finish, then click **`Open decompiled folder`** (**④**).
+
+**You should see:** Windows File Explorer opens `<SSF2 Shell>\expansions\decompiled\` showing your freshly generated Flash CS6 **`.fla`** file ready to open in **Adobe Animate** or **Flash CS6**!
+
+:::stuck Stuck on this step?
+When you finish editing your `.fla` in Adobe Animate or Flash CS6, use **File → Publish / Export Movie** to export back to `.swf` (or use [Use Pressor](pressor.md) if you need to re-compress back into `.ssf`).
+:::
+:::step 4. (Fast Alternative) Peek Inside Any SWF With the Sidebar JPEXS Button
+![Annotated Mod Manager right sidebar highlighting the built-in JPEXS Decompiler launcher icon](../_images/m-mm-sidebar.png)
+
+**Do this:** Whenever you just want to browse symbols, sprites, audio clips, or ActionScript without waiting for a `.fla` export, click the **⚡ JPEXS** icon on Mod Manager’s right sidebar (**③** above)!
+
+**You should see:** The bundled **JPEXS Free Flash Decompiler** opens immediately with zero extra installation needed.
+
+:::stuck Stuck on this step?
+Want to browse raw built-in SSF2 `data/` files as `.swf` inside JPEXS? Uncheck **`Compress data folder (.ssf)`** at the top of [Make Mods](make-mods.md) while inspecting, then re-check it when finished!
+:::
+:::
+
+---
+
+## Complete Visual Reference
 
 ### Annotated `Convert a SSF2 file to FLA` Window
 
@@ -27,33 +76,17 @@ order: 10
 
 ---
 
-### Fast Alternative: Inspecting SWFs Directly with the Sidebar JPEXS Button
+## More How-To Guides
 
-Need to peek inside a `.swf` for sprites, sounds, or scripts *without* waiting for a full `.fla` conversion? Click the **⚡ JPEXS** icon on Mod Manager’s right sidebar (**③** below) to launch the bundled **JPEXS Free Flash Decompiler** immediately!
+### Working With Your Exported `.fla`
 
-![Annotated Mod Manager right sidebar highlighting the built-in JPEXS Decompiler launcher icon](../_images/m-mm-sidebar.png)
+1. Double-click your generated `.fla` inside `<SSF2 Shell>\expansions\decompiled\` to open it in **Adobe Animate** or **Flash CS6**.
+2. Inspect timelines, hitboxes, sprites, sounds, or ActionScript.
+3. Use **File → Publish / Export Movie** to build back to `.swf` when testing changes.
 
----
+:::details Troubleshooting Convert to FLA
 
-## Part 2: Step-by-Step How-To Guides
+- **Where did my decompiled `.fla` save?** Every output goes cleanly into `<SSF2 Shell>\expansions\decompiled\` — click **`Open decompiled folder`** anytime to jump straight there.
+- **Do I need to uncompress `.ssf` files with Pressor before converting?** No! **`Convert a SSF2 file to FLA`** handles both `.swf` and compressed `.ssf` files directly.
 
-### How Do I Decompile a Built-in SSF2 Character, Stage, Effect, or Menu File?
-
-1. Open **Mod Manager → `Make Mods` → `Convert a SSF2 file to FLA`**.
-2. Select **`From game data`** (**①** in the first image above).
-3. Choose the category in **`Data folder`** (for example, Characters, Stages, Effects, or Menus) and pick the exact item in **`File`**.
-4. Click **`Convert to FLA`** and wait for the progress log to finish.
-
-![Zoomed step highlighting From game data, Custom file picker, Convert to FLA, and Open decompiled folder](../_images/m-step-convert-fla.png)
-
-5. Click **`Open decompiled folder`** and open the generated `.fla` in **Adobe Animate** or **Flash CS6**!
-
----
-
-### How Do I Decompile a Custom `.swf` or `.ssf` File Saved on My Computer?
-
-1. Open **Make Mods → `Convert a SSF2 file to FLA`**.
-2. Choose **`Custom file on disk (.swf / .ssf)`** (**②** above) and click **`Choose file…`**.
-3. Pick your `.swf` or `.ssf` file (you don't even need to decompress `.ssf` first!).
-4. Click **`Convert to FLA`** (**③**), then click **`Open decompiled folder`** (**④**) to open your `.fla` in **Adobe Animate / Flash CS6**.
-5. When done editing in Flash/Animate, use **File → Publish / Export Movie** to export back to `.swf`!
+:::

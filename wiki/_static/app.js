@@ -65,18 +65,10 @@
     ["hotkeys shortcuts troubleshooting FAQ", "Start Here/shortcuts-and-faq.md"],
     ["how do I join the discord", "Start Here/discord.md"],
     ["walkthrough: how do I build my first mod pack", "Walkthroughs/first-mod-pack.md"],
-    ["walkthrough: how do I set up custom music and jukebox", "Walkthroughs/custom-music-setup.md"],
     ["walkthrough: how do I make a custom stage and menu background", "Walkthroughs/custom-stage-and-menu-bg.md"],
     ["walkthrough: how do I set up optimal settings and match recording", "Walkthroughs/perfect-setup-and-recording.md"],
     ["walkthrough: how do I port Rivals of Aether Crusade or 0.9b mods", "Walkthroughs/port-roa-crusade-09b.md"],
-    ["walkthrough: how do I build my first 3D stage", "Walkthroughs/first-3d-stage.md"],
     ["walkthrough: how do I texture a 3D stage", "Walkthroughs/textured-stage-guide.md"],
-    ["walkthrough: how do I make a custom fighter skin or costume recolor", "Walkthroughs/custom-fighter-skin.md"],
-    ["walkthrough: how do I make custom Target Test and Classic Mode", "Walkthroughs/custom-target-test-and-classic.md"],
-    ["walkthrough: how do I make my first buddy mod", "Walkthroughs/make-your-first-buddy.md"],
-    ["walkthrough: how do I make my first event mod", "Walkthroughs/make-your-first-event.md"],
-    ["walkthrough: how do I make my first character mod", "Walkthroughs/make-your-first-character-mod.md"],
-    ["walkthrough: how do I package and upload a mod to GameBanana", "Walkthroughs/package-and-upload-gamebanana.md"],
     ["how do I download and install mods", "Mod Manager/download-mods.md"],
     ["how do I use 1-Click or download queue", "Mod Manager/download-mods.md"],
     ["how do I port Rivals of Aether stages or buddies", "Mod Manager/porting-roa.md"],
@@ -91,23 +83,23 @@
     ["how do I download Voices Plus or change announcer", "SSF2 Shell/in-game-features.md"],
     ["how do I rearrange or edit Character Select", "SSF2 Shell/character-select-editor.md"],
     ["how do I rearrange or edit Stage Select", "SSF2 Shell/stage-select-editor.md"],
-    ["how do I upload music or use My Jukebox", "SSF2 Shell/music-player.md"],
-    ["how do I make a costume recolor or use Palette Maker", "SSF2 Shell/costume-recolors.md"],
+    ["how do I set up custom music upload tracks or use My Jukebox", "SSF2 Shell/music-player.md"],
+    ["how do I make a custom fighter skin costume recolor or use Palette Maker", "SSF2 Shell/costume-recolors.md"],
     ["how do I change stage backgrounds or camera background", "SSF2 Shell/stage-backgrounds.md"],
     ["how do I change the menu background", "SSF2 Shell/menu-background.md"],
     ["how do I change or preview game intros", "SSF2 Shell/game-intros.md"],
     ["how do I set controller profiles nametags auto-tag or rumble", "SSF2 Shell/controls-nametags-rumble.md"],
     ["how do I auto-record matches to MP4 video", "SSF2 Shell/match-recording.md"],
     ["how do I browse filter or play Vault .ssfrec replays", "SSF2 Shell/vault-replays.md"],
-    ["how do I play Classic Mode Plus Peril Roulette", "SSF2 Shell/classic-mode-plus.md"],
+    ["how do I play Classic Mode Plus Peril Roulette or custom solo modes", "SSF2 Shell/classic-mode-plus.md"],
     ["how do I download or equip in-game Buddies", "SSF2 Shell/buddies.md"],
     ["how do I turn on GPU fullscreen upscaling 1x 2x", "SSF2 Shell/performance-and-fullscreen.md"],
     ["how do I start making mods", "Make Mods/make-mods.md"],
-    ["how do I create or clone a character", "Make Mods/add-character.md"],
+    ["how do I make my first character mod create or clone a fighter", "Make Mods/add-character.md"],
     ["how do I edit a CSS icon", "Make Mods/edit-css-icon.md"],
     ["how do I create or clone a stage", "Make Mods/add-stage.md"],
-    ["how do I create a buddy", "Make Mods/create-a-buddy.md"],
-    ["how do I make a new event", "Make Mods/add-event.md"],
+    ["how do I create or make my first buddy mod", "Make Mods/create-a-buddy.md"],
+    ["how do I make my first custom event mod", "Make Mods/add-event.md"],
     ["how do I compile an event", "Make Mods/compile-event.md"],
     ["how do I import a character SWF or SSF", "Make Mods/import-character.md"],
     ["how do I import a stage SWF or SSF", "Make Mods/import-stage.md"],
@@ -118,7 +110,7 @@
     ["how do I use Pressor to compress or decompress SSF", "Advanced/pressor.md"],
     ["how do I use Debug mode logs or hitbox viewer", "Advanced/debug-and-hitboxes.md"],
     ["how do I contribute or set up Developer Setup", "Advanced/developer-setup.md"],
-    ["how do I use the 2D and 3D Stage Builder", "Experimental/stage-builder.md"],
+    ["how do I build my first 3D stage Target Test or use Stage Builder", "Experimental/stage-builder.md"],
     ["how do I use Peptide to edit characters or stages", "Experimental/peptide.md"],
     ["how do I switch to the Experimental update channel", "Experimental/experimental-channel.md"]
   ];
@@ -276,12 +268,11 @@
       );
 
       var featuredWalkthroughs = [
-        { file: "Walkthroughs/first-mod-pack.md", tag: "Beginner", title: "Build Your First Mod Pack", summary: "Download mods, stack Echo fighters, and launch a clean custom roster." },
-        { file: "Walkthroughs/custom-music-setup.md", tag: "Audio", title: "Custom Music & Jukebox", summary: "Add custom songs to stages and menus with My Jukebox." },
-        { file: "Walkthroughs/custom-fighter-skin.md", tag: "Costumes", title: "Make a Custom Fighter Skin", summary: "Recolor fighters in Palette Maker and test your new skin live." },
-        { file: "Walkthroughs/port-roa-crusade-09b.md", tag: "Porting", title: "Port RoA, Crusade & 0.9b", summary: "Bring Rivals of Aether, Crusade, and legacy v0.9b mods into SSF2." },
-        { file: "Walkthroughs/first-3d-stage.md", tag: "3D Stages", title: "Build Your First 3D Stage", summary: "Build and test a custom 3D stage step by step in Stage Builder." },
-        { file: "Walkthroughs/make-your-first-character-mod.md", tag: "Modding", title: "Make Your First Character Mod", summary: "Clone, customize, and play your own custom SSF2 fighter." }
+        { file: "Walkthroughs/first-mod-pack.md", tag: "Starter Pack", title: "Build Your First Mod Pack", summary: "Download mods, stack Echo fighters, and launch a clean custom roster." },
+        { file: "Walkthroughs/custom-stage-and-menu-bg.md", tag: "Visuals", title: "Custom Stage & Menu Backgrounds", summary: "Swap stage skyboxes, full-stage art, and your main menu backdrop." },
+        { file: "Walkthroughs/perfect-setup-and-recording.md", tag: "Setup & Video", title: "Perfect Setup & Match Recording", summary: "Dial in controls, GPU fullscreen upscaling, and automatic MP4 match replays." },
+        { file: "Walkthroughs/port-roa-crusade-09b.md", tag: "Porting", title: "Port RoA, Crusade & v0.9b Mods", summary: "Bring Rivals of Aether, Crusade, and legacy v0.9b content into SSF2." },
+        { file: "Walkthroughs/textured-stage-guide.md", tag: "3D Stages", title: "Textured 3D Stage Guide", summary: "Apply custom PNG/JPG textures, tiled 3D faces, and UV fit in Stage Builder." }
       ];
       var pageLookup = {};
       (manifest.sections || []).forEach(function (sec) {
@@ -306,7 +297,7 @@
           '<div class="walkthrough-shelf-head">' +
             '<div class="walkthrough-shelf-title">' +
               '<h2>Follow-Along Walkthroughs <span class="wt-pill">No YouTube Needed</span></h2>' +
-              '<p>Interactive step-by-step slides with screenshots, before/after visuals, and built-in fixes if you get stuck.</p>' +
+              '<p>Cross-feature walkthrough bundles below &mdash; and <strong>every feature page</strong> in this wiki now includes an interactive Step-by-Step Guide built right in.</p>' +
             "</div>" +
             (hasWalkthroughSec ? '<a class="wt-all-link" href="#sec-walkthroughs">All Walkthroughs &darr;</a>' : "") +
           "</div>" +
@@ -1238,21 +1229,36 @@
     var article = content.querySelector("article.article");
     if (!article) return;
 
-    // 1. Build compact Quick-Jump pills for Part 1 / Part 2 / Troubleshooting (or top H2s)
+    // 1. Build compact Quick-Jump pills for Step-by-Step Guide / Reference / More How-Tos / Troubleshooting
     var jumpBar = document.getElementById("jump-bar");
     if (jumpBar) {
       var jumps = [];
-      article.querySelectorAll(":scope > h2[id]").forEach(function (h2) {
+      var h2s = Array.prototype.slice.call(article.querySelectorAll(":scope > h2[id]"));
+      var stepGuideRe = /^(?:part\s*\d+:\s*)?(?:step-by-step\s+guide|interactive\s+walkthrough)\b/i;
+      var stepGuideCount = h2s.filter(function (h2) {
+        return stepGuideRe.test((h2.textContent || "").trim());
+      }).length;
+      var hasStepGuide = stepGuideCount > 0;
+      var hasTroubleshootH2 = false;
+      h2s.forEach(function (h2) {
         var txt = (h2.textContent || "").trim();
-        var label = txt
-          .replace(/^Part 1:\s*/i, "Overview")
-          .replace(/^Part 2:\s*/i, "How-To Guides");
-        if (/^Overview/i.test(label) && txt.indexOf("Part 1:") === 0) label = "1. Overview & Breakdown";
-        else if (/^How-To Guides/i.test(label) && txt.indexOf("Part 2:") === 0) label = "2. Step-by-Step How-Tos";
+        var label = txt;
+        if (stepGuideRe.test(txt)) {
+          label = stepGuideCount === 1 ? "1. Step-by-Step Guide" : txt.replace(/^Part\s*\d+:\s*/i, "");
+        } else if (/^(?:part\s*\d+:\s*)?(?:complete\s+visual\s+reference|visual\s+reference|button\s*(?:&|and)?\s*control\s+reference|complete\s+reference)\b/i.test(txt)) {
+          label = hasStepGuide ? "2. Button Reference" : "Button Reference";
+        } else if (/^(?:part\s*\d+:\s*)?(?:more\s+how-to(?:\s+guides)?|additional\s+how-to(?:\s+guides)?)\b/i.test(txt)) {
+          label = "More How-Tos";
+        } else if (/^Part 1:\s*/i.test(txt)) {
+          label = "1. Overview & Breakdown";
+        } else if (/^Part 2:\s*/i.test(txt)) {
+          label = "2. Step-by-Step How-Tos";
+        }
+        if (/^troubleshoot/i.test(txt)) hasTroubleshootH2 = true;
         jumps.push({ id: h2.id, label: label });
       });
       var firstFold = article.querySelector("details.fold");
-      if (firstFold) {
+      if (firstFold && !hasTroubleshootH2) {
         if (!firstFold.id) firstFold.id = "troubleshooting";
         var sumTxt = (firstFold.querySelector("summary") && firstFold.querySelector("summary").textContent) || "Troubleshooting";
         if (/troubleshoot|faq|limitation/i.test(sumTxt)) {

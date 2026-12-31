@@ -12,7 +12,49 @@ order: 40
 
 ---
 
-## Part 1: Overview & Complete Visual Breakdown
+## Step-by-Step Guide
+
+:::steps
+:::step 1. Open Configure From the Home Screen
+![Annotated Mod Manager home screen highlighting the Configure tile](../_images/m-mm-home.png)
+**Do this:** Click **`Configure`** (**⑥**) on the Mod Manager Home screen (or click the **Quick Launch** button above).
+**You should see:** The **Configure** screen opens with **`Starting menu`**, **`Load match immediately`**, stage/rule options, and stackable **Special Smash** modifiers at the top.
+:::stuck Stuck on this step?
+Want to test a brand-new character or stage you just installed? Verify it is checked **`Enabled`** in [Manage Mods](manage-mods.md), then reopen **Configure** to refresh the dropdowns!
+:::
+:::step 2. Choose Your Starting Menu, Stage, Rules & Special Smash
+![Annotated Configure top section showing Starting Menu selector, Load Match Immediately, Stage/Rules controls, and stackable Special Smash checkboxes](../_images/m-mm-configure-top.png)
+**Do this:** Pick your **`Starting menu`** (**①** — e.g., **`Training`**, **`Versus`**, **`Classic`**, **`Events`**, **`Home-Run Contest`**, **`Vault`**, or **`Online`**). Check **`Load match immediately`** (**②**) to skip Character Select and Stage Select completely, pick your **Stage** and **Rules** (**③**), and optionally stack as many **Special Smash** modifiers (**④** — e.g., `Mega` + `Turbo` + `Lightning` + `Vampire`) as you want!
+**You should see:** All mode-specific controls update cleanly (for example, `Peril Roulette` under `Classic`, `Override character` under `Events`, and `Override sandbag character` under `Home-Run Contest`/`Arena`).
+:::stuck Stuck on this step?
+Want to land on Character Select instead of jumping straight into `3… 2… 1… GO!`? Simply leave **`Load match immediately`** unchecked!
+:::
+:::step 3. Assign Players (`P1`–`P4`) & Shared Nametags
+![Annotated Configure bottom section showing P1-P4 rows, Character/CPU/Team/Tag columns, Remember/Keep open/Fullscreen options, and Launch bar](../_images/m-mm-configure-players.png)
+**Do this:** Scroll down to **Players** (**①**), set each port to **Human** or **CPU** (level `1–9`), pick any installed vanilla or expansion fighter, and pick a synced nametag from the **`Tag`** column (**②** — shares the exact same list as SSF2 Shell's in-game Controller Profiles; even CPU slots can display custom HUD names!).
+**You should see:** Your player slots and nametags lock in — and you can use **`Add new…`** or **`Manage tags…`** right from the dropdown without opening the game.
+:::stuck Stuck on this step?
+Need to bind custom keyboard/gamepad buttons or Rumble for your nametag? Create and bind your profile in-game under **Options → `Controls`** — see [Controller Profiles, Nametags & Rumble](controls-nametags-rumble.md).
+:::
+:::step 4. Pick Launch Behavior (`Fullscreen`, `Remember`, `Keep open`) & Click `Launch`
+![Annotated Configure bottom bar highlighting Remember, Keep open, Fullscreen, and Launch](../_images/m-mm-configure-players.png)
+**Do this:** Check **`Fullscreen`** if you want SSF2 Shell to boot straight into fullscreen, check **`Keep open`** if you want to tweak settings between runs, and check **`Remember`** if you want Home's main **`Play`** button to always reuse this preset — then click **`Launch`** (**④**)!
+**You should see:** **SSF2 Shell** opens directly into your chosen mode/match in seconds, bypassing intros and menus completely!
+:::stuck Stuck on this step?
+My main **`Play`** button keeps skipping the Title Screen! You left **`Remember`** checked — open **Configure**, **uncheck `Remember`**, and click **`Save & Close`** to restore normal Title Screen launches.
+:::
+:::step 5. Live-Control an Already-Running Game (`Apply to game` & `Goto menu`)
+![Annotated Classic Mode difficulty screen showing Peril Roulette past Insane](../_images/m-shell-classic-plus.png)
+**Do this:** While **SSF2 Shell** (`SSF2.exe`) is running, leave **Configure** open (check **`Keep open`**) to unlock **`Apply to game`** (pushes updated rules/fighters live without restarting!) and **`Goto menu`** (warps the running game straight to your chosen **Starting menu**, like **`Classic`** with **`Peril Roulette`**!).
+**You should see:** Instant menu warping and rule updates without ever closing and reopening `SSF2.exe`!
+:::stuck Stuck on this step?
+Don't see **`Apply to game`** or **`Goto menu`**? Those two live-control buttons appear only while **SSF2 Shell** (`SSF2.exe`) is actively running. Click **`Launch`** first!
+:::
+:::
+
+---
+
+## Complete Visual Reference
 
 ### Top Section — Starting Menu, Stage, Rules & Stackable Special Smash
 
@@ -31,8 +73,6 @@ order: 40
 2. **② `Load match immediately` Checkbox:** When checked, SSF2 Shell skips Character Select and Stage Select entirely and drops straight into the live match (`3… 2… 1… GO!`). Leave unchecked if you want to land on the mode’s menu/CSS instead.
 3. **③ Stage & Match Rules:** Pick any vanilla or expansion stage, toggle stage hazards, and set Time / Stock rules.
 4. **④ Stackable Special Smash Modifiers (Versus):** Check **as many modifiers at once** as you want — `Mini`, `Mega`, `Slow`, `Lightning`, `Vampire`, `Vengeance`, `Freeze`, `Egg`, `Dramatic`, `Turbo`, `Invisible`, `Metal`, `Light`, `Heavy`, and `SSF1`.
-
----
 
 ### Bottom Section — Players (P1–P4), Shared Nametags, Music & Action Bar
 
@@ -58,28 +98,15 @@ order: 40
 
 ---
 
-## Part 2: Step-by-Step How-To Guides
-
-### How Do I Boot Straight into Training Mode to Test a New Mod?
-
-1. Click **`Configure`** on the Mod Manager Home screen.
-2. Set **`Starting menu`** (**①** in the first image) to **`Training`**.
-3. Check **`Load match immediately`** (**②**).
-4. Pick your test stage (for example, `Training Room` or a newly installed stage) in the **Stage** dropdown (**③**).
-5. Scroll to the **Players** section, set **P1** to your newly installed fighter, and set **P2** to your training dummy (Human or CPU).
-6. Click **`Launch`** — SSF2 Shell opens straight into Training Mode with your fighter ready to move in seconds!
-
----
+## More How-To Guides
 
 ### How Do I Play a Stacked Special Smash Chaos Match (e.g., Mega + Turbo + Lightning + Heavy)?
 
 1. Open **`Configure`** and set **`Starting menu`** to **`Versus`**.
 2. Check **`Load match immediately`**.
-3. In the **Special Smash** checkboxes (**④** in the first image), check every modifier you want to combine — for example **`Mega`** + **`Turbo`** + **`Lightning`** + **`Vampire`**.
+3. In the **Special Smash** checkboxes (**④**), check every modifier you want to combine — for example **`Mega`** + **`Turbo`** + **`Lightning`** + **`Vampire`**.
 4. Pick your stage and set up **P1–P4** fighters below.
 5. Click **`Launch`**!
-
----
 
 ### How Do I Play an Event Match with Any Fighter (or Swap the Sandbag in Home-Run Contest / Arena)?
 
@@ -93,22 +120,15 @@ order: 40
   2. Check **`Override sandbag character`** and choose any fighter in your roster to stand in for the Sandbag.
   3. Click **`Launch`** and bat your chosen fighter across the stadium!
 
----
-
 ### How Do I Launch Straight into Classic Mode Plus (`Peril Roulette`)?
 
 1. Open **`Configure`** and set **`Starting menu`** to **`Classic`**.
 2. Pick your fighter, Lives, and set **Difficulty** to **`Peril Roulette`**.
 3. Click **`Launch`** — SSF2 Shell jumps straight into Classic Mode Plus! *(See [Classic Mode Plus](classic-mode-plus.md) for every rule and reward.)*
 
-![Annotated Classic Mode difficulty screen showing Peril Roulette past Insane](../_images/m-shell-classic-plus.png)
+### Want the Full Pro Setup Walkthrough?
 
----
-
-### How Do I Make the Main `Play` Button Always Skip Straight to My Preset (and Undo It Later)?
-
-- **To turn on:** Inside **Configure**, check **`Remember`** at the bottom bar (**④** in the second image), then click **`Save & Close`** (or **`Launch`**). From now on, clicking **`Play`** on the Home screen launches directly into your saved Configure preset.
-- **To turn back off:** Open **Configure**, **uncheck `Remember`**, and click **`Save & Close`**. Clicking **`Play`** will boot normally to the Title Screen again.
+Follow [Pro Setup: Profiles, Rumble, GPU Fullscreen & Auto-Recording Clips](perfect-setup-and-recording.md) to pair Configure with saved nametag profiles, GPU 2x fullscreen, and zero-OBS match recording!
 
 :::details Troubleshooting Configure
 

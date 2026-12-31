@@ -127,7 +127,7 @@ Check out the [Custom Stage Backgrounds & Menu Backgrounds Walkthrough](custom-s
 **You should see:** Your textured stage exports cleanly into `SSF2 Shell\expansions\stages\<StageId>\` with all uploaded images stored inside `assets/` and ready to play on **Stage Select (Page 2+)**.
 
 :::stuck How do I share a stage that uses custom PNG textures with friends?
-A **`SHARE`** (`SSF2STAGE1:...`) code shares your full layout, built-in `MAT` styles, and color tints as pure text, while uploaded PNGs live inside `SSF2 Shell\expansions\stages\<StageId>\assets\`. To send friends your custom PNG textures too, package the stage cleanly as an `.ssfe` mod using [Package Your Mod (.ssfe) & Publish to GameBanana](package-and-upload-gamebanana.md)!
+A **`SHARE`** (`SSF2STAGE1:...`) code shares your full layout, built-in `MAT` styles, and color tints as pure text, while uploaded PNGs live inside `SSF2 Shell\expansions\stages\<StageId>\assets\`. To send friends your custom PNG textures too, package the stage cleanly as an `.ssfe` mod using [Package Mods & Publish to GameBanana](package-mods.md)!
 :::
 
 :::
@@ -145,6 +145,5 @@ A **`SHARE`** (`SSF2STAGE1:...`) code shares your full layout, built-in `MAT` st
 ---
 
 ## Where to Go Next
-- **Need the basics of drawing, sizing, and playtesting a 3D stage?** [Create Your First 3D Stage in Stage Builder](first-3d-stage.md)
-- **Want to make a custom skin for your favorite *fighter* next?** [How to Make a Custom Fighter Skin / Recolor & Share It](custom-fighter-skin.md)
-- **Full Stage Builder reference:** [2D & 3D Stage Builder](stage-builder.md)
+- **Need the basics of drawing, sizing, and playtesting a 3D stage?** [2D & 3D Stage Builder](stage-builder.md)
+- **Want to make a custom skin for your favorite *fighter* next?** [Custom Colors (Palette Maker & Color Vault)](costume-recolors.md)

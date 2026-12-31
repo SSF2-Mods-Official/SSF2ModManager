@@ -76,7 +76,7 @@ You don’t have to hunt through menus to install a mod archive you already down
 
 1. Click **`Open log`** on the right sidebar (or click **`Debug`** on the home screen to capture a live game session).
 2. Use the bottom checkboxes (**①** below) to filter between **`Mod Manager`**, **`SSF2`**, **`SSF2 Errors only`**, and **`Only latest run`**.
-3. Click **`Copy all`** (**②** below) to copy the clean log to your clipboard before pasting it into Discord or GitHub Issues.
+3. Click **`Copy all`** (**②** below) to copy the clean log to your clipboard before opening a bug report on [GitHub Issues](https://github.com/SSF2-Mods-Official/SSF2-Mod-Manager-Build/issues).
 
 ![Annotated Log Window showing filters and Copy all button](../_images/m-mm-log-window.png)
 

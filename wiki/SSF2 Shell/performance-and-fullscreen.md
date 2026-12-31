@@ -1,32 +1,78 @@
 ---
 title: Performance & GPU Fullscreen Upscaling
-summary: Complete guide to crisp, low-lag fullscreen in SSF2 Shell using the native D3D11 RCAS GPU 1x and GPU 2x upscaler inside Options -> Quality -> Advanced Settings, plus always-on performance boosts and F5 FPS counter.
+summary: Follow-along walkthrough and reference to crisp, low-lag fullscreen in SSF2 Shell using the native D3D11 RCAS GPU 1x and GPU 2x upscaler inside Options -> Quality -> Advanced Settings, plus always-on performance boosts and F5 FPS counter.
 order: 90
 ---
 
-In vanilla SSF2 Beta, fullscreen relies on legacy Adobe AIR scaling (`Hardware (Speed)` and `Software (Quality)`), which often looks blurry or drops frames on modern 1080p, 1440p, and 4K displays. **SSF2 Shell** keeps both vanilla modes available as fallbacks and adds a native **D3D11 RCAS GPU Fullscreen Upscaler (`GPU 1x` & `GPU 2x`)** plus always-on in-match rendering optimizations.
+In vanilla SSF2 Beta, fullscreen relies on legacy Adobe AIR scaling (`Hardware (Speed)` and `Software (Quality)`), which often looks blurry or drops frames on modern 1080p, 1440p, and 4K displays. **SSF2 Shell** keeps both vanilla modes available as fallbacks and adds a native **D3D11 RCAS GPU Fullscreen Upscaler (`GPU 1x` & `GPU 2x`)** inside **`Options → Quality → ADVANCED SETTINGS`** plus always-on in-match rendering optimizations and a live **`F5`** FPS counter.
 
 ---
 
-## Part 1: Overview & Complete Visual Breakdown
+## Step-by-Step Guide
 
-### Step 1 — Opening `Options → Quality`
+:::steps
 
-From the Main Menu, open **`Options`** → **`Quality`** (**①** below):
-
+:::step 1. Open `Options → Quality` Inside SSF2 Shell
 ![Annotated SSF2 Shell Options screen highlighting Quality in the top row](../_images/m-shell-options.png)
 
+**Do this:** From the SSF2 Shell Main Menu, click **`Options`** → **`Quality`** (**①** on the top row).
+
+**You should see:** The vanilla **Quality** screen opens with a highlighted **`ADVANCED SETTINGS`** button along the bottom.
+
+:::stuck Why don’t I see GPU 1x or GPU 2x on the first Quality screen?
+**`Fullscreen Quality`** lives one level deeper inside **`ADVANCED SETTINGS`** — Step 2 takes you straight there!
+:::
+
+:::step 2. Click `ADVANCED SETTINGS` at the Bottom of Quality
 ![Annotated Options Quality screen highlighting the ADVANCED SETTINGS button at the bottom](../_images/m-shell-quality.png)
 
-Notice that **`Fullscreen Quality`** lives inside **`ADVANCED SETTINGS`** (**①** above) — click **`ADVANCED SETTINGS`** to open the fullscreen upscaler controls!
+**Do this:** Click **`ADVANCED SETTINGS`** (**①**) near the bottom of the **Quality** screen.
+
+**You should see:** The **Quality Advanced Settings** panel opens displaying the **`Fullscreen Quality`** dropdown with all 4 modes: `Hardware (Speed)`, `Software (Quality)`, `GPU 1x (Speed)`, and `GPU 2x (Quality)`.
+
+:::stuck Can I also verify the GPU Upscaler module is turned ON?
+It’s enabled by default — you can double-check anytime under **Options → `MOD MENU` → `TURN MODS ON/OFF`** (`PERFORMANCE & GPU UPSCALER: ON`).
+:::
+
+:::step 3. Pick `GPU 2x (Quality)` or `GPU 1x (Speed)`
+![Step guide highlighting choosing GPU 2x (Quality) or GPU 1x (Speed) inside Quality Advanced Settings](../_images/m-step-gpu-fullscreen.png)
+
+**Do this:** Open the **`Fullscreen Quality`** dropdown and choose:
+- **`GPU 2x (Quality)`** — Sharpest 1280×720 internal render + D3D11 RCAS sharpening for modern/dedicated GPUs on 1080p/1440p/4K monitors.
+- **`GPU 1x (Speed)`** — Crisp 640×360 native render + D3D11 RCAS sharpening for **maximum 60 FPS** on laptops, older PCs, or integrated GPUs!
+
+**You should see:** Your chosen GPU upscaling mode saves cleanly for every fullscreen session!
+
+:::stuck Pressing Ctrl + F causes flicker or a black screen on an older graphics driver?
+Switch **`Fullscreen Quality`** to **`GPU 1x (Speed)`** first, or fall back cleanly to vanilla **`Hardware (Speed)`** right inside this same dropdown!
+:::
+
+:::step 4. Toggle Crisp GPU Fullscreen (`Ctrl + F`) & Live FPS Counter (`F5`)
+![Annotated Quality Advanced Settings screen showing the Fullscreen Quality dropdown](../_images/m-shell-quality-advanced.png)
+
+**Do this:** Exit Options and press **`Ctrl + F`** (or click the window’s Maximize button) to jump into crisp GPU fullscreen! Press **`F5`** anytime in menus or mid-match to toggle the live FPS counter, and press **`ESC`** or **`Ctrl + F`** to return cleanly to your exact previous window size and position!
+
+**You should see:** Razor-sharp sprites and HUD text filling your monitor with smooth 60 FPS gameplay and zero blurry scaling!
+
+:::stuck Want SSF2 Shell to boot directly into Fullscreen every time?
+Open Mod Manager’s **[Configure](configure.md)** screen, check **`Fullscreen`** (and **`Remember`** on the bottom bar if you want the Home **`Play`** button to always launch fullscreen), and click **`Save & Close`**!
+:::
+
+:::
+
+:::compare GPU 1x (Speed) — Laptops & Max 60 FPS | GPU 2x (Quality) — Crisp 1080p / 4K Visuals
+![Quality Advanced Settings dropdown highlighting GPU 1x (Speed)](../_images/w-cmp-gpu-std.png)
+Renders at native `640×360` and upscales sharply with D3D11 RCAS — ideal for integrated GPUs, laptops, and 4-player chaos at rock-solid 60 FPS!
+===
+![Quality Advanced Settings dropdown highlighting GPU 2x (Quality)](../_images/w-cmp-gpu-2x.png)
+Renders at `1280×720` (2×) with D3D11 RCAS sharpening — razor-sharp vectors, portraits, and HUD edges on modern 1080p, 1440p, and 4K displays!
+:::
 
 ---
 
-### Step 2 — Inside `Quality → ADVANCED SETTINGS`
+## Complete Visual Reference
 
-![Annotated Quality Advanced Settings screen showing the Fullscreen Quality dropdown with Hardware, Software, GPU 1x (Speed), and GPU 2x (Quality)](../_images/m-shell-quality-advanced.png)
-
-#### All 4 `Fullscreen Quality` Modes Compared
+### All 4 `Fullscreen Quality` Modes (`Options → Quality → ADVANCED SETTINGS`)
 
 | Option in `Fullscreen Quality` | Source | How It Works | Best For |
 | --- | --- | --- | --- |
@@ -35,45 +81,23 @@ Notice that **`Fullscreen Quality`** lives inside **`ADVANCED SETTINGS`** (**①
 | **`GPU 1x (Speed)`** | **SSF2 Shell** | Renders at native SSF2 resolution (`640×360`) and upscales sharply on your GPU with **D3D11 + RCAS** sharpening. | **Maximum FPS** on laptops, older PCs, or integrated GPUs *(auto-selected on low-power iGPUs)*. |
 | **`GPU 2x (Quality)`** | **SSF2 Shell** | Renders at 2× resolution (`1280×720`) and upscales cleanly on your GPU with **D3D11 + RCAS**. | **Sharpest visuals with minimal lag** on modern/dedicated GPUs *(default on dedicated GPUs)*. |
 
----
-
 ### Always-On In-Match Performance Boosts & `F5` FPS Counter
-
-Even when playing **Windowed**, SSF2 Shell’s built-in **`PERFORMANCE & GPU UPSCALER`** module (on by default in **Options → `MOD MENU` → `TURN MODS ON/OFF`**) speeds up gameplay without altering physics or hitboxes:
-- **Cached fighter shadows** — Eliminates redundant per-frame vector redraws during 4-player chaos.
+Even when playing **Windowed**, SSF2 Shell’s built-in **`PERFORMANCE & GPU UPSCALER`** module (enabled by default under **Options → `MOD MENU` → `TURN MODS ON/OFF`**) accelerates gameplay without altering physics or hitboxes:
+- **Cached fighter shadows** — Eliminates redundant per-frame vector redraws during 4-player matches.
 - **Static stage background caching** — Keeps detailed vanilla and expansion stages running smoothly at full speed.
 - **Live FPS Counter (`F5`):** Press **`F5`** anytime inside SSF2 Shell to toggle the on-screen FPS readout!
 
 ---
 
-## Part 2: Step-by-Step How-To Guides
+## More How-To Guides
 
-### How Do I Turn On Crisp GPU Fullscreen Upscaling?
+### Always Launch Directly Into Fullscreen
+1. Open **Mod Manager → [Configure](configure.md)**.
+2. Check **`Fullscreen`** on the bottom bar (plus **`Remember`** if you want the Home **`Play`** button to keep launching fullscreen).
+3. Click **`Save & Close`** (or **`Launch`**)!
 
-1. Inside SSF2 Shell, open **Options → `Quality`**.
-2. Click **`ADVANCED SETTINGS`** (**①** in the Quality screenshot above).
-3. Open the **`Fullscreen Quality`** dropdown and pick **`GPU 2x (Quality)`** (sharpest) or **`GPU 1x (Speed)`** (maximum FPS on laptops/integrated GPUs).
-
-![Step guide highlighting choosing GPU 2x (Quality) or GPU 1x (Speed) inside Quality Advanced Settings](../_images/m-step-gpu-fullscreen.png)
-
-4. Exit Options and press **`Ctrl + F`** (or click the window’s **Maximize** button) to enter GPU fullscreen!
-6. Press **`ESC`** or **`Ctrl + F`** anytime to exit fullscreen cleanly back to your exact previous window size and position!
-
----
-
-### How Do I Make SSF2 Shell Always Launch Directly into Fullscreen?
-
-1. Open **Mod Manager** and click **`Configure`** on the Home screen.
-2. Check **`Fullscreen`** on the bottom bar of Configure.
-3. Check **`Remember`** beside it if you want the main **`Play`** button on Home to always launch straight into fullscreen.
-4. Click **`Save & Close`** (or **`Launch`**)!
-
----
-
-### How Do I Check My Frame Rate (FPS) While Playing?
-
-1. While inside SSF2 Shell (menu or mid-match), press **`F5`** on your keyboard.
-2. Your live FPS counter appears in the corner — press **`F5`** again to hide it.
+### Full Optimization Bundle
+- Want to dial in **Controls**, **GPU Fullscreen**, **MP4 Match Recording**, and **Vault Replays** all at once? Follow [Perfect Your Setup: Controls, Crisp GPU Fullscreen & Auto-Recording](perfect-setup-and-recording.md).
 
 :::details Troubleshooting Performance & Fullscreen
 

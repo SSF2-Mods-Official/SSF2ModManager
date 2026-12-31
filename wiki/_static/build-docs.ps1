@@ -257,8 +257,12 @@ foreach ($s in $sections) {
 
 if (-not $PrivateOnly) {
 	$site = "https://ssf2-mods-official.github.io/SSF2ModManager"
+	$buildVer = (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss")
 	$indexPath = Join-Path $staticRoot "index.html"
 	$indexHtml = [System.IO.File]::ReadAllText($indexPath, $utf8)
+	$indexHtml = [regex]::Replace($indexHtml, 'href="site\.css(?:\?v=[^"]*)?"', ('href="site.css?v=' + $buildVer + '"'))
+	$indexHtml = [regex]::Replace($indexHtml, 'src="md\.js(?:\?v=[^"]*)?"', ('src="md.js?v=' + $buildVer + '"'))
+	[System.IO.File]::WriteAllText($indexPath, $indexHtml, $utf8)
 	function Encode-Attr([string]$s) {
 		if (-not $s) { return "" }
 		return ($s -replace '&', '&amp;' -replace '<', '&lt;' -replace '>', '&gt;' -replace '"', '&quot;')

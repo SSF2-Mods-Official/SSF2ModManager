@@ -1782,15 +1782,23 @@ html[data-theme="contrast"] .stuck-body {
   border-bottom-color: #bbf7d0;
 }
 .compare-badge {
-  display: inline-flex;
-  align-items: center;
+  display: inline-block;
   font-size: 0.78rem;
   font-weight: 800;
-  padding: 0.16rem 0.58rem;
-  border-radius: 999px;
+  padding: 0.22rem 0.65rem;
+  border-radius: 12px;
   max-width: 100%;
   overflow-wrap: anywhere;
-  line-height: 1.3;
+  line-height: 1.4;
+}
+.compare-badge code {
+  background: rgba(0, 0, 0, 0.24);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  border-radius: 4px;
+  padding: 0.04em 0.34em;
+  font-size: 0.9em;
+  font-weight: 700;
 }
 .compare-badge-before {
   background: #dc2626;
@@ -1834,7 +1842,17 @@ html[data-theme="dark"] .compare-after .compare-head {
   border-bottom-color: #166534;
 }
 html[data-theme="dark"] .compare-badge-before { background: #ef4444; color: #fff; }
+html[data-theme="dark"] .compare-badge-before code {
+  background: rgba(0, 0, 0, 0.28);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
 html[data-theme="dark"] .compare-badge-after { background: #22c55e; color: #052e16; }
+html[data-theme="dark"] .compare-badge-after code {
+  background: rgba(5, 46, 22, 0.16);
+  color: #052e16;
+  border-color: rgba(5, 46, 22, 0.38);
+}
 html[data-theme="dark"] .compare-body p { color: #cbd5e1; }
 
 html[data-theme="contrast"] .compare-pane {
@@ -1847,7 +1865,17 @@ html[data-theme="contrast"] .compare-after .compare-head {
   border-bottom: 2px solid #fff;
 }
 html[data-theme="contrast"] .compare-badge-before { background: #fff; color: #000; }
+html[data-theme="contrast"] .compare-badge-before code {
+  background: #000;
+  color: #fff;
+  border-color: #000;
+}
 html[data-theme="contrast"] .compare-badge-after { background: #ff0; color: #000; }
+html[data-theme="contrast"] .compare-badge-after code {
+  background: #000;
+  color: #ff0;
+  border-color: #000;
+}
 html[data-theme="contrast"] .compare-body p { color: #fff; }
 
 /* Mobile refinements (<= 680px, spotless down to 390px with zero overflow) */

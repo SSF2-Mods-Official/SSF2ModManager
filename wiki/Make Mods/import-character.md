@@ -12,7 +12,60 @@ Use **Import a character** when you have loose **`.swf`** or **`.ssf`** fighter 
 
 ---
 
-## Part 1: Overview & Complete Visual Breakdown
+## Step-by-Step Guide
+
+:::steps
+:::step 1. Open Make Mods → Import a character
+![Annotated Make Mods bottom section highlighting Import a character under IMPORT & SHARE](../_images/m-mm-make-bottom.png)
+
+**Do this:** Open **Mod Manager → `Make Mods`**, scroll to **`IMPORT & SHARE`**, and click **`Import a character`** *(or click the **Quick Launch** button above)*.
+
+**You should see:** The **`Import a character`** window opens with **`Browse files…`**, **`Browse folder…`**, and an empty pending queue.
+
+:::stuck Stuck on this step?
+Have a `.zip`, `.rar`, `.7z`, or `.ssfe` archive instead of loose `.swf`/`.ssf` files? Just drag and drop it straight onto the Mod Manager window — or use [Import a Mod Pack](import-mod-pack.md)!
+:::
+:::step 2. Browse Loose `.swf` / `.ssf` Files (or Scan a Folder) & Clean Up Names
+![Annotated Import a character window showing Browse files, Browse folder, pending character list with Display Name/Internal ID, and Import characters button](../_images/m-ui-import-character.png)
+
+**Do this:** Pick your fighter files and review their names before importing:
+1. Click **`Browse files…`** (**①**) to select one or more loose `.swf` / `.ssf` fighter files — **OR** click **`Browse folder…`** to scan an entire Beta, v0.9b, FMC, or Sandbox folder automatically.
+2. In the pending queue (**②**), check each fighter’s **`Display name`** and **`Internal ID`** and replace raw filenames (like `DAT102`) with clean display names.
+3. Click **`Import characters`** (**④**).
+
+**You should see:** Mod Manager begins converting each queued fighter into a clean expansion pack inside `<SSF2 Shell>\expansions\character\`, extracting real CSS portraits along the way!
+
+:::stuck Stuck on this step?
+Added the wrong folder by mistake? Click **`Clear list`** anytime before importing to empty the pending queue cleanly.
+:::
+:::step 3. Pick Optional Alts & Frame CSS Icons Inline During Review
+![Annotated Manage Mods Characters view showing inline CSS icon pan/zoom and Echo stacking controls](../_images/m-mm-manage-characters.png)
+
+**Do this:** If the **Review Dialog** opens during import:
+1. Check only the extra **alts** you want *(bundled alts start **unchecked** by default so your CSS stays uncluttered)*.
+2. Hover directly over any fighter’s CSS icon preview to **left-click & drag** (reposition), **scroll** (zoom), or **double-click** (reset).
+3. Confirm to finish installing into `<SSF2 Shell>\expansions\character\`.
+
+**You should see:** The **Imported characters** results list displays every newly installed fighter with instant **`Edit CSS icon`** and **`Open folder`** buttons!
+
+:::stuck Stuck on this step?
+Imported a classic v0.9b fighter? You don’t need an extra compatibility mod — SSF2 Shell’s built-in `v09b` compatibility bridge is already active by default! See [Playing Legacy SSF2 v0.9b Mods](playing-09b-mods.md).
+:::
+:::step 4. Refine Nameplates or Stack as an Echo & Play!
+![Step guide highlighting portrait drag/zoom, double-space nameplate text, and Save CSS icon](../_images/m-step-edit-css-save.png)
+
+**Do this:** Click **`Edit CSS icon`** on any imported fighter if you want a custom PNG bust or two-line nameplate *(or open **Manage Mods → `Characters`** to check **`Echo`** + pick a **Parent** fighter)*, then click **`Home` → `Play`**!
+
+**You should see:** Your newly imported fighter appears on Character Select (check **Page 2+** with the **`→`** arrow if Page 1 is full) and is ready to play!
+
+:::stuck Stuck on this step?
+Don’t see your imported fighter in-game? Restart SSF2 Shell after importing, check **Manage Mods → `Characters`** to confirm **`Enabled`** is checked, and click **`→`** on CSS to view Page 2+!
+:::
+:::
+
+---
+
+## Complete Visual Reference
 
 ### Annotated `Import a character` Window
 
@@ -27,27 +80,11 @@ Use **Import a character** when you have loose **`.swf`** or **`.ssf`** fighter 
 
 ---
 
-## Part 2: Step-by-Step How-To Guides
-
-### How Do I Import Loose `.swf` / `.ssf` Character Files (Including v0.9b, FMC & Sandbox)?
-
-1. Open **Mod Manager → `Make Mods` → `Import a character`**.
-2. Click **`Browse files…`** (**①** above) and pick your `.swf` or `.ssf` fighter file(s) — **or** click **`Browse folder…`** to scan a whole Beta / v0.9b / FMC / Sandbox folder at once.
-3. In the pending queue (**②**), double-check each fighter’s **`Display name`** and **`Internal ID`** and edit any raw filenames (like `DAT102`) into clean names!
-4. Click **`Import characters`** (**④**).
-5. If the **Review Dialog** opens:
-   - Check any optional **alts** you want included *(alts default to unchecked so your roster doesn’t clutter)*.
-   - Hover over any fighter’s CSS icon preview to **left-click & drag** (reposition), **scroll** (zoom), or **double-click** (reset).
-6. When the **Imported characters** results list finishes, click **`Edit CSS icon`** on any fighter if you want to refine their nameplate or swap their bust PNG, or click **`Home` → `Play`** to try them immediately!
-
----
+## More How-To Guides
 
 ### How Do I Stack an Imported Character as an Echo Fighter or Fix Their Icon Later?
 
-- **Quick pan/zoom or Echo stacking:** Open **Manage Mods → `Characters`** (**②–③** below) to drag/zoom icons inline or check **`Echo`** + pick a **Parent** fighter.
-
-![Annotated Manage Mods Characters view showing inline CSS icon pan/zoom and Echo stacking controls](../_images/m-mm-manage-characters.png)
-
+- **Quick pan/zoom or Echo stacking:** Open **Manage Mods → `Characters`** to drag/zoom icons inline or check **`Echo`** + pick a **Parent** fighter.
 - **Full nameplate & portrait editor:** Open [Edit CSS Icon](edit-css-icon.md).
 
 :::details Troubleshooting Character Imports
