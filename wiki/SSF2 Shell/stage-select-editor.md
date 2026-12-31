@@ -53,7 +53,10 @@ During regular Versus / Training play, the Stage Select bottom bar gives you qui
 ### How Do I Reorder Stages (e.g., Put My Favorite Stages on Page 1)?
 
 1. Open **Stage Select Editor** (**Manage Mods → `Open stage select editor`** *or* in-game **Options → `MOD MENU` → `EDIT STAGE SELECT`**).
-2. Make sure the bottom toggle (**③** above) is set to **`SORT`**.
+2. Make sure the bottom toggle is set to **`SORT`** to drag stages, **`REMOVE`** to bench stages, or click **`ADD`** to place benched stages onto Page 1.
+
+![Step guide highlighting NEXT PAGE, RESTORE, SORT | REMOVE, BACK, and ADD in Stage Select Editor](../_images/m-step-sss-sort-remove.png)
+
 3. **Click and drag** any stage thumbnail to a new slot — watch the bright drop-side indicator bar showing where it will land, then release.
 4. To bring a stage from Page 2+ onto Page 1:
    - First switch to **`REMOVE`** mode, click a stage on Page 1 you don't play often (or move to Page 2 and click **`REMOVE`** on your custom stage to put it on the bench).

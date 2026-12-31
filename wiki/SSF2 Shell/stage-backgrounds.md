@@ -73,7 +73,10 @@ Clicking **`MEDIA`** (**④** above) opens your custom media library:
 
 1. Go to **Versus** or **Training** → **Stage Select**.
 2. Click **`SET STAGE BG`** in the bottom-left corner (**①** in the first image).
-3. Choose **`CAM BG`** (sky/camera layers only) or **`FULL STAGE`** (entire background scene) using the toggle on the bottom-right (**⑤** in the second image).
+3. Choose **`CAM BG`** (sky/camera layers only) or **`FULL STAGE`** (entire background scene) using the bottom-right toggle, then click the backdrop stage.
+
+![Step guide highlighting CANCEL BG, SPACE BG, MEDIA, and the CAM BG | FULL STAGE toggle](../_images/m-step-stage-bg-cam.png)
+
 4. Click **Pokémon Colosseum** (or any vanilla/expansion/MUGEN/RoA stage whose backdrop you want).
 5. Now click **Final Destination** (the actual playable stage you want to fight on).
 6. Your match loads on **Final Destination’s** exact platforms, ledges, and blastzones — with **Pokémon Colosseum’s** animated world moving behind you!
@@ -83,7 +86,10 @@ Clicking **`MEDIA`** (**④** above) opens your custom media library:
 ### How Do I Put a Custom Wallpaper, Animated GIF, or MP4 Video Behind Any Stage?
 
 1. On **Stage Select**, click **`SET STAGE BG`** → **`MEDIA`** (**④** in the second image).
-2. Click **`BROWSE…`** (**②** in the third image) and select any `.png`, `.jpg`, `.jpeg`, `.gif`, `.mp4`, `.flv`, or `.swf` file on your computer.
+2. Click **`BROWSE…`** and select any `.png`, `.jpg`, `.jpeg`, `.gif`, `.mp4`, `.flv`, or `.swf` file on your computer.
+
+![Step guide highlighting BROWSE..., CLEAR BG, and clicking any media tile in Stage Background Media](../_images/m-step-stage-bg-browse.png)
+
    - *(Alternatively, in Mod Manager click **Make Mods → `Open stage background folder`** and drop multiple files straight into `<SSF2 Shell>\expansions\stage_backgrounds\`.)*
 3. Click your media file in the grid (**①** in the third image) to select it.
 4. Click the stage you want to fight on — your custom image, looping GIF, or video plays live behind the stage during the entire match!

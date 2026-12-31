@@ -69,7 +69,10 @@ Open **Mod Manager → ⚙️ Settings → `▸ Advanced`** (**④** below) and 
 1. **Fork** the target repo (`SSF2ModManager` or `SSF2-Shell-Base`) on GitHub and add your fork as a git remote.
 2. Create a focused feature branch (`git checkout -b fix/my-change`).
 3. Make your edits in VS Code, Cursor, or Rider.
-4. Use **Developer Setup’s** one-click buttons (**④** above) — **`Compile Mod Manager`** + **`Launch Dev Build`**, **`Compile Shell Mod`**, or **`Compile Engine2`** — to build with zero errors.
+4. Use **Developer Setup’s** one-click buttons — **`Compile Mod Manager`** + **`Launch Dev Build`**, **`Compile Shell Mod`**, or **`Compile Engine2`** — to build with zero errors.
+
+![Zoomed step highlighting Run Setup and one-click Compile Mod Manager, Compile Shell Mod, and Compile Engine2 buttons](../_images/m-step-dev-build-loop.png)
+
 5. Launch **SSF2 Shell** with **`Debug`** on the Home screen and verify **0 uncaught AS3 errors** in the [Log Window](debug-and-hitboxes.md).
 6. Push your branch to your fork and open a Pull Request referencing the GitHub issue with a concise summary of what changed and how you tested it!
 

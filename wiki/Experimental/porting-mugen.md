@@ -1,7 +1,8 @@
 ---
 title: Porting MUGEN Stages
 summary: Step-by-step guide to browsing, downloading, converting, and playing MUGEN stages in SSF2 Shell using Mod Manager.
-order: 26
+order: 25
+experimental: true
 ---
 
 > **Quick Launch:** [Open Download Mods in Mod Manager](ssf2mm://open/download-mods)

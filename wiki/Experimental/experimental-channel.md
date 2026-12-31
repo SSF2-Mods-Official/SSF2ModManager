@@ -45,7 +45,10 @@ Check the **version badge at the bottom of Mod Manager’s right sidebar** (**�
 1. Close **SSF2 Shell** (`SSF2.exe`) first so no game files are locked during the update.
 2. Open **Mod Manager** and click the **⚙️ Settings** icon on the right sidebar.
 3. Scroll to the bottom and click **`▸ Advanced`** to expand it.
-4. Click **`Update channel`** (**①** above) and select **`Experimental (Early test builds)`**.
+4. Click **`Update channel`** and select **`Experimental (Early test builds)`**.
+
+![Zoomed step highlighting the Update channel dropdown and Check for Updates button](../_images/m-step-switch-channel.png)
+
 5. **`Check for Updates.exe`** runs automatically and updates only the changed files.
 6. When Mod Manager reopens, check the bottom-right sidebar badge to confirm you see **`(Exp) Build …`**!
 

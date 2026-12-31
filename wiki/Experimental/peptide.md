@@ -24,6 +24,8 @@ experimental: true
 
 ![Annotated Make Mods bottom section highlighting Peptide (Experimental) under TOOLS](../_images/m-mm-make-bottom.png)
 
+![Annotated Peptide Installation (Experimental) screen showing Download Peptide, Check for updates, Launch Peptide, Open Peptide folder, and Report an issue button](../_images/m-mm-make-peptide.png)
+
 2. **Automatic Project Setup Inside `Create a character` & `Create a stage`:** Both cloning tools include an optional **`Setup for Peptide (Experimental)`** checkbox (**④** in both screenshots below). When checked, Mod Manager automatically imports your cloned character or stage into a ready-to-open project inside `Peptide Projects/` and unlocks an **`Open in Peptide`** button right on the completion screen!
 
 ![Annotated Create a character window highlighting the Setup for Peptide (Experimental) checkbox](../_images/m-ui-create-character.png)
@@ -37,7 +39,9 @@ experimental: true
 ### How Do I Install Peptide & Set Up My First Peptide Character or Stage?
 
 1. Open **Mod Manager → `Make Mods`**, scroll down to **TOOLS**, and open **`Peptide (Experimental)`**.
-2. Click **`Download Peptide`** and wait for installation to finish.
+2. Click **`Download Peptide`** (**①** below) and wait for installation to finish.
+
+![Annotated Peptide Installation panel showing Download Peptide and Launch Peptide buttons](../_images/m-mm-make-peptide.png)
 3. Now open **Make Mods → [Create a Character](add-character.md)** (or **[Create a Stage](add-stage.md)**).
 4. Pick your base character/stage and type your **`Display name`** and **`Internal ID`** as usual.
 5. **Check `Setup for Peptide (Experimental)`** (**④** above) before clicking **`Create character`** / **`Create stage`**.

@@ -90,9 +90,11 @@ Clicking **`TURN MODS ON/OFF`** inside the Mod Menu lets you flip built-in Shell
 
 1. Launch **SSF2 Shell** and go to **Options → `MOD MENU`** (**②** in the Options image above).
 2. Click **`ANNOUNCER & SFX`** (**⑧** in the Mod Menu Hub image above).
-3. Click **`DOWNLOAD VOICES PLUS`** (**④** in the Announcer & SFX image above).
-4. Mod Manager automatically downloads and installs **Voices Plus** into your SSF2 Shell folder.
-5. Back in **`ANNOUNCER & SFX`**, click the **`ANNOUNCER:`** (**①**) and **`SFX:`** (**②**) rows to choose your favorite voice and sound-effect pack.
+3. Click **`DOWNLOAD VOICES PLUS`** so Mod Manager downloads and installs **Voices Plus** automatically.
+
+![Step guide highlighting DOWNLOAD VOICES PLUS and the Announcer and SFX selectors](../_images/m-step-voices-plus.png)
+
+4. Back in **`ANNOUNCER & SFX`**, click the **`ANNOUNCER:`** and **`SFX:`** rows to choose your favorite voice and sound-effect pack.
 6. Press Back — your new Announcer and SFX apply immediately!
 
 ---
@@ -102,6 +104,9 @@ Clicking **`TURN MODS ON/OFF`** inside the Mod Menu lets you flip built-in Shell
 1. Inside SSF2 Shell, go to **Options → `MOD MENU`**.
 2. Click **`TURN MODS ON/OFF`** (top-left button).
 3. Click any green **`ON`** toggle (for example, `STADIUM TV` or `ROA BUDDIES`) to switch it **`OFF`**.
+
+![Step guide highlighting clicking any green ON toggle inside Turn Mods On/Off](../_images/m-step-toggle-shell-mods.png)
+
 4. SSF2 Shell reloads mods and returns cleanly to the menu with that module disabled. Turn it back **`ON`** anytime!
 
 ---

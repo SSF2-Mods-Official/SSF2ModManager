@@ -42,8 +42,11 @@ Need to peek inside a `.swf` for sprites, sounds, or scripts *without* waiting f
 1. Open **Mod Manager → `Make Mods` → `Convert a SSF2 file to FLA`**.
 2. Select **`From game data`** (**①** in the first image above).
 3. Choose the category in **`Data folder`** (for example, Characters, Stages, Effects, or Menus) and pick the exact item in **`File`**.
-4. Click **`Convert to FLA`** (**③**) and wait for the progress log to finish.
-5. Click **`Open decompiled folder`** (**④**) and open the generated `.fla` in **Adobe Animate** or **Flash CS6**!
+4. Click **`Convert to FLA`** and wait for the progress log to finish.
+
+![Zoomed step highlighting From game data, Custom file picker, Convert to FLA, and Open decompiled folder](../_images/m-step-convert-fla.png)
+
+5. Click **`Open decompiled folder`** and open the generated `.fla` in **Adobe Animate** or **Flash CS6**!
 
 ---
 

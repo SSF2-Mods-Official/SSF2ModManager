@@ -59,8 +59,11 @@ If you don't need to change the nameplate or replace the PNG image — and just 
 2. Pick your fighter from the **`Expansion character`** dropdown (**①** above).
 3. **Scroll** up on the large preview canvas (**②**) (or drag the **`Zoom`** slider in **③**) until the character’s head/upper torso fills the tile cleanly.
 4. **Click and drag** inside the canvas (**②**) to center their face below the nameplate bar.
-5. Use **`←` `→` `↑` `↓`** (holding **`Shift`** for 1px precision) while glancing at **`New (in-game size)`** to nail the alignment.
-6. Click **`Save CSS icon`** (**④**) — done!
+5. Use **`←` `→` `↑` `↓`** (holding **`Shift`** for 1px precision) while glancing at **`New (in-game size)`**, then click **`Save CSS icon`**!
+
+![Step guide highlighting portrait drag/zoom, double-space nameplate text, and Save CSS icon](../_images/m-step-edit-css-save.png)
+
+6. Launch SSF2 Shell to see your updated CSS portrait pixel-for-pixel in-game!
 
 ---
 

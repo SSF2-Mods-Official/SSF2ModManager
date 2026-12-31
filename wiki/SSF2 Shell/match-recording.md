@@ -39,10 +39,11 @@ Go to **Main Menu → `Options` → `MOD MENU` → `MATCH RECORDINGS`** (**④**
 ### How Do I Turn On Automatic Recording for All My Matches?
 
 1. Inside SSF2 Shell, go to **Options → `MOD MENU` → `MATCH RECORDINGS`**.
-2. Click **`AUTO-RECORD MATCHES`** (**①** above) to switch it from **`OFF`** to **`ON`**.
-3. Click **`RECORDING QUALITY`** (**②**) to pick **`DISCORD`**, **`HIGH`**, or **`MAX (NATIVE)`**.
-4. Set **`MAX RECORDINGS KEPT`** (**③**) to how many recent matches you want saved automatically (e.g., `10` or `25`) so your hard drive never fills up.
-5. Play any match — as soon as the match finishes, your `.mp4` video and thumbnail are already waiting in **`Documents\SSF2 Recordings\`**!
+2. Click **`AUTO-RECORD MATCHES`** to switch it **`ON`**, choose **`DISCORD`**, **`HIGH`**, or **`MAX (NATIVE)`**, and set **`MAX RECORDINGS KEPT`** (e.g., `10`).
+
+![Step guide highlighting AUTO-RECORD MATCHES ON, RECORDING QUALITY, MAX RECORDINGS KEPT, and OPEN RECORDINGS FOLDER](../_images/m-step-record-setup.png)
+
+3. Play any match — as soon as the match finishes, your `.mp4` video and thumbnail are already waiting in **`Documents\SSF2 Recordings\`**!
 
 ---
 

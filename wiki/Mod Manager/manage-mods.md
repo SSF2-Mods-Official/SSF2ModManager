@@ -88,7 +88,10 @@ Want a second version of Goku, Mario, or Sonic to share the base character’s C
 
 1. Open **Manage Mods → `Characters`**.
 2. Locate the expansion character you want to stack (for example, *Ultra Instinct Goku*).
-3. Check the **`Echo`** checkbox on their card (**③** in the Characters image above).
+3. Check the **`Echo`** checkbox on their card and pick the **Parent** fighter in the dropdown right beside it.
+
+![Zoomed step showing inline CSS portrait drag/zoom and Echo + Parent fighter controls](../_images/m-step-echo-and-icon.png)
+
 4. Click the **Parent** dropdown right beside `Echo` and pick the fighter whose slot they should share (for example, `Goku`).
 5. Launch **SSF2 Shell**, go to **Character Select**, hover over the parent fighter (`Goku`), and cycle alts to switch into your Echo fighter!
 6. *To undo:* Uncheck **`Echo`** in Manage Mods and relaunch — the fighter returns to their own standalone CSS slot.
@@ -109,7 +112,10 @@ Want a second version of Goku, Mario, or Sonic to share the base character’s C
 ### How Do I Bind a Voice Alt to a Specific Costume or Swap Individual Voice Clips?
 
 1. Open **Manage Mods → `Voice Alts`**.
-2. Click **`Edit`** (**①** in the Voice Alts image above) on the voice pack you want to customize.
+2. Click **`Edit`** (**①** in the Voice Alts image above) on the voice pack you want to customize to open the **Edit alt** window.
+
+![Annotated Edit alt window showing Name, All costumes vs Specific costume, Sounds Preview/Replace/Restore, Original vs Current playback, and Save](../_images/m-mm-edit-alt.png)
+
 3. In the **Edit alt** window, choose **Scope**:
    - **`All costumes`** — The voice pack plays on every costume for that character.
    - **`Specific costume`** — Enter the costume index (`-1` = default base costume, `0`, `1`, `2`… = alt costumes) OR click **`Pick in game…`** to select the exact costume visually inside SSF2 Shell. *(Pressing Jump on CSS still cycles the alt and picks its costume; picking that costume normally also activates the voice.)*

@@ -64,9 +64,11 @@ In Mod Manager **Settings → Appearance**:
 ### How Do I Use a Custom Picture, Animated GIF, or Video as My Menu Background?
 
 1. Open **Options → `MOD MENU` → `CHANGE MENU BACKGROUND`**.
-2. Click **`UPLOAD`** (**③** in the Menu Background Picker image above).
-3. Select any `.png`, `.jpg`, `.gif`, `.mp4`, or `.flv` file from your PC.
-4. Click **`BACK`** (**②**) — your custom media loops behind all SSF2 Shell menus!
+2. Click **`UPLOAD`** to pick any custom `.png`, `.jpg`, `.gif`, `.mp4`, or `.flv` file (or pick a stage + **`CAM BG` | `FULL STAGE`**), then click **`BACK`**!
+
+![Step guide highlighting BACK, UPLOAD, DEFAULT, Page arrows, and CAM BG | FULL STAGE on the Menu Background picker](../_images/m-step-menu-bg-upload.png)
+
+3. Your custom media loops behind all SSF2 Shell menus and hides automatically when a match begins!
 
 ---
 

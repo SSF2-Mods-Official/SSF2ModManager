@@ -41,7 +41,10 @@ If you simply want your active `SSF2 Shell\data\` folder kept uncompressed as `.
 
 1. Open **Mod Manager → `Make Mods` → `Use Pressor (compress / decompress)`**.
 2. Leave **`Take care of garbage header`** (**①** above) **checked**.
-3. Click **`Uncompress files`** (**②**) and pick your `.ssf` file(s) — or click **`Uncompress folder`** to convert a whole folder.
+3. Click **`Uncompress files`** and pick your `.ssf` file(s) — or click **`Uncompress folder`** to convert a whole folder.
+
+![Zoomed step highlighting Take care of garbage header and Uncompress / Compress buttons](../_images/m-step-pressor-convert.png)
+
 4. Your uncompressed `.swf` file(s) are written right beside them — ready to open in JPEXS or [Convert to FLA](convert-to-fla.md)!
 
 ---

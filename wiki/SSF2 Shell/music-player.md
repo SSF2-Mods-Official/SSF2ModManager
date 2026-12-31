@@ -70,7 +70,10 @@ Clicking the **`By Stage`** tab lets you select any vanilla, expansion, or porte
 ### How Do I Upload My Own `.mp3` Song into SSF2 Shell?
 
 1. Open **My Jukebox** (press **`F3`**, or click **Options → `MY JUKEBOX`**).
-2. Click the **`Playlists`** tab (**①** in the Playlists image), then click **`Uploaded Songs`** (**②**).
+2. Click the **`Playlists`** tab, then click **`Uploaded Songs`**.
+
+![Step guide highlighting Playlists -> Uploaded Songs and Menu Music tiles inside My Jukebox](../_images/m-step-jukebox-upload.png)
+
 3. Click **`Upload…`** and select one or more **`.mp3`** files from your PC.
 4. Confirm or edit the **Song title**, **Artist / Game**, and optional **Loop point (`ms`)** so seamless video-game tracks loop cleanly, then save.
 5. Your song immediately appears in **Uploaded Songs** and in Mod Manager’s launcher music bar!
@@ -82,6 +85,9 @@ Clicking the **`By Stage`** tab lets you select any vanilla, expansion, or porte
 
 1. Open **My Jukebox** and click the **`By Stage`** tab *(shortcut: hover that stage on Stage Select and press **`Grab`** to jump directly to its playlist!)*.
 2. Click the stage you want to customize (for example, *Final Destination*, *Battlefield*, or a ported RoA/MUGEN stage).
+
+![Step guide highlighting picking a stage on the left and adjusting track frequency weights in My Jukebox](../_images/m-step-jukebox-stage-weights.png)
+
 3. Click **Add Song** (or browse **Uploaded Songs** / **Search**) and add the track(s) you want.
 4. Drag each song’s **frequency slider** up or down:
    - Set one song to max and others to `0` if you want that song to play **100% of the time** on that stage.

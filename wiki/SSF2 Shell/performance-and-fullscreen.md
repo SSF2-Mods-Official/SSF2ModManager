@@ -52,9 +52,11 @@ Even when playing **Windowed**, SSF2 Shell’s built-in **`PERFORMANCE & GPU UPS
 
 1. Inside SSF2 Shell, open **Options → `Quality`**.
 2. Click **`ADVANCED SETTINGS`** (**①** in the Quality screenshot above).
-3. Click the **`Fullscreen Quality`** dropdown (**①** in the Advanced Settings screenshot above).
-4. Pick **`GPU 2x (Quality)`** for the sharpest picture — or **`GPU 1x (Speed)`** if you’re on a laptop/integrated GPU and want maximum frames per second.
-5. Exit Options and press **`Ctrl + F`** (or click the window’s **Maximize** button) to enter GPU fullscreen!
+3. Open the **`Fullscreen Quality`** dropdown and pick **`GPU 2x (Quality)`** (sharpest) or **`GPU 1x (Speed)`** (maximum FPS on laptops/integrated GPUs).
+
+![Step guide highlighting choosing GPU 2x (Quality) or GPU 1x (Speed) inside Quality Advanced Settings](../_images/m-step-gpu-fullscreen.png)
+
+4. Exit Options and press **`Ctrl + F`** (or click the window’s **Maximize** button) to enter GPU fullscreen!
 6. Press **`ESC`** or **`Ctrl + F`** anytime to exit fullscreen cleanly back to your exact previous window size and position!
 
 ---

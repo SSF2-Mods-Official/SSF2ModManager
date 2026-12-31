@@ -68,7 +68,7 @@
     ["how do I use 1-Click or download queue", "Mod Manager/download-mods.md"],
     ["how do I port Rivals of Aether stages or buddies", "Mod Manager/porting-roa.md"],
     ["how do I port Super Smash Bros. Crusade stages", "Mod Manager/porting-crusade.md"],
-    ["how do I port MUGEN stages", "Mod Manager/porting-mugen.md"],
+    ["how do I port MUGEN stages", "Experimental/porting-mugen.md"],
     ["how do I play legacy SSF2 v0.9b characters or stages", "Mod Manager/playing-09b-mods.md"],
     ["how do I turn mods on off or stack Echo fighters", "Mod Manager/manage-mods.md"],
     ["how do I edit Voice Alts or copy credits", "Mod Manager/manage-mods.md"],
@@ -343,7 +343,7 @@
     document.title = title + " — SSF2 Mod Manager Wiki";
     var isExp = file.indexOf("Experimental/") === 0 || String(parsed.meta.experimental || "").toLowerCase() === "true";
     var expBanner = isExp
-      ? '<div class="exp-banner"><strong>Experimental Feature.</strong> This feature is still in active development and may change or have bugs. It is kept separate from core stable features so you know what to expect.</div>'
+      ? '<div class="exp-banner"><strong>Experimental Build Feature.</strong> This feature is currently in the Experimental build (not yet in Stable) and may change or have bugs. Switch channels in Settings &rarr; Advanced &rarr; Update channel to try it.</div>'
       : "";
     var bodyHtml = Ssf2DocsMd.renderMarkdown(parsed.body);
     content.innerHTML =
@@ -353,11 +353,13 @@
       "</h1>" +
       (parsed.meta.summary ? '<p class="lead">' + escape(parsed.meta.summary) + "</p>" : "") +
       expBanner +
+      '<div class="jump-bar" id="jump-bar" hidden></div>' +
       bodyHtml +
       "</article>";
     var h1s = content.querySelectorAll("article h1");
     if (h1s.length > 1) h1s[1].remove();
     fixLinks(file);
+    enhanceArticle();
     if (window.wiki) mountPageFoot(file, raw);
     else mountSiteFoot(file, raw);
     if (sessionStorage.getItem("wiki-open-edit") === file) {
@@ -1167,11 +1169,130 @@
     }
   }
 
+  function enhanceArticle() {
+    var article = content.querySelector("article.article");
+    if (!article) return;
+
+    // 1. Build compact Quick-Jump pills for Part 1 / Part 2 / Troubleshooting (or top H2s)
+    var jumpBar = document.getElementById("jump-bar");
+    if (jumpBar) {
+      var jumps = [];
+      article.querySelectorAll(":scope > h2[id]").forEach(function (h2) {
+        var txt = (h2.textContent || "").trim();
+        var label = txt
+          .replace(/^Part 1:\s*/i, "Overview")
+          .replace(/^Part 2:\s*/i, "How-To Guides");
+        if (/^Overview/i.test(label) && txt.indexOf("Part 1:") === 0) label = "1. Overview & Breakdown";
+        else if (/^How-To Guides/i.test(label) && txt.indexOf("Part 2:") === 0) label = "2. Step-by-Step How-Tos";
+        jumps.push({ id: h2.id, label: label });
+      });
+      var firstFold = article.querySelector("details.fold");
+      if (firstFold) {
+        if (!firstFold.id) firstFold.id = "troubleshooting";
+        var sumTxt = (firstFold.querySelector("summary") && firstFold.querySelector("summary").textContent) || "Troubleshooting";
+        if (/troubleshoot|faq|limitation/i.test(sumTxt)) {
+          jumps.push({ id: firstFold.id, label: "Troubleshooting", openFold: true });
+        }
+      }
+      if (jumps.length >= 2) {
+        jumpBar.innerHTML = jumps
+          .map(function (j) {
+            return '<a class="jump-pill" href="#' + encodeURIComponent(j.id) + '"' + (j.openFold ? ' data-open-fold="1"' : "") + ">" + escape(j.label) + "</a>";
+          })
+          .join("");
+        jumpBar.removeAttribute("hidden");
+        jumpBar.querySelectorAll("a.jump-pill").forEach(function (a) {
+          a.addEventListener("click", function (ev) {
+            ev.preventDefault();
+            var targetId = decodeURIComponent((a.getAttribute("href") || "").slice(1));
+            var el = document.getElementById(targetId);
+            if (!el) return;
+            if (a.getAttribute("data-open-fold") === "1" && el.tagName === "DETAILS") el.open = true;
+            el.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+        });
+      }
+    }
+
+    // 2. Wrap Part 2 "How Do I..." sections into crisp visual How-To cards
+    var h3s = Array.prototype.slice.call(article.querySelectorAll(":scope > h3"));
+    h3s.forEach(function (h3) {
+      var txt = (h3.textContent || "").trim();
+      if (!/^(How Do I|Where Should I|How to )/i.test(txt)) return;
+      var card = document.createElement("section");
+      card.className = "howto-card";
+      h3.parentNode.insertBefore(card, h3);
+      var node = h3;
+      while (node) {
+        var next = node.nextSibling;
+        if (node !== h3 && node.nodeType === 1) {
+          var tag = node.tagName;
+          if (tag === "H2" || tag === "H3" || tag === "HR" || tag === "DETAILS" || node.classList.contains("howto-card")) {
+            if (tag === "HR") node.remove();
+            break;
+          }
+        }
+        card.appendChild(node);
+        node = next;
+      }
+    });
+
+    // 3. Tap-to-zoom lightbox on every guide screenshot
+    article.querySelectorAll("figure.shot img, p > img").forEach(function (img) {
+      img.classList.add("zoomable");
+      img.addEventListener("click", function () {
+        openLightbox(img.getAttribute("src") || "", img.getAttribute("alt") || "");
+      });
+    });
+  }
+
+  function openLightbox(src, alt) {
+    if (!src) return;
+    var existing = document.querySelector(".img-lightbox");
+    if (existing) existing.remove();
+    var overlay = document.createElement("div");
+    overlay.className = "img-lightbox";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.innerHTML =
+      '<button type="button" class="lightbox-close" aria-label="Close image">✕ Close</button>' +
+      '<div class="lightbox-inner"><img src="' + escape(src) + '" alt="' + escape(alt) + '">' +
+      (alt ? '<p class="lightbox-cap">' + escape(alt) + "</p>" : "") +
+      "</div>";
+    function close() {
+      overlay.remove();
+      document.removeEventListener("keydown", onKey);
+    }
+    function onKey(ev) { if (ev.key === "Escape") close(); }
+    overlay.addEventListener("click", function (ev) {
+      if (ev.target === overlay || ev.target.classList.contains("lightbox-close")) close();
+    });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(overlay);
+  }
+
   var btn = document.getElementById("nav-toggle");
   var side = document.querySelector(".sidebar");
+  var backdrop = document.getElementById("nav-backdrop");
+  function setMobileNav(open) {
+    if (!side) return;
+    side.classList.toggle("open", open);
+    if (backdrop) {
+      if (open) backdrop.removeAttribute("hidden");
+      else backdrop.setAttribute("hidden", "");
+    }
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
   if (btn && side) {
     btn.addEventListener("click", function () {
-      side.classList.toggle("open");
+      setMobileNav(!side.classList.contains("open"));
+    });
+    if (backdrop) backdrop.addEventListener("click", function () { setMobileNav(false); });
+    side.addEventListener("click", function (ev) {
+      if (ev.target && ev.target.closest && ev.target.closest("a")) setMobileNav(false);
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && side.classList.contains("open")) setMobileNav(false);
     });
   }
 

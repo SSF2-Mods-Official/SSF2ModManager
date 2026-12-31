@@ -58,7 +58,10 @@ In vanilla SSF2 Beta, the Character Select Screen (CSS) grid is completely fixed
 
 ### How Do I Find & Add a Newly Downloaded Character That Isn’t Showing on Page 1?
 
-1. On **Character Select**, first click the **`→`** page arrow (**①** in the first image above) to check **Page 2+** — new expansion characters normally start on Page 2+.
+1. On **Character Select**, first click the **`→`** page arrow to check **Page 2+** — new expansion characters normally start on Page 2+.
+
+![Step guide highlighting the Page 2+ arrow and the + Add to Roster button on Character Select](../_images/m-step-css-pages-add.png)
+
 2. If you still don’t see the character:
    - Open **Character Select Editor** (or click the **`+`** button, **②** above).
    - In the **Add to Roster** popup, look for your newly installed character on the bench.

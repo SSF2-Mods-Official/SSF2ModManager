@@ -50,8 +50,11 @@ When you finish creating a fighter, stage, buddy, event, or custom mod, **Mod Ma
 4. *(Optional)* Add any required GameBanana mods under **`Dependencies`** (**③**).
 5. Click **`Save info.json`** (**④**).
 6. Now open **Make Mods → `Package a mod to share`**.
-7. Check your mod in the top checklist *(check multiple mods if making a bundle)*.
-8. Click **`Package`** and pick where to save your **`.ssfe`** file! *(Mod Manager automatically excludes `FLA\` folders so your upload stays small and clean.)*
+7. Check your mod in the top checklist *(check multiple mods if making a bundle)* and click **`Package`** to save your **`.ssfe`** file!
+
+![Step guide highlighting checking local mods and clicking Package to export an FLA-free .ssfe](../_images/m-step-package-ssfe.png)
+
+8. Mod Manager automatically excludes heavy `FLA\` folders so your upload stays small and clean!
 
 ---
 
