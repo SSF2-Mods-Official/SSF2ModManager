@@ -9,8 +9,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None and hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
 from links import host_for
 from paths_util import HISTORICAL_RESULTS, PUBLISH, ensure_dirs
@@ -55,18 +63,20 @@ def historical_candidates(doc: dict) -> list[dict]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--output", type=Path, default=None, help="Override target archive-mods-index.json path")
     args = ap.parse_args()
+    target = args.output if args.output is not None else PUBLISH
     ensure_dirs()
 
     if not HISTORICAL_RESULTS.exists():
         print(f"[err] missing {HISTORICAL_RESULTS}")
         return 1
-    if not PUBLISH.exists():
-        print(f"[err] missing {PUBLISH}")
+    if not target.exists():
+        print(f"[err] missing {target}")
         return 1
 
-    hist = json.loads(HISTORICAL_RESULTS.read_text(encoding="utf-8"))
-    pub = json.loads(PUBLISH.read_text(encoding="utf-8"))
+    hist = json.loads(HISTORICAL_RESULTS.read_text(encoding="utf-8-sig"))
+    pub = json.loads(target.read_text(encoding="utf-8-sig"))
     existing = list(pub.get("entries") or [])
     by_id = {str(e.get("id") or e.get("youtubeId") or ""): e for e in existing if e}
     by_id.pop("", None)
@@ -104,8 +114,8 @@ def main() -> int:
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "entries": entries,
     }
-    PUBLISH.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"[ok] wrote {len(entries)} entries → {PUBLISH}")
+    target.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"[ok] wrote {len(entries)} entries → {target}")
     return 0
 
 
