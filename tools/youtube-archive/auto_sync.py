@@ -200,7 +200,8 @@ def post_video_messages(entries: list[dict], max_posts: int = 25) -> int:
         return 0
 
     sent = 0
-    for eid, e in to_post[:max_posts]:
+    batch = to_post if max_posts <= 0 else to_post[:max_posts]
+    for eid, e in batch:
         title = str(e.get("name") or eid).strip()
         mtype = str(e.get("modType") or "mod").strip().capitalize()
         yt_url = str(e.get("youtubeUrl") or f"https://www.youtube.com/watch?v={eid}").strip()
@@ -220,7 +221,7 @@ def post_video_messages(entries: list[dict], max_posts: int = 25) -> int:
             "content": content,
         }).encode("utf-8")
 
-        for attempt in range(3):
+        for attempt in range(5):
             req = urllib.request.Request(
                 url,
                 data=payload,
@@ -242,10 +243,17 @@ def post_video_messages(entries: list[dict], max_posts: int = 25) -> int:
                     retry = 3.0
                     try:
                         body = json.loads(he.read().decode("utf-8", errors="ignore"))
-                        retry = float(body.get("retry_after", 3.0)) + 0.5
+                        if "retry_after" in body:
+                            retry = float(body["retry_after"]) + 0.5
                     except Exception:
                         pass
-                    log(f"Rate limited on {eid}; sleeping {retry:.1f}s…")
+                    hdr_retry = he.headers.get("Retry-After") if he.headers else None
+                    if hdr_retry:
+                        try:
+                            retry = max(retry, float(hdr_retry) + 0.5)
+                        except Exception:
+                            pass
+                    log(f"Rate limited on {eid} (attempt {attempt + 1}/5); sleeping {retry:.1f}s…")
                     time.sleep(retry)
                     continue
                 log(f"Video post failed for {eid}: HTTP {he.code}")
@@ -254,9 +262,9 @@ def post_video_messages(entries: list[dict], max_posts: int = 25) -> int:
                 log(f"Video post failed for {eid}: {ex}")
                 break
 
-        time.sleep(1.5)
+        time.sleep(1.0)
 
-    log(f"Posted {sent}/{len(to_post[:max_posts])} new video message(s) to Discord videos channel.")
+    log(f"Posted {sent}/{len(batch)} new video message(s) to Discord videos channel.")
     return sent
 
 
@@ -335,7 +343,12 @@ def prepare_main_worktree() -> Path | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Daily unattended YouTube Archive sync")
     parser.add_argument("--no-push", action="store_true", help="Run scrape & publish without committing/pushing")
-    parser.add_argument("--search-limit", type=int, default=40, help="Results per YouTube search query")
+    parser.add_argument("--search-limit", type=int, default=40, help="Results per YouTube relevance search query")
+    parser.add_argument("--recent-limit", type=int, default=40, help="Results per upload-date sorted search query (0=skip)")
+    parser.add_argument("--no-rss", action="store_true", help="Skip known-creator Atom RSS polling")
+    parser.add_argument("--channel-backfill-year", type=int, default=0, help="Also scan /videos for prolific creators whose RSS doesn't reach Jan 1 of this year")
+    parser.add_argument("--channel-backfill-limit", type=int, default=150, help="Max /videos per overflow creator during backfill")
+    parser.add_argument("--max-video-posts", type=int, default=25, help="Max new video messages per run (0=unlimited)")
     parser.add_argument("--post-recent", type=int, default=0, help="Post up to N unposted entries from current index without scraping")
     args = parser.parse_args()
 
@@ -360,11 +373,24 @@ def main() -> int:
     log(f"Existing published entries (origin/main): {before_count}")
 
     py = sys.executable
-    if not run_step(
-        [py, str(HERE / "build_archive_index.py"), "--search-limit", str(args.search_limit)],
-        HERE,
-        "build_archive_index",
-    ):
+    build_cmd = [
+        py,
+        str(HERE / "build_archive_index.py"),
+        "--search-limit",
+        str(args.search_limit),
+        "--recent-limit",
+        str(args.recent_limit),
+    ]
+    if args.no_rss:
+        build_cmd.append("--no-rss")
+    if args.channel_backfill_year > 0:
+        build_cmd.extend([
+            "--channel-backfill-year",
+            str(args.channel_backfill_year),
+            "--channel-backfill-limit",
+            str(args.channel_backfill_limit),
+        ])
+    if not run_step(build_cmd, HERE, "build_archive_index"):
         return 1
 
     if not run_step(
@@ -454,7 +480,7 @@ def main() -> int:
     if added_entries or updated_count > 0:
         post_discord(added_entries, updated_count, after_count, short_sha)
     if added_entries:
-        post_video_messages(added_entries)
+        post_video_messages(added_entries, max_posts=args.max_video_posts)
 
     log("=== YouTube Archive Auto-Sync finished ===")
     return 0
