@@ -21,6 +21,7 @@ HISTORICAL_DIR = WORK / "historical_search"
 HISTORICAL_STATE = HISTORICAL_DIR / "state.json"
 HISTORICAL_RESULTS = HISTORICAL_DIR / "results.json"
 HISTORICAL_LIVE = HISTORICAL_DIR / "live.json"
+KNOWN_CHANNELS = WORK / "known_channels.json"
 # YouTube OAuth (Project Sandbag) — keep out of git
 YT_CLIENT_SECRET = WORK / "youtube_client_secret.json"
 YT_TOKEN = WORK / "youtube_token.json"
@@ -39,6 +40,18 @@ DEFAULT_SEARCHES = [
     "SSF2 mods MediaFire",
     "SSF2 Google Drive mod",
     "Super Smash Flash 2 mod download",
+]
+
+# Upload-date sorted searches (YouTube sp=CAI%253D) catch brand-new low-view mods
+# that relevance-only ytsearch misses.
+DEFAULT_RECENT_SEARCHES = [
+    "SSF2 mods",
+    "SSF2 stage",
+    "SSF2 character",
+    "SSF2 modpack",
+    "Super Smash Flash 2 mod",
+    "SSF2 beta mod",
+    "SSF2 0.9b mod",
 ]
 
 

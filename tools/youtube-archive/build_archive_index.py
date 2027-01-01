@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import threading
 import time
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from urllib.parse import quote_plus
 
 # Unbuffered UTF-8 progress when piped / backgrounded (e.g., pythonw.exe Task Scheduler)
 for _stream in (sys.stdout, sys.stderr):
@@ -28,13 +31,17 @@ from paths_util import (
     CHECKS,
     COMMENTS,
     DEFAULT_PLAYLISTS,
+    DEFAULT_RECENT_SEARCHES,
     DEFAULT_SEARCHES,
+    KNOWN_CHANNELS,
     LIVE,
     OVERRIDES,
+    PUBLISH,
     REVIEW_CSV,
     REVIEW_XLSX,
     STATE,
     VIDEOS,
+    WORK,
     ensure_dirs,
 )
 from publish_index import is_installable
@@ -43,6 +50,12 @@ from verify import check_link
 UA = "SSF2ModManager-ArchiveIndex/0.1"
 # Packs are multi character/stage zips — still verify hosts and publish when Working.
 INSTALLABLE_TYPES = frozenset({"character", "stage", "pack"})
+SSF2_TITLE_RE = re.compile(r"(\bssf2\w*\b|smash\s*flash)", re.I)
+ATOM_NS = {"atom": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
+
+
+def is_ssf2_relevant(title: str) -> bool:
+    return bool(SSF2_TITLE_RE.search(title or ""))
 
 _thread_local = threading.local()
 _io_lock = threading.Lock()
@@ -86,7 +99,7 @@ def _thread_ydl():
     return ydl
 
 
-def yt_dlp_flat(url: str) -> list[dict]:
+def yt_dlp_flat(url: str, *, playlist_end: int = 0) -> list[dict]:
     cmd = [
         sys.executable,
         "-m",
@@ -94,8 +107,10 @@ def yt_dlp_flat(url: str) -> list[dict]:
         "--flat-playlist",
         "--dump-single-json",
         "--no-warnings",
-        url,
     ]
+    if playlist_end > 0:
+        cmd.extend(["--playlist-end", str(playlist_end)])
+    cmd.append(url)
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         print(f"[warn] yt-dlp failed for {url}: {proc.stderr[:400]}", file=sys.stderr)
@@ -360,6 +375,226 @@ def collect_search_ids(searches: list[str], search_limit: int, already: set[str]
     return found
 
 
+def collect_recent_search_ids(
+    searches: list[str],
+    recent_limit: int,
+    already: set[str],
+) -> dict[str, str]:
+    """Upload-date sorted YouTube searches (sp=CAI%253D) pre-filtered for SSF2 titles."""
+    found: dict[str, str] = {}
+    if recent_limit <= 0:
+        return found
+    for q in searches:
+        url = f"https://www.youtube.com/results?search_query={quote_plus(q)}&sp=CAI%253D"
+        print(f"[scan] recent {q} (limit={recent_limit})")
+        kept = 0
+        for e in yt_dlp_flat(url, playlist_end=recent_limit):
+            vid = e["id"]
+            title = e.get("title") or ""
+            if vid in already or vid in found:
+                continue
+            if not is_ssf2_relevant(title):
+                continue
+            found[vid] = title
+            kept += 1
+        print(f"[scan] recent {q}: +{kept} new SSF2 candidate(s)")
+        time.sleep(0.2)
+    return found
+
+
+def _load_published_ids() -> set[str]:
+    wt_pub = WORK / "main-worktree" / "src" / "ArchiveMods" / "archive-mods-index.json"
+    src = wt_pub if wt_pub.exists() else PUBLISH
+    if not src.exists():
+        return set()
+    try:
+        doc = json.loads(src.read_text(encoding="utf-8-sig"))
+        return {
+            str(e.get("id") or e.get("youtubeId") or "").strip()
+            for e in (doc.get("entries") or [])
+            if e and (e.get("id") or e.get("youtubeId"))
+        }
+    except Exception:
+        return set()
+
+
+def load_or_build_known_channels() -> dict[str, dict]:
+    """Load cached SSF2 creator channel_id map, building once from cache/videos/*.json."""
+    if KNOWN_CHANNELS.exists():
+        try:
+            data = json.loads(KNOWN_CHANNELS.read_text(encoding="utf-8-sig"))
+            if isinstance(data, dict) and data:
+                return data
+        except Exception:
+            pass
+
+    pub_ids = _load_published_ids()
+    channels: dict[str, dict] = {}
+    print("[scan] building known_channels.json from cached video metadata...")
+    for path in VIDEOS.glob("*.json"):
+        try:
+            d = json.loads(path.read_text(encoding="utf-8", errors="ignore"))
+        except Exception:
+            continue
+        cid = str(d.get("channel_id") or "").strip()
+        if not cid:
+            continue
+        vid = path.stem
+        upload_date = str(d.get("upload_date") or "")
+        title = str(d.get("title") or "")
+        in_pub = vid in pub_ids
+        is_recent_ssf2 = upload_date >= "20250101" and is_ssf2_relevant(title)
+        if not in_pub and not is_recent_ssf2:
+            continue
+        rec = channels.get(cid)
+        name = str(d.get("channel") or d.get("uploader") or "").strip()
+        if rec is None:
+            rec = {"name": name, "last_upload": upload_date, "pub_count": 0}
+            channels[cid] = rec
+        if name and not rec.get("name"):
+            rec["name"] = name
+        if upload_date and upload_date > str(rec.get("last_upload") or ""):
+            rec["last_upload"] = upload_date
+        if in_pub:
+            rec["pub_count"] = int(rec.get("pub_count") or 0) + 1
+
+    save_json(KNOWN_CHANNELS, channels)
+    print(f"[scan] built known_channels.json with {len(channels)} SSF2 creator channels")
+    return channels
+
+
+def register_known_channel(channels: dict[str, dict], video_id: str, passed: bool) -> None:
+    """Incrementally register a video's channel_id into known_channels.json."""
+    cache_path = VIDEOS / f"{video_id}.json"
+    if not cache_path.exists():
+        return
+    try:
+        d = json.loads(cache_path.read_text(encoding="utf-8", errors="ignore"))
+    except Exception:
+        return
+    cid = str(d.get("channel_id") or "").strip()
+    if not cid:
+        return
+    upload_date = str(d.get("upload_date") or "")
+    name = str(d.get("channel") or d.get("uploader") or "").strip()
+    rec = channels.get(cid)
+    changed = False
+    if rec is None:
+        channels[cid] = {"name": name, "last_upload": upload_date, "pub_count": 1 if passed else 0}
+        changed = True
+    else:
+        if name and not rec.get("name"):
+            rec["name"] = name
+            changed = True
+        if upload_date and upload_date > str(rec.get("last_upload") or ""):
+            rec["last_upload"] = upload_date
+            changed = True
+        if passed:
+            rec["pub_count"] = int(rec.get("pub_count") or 0) + 1
+            changed = True
+    if changed:
+        save_json(KNOWN_CHANNELS, channels)
+
+
+def _fetch_channel_rss(cid: str) -> tuple[str, list[tuple[str, str, str]]]:
+    """Fetch a YouTube channel's Atom RSS feed -> list of (video_id, title, published)."""
+    url = f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}"
+    session = _thread_session()
+    try:
+        resp = session.get(url, timeout=10)
+        if resp.status_code != 200 or not resp.text:
+            return cid, []
+        root = ET.fromstring(resp.text)
+    except Exception:
+        return cid, []
+
+    items: list[tuple[str, str, str]] = []
+    for entry in root.findall("atom:entry", ATOM_NS):
+        vid_el = entry.find("yt:videoId", ATOM_NS)
+        title_el = entry.find("atom:title", ATOM_NS)
+        pub_el = entry.find("atom:published", ATOM_NS)
+        vid = (vid_el.text or "").strip() if vid_el is not None else ""
+        title = (title_el.text or "").strip() if title_el is not None else ""
+        pub = (pub_el.text or "").strip() if pub_el is not None else ""
+        if vid:
+            items.append((vid, title, pub))
+    return cid, items
+
+
+def collect_creator_rss_ids(
+    channels: dict[str, dict],
+    already: set[str],
+    *,
+    workers: int = 12,
+    backfill_year: int = 0,
+    backfill_limit: int = 150,
+) -> dict[str, str]:
+    """Poll known SSF2 creators' Atom RSS feeds and pre-filter by SSF2 title relevance."""
+    found: dict[str, str] = {}
+    if not channels:
+        return found
+
+    cids = sorted(channels.keys())
+    print(f"[scan] rss polling {len(cids)} known SSF2 creator channel(s) (workers={workers})")
+    overflow_cids: list[str] = []
+    cutoff_iso = f"{backfill_year}-01-01" if backfill_year > 0 else ""
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futures = {pool.submit(_fetch_channel_rss, cid): cid for cid in cids}
+        for fut in as_completed(futures):
+            cid, items = fut.result()
+            if not items:
+                continue
+            had_ssf2_in_rss = False
+            oldest_pub = ""
+            for vid, title, pub in items:
+                if pub and (not oldest_pub or pub < oldest_pub):
+                    oldest_pub = pub
+                if not is_ssf2_relevant(title):
+                    continue
+                had_ssf2_in_rss = True
+                if vid in already or vid in found:
+                    continue
+                found[vid] = title
+
+            # If backfilling a target year and RSS's 15-item cap did not reach Jan 1 of that year,
+            # queue this active creator for a deeper /videos flat scan.
+            if backfill_year > 0 and len(items) >= 14 and oldest_pub >= cutoff_iso:
+                rec = channels.get(cid) or {}
+                if had_ssf2_in_rss or int(rec.get("pub_count") or 0) >= 3 or str(rec.get("last_upload") or "") >= f"{backfill_year}0101":
+                    overflow_cids.append(cid)
+
+    print(f"[scan] rss complete: +{len(found)} new SSF2 candidate(s)")
+
+    if overflow_cids and backfill_limit > 0:
+        print(
+            f"[scan] channel-backfill ({backfill_year}): scanning /videos for "
+            f"{len(overflow_cids)} high-volume creator(s) (limit={backfill_limit})"
+        )
+        added_bf = 0
+        for cid in sorted(overflow_cids):
+            name = (channels.get(cid) or {}).get("name") or cid
+            url = f"https://www.youtube.com/channel/{cid}/videos"
+            entries = yt_dlp_flat(url, playlist_end=backfill_limit)
+            ch_new = 0
+            for e in entries:
+                vid = e["id"]
+                title = e.get("title") or ""
+                if vid in already or vid in found:
+                    continue
+                if not is_ssf2_relevant(title):
+                    continue
+                found[vid] = title
+                ch_new += 1
+                added_bf += 1
+            if ch_new:
+                print(f"[scan] channel-backfill {name} ({cid}): +{ch_new} new SSF2 candidate(s)")
+            time.sleep(0.15)
+        print(f"[scan] channel-backfill complete: +{added_bf} additional candidate(s)")
+
+    return found
+
+
 def write_tables(rows: list[dict]) -> None:
     if not rows:
         print("[warn] no rows to write")
@@ -415,6 +650,7 @@ def fetch_batch(
     overrides: dict,
     workers: int,
     limit_remaining: int | None,
+    known_channels: dict[str, dict] | None = None,
 ) -> int:
     """Fetch/classify a batch of video ids. Returns how many new rows were attempted."""
     ordered = list(ids.items())
@@ -487,6 +723,8 @@ def fetch_batch(
                     )
                     if completed % 10 == 0:
                         write_tables(list(rows_by_id.values()))
+                    if known_channels is not None and (passed or (is_ssf2_relevant(row.get("title") or "") and row.get("modType") in INSTALLABLE_TYPES)):
+                        register_known_channel(known_channels, vid, passed)
                 print(
                     f"[{label} {i}/{len(ordered)}] ok {vid} {title} "
                     f"type={row.get('modType')} link={row.get('linkStatus')}"
@@ -531,7 +769,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Build SSF2 YouTube mods review table")
     ap.add_argument("--playlists", nargs="*", default=None, help="Playlist URLs (default: built-in two)")
     ap.add_argument("--no-search", action="store_true", help="Skip YouTube search queries")
-    ap.add_argument("--search-limit", type=int, default=40, help="Results per search query (default 40)")
+    ap.add_argument("--search-limit", type=int, default=40, help="Results per relevance search query (default 40)")
+    ap.add_argument("--recent-limit", type=int, default=40, help="Results per upload-date sorted query (default 40; 0=skip)")
+    ap.add_argument("--no-rss", action="store_true", help="Skip known-creator Atom RSS polling")
+    ap.add_argument("--rss-workers", type=int, default=12, help="Parallel RSS workers (default 12)")
+    ap.add_argument("--channel-backfill-year", type=int, default=0, help="Also scan /videos for prolific creators whose RSS doesn't reach Jan 1 of this year (0=off)")
+    ap.add_argument("--channel-backfill-limit", type=int, default=150, help="Max /videos entries per overflow creator during backfill (default 150)")
     ap.add_argument("--limit", type=int, default=0, help="Max videos to process (0=all)")
     ap.add_argument("--workers", type=int, default=6, help="Parallel video workers (default 6)")
     args = ap.parse_args()
@@ -539,6 +782,7 @@ def main() -> int:
     ensure_dirs()
     playlists = args.playlists if args.playlists is not None else DEFAULT_PLAYLISTS
     searches = [] if args.no_search else DEFAULT_SEARCHES
+    recent_searches = [] if (args.no_search or args.recent_limit <= 0) else DEFAULT_RECENT_SEARCHES
     overrides = load_json(OVERRIDES, {})
     state = load_json(STATE, {"done": []})
     done = set(state.get("done") or [])
@@ -554,6 +798,8 @@ def main() -> int:
         except Exception:
             pass
 
+    known_channels = None if args.no_rss else load_or_build_known_channels()
+
     # 1) Curated playlists first — fetch immediately so progress starts right away.
     playlist_ids = collect_playlist_ids(playlists)
     attempted = fetch_batch(
@@ -565,13 +811,61 @@ def main() -> int:
         overrides=overrides,
         workers=workers,
         limit_remaining=limit_remaining,
+        known_channels=known_channels,
     )
     if limit_remaining is not None:
         limit_remaining = max(0, limit_remaining - attempted)
 
-    # 2) General searches only after playlists are done; skip ids already known.
+    # 2) Upload-date sorted searches — catches brand-new low-view SSF2 mods immediately.
+    if recent_searches and (limit_remaining is None or limit_remaining > 0):
+        already = set(playlist_ids) | done | set(rows_by_id)
+        recent_ids = collect_recent_search_ids(recent_searches, args.recent_limit, already)
+        attempted = fetch_batch(
+            "recent",
+            recent_ids,
+            rows_by_id=rows_by_id,
+            done=done,
+            state=state,
+            overrides=overrides,
+            workers=workers,
+            limit_remaining=limit_remaining,
+            known_channels=known_channels,
+        )
+        if limit_remaining is not None:
+            limit_remaining = max(0, limit_remaining - attempted)
+    else:
+        print("[scan] recent upload-date search phase skipped")
+
+    # 3) Known SSF2 creators' Atom RSS feeds (+ optional high-volume /videos backfill).
+    if known_channels is not None and (limit_remaining is None or limit_remaining > 0):
+        already = set(playlist_ids) | done | set(rows_by_id)
+        rss_ids = collect_creator_rss_ids(
+            known_channels,
+            already,
+            workers=args.rss_workers,
+            backfill_year=args.channel_backfill_year,
+            backfill_limit=args.channel_backfill_limit,
+        )
+        attempted = fetch_batch(
+            "rss",
+            rss_ids,
+            rows_by_id=rows_by_id,
+            done=done,
+            state=state,
+            overrides=overrides,
+            workers=workers,
+            limit_remaining=limit_remaining,
+            known_channels=known_channels,
+        )
+        if limit_remaining is not None:
+            limit_remaining = max(0, limit_remaining - attempted)
+    else:
+        print("[scan] creator rss phase skipped")
+
+    # 4) General relevance searches; skip ids already known.
     if searches and (limit_remaining is None or limit_remaining > 0):
-        search_ids = collect_search_ids(searches, args.search_limit, set(playlist_ids) | done | set(rows_by_id))
+        already = set(playlist_ids) | done | set(rows_by_id)
+        search_ids = collect_search_ids(searches, args.search_limit, already)
         fetch_batch(
             "search",
             search_ids,
@@ -581,6 +875,7 @@ def main() -> int:
             overrides=overrides,
             workers=workers,
             limit_remaining=limit_remaining,
+            known_channels=known_channels,
         )
     else:
         print("[scan] search phase skipped")
