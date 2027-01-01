@@ -184,17 +184,30 @@ def save_posted_ids(ids: set[str]) -> None:
     POSTED_IDS_FILE.write_text(json.dumps(sorted(ids), indent=2) + "\n", encoding="utf-8")
 
 
-def post_video_messages(entries: list[dict], max_posts: int = 25) -> int:
+def post_video_messages(entries: list[dict], max_posts: int = 25, min_year: int = 0) -> int:
     url = read_videos_webhook_url()
     if not url or not entries:
         return 0
 
     posted_ids = load_posted_ids()
     to_post = []
+    skipped_old = 0
     for e in entries:
         eid = str(e.get("id") or e.get("youtubeId") or "").strip()
-        if eid and eid not in posted_ids:
-            to_post.append((eid, e))
+        if not eid or eid in posted_ids:
+            continue
+        if min_year > 0:
+            up = str(e.get("uploaded") or "").strip()
+            yr = int(up[:4]) if len(up) >= 4 and up[:4].isdigit() else 0
+            if yr > 0 and yr < min_year:
+                posted_ids.add(eid)
+                skipped_old += 1
+                continue
+        to_post.append((eid, e))
+
+    if skipped_old > 0:
+        save_posted_ids(posted_ids)
+        log(f"Marked {skipped_old} pre-{min_year} backfill entry/entries as seen without flooding Discord videos channel.")
 
     if not to_post:
         return 0
@@ -349,6 +362,7 @@ def main() -> int:
     parser.add_argument("--channel-backfill-year", type=int, default=0, help="Also scan /videos for prolific creators whose RSS doesn't reach Jan 1 of this year")
     parser.add_argument("--channel-backfill-limit", type=int, default=150, help="Max /videos per overflow creator during backfill")
     parser.add_argument("--max-video-posts", type=int, default=25, help="Max new video messages per run (0=unlimited)")
+    parser.add_argument("--min-post-year", type=int, default=0, help="Only post video messages uploaded in or after this year; mark older backfill entries as seen (0=all)")
     parser.add_argument("--post-recent", type=int, default=0, help="Post up to N unposted entries from current index without scraping")
     args = parser.parse_args()
 
@@ -480,7 +494,7 @@ def main() -> int:
     if added_entries or updated_count > 0:
         post_discord(added_entries, updated_count, after_count, short_sha)
     if added_entries:
-        post_video_messages(added_entries, max_posts=args.max_video_posts)
+        post_video_messages(added_entries, max_posts=args.max_video_posts, min_year=args.min_post_year)
 
     log("=== YouTube Archive Auto-Sync finished ===")
     return 0
