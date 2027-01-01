@@ -2,10 +2,18 @@
 """Publish installable Archive rows from review.csv + overrides → archive-mods-index.json."""
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None and hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
 import pandas as pd
 
@@ -15,7 +23,7 @@ from paths_util import OVERRIDES, PUBLISH, REVIEW_CSV, ensure_dirs
 
 def load_overrides() -> dict:
     if OVERRIDES.exists():
-        return json.loads(OVERRIDES.read_text(encoding="utf-8"))
+        return json.loads(OVERRIDES.read_text(encoding="utf-8-sig"))
     return {}
 
 
@@ -39,6 +47,11 @@ def is_installable(row: dict) -> bool:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--output", type=Path, default=None, help="Override output archive-mods-index.json path")
+    args = ap.parse_args()
+    target = args.output if args.output is not None else PUBLISH
+
     ensure_dirs()
     if not REVIEW_CSV.exists():
         print(f"[err] missing {REVIEW_CSV} — run build_archive_index.py first", file=sys.stderr)
@@ -81,9 +94,9 @@ def main() -> int:
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "entries": entries,
     }
-    PUBLISH.parent.mkdir(parents=True, exist_ok=True)
-    PUBLISH.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"[ok] published {len(entries)} installable entries → {PUBLISH}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"[ok] published {len(entries)} installable entries → {target}")
     return 0
 
 

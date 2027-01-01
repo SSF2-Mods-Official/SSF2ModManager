@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -13,10 +14,19 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None and hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 from paths_util import PUBLISH, ROOT, WORK, ensure_dirs
 
 HERE = Path(__file__).resolve().parent
 LOG_PATH = WORK / "auto_sync.log"
+MAIN_WORKTREE = WORK / "main-worktree"
+INDEX_REL = Path("src") / "ArchiveMods" / "archive-mods-index.json"
 WEBHOOK_FILE = Path(os.environ.get("APPDATA", "")) / "SSF2ModManager" / "archive_sync_webhook.txt"
 VIDEOS_WEBHOOK_FILE = Path(os.environ.get("APPDATA", "")) / "SSF2ModManager" / "archive_videos_webhook.txt"
 POSTED_IDS_FILE = WORK / "discord_posted_ids.json"
@@ -46,6 +56,17 @@ def load_entries(path: Path) -> dict[str, dict]:
     return out
 
 
+def _subprocess_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
+
+
+def _creation_flags() -> int:
+    return int(getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
 def run_step(cmd: list[str], cwd: Path, label: str) -> bool:
     log(f"run {label}: {' '.join(cmd)}")
     proc = subprocess.run(
@@ -55,6 +76,8 @@ def run_step(cmd: list[str], cwd: Path, label: str) -> bool:
         text=True,
         encoding="utf-8",
         errors="replace",
+        env=_subprocess_env(),
+        creationflags=_creation_flags(),
     )
     if proc.stdout:
         for ln in proc.stdout.strip().splitlines()[-15:]:
@@ -71,7 +94,7 @@ def read_webhook_url() -> str:
     if env_url:
         return env_url
     if WEBHOOK_FILE.exists():
-        return WEBHOOK_FILE.read_text(encoding="utf-8").strip()
+        return WEBHOOK_FILE.read_text(encoding="utf-8-sig").strip()
     return ""
 
 
@@ -237,12 +260,76 @@ def post_video_messages(entries: list[dict], max_posts: int = 25) -> int:
     return sent
 
 
-def restore_index() -> None:
+def restore_index(repo_dir: Path = MAIN_WORKTREE) -> None:
+    if not repo_dir.exists():
+        return
     subprocess.run(
         ["git", "checkout", "--", "src/ArchiveMods/archive-mods-index.json"],
+        cwd=str(repo_dir),
+        capture_output=True,
+        env=_subprocess_env(),
+        creationflags=_creation_flags(),
+    )
+
+
+def _is_valid_worktree(path: Path) -> bool:
+    if not path.exists() or not (path / ".git").exists():
+        return False
+    proc = subprocess.run(
+        ["git", "rev-parse", "--is-inside-work-tree"],
+        cwd=str(path),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=_subprocess_env(),
+        creationflags=_creation_flags(),
+    )
+    return proc.returncode == 0 and (proc.stdout or "").strip().lower() == "true"
+
+
+def prepare_main_worktree() -> Path | None:
+    """Prepare a clean detached worktree at origin/main without touching ROOT's checked-out branch."""
+    if not run_step(["git", "fetch", "origin", "main"], ROOT, "git-fetch"):
+        return None
+
+    subprocess.run(
+        ["git", "worktree", "prune"],
         cwd=str(ROOT),
         capture_output=True,
+        env=_subprocess_env(),
+        creationflags=_creation_flags(),
     )
+
+    if MAIN_WORKTREE.exists() and not _is_valid_worktree(MAIN_WORKTREE):
+        log(f"Removing broken main worktree at {MAIN_WORKTREE}")
+        shutil.rmtree(MAIN_WORKTREE, ignore_errors=True)
+        subprocess.run(
+            ["git", "worktree", "prune"],
+            cwd=str(ROOT),
+            capture_output=True,
+            env=_subprocess_env(),
+            creationflags=_creation_flags(),
+        )
+
+    if not MAIN_WORKTREE.exists():
+        if not run_step(
+            ["git", "worktree", "add", "--detach", str(MAIN_WORKTREE), "origin/main"],
+            ROOT,
+            "git-worktree-add",
+        ):
+            return None
+
+    if not run_step(
+        ["git", "checkout", "--detach", "--force", "origin/main"],
+        MAIN_WORKTREE,
+        "git-worktree-reset",
+    ):
+        return None
+    if not run_step(["git", "clean", "-fd"], MAIN_WORKTREE, "git-worktree-clean"):
+        return None
+
+    return MAIN_WORKTREE
 
 
 def main() -> int:
@@ -254,16 +341,23 @@ def main() -> int:
 
     ensure_dirs()
     if args.post_recent > 0:
-        cur_map = load_entries(PUBLISH)
+        wt_index = MAIN_WORKTREE / INDEX_REL
+        src_index = wt_index if wt_index.exists() else PUBLISH
+        cur_map = load_entries(src_index)
         posted = load_posted_ids()
         unposted = [e for eid, e in cur_map.items() if eid not in posted]
         post_video_messages(unposted, max_posts=args.post_recent)
         return 0
     log("=== YouTube Archive Auto-Sync started ===")
 
-    before_map = load_entries(PUBLISH)
+    wt = prepare_main_worktree()
+    if wt is None:
+        return 1
+    target_index = wt / INDEX_REL
+
+    before_map = load_entries(target_index)
     before_count = len(before_map)
-    log(f"Existing published entries: {before_count}")
+    log(f"Existing published entries (origin/main): {before_count}")
 
     py = sys.executable
     if not run_step(
@@ -273,21 +367,29 @@ def main() -> int:
     ):
         return 1
 
-    if not run_step([py, str(HERE / "publish_index.py")], HERE, "publish_index"):
-        restore_index()
+    if not run_step(
+        [py, str(HERE / "publish_index.py"), "--output", str(target_index)],
+        HERE,
+        "publish_index",
+    ):
+        restore_index(wt)
         return 1
 
     hist_script = HERE / "publish_historical_merge.py"
     if hist_script.exists():
-        if not run_step([py, str(hist_script)], HERE, "publish_historical_merge"):
-            restore_index()
+        if not run_step(
+            [py, str(hist_script), "--output", str(target_index)],
+            HERE,
+            "publish_historical_merge",
+        ):
+            restore_index(wt)
             return 1
 
     try:
-        after_map = load_entries(PUBLISH)
+        after_map = load_entries(target_index)
     except Exception as ex:
         log(f"ABORT: Published JSON invalid ({ex}); restoring previous index.")
-        restore_index()
+        restore_index(wt)
         return 1
 
     after_count = len(after_map)
@@ -296,7 +398,7 @@ def main() -> int:
     # Safety gate: never wipe the archive if YouTube temporarily errors out.
     if before_count > 50 and after_count < int(before_count * 0.95):
         log(f"ABORT: Entry count dropped too far ({before_count} -> {after_count}); restoring previous index.")
-        restore_index()
+        restore_index(wt)
         return 1
 
     added_ids = [eid for eid in after_map if eid not in before_map]
@@ -310,7 +412,7 @@ def main() -> int:
 
     if not added_entries and updated_count == 0 and not removed_ids:
         log("No real entry changes (timestamp only); restoring index and exiting cleanly.")
-        restore_index()
+        restore_index(wt)
         return 0
 
     if args.no_push:
@@ -318,21 +420,36 @@ def main() -> int:
         return 0
 
     commit_msg = f"Sync YouTube Archive index (+{len(added_entries)} new, {after_count} total)"
-    if not run_step(["git", "add", "src/ArchiveMods/archive-mods-index.json"], ROOT, "git-add"):
+    if not run_step(["git", "add", "src/ArchiveMods/archive-mods-index.json"], wt, "git-add"):
+        restore_index(wt)
         return 1
-    if not run_step(["git", "commit", "-m", commit_msg], ROOT, "git-commit"):
+    if not run_step(["git", "commit", "-m", commit_msg], wt, "git-commit"):
+        restore_index(wt)
         return 1
-    if not run_step(["git", "push", "origin", "main"], ROOT, "git-push"):
+    if not run_step(["git", "push", "origin", "HEAD:refs/heads/main"], wt, "git-push"):
         return 1
+
+    # Best-effort fast-forward of local main ref when main is not checked out in ROOT.
+    subprocess.run(
+        ["git", "fetch", "origin", "main:main"],
+        cwd=str(ROOT),
+        capture_output=True,
+        env=_subprocess_env(),
+        creationflags=_creation_flags(),
+    )
 
     sha_proc = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"],
-        cwd=str(ROOT),
+        cwd=str(wt),
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=_subprocess_env(),
+        creationflags=_creation_flags(),
     )
     short_sha = (sha_proc.stdout or "").strip()
-    log(f"Pushed {short_sha} cleanly.")
+    log(f"Pushed {short_sha} cleanly to origin/main.")
 
     if added_entries or updated_count > 0:
         post_discord(added_entries, updated_count, after_count, short_sha)

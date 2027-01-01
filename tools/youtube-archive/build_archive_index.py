@@ -11,11 +11,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-# Unbuffered progress when piped / backgrounded
-try:
-    sys.stdout.reconfigure(line_buffering=True)  # type: ignore[attr-defined]
-except Exception:
-    pass
+# Unbuffered UTF-8 progress when piped / backgrounded (e.g., pythonw.exe Task Scheduler)
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None and hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+        except Exception:
+            pass
 
 import pandas as pd
 import requests
@@ -48,7 +50,7 @@ _io_lock = threading.Lock()
 
 def load_json(path: Path, default):
     if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     return default
 
 
