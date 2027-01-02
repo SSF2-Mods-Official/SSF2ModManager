@@ -1910,3 +1910,170 @@ html[data-theme="contrast"] .compare-body p { color: #fff; }
   .step-controls-status { display: none; }
   .step-cue { padding: 0.65rem 0.78rem; }
 }
+
+/* ==========================================================================
+   PWA Install Button, iOS Home-Screen Tip, and Update Refresh Toast
+   ========================================================================== */
+.pwa-sidebar-install {
+  padding: 0.55rem 1rem 0;
+  flex-shrink: 0;
+  border-top: 1px solid #2a2c2e;
+}
+.pwa-install-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 100%;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pwa-install-btn:hover { filter: brightness(1.08); }
+
+.pwa-install-bar,
+.pwa-ios-tip {
+  position: fixed;
+  left: 50%;
+  bottom: calc(0.85rem + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: calc(100vw - 1.25rem);
+  padding: 0.55rem 0.7rem;
+  border-radius: 12px;
+  background: #141516;
+  color: #f8fafc;
+  border: 1.5px solid #334155;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34);
+  font-size: 0.84rem;
+  line-height: 1.3;
+  box-sizing: border-box;
+}
+.pwa-bar-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  display: block;
+}
+.pwa-bar-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.pwa-bar-text strong {
+  font-size: 0.86rem;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pwa-bar-text span {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pwa-bar-cta {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.42rem 0.72rem;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.pwa-bar-cta:hover { filter: brightness(1.1); }
+.pwa-bar-close {
+  background: transparent;
+  color: #cbd5e1;
+  border: 1px solid #475569;
+  border-radius: 999px;
+  width: 1.7rem;
+  height: 1.7rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+.pwa-bar-close:hover { background: #334155; color: #fff; }
+
+.pwa-update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 75;
+  max-width: calc(100vw - 1.5rem);
+  background: var(--accent);
+  color: #fff;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  padding: 0.6rem 1.15rem;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pwa-update-toast:hover { filter: brightness(1.08); }
+
+html[data-theme="dark"] .pwa-install-bar,
+html[data-theme="dark"] .pwa-ios-tip {
+  background: #1f242b;
+  border-color: #475569;
+}
+
+html[data-theme="contrast"] .pwa-install-btn,
+html[data-theme="contrast"] .pwa-bar-cta,
+html[data-theme="contrast"] .pwa-update-toast {
+  background: #ff0;
+  color: #000;
+  border: 2px solid #fff;
+}
+html[data-theme="contrast"] .pwa-install-bar,
+html[data-theme="contrast"] .pwa-ios-tip {
+  background: #000;
+  color: #fff;
+  border: 2px solid #ff0;
+  box-shadow: none;
+}
+html[data-theme="contrast"] .pwa-bar-text span { color: #fff; }
+html[data-theme="contrast"] .pwa-bar-close {
+  background: #000;
+  color: #ff0;
+  border-color: #ff0;
+}
+
+@media (max-width: 420px) {
+  .pwa-install-bar,
+  .pwa-ios-tip {
+    width: calc(100vw - 1rem);
+    max-width: calc(100vw - 1rem);
+    padding: 0.5rem 0.55rem;
+    gap: 0.45rem;
+  }
+  .pwa-bar-cta { padding: 0.38rem 0.55rem; font-size: 0.76rem; }
+}

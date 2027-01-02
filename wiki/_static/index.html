@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>SSF2 Mod Manager Wiki</title>
   <!-- share-meta -->
   <meta name="description" content="Guides for the SSF2 Mod Manager and for the features SSF2 Shell adds on top of Super Smash Flash 2." />
@@ -21,7 +21,13 @@
   <link rel="icon" href="ssf2m.png" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"SSF2 Mod Manager Wiki","url":"https://ssf2-mods-official.github.io/SSF2ModManager/","description":"Guides for the SSF2 Mod Manager and for the features SSF2 Shell adds on top of Super Smash Flash 2."}</script>
   <!-- /share-meta -->
-  <link rel="stylesheet" href="site.css?v=20261231082725" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#141516" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SSF2M Wiki" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="stylesheet" href="site.css?v=20270102031910" />
   <script>
     (function () {
       var theme = localStorage.getItem("wiki-theme") || "light";
@@ -132,18 +138,8 @@
       <p class="lead">Loading…</p>
     </main>
   </div>
-  <script src="md.js?v=20261231082725"></script>
-  <script>
-    (function () {
-      var s = document.createElement("script");
-      s.src = "content.js?t=" + Date.now();
-      s.onload = function () {
-        var app = document.createElement("script");
-        app.src = "app.js?t=" + Date.now();
-        document.body.appendChild(app);
-      };
-      document.body.appendChild(s);
-    })();
-  </script>
+  <script src="md.js?v=20270102031910"></script>
+  <script src="content.js?v=20270102031910"></script>
+  <script src="app.js?v=20270102031910"></script>
 </body>
 </html>

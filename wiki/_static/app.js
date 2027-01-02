@@ -25,10 +25,23 @@
     return "index.html#/" + encodeURIComponent(file);
   }
 
+  function fileForHtmlName(htmlName) {
+    if (!htmlName || htmlName === "index.html") return "";
+    var data = docs();
+    if (!data || !data.sections) return "";
+    for (var i = 0; i < data.sections.length; i++) {
+      var pages = data.sections[i].pages || [];
+      for (var j = 0; j < pages.length; j++) {
+        if (pageFile(pages[j].file) === htmlName) return pages[j].file;
+      }
+    }
+    return "";
+  }
+
   function route() {
     var hash = location.hash || "";
     if (hash && hash.indexOf("#/") !== 0) {
-      var stay = document.documentElement.getAttribute("data-page");
+      var stay = document.documentElement.getAttribute("data-page") || fileForHtmlName(hereName());
       if (stay) return showPage(stay, decodeURIComponent(hash.slice(1)));
     }
     var raw = (hash || "#/").replace(/^#\/?/, "");
@@ -39,7 +52,7 @@
       raw = raw.slice(0, cut);
     }
     if (!raw) {
-      var forced = document.documentElement.getAttribute("data-page");
+      var forced = document.documentElement.getAttribute("data-page") || fileForHtmlName(hereName());
       if (forced) return showPage(forced, anchor);
       return showHome();
     }
@@ -1655,6 +1668,146 @@
       setTimeout(function () { note.remove(); }, 4000);
       route();
     });
+  })();
+
+  (function initPwa() {
+    if (location.protocol === "file:") return;
+
+    var isStandalone =
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true;
+
+    var deferredPrompt = null;
+    var sidebarWrap = null;
+    var installBar = null;
+    var iosTip = null;
+
+    function removeInstallUi() {
+      if (sidebarWrap) { sidebarWrap.remove(); sidebarWrap = null; }
+      if (installBar) { installBar.remove(); installBar = null; }
+      if (iosTip) { iosTip.remove(); iosTip = null; }
+    }
+
+    function triggerInstall() {
+      if (!deferredPrompt) return;
+      var promptEvt = deferredPrompt;
+      deferredPrompt = null;
+      promptEvt.prompt();
+      if (promptEvt.userChoice && promptEvt.userChoice.then) {
+        promptEvt.userChoice.then(function (res) {
+          if (res && res.outcome === "accepted") {
+            removeInstallUi();
+          }
+        }).catch(function () {});
+      }
+    }
+
+    function showInstallUi() {
+      if (isStandalone || !deferredPrompt) return;
+      // 1. Sidebar Install App button (above New tutorial / Import tutorial)
+      var actions = document.querySelector(".sidebar .wiki-actions");
+      if (actions && !sidebarWrap) {
+        sidebarWrap = document.createElement("div");
+        sidebarWrap.className = "pwa-sidebar-install";
+        sidebarWrap.innerHTML =
+          '<button type="button" class="pwa-install-btn">📲 Install App</button>';
+        sidebarWrap.querySelector(".pwa-install-btn").addEventListener("click", triggerInstall);
+        actions.parentNode.insertBefore(sidebarWrap, actions);
+      }
+      // 2. Dismissible bottom install pill (never crowds mobile .topbar)
+      var dismissed = false;
+      try { dismissed = localStorage.getItem("wiki-pwa-dismissed") === "1"; } catch (e) {}
+      if (!dismissed && !installBar) {
+        installBar = document.createElement("div");
+        installBar.className = "pwa-install-bar";
+        installBar.setAttribute("role", "region");
+        installBar.setAttribute("aria-label", "Install Wiki App");
+        installBar.innerHTML =
+          '<img class="pwa-bar-icon" src="icon-192.png" alt="" width="28" height="28">' +
+          '<div class="pwa-bar-text"><strong>Install SSF2M Wiki</strong><span>Offline guides &amp; fullscreen reading</span></div>' +
+          '<button type="button" class="pwa-bar-cta">📲 Install App</button>' +
+          '<button type="button" class="pwa-bar-close" aria-label="Dismiss install banner">&times;</button>';
+        installBar.querySelector(".pwa-bar-cta").addEventListener("click", triggerInstall);
+        installBar.querySelector(".pwa-bar-close").addEventListener("click", function () {
+          try { localStorage.setItem("wiki-pwa-dismissed", "1"); } catch (e) {}
+          if (installBar) { installBar.remove(); installBar = null; }
+        });
+        document.body.appendChild(installBar);
+      }
+    }
+
+    if (!isStandalone) {
+      window.addEventListener("beforeinstallprompt", function (ev) {
+        ev.preventDefault();
+        deferredPrompt = ev;
+        showInstallUi();
+      });
+      window.addEventListener("appinstalled", function () {
+        deferredPrompt = null;
+        removeInstallUi();
+      });
+
+      // iOS Safari Add-to-Home-Screen tip (when not standalone and not dismissed)
+      var ua = navigator.userAgent || "";
+      var isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      var isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+      var iosDismissed = false;
+      try { iosDismissed = localStorage.getItem("wiki-ios-tip-dismissed") === "1"; } catch (e) {}
+      if (isIos && isSafari && !iosDismissed) {
+        iosTip = document.createElement("div");
+        iosTip.className = "pwa-ios-tip";
+        iosTip.setAttribute("role", "status");
+        iosTip.innerHTML =
+          '<span>📲 <strong>Install as App:</strong> Tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong></span>' +
+          '<button type="button" class="pwa-bar-close" aria-label="Dismiss install tip">&times;</button>';
+        iosTip.querySelector(".pwa-bar-close").addEventListener("click", function () {
+          try { localStorage.setItem("wiki-ios-tip-dismissed", "1"); } catch (e) {}
+          if (iosTip) { iosTip.remove(); iosTip = null; }
+        });
+        document.body.appendChild(iosTip);
+      }
+    }
+
+    if (!("serviceWorker" in navigator)) return;
+
+    var updateToast = null;
+    var refreshing = false;
+
+    function showUpdateToast(waitingWorker) {
+      if (!waitingWorker || updateToast) return;
+      updateToast = document.createElement("button");
+      updateToast.type = "button";
+      updateToast.className = "pwa-update-toast";
+      updateToast.setAttribute("role", "status");
+      updateToast.textContent = "✨ Wiki updated — tap to refresh";
+      updateToast.addEventListener("click", function () {
+        updateToast.disabled = true;
+        updateToast.textContent = "Updating…";
+        waitingWorker.postMessage({ type: "SKIP_WAITING" });
+      });
+      document.body.appendChild(updateToast);
+    }
+
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (refreshing) return;
+      refreshing = true;
+      location.reload();
+    });
+
+    navigator.serviceWorker.register("./sw.js").then(function (reg) {
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        showUpdateToast(reg.waiting);
+      }
+      reg.addEventListener("updatefound", function () {
+        var next = reg.installing;
+        if (!next) return;
+        next.addEventListener("statechange", function () {
+          if (next.state === "installed" && navigator.serviceWorker.controller) {
+            showUpdateToast(next);
+          }
+        });
+      });
+    }).catch(function () { /* ignore SW registration failures on restricted contexts */ });
   })();
 
   mountCorner();
