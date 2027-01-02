@@ -262,7 +262,15 @@ if (-not $PrivateOnly) {
 	$indexHtml = [System.IO.File]::ReadAllText($indexPath, $utf8)
 	$indexHtml = [regex]::Replace($indexHtml, 'href="site\.css(?:\?v=[^"]*)?"', ('href="site.css?v=' + $buildVer + '"'))
 	$indexHtml = [regex]::Replace($indexHtml, 'src="md\.js(?:\?v=[^"]*)?"', ('src="md.js?v=' + $buildVer + '"'))
+	$indexHtml = [regex]::Replace($indexHtml, 'src="content\.js(?:\?v=[^"]*)?"', ('src="content.js?v=' + $buildVer + '"'))
+	$indexHtml = [regex]::Replace($indexHtml, 'src="app\.js(?:\?v=[^"]*)?"', ('src="app.js?v=' + $buildVer + '"'))
 	[System.IO.File]::WriteAllText($indexPath, $indexHtml, $utf8)
+	$swPath = Join-Path $staticRoot "sw.js"
+	if (Test-Path -LiteralPath $swPath) {
+		$swJs = [System.IO.File]::ReadAllText($swPath, $utf8)
+		$swJs = [regex]::Replace($swJs, 'const\s+CACHE_NAME\s*=\s*"ssf2m-wiki-[^"]*"', ('const CACHE_NAME = "ssf2m-wiki-' + $buildVer + '"'))
+		[System.IO.File]::WriteAllText($swPath, $swJs, $utf8)
+	}
 	function Encode-Attr([string]$s) {
 		if (-not $s) { return "" }
 		return ($s -replace '&', '&amp;' -replace '<', '&lt;' -replace '>', '&gt;' -replace '"', '&quot;')
