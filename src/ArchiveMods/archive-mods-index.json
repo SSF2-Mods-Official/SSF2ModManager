@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2027-01-02T07:38:49Z",
+  "updated": "2027-01-02T19:39:08Z",
   "entries": [
     {
       "id": "XLoJDfHiZ4o",
@@ -22425,6 +22425,19 @@
       "youtubeId": "FYzWlj3EGfM",
       "youtubeUrl": "https://www.youtube.com/watch?v=FYzWlj3EGfM",
       "uploaded": "2020-03-01",
+      "permission": "unclear"
+    },
+    {
+      "id": "-8rysmBOIo4",
+      "name": "SSF2 1.2.2 Mods Suzaku Castle Style SSBU",
+      "creator": "NssVega",
+      "modType": "stage",
+      "summary": "ATTENTION: The data now change it to DAT181 for the stage Ryu shakunetsu with mcleod fire is no longer installed and I implement it but if the stage, I hope you enjoy it Link: https://www.mediafire.com/file/0bo0atc8i1qtcxw/Suzaku_Castle_SSB.zip/file ATTENTION: Never use this Stage Online, unless another person is using the same stage you use. The ryu can be played with anyone online without being affected by desynchronization Thanks for your support ;)",
+      "downloadUrl": "https://www.mediafire.com/file/0bo0atc8i1qtcxw/Suzaku_Castle_SSB.zip/file",
+      "host": "mediafire",
+      "youtubeId": "-8rysmBOIo4",
+      "youtubeUrl": "https://www.youtube.com/watch?v=-8rysmBOIo4",
+      "uploaded": "2020-02-27",
       "permission": "unclear"
     },
     {
